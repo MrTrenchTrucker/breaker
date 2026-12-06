@@ -21,6 +21,7 @@ from web_fe_signin_kdf_pins import WebFeSigninKdfPinsTest  # noqa: F401  (key de
 from web_fe_signin_box_pins import WebFeSigninBoxPinsTest  # noqa: F401  (box public key pins, collected here)
 from web_fe_box_aad_pins import WebFeBoxAadPinsTest  # noqa: F401  (box purpose AAD pins, collected here)
 from web_fe_signin_seal_pins import WebFeSigninSealPinsTest  # noqa: F401  (signin seal source pins, collected here)
+from web_fe_site_pins import WebFeSitePinsTest  # noqa: F401  (website page pins, collected here)
 
 
 if __name__ == "__main__":

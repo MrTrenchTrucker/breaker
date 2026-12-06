@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Breaker</title>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/site.css">
+<script type="module" src="js/site-page.js"></script>
+</head>
+<body>
+<header class="site-header">
+<a class="brand" href="#home"><span class="brand-badge" aria-hidden="true"></span><span class="wordmark">Breaker</span></a>
+<span id="site-who" class="site-who"></span>
+<a id="nav-login" class="button header-button" href="#home">Log In</a>
+<button id="nav-logout" class="header-button" type="button" hidden>Log Out</button>
+</header>
+<nav class="site-nav" aria-label="Main">
+<a id="nav-home" href="#home">Home</a>
+<a id="nav-history" href="#history" hidden>History</a>
+<a id="nav-devices" href="#devices" hidden>Devices</a>
+<a id="nav-download" href="#download">Get the App</a>
+</nav>
+<main class="site-main">
+<p id="site-banner" class="banner" role="status" aria-live="polite" hidden></p>
+<section id="view-home" class="view">
+<div class="hero card">
+<h1>Your words, your rig</h1>
+<p>Breaker turns your voice into text on your phone and keeps your transcriptions on your own server, encrypted with a key only you hold. Sign in here to read, search and copy them from any device on your network.</p>
+</div>
+<div class="paths">
+<section id="login-card" class="card">
+<h2>Log In</h2>
+<form id="login-form">
+<div class="field">
+<label for="login-username">Username</label>
+<input id="login-username" name="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+</div>
+<div class="field">
+<label for="login-password">Password</label>
+<input id="login-password" name="password" type="password" autocomplete="current-password" required>
+</div>
+<button id="login-submit" class="button-primary" type="submit">Log In</button>
+</form>
+<p id="login-status" class="status" role="status" aria-live="polite"></p>
+</section>
+<section id="register-card" class="card">
+<h2>Register</h2>
+<p>The first account on a new server becomes its admin. Ask your admin for an install code if the server needs one.</p>
+<div id="register-root" class="register"></div>
+</section>
+<section class="card">
+<h2>Get the App</h2>
+<p>Install Breaker on your Android phone from this server.</p>
+<a class="button button-primary" href="#download">Get the App</a>
+</section>
+</div>
+</section>
+<section id="view-history" class="view" hidden>
+<h1>History</h1>
+<p class="note">Your transcriptions are decrypted and searched in this browser. The search never leaves it.</p>
+<div id="history-root" class="history"></div>
+</section>
+<section id="view-devices" class="view" hidden>
+<h1>Devices</h1>
+<p class="note">Every phone or browser signed in to your account. Signing one out ends its session at once.</p>
+<div id="devices-root" class="devices"></div>
+</section>
+<section id="view-download" class="view" hidden>
+<h1>Get the App</h1>
+<p class="note">Android will ask you to allow installs from your browser the first time. That is normal for an app that does not come from a store.</p>
+<div id="download-root" class="download"></div>
+</section>
+</main>
+</body>
+</html>

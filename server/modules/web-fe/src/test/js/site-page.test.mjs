@@ -1,0 +1,252 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { PAGE_MESSAGES, bannerText, formatStamp, initSitePage } from '../../main/resources/web/js/site-page.js';
+import { MESSAGES as SESSION_MESSAGES } from '../../main/resources/web/js/web-session.js';
+import { BOX_PUB, DEK, KEK, VERIFIER, isZero, loginAnswer, poisoned, saltAnswer, sessionText } from './signin-fixtures.mjs';
+import { fakeDocument } from './site-dom-fixtures.mjs';
+
+const IDS = [
+  'view-home', 'view-history', 'view-devices', 'view-download',
+  'nav-history', 'nav-devices', 'nav-login', 'nav-logout', 'site-banner', 'site-who',
+  'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'register-card',
+  'history-root', 'devices-root', 'download-root', 'register-root',
+];
+const ORIGIN = 'http://breaker.lan:8080';
+
+function reply(status, body) {
+  return { status, json: async () => body };
+}
+
+// A page on fakes. The network answers the sign-in routes; the four views are recording fakes, so a test sees what
+// each was mounted with. Browser storage is poisoned, so any touch of it fails the test.
+function mountPage({ loginBody = {}, loginStatus = 200, available = true, hash = '', clipboardFails = false } = {}) {
+  const doc = fakeDocument(IDS);
+  globalThis.document = doc;
+  globalThis.localStorage = poisoned('localStorage');
+  globalThis.sessionStorage = poisoned('sessionStorage');
+  const rec = { calls: [], mounted: [], replaced: [], copied: [] };
+  const win = { listeners: [], addEventListener(type, fn) { win.listeners.push({ type, fn }); } };
+  const location = { hash, origin: ORIGIN };
+  const history = {
+    replaceState(state, unused, url) { rec.replaced.push(url); location.hash = url; },
+  };
+  const fetch = async (url, init) => {
+    rec.calls.push({ url, init });
+    if (url === '/v1/auth/salt') return reply(200, saltAnswer().body);
+    if (url === '/v1/auth/login') return reply(loginStatus, loginStatus === 200 ? loginAnswer(loginBody).body : null);
+    if (url === '/v1/sync/pending-sealed') return reply(200, []);
+    return reply(204, null);
+  };
+  const crypto = {
+    available,
+    derive: async () => ({ kek: new Uint8Array(KEK), verifier: new Uint8Array(VERIFIER) }),
+    boxPublicKey: async () => new Uint8Array(BOX_PUB),
+  };
+  const record = (name) => (root, deps) => {
+    rec.mounted.push({ name, root, deps, dek: deps.dek ? new Uint8Array(deps.dek) : null, token: deps.getToken ? deps.getToken() : null });
+    root.appendChild(globalThis.document.createElement('div'));
+    return { load: async () => {} };
+  };
+  const mounts = { register: record('register'), transcriptions: record('history'), devices: record('devices'), download: record('download') };
+  const clipboard = {
+    writeText: async (text) => { if (clipboardFails) throw new Error('denied'); rec.copied.push(text); },
+  };
+  const page = initSitePage({ document: doc, window: win, location, history, fetch, crypto, clipboard, mounts });
+  const el = doc.elements;
+  async function signIn(typed = 'typed sample text') {
+    el['login-username'].value = 'account one';
+    el['login-password'].value = typed;
+    return el['login-form'].fire('submit');
+  }
+  async function navigate(next) {
+    location.hash = next;
+    for (const l of win.listeners) if (l.type === 'hashchange') l.fn();
+  }
+  return { page, el, rec, win, location, doc, signIn, navigate };
+}
+
+const visible = (el) => ['home', 'history', 'devices', 'download'].filter((n) => el['view-' + n].hidden === false);
+const mountedNames = (rec) => rec.mounted.map((m) => m.name);
+
+test('signed out, the page shows home with the login and register cards and hides the signed-in links', () => {
+  const { el, rec, location } = mountPage();
+  assert.deepEqual(visible(el), ['home']);
+  assert.equal(location.hash, '#home');
+  assert.equal(el['nav-history'].hidden, true);
+  assert.equal(el['nav-devices'].hidden, true);
+  assert.equal(el['nav-logout'].hidden, true);
+  assert.equal(el['nav-login'].hidden, false);
+  assert.equal(el['login-card'].hidden, false);
+  assert.equal(el['register-card'].hidden, false);
+  assert.deepEqual(mountedNames(rec), ['register']);
+});
+
+test('signed out, a history or devices link lands on home and mounts nothing', async () => {
+  for (const hash of ['#history', '#devices']) {
+    const { el, rec } = mountPage({ hash });
+    assert.deepEqual(visible(el), ['home']);
+    assert.deepEqual(mountedNames(rec), ['register']);
+  }
+});
+
+test('signed out, the download view opens and mounts the download view with this site as origin', () => {
+  const { el, rec } = mountPage({ hash: '#download' });
+  assert.deepEqual(visible(el), ['download']);
+  const mount = rec.mounted.find((m) => m.name === 'download');
+  assert.equal(mount.deps.origin, ORIGIN);
+  assert.equal(mount.root, el['download-root']);
+});
+
+test('signing in lands on history with the token and the data key, and shows the signed-in links', async () => {
+  const { el, rec, signIn } = mountPage();
+  await signIn();
+  assert.deepEqual(visible(el), ['history']);
+  const mount = rec.mounted.find((m) => m.name === 'history');
+  assert.equal(mount.token, sessionText);
+  assert.deepEqual(mount.dek, DEK);
+  assert.equal(mount.root, el['history-root']);
+  assert.equal(el['nav-history'].hidden, false);
+  assert.equal(el['nav-devices'].hidden, false);
+  assert.equal(el['nav-logout'].hidden, false);
+  assert.equal(el['nav-login'].hidden, true);
+  assert.equal(el['login-card'].hidden, true);
+  assert.equal(el['register-card'].hidden, true);
+  assert.equal(el['site-who'].text, 'account one');
+  assert.equal(el['login-password'].value, '');
+});
+
+test('the password field is emptied as soon as the sign-in starts', async () => {
+  const page = mountPage();
+  page.el['login-username'].value = 'account one';
+  page.el['login-password'].value = 'typed sample text';
+  const running = page.el['login-form'].fire('submit');
+  assert.equal(page.el['login-password'].value, '');
+  assert.equal(page.el['login-status'].text, PAGE_MESSAGES.signing_in);
+  await running;
+});
+
+test('the devices view mounts with the token once signed in', async () => {
+  const page = mountPage();
+  await page.signIn();
+  await page.navigate('#devices');
+  assert.deepEqual(visible(page.el), ['devices']);
+  const mount = page.rec.mounted.find((m) => m.name === 'devices');
+  assert.equal(mount.token, sessionText);
+  assert.equal(mount.root, page.el['devices-root']);
+});
+
+test('a wrong password shows the session sentence, stays on home and lets the form be used again', async () => {
+  const page = mountPage({ loginStatus: 401 });
+  await page.signIn();
+  assert.equal(page.el['login-status'].text, SESSION_MESSAGES.bad_credentials);
+  assert.deepEqual(visible(page.el), ['home']);
+  assert.equal(page.el['login-submit'].disabled, false);
+  assert.equal(page.page.session.signedIn(), false);
+});
+
+test('stored keys that do not open show the keys sentence', async () => {
+  const page = mountPage({ loginBody: { wrapped_dek: 'AAAA' } });
+  await page.signIn();
+  assert.equal(page.el['login-status'].text, SESSION_MESSAGES.keys_refused);
+  assert.equal(mountedNames(page.rec).includes('history'), false);
+});
+
+test('an unfinished re-key shows its own sentence and no history', async () => {
+  const page = mountPage({ loginBody: { prev_wrapped_dek: 'x' } });
+  await page.signIn();
+  assert.equal(page.el['login-status'].text, SESSION_MESSAGES.rekey_pending);
+  assert.equal(mountedNames(page.rec).includes('history'), false);
+});
+
+test('log out ends the session, zero-fills the data key, calls logout and returns home', async () => {
+  const page = mountPage();
+  await page.signIn();
+  const kept = page.page.session.dek();
+  await page.el['nav-logout'].fire('click');
+  assert.ok(isZero(kept));
+  assert.ok(page.rec.calls.some((c) => c.url === '/v1/auth/logout'));
+  assert.deepEqual(visible(page.el), ['home']);
+  assert.equal(page.el['login-status'].text, PAGE_MESSAGES.signed_out);
+  assert.equal(page.el['nav-history'].hidden, true);
+  assert.equal(page.el['history-root'].children.length, 0);
+});
+
+test('pagehide ends the session and empties the password field', async () => {
+  const page = mountPage();
+  await page.signIn();
+  page.el['login-password'].value = 'left over';
+  for (const l of page.win.listeners) if (l.type === 'pagehide') l.fn();
+  assert.equal(page.page.session.signedIn(), false);
+  assert.equal(page.el['login-password'].value, '');
+});
+
+test('a view that reports signed out drops the session with no logout call and shows the ended sentence', async () => {
+  const page = mountPage();
+  await page.signIn();
+  const mount = page.rec.mounted.find((m) => m.name === 'history');
+  const before = page.rec.calls.filter((c) => c.url === '/v1/auth/logout').length;
+  mount.deps.onSignedOut();
+  assert.equal(page.page.session.signedIn(), false);
+  assert.equal(page.rec.calls.filter((c) => c.url === '/v1/auth/logout').length, before);
+  assert.equal(page.el['login-status'].text, PAGE_MESSAGES.session_ended);
+  assert.deepEqual(visible(page.el), ['home']);
+});
+
+test('copy goes through the clipboard and answers COPIED, or FAILED when it throws', async () => {
+  const page = mountPage();
+  await page.signIn();
+  const { copy } = page.rec.mounted.find((m) => m.name === 'history').deps;
+  assert.equal(await copy('hello'), 'COPIED');
+  assert.deepEqual(page.rec.copied, ['hello']);
+  const broken = mountPage({ clipboardFails: true });
+  await broken.signIn();
+  assert.equal(await broken.rec.mounted.find((m) => m.name === 'history').deps.copy('hello'), 'FAILED');
+});
+
+test('without the crypto facade the form is disabled with one sentence and no sign-in runs', async () => {
+  const page = mountPage({ available: false });
+  assert.equal(page.el['login-submit'].disabled, true);
+  assert.equal(page.el['login-status'].text, PAGE_MESSAGES.not_available);
+  await page.signIn();
+  assert.equal(page.rec.calls.length, 0);
+});
+
+test('the register card is mounted into its root and a finished registration asks to sign in', () => {
+  const page = mountPage();
+  const mount = page.rec.mounted.find((m) => m.name === 'register');
+  assert.equal(mount.root, page.el['register-root']);
+  assert.equal(typeof mount.deps.register.run, 'function');
+  mount.deps.onRegistered({ ok: true });
+  assert.equal(page.el['login-status'].text, PAGE_MESSAGES.registered);
+  assert.equal(page.el['login-username'].focused, true);
+});
+
+test('the banner shows the reset date and the conversion counts after a sign-in', async () => {
+  const page = mountPage({ loginBody: { reset_at: 'not a date' } });
+  await page.signIn();
+  assert.equal(page.el['site-banner'].hidden, false);
+  assert.match(page.el['site-banner'].text, /This account was reset on not a date\./);
+});
+
+test('bannerText is empty for a plain sign-in and names each signal on its own', () => {
+  const none = { resetAt: null, rekeyedAt: null, conversion: { converted: 0, skipped: 0, failed: 0 } };
+  assert.equal(bannerText(none), '');
+  assert.equal(bannerText({ ...none, rekeyedAt: 'K' }, (x) => x), PAGE_MESSAGES.rekeyed + 'K.');
+  assert.match(bannerText({ ...none, conversion: { converted: 1, skipped: 0, failed: 0 } }), /1 converted/);
+});
+
+test('formatStamp shows a bad stamp as it came and an empty one as nothing', () => {
+  assert.equal(formatStamp('nope'), 'nope');
+  assert.equal(formatStamp(''), '');
+  assert.equal(formatStamp(null), '');
+  assert.notEqual(formatStamp('2026-12-06T10:00:00Z'), '2026-12-06T10:00:00Z');
+});
+
+test('the sign-in uses only same-site routes, with no cookies', async () => {
+  const page = mountPage();
+  await page.signIn();
+  for (const call of page.rec.calls) {
+    assert.ok(call.url.startsWith('/v1/'), call.url);
+    assert.equal(call.init.credentials, 'omit', call.url);
+  }
+});

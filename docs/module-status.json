@@ -377,7 +377,7 @@
     {
      "item": "server_web_fe (its own code)",
      "status": "PARTIAL",
-     "evidence": "39 code files under src/main/resources/web/js, 54 .mjs files under src/test/js (48 *.test.mjs); measured 2026-11-18"
+     "evidence": "45 code files under src/main/resources/web/js, index.html and signin.html, 61 .mjs files under src/test/js (54 *.test.mjs); the website page mounts history, devices, register and download; admin pages not mounted; measured 2026-12-06"
     }
    ]
   },

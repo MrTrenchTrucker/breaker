@@ -56,6 +56,8 @@ RUNNER_FILES = sorted([
     "devices-net.test.mjs",
     "devices-view.test.mjs",
     "devices.test.mjs",
+    "download-view.test.mjs",
+    "download.test.mjs",
     "login-steps.test.mjs",
     "noble-curves-served.test.mjs",
     "pending-sealed-net.test.mjs",
@@ -79,12 +81,15 @@ RUNNER_FILES = sorted([
     "signin-seal.test.mjs",
     "signin-wire.test.mjs",
     "signin.test.mjs",
+    "site-page.test.mjs",
     "status-banner.test.mjs",
     "status-net.test.mjs",
     "transcriptions-net.test.mjs",
     "transcriptions-view.test.mjs",
     "transcriptions.test.mjs",
     "unseal.test.mjs",
+    "web-router.test.mjs",
+    "web-session.test.mjs",
 ])
 LINE_CAP = 300
 ALLOWED_IMPORTS = {

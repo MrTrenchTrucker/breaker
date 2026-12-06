@@ -1,5 +1,5 @@
 // Website router: turns the URL fragment into one of the site's views, and refuses a view the visitor may not
-// open. Pure: no DOM, no window, no history; the page reads location.hash and writes the answer back.
+// open. Pure: no DOM, no window, no history; the page reads the fragment and writes the answer back.
 
 // Every view of the site, with who may open it. 'any' is open to everyone, 'signed_in' needs a session.
 export const ROUTES = Object.freeze({
@@ -17,7 +17,7 @@ export const SIGNED_IN_HOME = 'history';
 // query or a second part) gives null.
 export function parseHash(hash) {
   if (typeof hash !== 'string') return null;
-  const name = hash.startsWith('#') ? hash.slice(1) : hash;
+  const name = hash.startsWith('#') ? hash.substring(1) : hash;
   return Object.hasOwn(ROUTES, name) ? name : null;
 }
 
