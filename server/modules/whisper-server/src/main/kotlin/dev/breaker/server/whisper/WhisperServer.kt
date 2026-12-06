@@ -10,6 +10,8 @@ import dev.breaker.server.whisper.http.WhisperEngine
 import dev.breaker.server.whisper.jobs.JobStore
 import dev.breaker.server.whisper.worker.DownstreamConfig
 import dev.breaker.server.whisper.worker.HttpTranscriptionForwarder
+import dev.breaker.server.whisper.worker.Pause
+import dev.breaker.server.whisper.worker.PurgeLoop
 import dev.breaker.server.whisper.worker.QueueWorker
 import java.time.Clock
 import java.time.Duration
@@ -124,6 +126,14 @@ internal fun buildJobStore(
     clock: Clock = Clock.systemUTC(),
 ): JobStore = JobStore(db, clock, resultTtlMs = config.resultTtlSeconds * 1000L)
 
+/**
+ * Wires the purge loop main() runs beside the worker: it deletes the store's finished rows past their
+ * result window ([JobStore.purgeFinished]). The one place both main() and a test build it, so a loop
+ * wired to another purge, or to none, cannot hide.
+ */
+internal fun buildPurgeLoop(store: JobStore, pause: Pause = Pause.REAL): PurgeLoop =
+    PurgeLoop(store::purgeFinished, pause)
+
 /** Blocks the calling thread until the worker job is cancelled, so main does not return while the service is up. */
 internal fun blockUntilShutdown(workerJob: Job) {
     runBlocking { workerJob.join() }
@@ -153,12 +163,16 @@ fun main() {
         )
     )
     val worker = QueueWorker(store, forwarder)
+    val purgeLoop = buildPurgeLoop(store)
     val api = buildTranscriptionApi(store, worker::wake, config, System::nanoTime)
 
     val workerScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     val workerJob = workerScope.launch {
         worker.run()
     }
+    // The purge runs as a child of the worker job, so the shutdown that cancels and joins the
+    // worker job stops it too.
+    workerScope.launch(workerJob) { purgeLoop.run() }
 
     var stopServer: () -> Unit = {}
     val shutdown = WhisperShutdown({ stopServer() }, workerJob, store, db)
