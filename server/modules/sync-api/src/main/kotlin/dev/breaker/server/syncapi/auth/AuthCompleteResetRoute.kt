@@ -53,8 +53,8 @@ private const val RESET_VERIFIER_TEXT_LENGTH = 44
  * is never counted and never refused — it proceeds to the slow hash and the store write as today.
  * Failure paths that count one failure: body does not parse (400), body shape wrong (400), username
  * or code rules fail (one fixed 401), store.complete comes back Refused (401). 413 and the agent 403
- * do not count. The counter store and the rate-limit switch fail open: on a read error the request
- * proceeds as if there were no limit.
+ * do not count. The limit fails closed: a switch that cannot be read counts as on, and a counter store
+ * error answers the fixed 503 instead of the 401 (ADR-041 Update "fail closed", proposed).
  *
  * counterStore is nullable: null means no limit, which is how existing tests mount this route
  * without hitting the cap. syncApiModule passes the real store.
@@ -168,8 +168,8 @@ internal fun Application.authCompleteResetRoute(
 
 /**
  * On a FAILING request: peeks the cap (read only). Over it, answers 429 and returns true; otherwise counts
- * one failure and returns false. A null store, the switch off, and any store or switch read error all let the
- * request through unchanged (the rule is [enforceFailureCap]).
+ * one failure and returns false. A store error answers the fixed 503 and returns true. A null store or the
+ * switch off lets the request through unchanged (the rule is [enforceFailureCap]).
  */
 private suspend fun refuseIfOverCap(
     call: io.ktor.server.application.ApplicationCall,
@@ -186,7 +186,7 @@ private suspend fun refuseIfOverCap(
         countFailure = { address -> counterStore.countFailure(COMPLETE_RESET_ROUTE, address) },
     )
     if (refused == null) return false
-    respondRateLimited(call, refused)
+    respondLimitBlock(call, refused)
     return true
 }
 

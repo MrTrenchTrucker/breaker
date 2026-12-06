@@ -268,24 +268,29 @@ internal class SyncPushLimitTest : TempDatabaseTest() {
         }
     }
 
+    // Fails when a failed switch read is taken as off: it counts as on (fail closed), so the push is counted.
     @Test
-    fun `a failed switch read lets the push through and counts nothing`() {
+    fun `a failed switch read counts as on and the push is counted`() {
         val closed = openTemp()
         closed.db.close()
         withSync(settingsStore = ServerSettingsStore(closed.db)) {
             assertEquals(HttpStatusCode.NoContent, push(alice).status)
-            assertEquals("sync-api: nothing counted", 0L, tableRows())
+            assertEquals("sync-api: the push was counted", 1L, tableRows())
         }
     }
 
+    // Fails when a failed counter lets the push through: the limit fails closed with the fixed 503.
     @Test
-    fun `a failed counter lets the push through and counts nothing`() {
+    fun `a failed counter answers 503 and the push is not stored`() {
         val closed = openTemp()
         closed.db.close()
         withSync(counterStore = RateLimitCounterStore(closed.db, counterClock)) {
-            assertEquals(HttpStatusCode.NoContent, push(alice).status)
+            val reply = push(alice)
+            assertEquals("sync-api: store down status", HttpStatusCode.ServiceUnavailable, reply.status)
+            assertEquals("sync-api: store down body", SyncRouteTestSupport.UNAVAILABLE_BODY, reply.bodyAsText())
             assertEquals("sync-api: nothing counted", 0L, tableRows())
         }
+        assertEquals("sync-api: nothing stored", 0, runBlocking { store.list(aliceId).size })
     }
 
     @Test

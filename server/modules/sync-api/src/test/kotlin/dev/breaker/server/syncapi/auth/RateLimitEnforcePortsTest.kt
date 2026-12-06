@@ -7,9 +7,14 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The rule of [enforceLimits] played through its ports: every failure fails open, a cancellation never. */
+/**
+ * The rule of [enforceLimits] played through its ports: it fails CLOSED (ADR-041 Update "fail closed", proposed).
+ * A failed switch read counts as on; a failed address or counter check is [LimitBlock.StoreDown]; a cancellation
+ * is never swallowed.
+ */
 internal class RateLimitEnforcePortsTest {
 
     private val refusal = RateLimitResult.Refused(30)
@@ -17,9 +22,9 @@ internal class RateLimitEnforcePortsTest {
     private fun enforce(
         switchOn: suspend () -> Boolean,
         check: suspend (String) -> RateLimitResult,
-    ): RateLimitResult.Refused? = runBlocking { enforceLimits(switchOn, { "peer" }, check) }
+    ): LimitBlock? = runBlocking { enforceLimits(switchOn, { "peer" }, check) }
 
-    private fun outcome(block: suspend () -> RateLimitResult.Refused?): String = runBlocking {
+    private fun outcome(block: suspend () -> LimitBlock?): String = runBlocking {
         try {
             block()
             "returned"
@@ -29,14 +34,15 @@ internal class RateLimitEnforcePortsTest {
     }
 
     @Test
-    fun `a switch read that fails lets the request through and never touches the counter`() {
+    fun `a switch read that fails counts as on and the counter decides`() {
         val touched = AtomicInteger(0)
         val result = enforce({ throw IllegalStateException("switch store down") }) {
             touched.incrementAndGet()
             refusal
         }
-        assertNull("sync-api: a failed switch read is no limit", result)
-        assertEquals("sync-api: the counter store is never touched", 0, touched.get())
+        assertTrue("sync-api: a failed switch read is the limit on, here over the cap: $result", result is LimitBlock.Over)
+        assertSame("sync-api: the refusal itself", refusal, (result as LimitBlock.Over).refused)
+        assertEquals("sync-api: the counter store is asked once", 1, touched.get())
     }
 
     @Test
@@ -51,13 +57,32 @@ internal class RateLimitEnforcePortsTest {
     }
 
     @Test
-    fun `a counter that fails lets the request through`() {
-        assertNull("sync-api: a failed counter is no limit", enforce({ true }) { throw IllegalStateException("counter down") })
+    fun `a counter that fails is store down`() {
+        assertSame(
+            "sync-api: a failed counter blocks the request",
+            LimitBlock.StoreDown,
+            enforce({ true }) { throw IllegalStateException("counter down") },
+        )
+    }
+
+    @Test
+    fun `an address port that fails is store down and the counter is never asked`() {
+        val touched = AtomicInteger(0)
+        val result = runBlocking {
+            enforceLimits({ true }, { throw IllegalStateException("no address") }) {
+                touched.incrementAndGet()
+                RateLimitResult.Allowed
+            }
+        }
+        assertSame("sync-api: a failed address blocks the request", LimitBlock.StoreDown, result)
+        assertEquals("sync-api: the counter store is never asked", 0, touched.get())
     }
 
     @Test
     fun `a refusal from the counter comes back unchanged and an allowed one is no refusal`() {
-        assertSame("sync-api: the refusal itself", refusal, enforce({ true }) { refusal })
+        val over = enforce({ true }) { refusal }
+        assertTrue("sync-api: over the cap: $over", over is LimitBlock.Over)
+        assertSame("sync-api: the refusal itself", refusal, (over as LimitBlock.Over).refused)
         assertNull("sync-api: allowed", enforce({ true }) { RateLimitResult.Allowed })
     }
 

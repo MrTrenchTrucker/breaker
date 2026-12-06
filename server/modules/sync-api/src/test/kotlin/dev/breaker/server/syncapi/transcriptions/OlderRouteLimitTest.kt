@@ -210,27 +210,28 @@ internal class OlderRouteLimitTest : TempDatabaseTest() {
         assertEquals("sync-api: nothing counted", 0L, tableRows())
     }
 
-    // Fails when a failed counter refuses the read: a store error lets the read through and counts nothing.
+    // Fails when a failed counter lets the read through: the limit fails closed with the fixed 503.
     @Test
-    fun `a failed counter lets the read through and counts nothing`() {
+    fun `a failed counter answers 503 and counts nothing`() {
         val closed = openTemp()
         closed.db.close()
         val reply = OlderRouteTestSupport.getOlderLimited(
             tokenStore, store, RateLimitCounterStore(closed.db, counterClock), settings, "Bearer $alice", bound,
         )
-        assertEquals("sync-api: failed counter read is served", HttpStatusCode.OK, reply.status)
+        assertEquals("sync-api: store down status", HttpStatusCode.ServiceUnavailable, reply.status)
+        assertEquals("sync-api: store down body", SyncRouteTestSupport.UNAVAILABLE_BODY, reply.body)
         assertEquals("sync-api: nothing counted", 0L, tableRows())
     }
 
-    // Fails when a failed switch read refuses the read: a store error lets the read through and counts nothing.
+    // Fails when a failed switch read is taken as off: it counts as on (fail closed), so the read is counted.
     @Test
-    fun `a failed switch read lets the read through and counts nothing`() {
+    fun `a failed switch read counts as on and the read is counted`() {
         val closed = openTemp()
         closed.db.close()
         withOlder(settingsStore = ServerSettingsStore(closed.db)) {
-            assertEquals("sync-api: failed switch read is served", HttpStatusCode.OK, older(alice).status)
+            assertEquals("sync-api: the read is served", HttpStatusCode.OK, older(alice).status)
         }
-        assertEquals("sync-api: nothing counted", 0L, tableRows())
+        assertEquals("sync-api: the read was counted", 1L, tableRows())
     }
 
     // Fails when the module does not install the older limit: the thirty first read through the module is served.

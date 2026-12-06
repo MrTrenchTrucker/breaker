@@ -28,7 +28,7 @@ internal fun Application.authSaltRoute(
             if (counterStore != null) {
                 val refused = checkRateLimits(call, counterStore, store.settings, "salt", SALT_PER_ADDRESS, SALT_GLOBAL)
                 if (refused != null) {
-                    respondRateLimited(call, refused)
+                    respondLimitBlock(call, refused)
                     return@post
                 }
             }

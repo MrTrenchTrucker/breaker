@@ -1,15 +1,18 @@
 package dev.breaker.server.syncapi.auth
 
 import dev.breaker.server.syncapi.accounts.RateLimitResult
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The rule of [enforceFailureCap] played through its ports: peek, then count, and every failure fails open. */
+/**
+ * The rule of [enforceFailureCap] played through its ports: peek, then count. It fails CLOSED (ADR-041 Update
+ * "fail closed", proposed): a failed switch read counts as on, and a failed peek or count is [LimitBlock.StoreDown].
+ */
 internal class RateLimitFailureCapPortsTest {
 
     private val refusal = RateLimitResult.Refused(30)
@@ -20,7 +23,7 @@ internal class RateLimitFailureCapPortsTest {
         switchOn: suspend () -> Boolean = { true },
         peekOver: suspend (String) -> RateLimitResult.Refused? = { null },
         countFailure: suspend (String) -> Unit = { },
-    ): RateLimitResult.Refused? = runBlocking {
+    ): LimitBlock? = runBlocking {
         enforceFailureCap(
             switchOn,
             { "203.0.113.5" },
@@ -29,7 +32,7 @@ internal class RateLimitFailureCapPortsTest {
         )
     }
 
-    private fun outcome(block: suspend () -> RateLimitResult.Refused?): String = runBlocking {
+    private fun outcome(block: suspend () -> LimitBlock?): String = runBlocking {
         try {
             block()
             "returned"
@@ -47,7 +50,9 @@ internal class RateLimitFailureCapPortsTest {
 
     @Test
     fun `over the cap the refusal comes back and nothing is counted`() {
-        assertSame("sync-api: the refusal itself", refusal, enforce(peekOver = { refusal }))
+        val over = enforce(peekOver = { refusal })
+        assertTrue("sync-api: over the cap: $over", over is LimitBlock.Over)
+        assertSame("sync-api: the refusal itself", refusal, (over as LimitBlock.Over).refused)
         assertEquals("sync-api: nothing counted", 0, counted.size)
     }
 
@@ -59,28 +64,32 @@ internal class RateLimitFailureCapPortsTest {
     }
 
     @Test
-    fun `a switch read that fails lets the request through and never touches the counter`() {
-        val touched = AtomicInteger(0)
-        val result = enforce(
-            switchOn = { throw IllegalStateException("switch store down") },
-            peekOver = { touched.incrementAndGet(); refusal },
-            countFailure = { touched.incrementAndGet() },
-        )
-        assertNull("sync-api: a failed switch read is no limit", result)
-        assertEquals("sync-api: the counter store is never touched", 0, touched.get())
+    fun `a switch read that fails counts as on and the cap is peeked and the failure counted`() {
+        val result = enforce(switchOn = { throw IllegalStateException("switch store down") })
+        assertNull("sync-api: under the cap the request goes on", result)
+        assertEquals("sync-api: peeked once", 1, peeked.size)
+        assertEquals("sync-api: counted once", 1, counted.size)
+    }
+
+    @Test
+    fun `a failing cap check is store down and nothing is counted`() {
+        assertSame("sync-api: store down", LimitBlock.StoreDown, enforce(peekOver = { throw IllegalStateException("counter down") }))
+        assertEquals("sync-api: nothing counted", 0, counted.size)
+    }
+
+    @Test
+    fun `a failing count is store down`() {
+        assertSame("sync-api: store down", LimitBlock.StoreDown, enforce(countFailure = { throw IllegalStateException("counter down") }))
+    }
+
+    @Test
+    fun `an address port that fails is store down and nothing is peeked or counted`() {
+        val result = runBlocking {
+            enforceFailureCap({ true }, { throw IllegalStateException("no address") }, { peeked.add(it); null }, { counted.add(it) })
+        }
+        assertSame("sync-api: store down", LimitBlock.StoreDown, result)
         assertEquals("sync-api: no peek", 0, peeked.size)
         assertEquals("sync-api: no count", 0, counted.size)
-    }
-
-    @Test
-    fun `a failing cap check lets the request through and the failure is still counted`() {
-        assertNull("sync-api: no refusal", enforce(peekOver = { throw IllegalStateException("counter down") }))
-        assertEquals("sync-api: counted", 1, counted.size)
-    }
-
-    @Test
-    fun `a failing count lets the request through`() {
-        assertNull("sync-api: no refusal", enforce(countFailure = { throw IllegalStateException("counter down") }))
     }
 
     @Test
