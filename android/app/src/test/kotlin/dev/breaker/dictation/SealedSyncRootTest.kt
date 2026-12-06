@@ -5,6 +5,7 @@ import dev.breaker.dictation.core.port.HistoryStore
 import dev.breaker.dictation.crypto.RecordKeysImpl
 import dev.breaker.dictation.wiring.FakeCommitter
 import dev.breaker.dictation.wiring.PendingSealedHttpTransport
+import dev.breaker.dictation.wiring.sealedSync
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

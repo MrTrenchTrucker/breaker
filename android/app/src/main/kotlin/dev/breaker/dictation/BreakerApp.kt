@@ -40,6 +40,7 @@ import dev.breaker.dictation.wiring.finishClearIfNeeded
 import dev.breaker.dictation.wiring.appMicSource
 import dev.breaker.dictation.wiring.appTextCommitter
 import dev.breaker.dictation.wiring.pullTransport
+import dev.breaker.dictation.wiring.sealedSync
 import dev.breaker.dictation.wiring.syncAllowed
 import java.io.File
 
@@ -93,8 +94,7 @@ class BreakerApp : android.app.Application() {
         )
     }
 
-    /** Sealed sync (issue #19): every push is sealed through the record keys port; both parts are null unless sync is on. */
-    private val sealedSync by lazy { compositionRoot.sealedSync(syncOn) }
+    private val sealedSync by lazy { compositionRoot.sealedSync(syncOn) } // issue #19: sealed pushes; null parts unless sync is on
     /** The app's uploader: the real transport over the effective address, one addressed session per call. */
     private val syncUploader: SyncUploader by lazy {
         SyncHttpUploader(

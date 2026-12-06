@@ -1,5 +1,6 @@
 package dev.breaker.dictation.wiring
 
+import dev.breaker.dictation.BreakerCompositionRoot
 import dev.breaker.dictation.auth.client.AddressedSession
 import dev.breaker.dictation.core.port.CredentialVault
 import dev.breaker.dictation.core.port.RecordKeys
@@ -36,3 +37,11 @@ internal fun sealedSyncParts(
 ): SealedSync =
     if (!syncOn) SealedSync(null, null)
     else SealedSync(recordKeysPort(credentials()), pendingSealedTransport(true, serverUrl, addressedSession, transport))
+
+/**
+ * The root's sealed sync parts: the record keys port over the root's credential vault and the pending
+ * fetch over its address and session; both null unless [syncOn]. It lives here, not in the root, so the
+ * root file stays within its line cap.
+ */
+internal fun BreakerCompositionRoot.sealedSync(syncOn: Boolean): SealedSync =
+    sealedSyncParts(syncOn, { credentialVault }, serverUrl, addressedSession)
