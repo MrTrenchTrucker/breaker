@@ -5,17 +5,31 @@
 Per-user voice phrase model training (CPU; GPU via Local Inference). Per-user voice phrase model training container (F16). The phone
 records, the server trains.
 
-**In:** sample audio + user token (`POST /v1/training/samples`, the planned name; the contract step sets the final paths, Decided, not built, ADR-051 C).
-**Out:** a small per-user KWS model + checksum for the phone to download. Decided, not built (ADR-051 D): the download carries the model's sha256 and byte size.
+**In:** sample audio + user token: `PUT /v1/training/samples/{kind}/{sample_id}` (one WAV, 1 to 131072 bytes), then `POST /v1/training/jobs`. The six operations are in `shared/modules/api-contracts/openapi.yaml` (ADR-051 C). Built and unit-tested, not run on a real server.
+**Out:** a small per-user KWS model archive for the phone to download, `GET /v1/training/jobs/{job_id}/model`, with `X-Model-Sha256`, `X-Model-Size-Bytes` and `X-Model-Samples-Used` (ADR-051 D). The route is built and unit-tested; no real model is produced yet, because the trainer is not built (ADR-057).
+
+**Status on main:** the service is built and unit-tested, not run on a real server and not in an image. That covers the six `/v1/training/*` operations (`TrainingApi`), the per-account sample and model store, the FIFO job worker, the archive check, the token check through sync-api, the rate limits and `GET /health`. Not built:
+- the Python trainer (ADR-057, proposed). Without `BREAKER_TRAINING_TRAINER`, every job with enough samples ends `failed` / `training_error`;
+- the container image (`server/modules/deploy/images/training/`);
+- the compose overlay and the proxy route.
 
 **Pipeline:**
-- Samples stored in the user's namespace (isolated, N13; deletable, T15). Decided, not built (ADR-051 F): one user action deletes the samples and the model.
-- Decided, not built (ADR-051 D): the server trains on the CPU by default, and stores each user's model in that user's namespace.
-- Fine-tune a small KWS model (sherpa-onnx KWS toolkit / k2-fsa recipes) for
-  the user's wake/end phrases in their environment.
-- Publish model + **SHA-256/checksum** — the phone verifies before install (T21).
-- These models are loaded by the phone's sherpa-onnx, so Security Review's mitigation 1
-  (treat every .onnx as untrusted, verify checksums) applies to them too [2].
+- **Store samples.** Samples are stored per account (N13) in one SQLite file, with `secure_delete` on. Built and unit-tested.
+  - At most 20 distinct samples are kept per kind; a 21st answers 409.
+  - The same sample_id again answers 200 with the same receipt.
+- **Delete samples.** `DELETE /v1/training/samples` removes them all (T15, ADR-051 F). Built and unit-tested.
+  - A queued job of the account fails as `too_few_samples` at once.
+  - A running one ends that way when it finishes, so no job reports done from deleted samples.
+  - Samples are otherwise kept until the user deletes them (ADR-057).
+- **Train.** One worker runs queued jobs one at a time, oldest first, on the CPU (D26). Built and unit-tested.
+  - It keeps the clips that are 16 kHz mono 16-bit PCM WAV. Any other clip is accepted at upload and skipped here.
+  - Fewer than 10 usable clips of either phrase ends the job as `too_few_samples`.
+  - It writes the clips to a job folder, runs the trainer child process, and deletes the folder afterwards whatever happened.
+- **Publish.** Before an archive is stored as the account's model, the service checks it against the phone's user keyword rules, and stores its SHA-256 with it (T21). Built and unit-tested.
+  - The rules: a bzip2 tar; the four model files one folder deep; no links; limits on size and count; the fixed-phrase tokens present.
+  - An archive that fails ends the job as `training_error` and is never offered.
+- **Fine-tune.** The trainer fine-tunes a small KWS model (sherpa-onnx KWS toolkit / k2-fsa recipes) for the user's wake/end phrases in their environment. Decided, not built (ADR-057, proposed): a pinned Python icefall fine-tune, run as `<trainer> <input-folder> <output-file>`.
+- **Untrusted models.** These models are loaded by the phone's sherpa-onnx, so Security Review's mitigation 1 (treat every .onnx as untrusted, verify checksums) applies to them too [2].
 
 **Compute (D26):** KWS fine-tuning is small — **CPU is the default path**;
 confirm the model size in Phase 13. If GPU training is required, register with
@@ -24,29 +38,62 @@ priority) for GPU job management.
 
 **Build phase:** Phase 13, together with `training-client`. Needs first: auth (Phase 11), because every training call carries the user's token.
 
-**Status on main:** nothing in this module is built. The folder holds this card, the README and a build file that applies only the base plugin: no Kotlin, no route, no container and no test, and `tests/unit/server/training/` does not exist. Everything below is the target design, planned, not built. The registry names `TrainingApi` as the public type, but no class of that name exists, and `openapi.yaml` has no training path (the api-contracts card lists it as planned).
+## Configuration
+
+Environment, read once at start (`TrainingConfig`). A missing or bad value stops the start with a message that names the variable and never shows the service key.
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `BREAKER_TRAINING_HOST` | no (default `127.0.0.1`) | listen address |
+| `BREAKER_TRAINING_PORT` | yes | listen port, 1..65535 |
+| `BREAKER_TRAINING_DB` | yes | SQLite file |
+| `BREAKER_TRAINING_WORK_DIR` | yes | folder for each job's clips while the trainer runs |
+| `BREAKER_TRAINING_SYNC_API_URL` | yes | sync-api's internal listener (token check) |
+| `BREAKER_TRAINING_SYNC_API_SERVICE_KEY` | one of these two | sync-api's service key |
+| `BREAKER_TRAINING_SYNC_API_SERVICE_KEY_FILE` | one of these two | the key file sync-api makes, read once at start with sync-api's rules (`config/ServiceKeyFileReader.kt`, a copy of whisper-server's): owner-only, 43 URL-safe characters, one trailing newline allowed; both set, or neither, refuses the start |
+| `BREAKER_TRAINING_TRAINER` | no | the trainer executable; absent means every job ends `training_error` |
+| `BREAKER_TRAINING_TRAINER_TIMEOUT_S` | no (default 3600) | 1..86400; a trainer past it is killed |
+| `BREAKER_TRAINING_RATE_LIMITS` | no (default `on`) | `off` switches the per-account limits off |
 
 ## Invariants
-- Training completes; model + checksum downloadable (F16).
-- Cross-user access refused (N13); samples deletable (T15).
-- Tampered model refused on the phone (T21).
-- For the model size confirmed in Phase 13, a training run completes on the CPU path; if it cannot, training uses the GPU through Local Inference (D26, R27).
+- **Training completes; model + checksum downloadable (F16).**
+  - Built and unit-tested: a done job serves its archive with the three headers; the sha256 is computed by the server; `?kind=wake` and `?kind=send` give the same bytes.
+  - Not built: the trainer that makes a real model (ADR-057).
+- **Cross-user access refused (N13); samples deletable (T15).** Built and unit-tested.
+  - Every store query carries the account id the token check resolved.
+  - Another account's job answers the same 404 as an unknown job.
+  - The deletes are idempotent 204s.
+- **Only a user session may train.** Built and unit-tested.
+  - An agent token answers 403.
+  - A missing or dead token answers 401.
+  - A failed check answers 503 with the fixed body.
+  - Writes use the token (moving its idle expiry); reads only peek.
+- **A model the phone would refuse is never published.** Built and unit-tested (`ArchiveCheck`).
+  - This module cannot import the phone's rules (stt-ondevice `ExtractionProfiles` KEYWORD, `EntryRules`, `ModelExtractor`, `KeywordTokenFile`, `FixedPhrases`), so they are written out in `model/ArchiveCheck.kt`. A change there must be made here too.
+- **Tampered model refused on the phone (T21).** That is the phone's check; the server's header digest is what it checks against.
+- **No sample, token, id or exception text in a log or an error body (F32).**
+  - Built and unit-tested: the worker logs one event per job, without ids.
+  - The trainer's output is discarded.
+  - Error bodies are fixed strings.
+- **For the model size confirmed in Phase 13, a training run completes on the CPU path; if it cannot, training uses the GPU through Local Inference (D26, R27).** Not measured yet (ADR-051 J).
 
 ## Owns
 Per-user voice phrase model training (CPU; GPU via Local Inference).
 
 ## Public Interface
-TrainingApi
+TrainingApi: the Ktor routes of the six training operations plus `GET /health`, installed with `TrainingApi.install(app)`. The entry point is `dev.breaker.server.training.TrainingServerKt` (`main`).
 
 ## Depends On
 - server (registered in modules.toml)
+- shared_api_contracts (registered in modules.toml): the training types and `training/TrainingContract` limits and header names
 
 ## Does Not Own
 - Sample recording (android/training-client)
 - Model hosting (web-fe)
+- The token store (sync-api); this module only asks its internal check routes.
 
 ## Test Locations
-- Unit (Python): `tests/unit/server/training/`, created with the module's first code. Run: `python3 -m unittest discover -s tests/unit/server/training`
+- Unit (Kotlin): `server/modules/training/src/test/kotlin/`. Run: `./gradlew :server:modules:training:test`
 - Contract: `tests/contract/test_training_contract.py`. Run: `python3 -m unittest discover -s tests/contract -t tests/contract -p test_training_contract.py`
 - Every run must report more than 0 tests. A mistyped path or pattern runs nothing and still prints OK.
 
@@ -77,3 +124,7 @@ agents, not required: an outside contributor may write the code themselves
 
 ## Known Gotchas
 - CPU default; GPU via Local Inference only if the model size requires it (confirm in Phase 13).
+- One model per account. A newer done job replaces it, so an older done job's download answers 404 (ADR-057).
+- The rate-limit numbers are defaults, not measured (ADR-041 asks for a measurement).
+- Account delete in sync-api (F33) does not reach this service yet: a deleted account's samples and model stay until a follow-up wires it.
+- The store and `TrainingWorker` read no wall clock; the only clock is the rate limiter's, injected for tests.

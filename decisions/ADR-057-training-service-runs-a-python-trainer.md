@@ -1,0 +1,40 @@
+# ADR-057: The training service is Kotlin/Ktor and runs the trainer as a Python child process in the same image
+
+**Status:** proposed
+**Date:** 2026-12-06
+
+Read with ADR-017 (server language), ADR-051 (per-user phrase training), ADR-041 (rate limits) and the training card `server/modules/training/AGENTS.md`.
+
+## Context
+
+ADR-017 makes Breaker's HTTP services Kotlin on the JVM with Ktor. For `training` it says the language "is decided when that phase starts: model-training tooling may need Python".
+
+ADR-051 D has the server train a per-user keyword model on the CPU. The phone installs that model as its own keyword model. It is unpacked with the keyword model's extraction profile (`android/modules/stt-ondevice`, `ExtractionProfiles` KEYWORD), so it has to be the same kind of model as the shipped `kws-gigaspeech-3m`: a streaming zipformer transducer. That means four files with fixed names (encoder, decoder, joiner, tokens.txt), each one folder deep in a tar inside bzip2, and a token table that covers the fixed phrases. The phone writes its own keywords file, so changing only thresholds or boost scores on the server would never reach it.
+
+A model of that kind can only be fine-tuned with the k2-fsa toolchain (icefall recipes on PyTorch, k2 and lhotse), and that toolchain is Python. There is no JVM equivalent.
+
+The contract already exists in `shared/modules/api-contracts/openapi.yaml`: six `/v1/training/*` operations, with the Kotlin types in the api package and `training/TrainingContract`.
+
+## Decision
+
+1. **Two parts in one image.**
+   - **The Kotlin/Ktor service** (`server/modules/training`, public type `TrainingApi`) owns everything the contract names: the token check, sample storage, jobs, the model download and the deletes. The token check goes through sync-api's internal `/internal/v1/token/use|peek`, as whisper-server's does: writes use, reads peek, and an agent token is refused with 403. Samples and models are stored per account in one SQLite file.
+   - **The trainer** is a separate program the service runs as a child process: `<trainer> <input-folder> <output-file>`. The input folder holds `wake/` and `send/` with the usable clips. The output is the model archive. The trainer's output and error streams are discarded. A run that exits non-zero, writes nothing or passes its time limit (`BREAKER_TRAINING_TRAINER_TIMEOUT_S`, default 3600 s) is killed if needed and ends the job as `training_error`. The trainer is a Python program (k2-fsa/icefall fine-tune, ONNX export, int8 quantisation) added under `server/modules/training/trainer/` in a later step, with every Python dependency pinned and read with a date. Until then, or when `BREAKER_TRAINING_TRAINER` is unset, every job with enough samples ends as `training_error`.
+2. **The service checks every archive before publishing it**, against the phone's rules: a bzip2 tar read to its end, at most 32 MiB decompressed and 32 entries, no links, safe names, the four model files one folder deep with content and together at most 8 MiB, and a token table holding every token of the fixed phrases. An archive that fails ends the job as `training_error` and is never offered for download. The phone still checks the sha256, the size and the extraction itself (T21, root rule 7).
+3. **Sample format.** A sample that is not a 16 kHz mono 16-bit PCM WAV is accepted at upload (the contract's 400 names only the kind, the id and an empty body). It is skipped when a job runs, so it counts toward `too_few_samples` (fewer than 10 usable clips of either phrase).
+4. **Retention.** Samples are kept until the user deletes them (`DELETE /v1/training/samples`), so a retrain works without new recordings. There is one current model per account, from its newest done job. A newer done job replaces it, and the delete removes it. An older done job then answers 404 for its model, as the contract says for a deleted model. Deleting the samples makes a queued job fail as `too_few_samples` at once, and a running job end that way when it finishes, so no job reports done with a model built from deleted samples. This sets the sample window that ADR-051 J left open.
+5. **Rate limits** (ADR-041 shape): a fixed 60 s window per account per route group, with 429, `Retry-After` from 1 to 3600 and a fixed body. The defaults are upload 60, job start 10, reads (status and download) 120, and deletes 10. They are on by default; `BREAKER_TRAINING_RATE_LIMITS=off` switches them off. The numbers are about three times one training round of the phone (up to 40 uploads, one start, polls), not a measurement.
+6. **CPU only.** No GPU path and no Local Inference registration until a measurement shows one is needed and the owner approves it (ADR-051 J, section 13).
+
+## Reasons
+
+- The phone can only install a zipformer keyword model of the shipped kind, and only the Python k2-fsa toolchain can train one.
+- Keeping the HTTP side in Kotlin keeps ADR-017's one language, one build and one set of contract types for everything a client talks to. Python is confined to one child process with a narrow interface: two paths in, an exit code out.
+- A child process can be killed on a time limit or on shutdown without affecting the service. Its printed output never reaches the service's log (F32).
+- Checking the archive on the server means a broken trainer shows up as `training_error` on the phone, not as a download the phone refuses.
+
+## Consequences
+
+Rules in: a Kotlin/Ktor training service that implements the six contract operations; a Python trainer run only as a child process in the same image; an archive check on the server before anything is published; samples kept until the user deletes them; per-account rate limits with an off switch; CPU only.
+
+Rules out: a second HTTP server in Python; the trainer reading the database or the network; publishing an archive the service has not checked; a GPU path before the owner approves one; a sample retention window set by the server.
