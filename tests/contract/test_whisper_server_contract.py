@@ -748,6 +748,95 @@ class ServerModulesWhisperServerContractTest(contract_support.ModuleContractTest
             "the placeholder message, got %r" % (problems,)
         )
 
+    def _purge_launch_problems(self, source_text):
+        """Empty list == main runs the purge loop as a child of the worker job.
+
+        The finished-row purge (PurgeLoop) must really run: main binds it with
+        `val <id> = buildPurgeLoop(` and starts `<scope>.launch(<job>) { <id>.run() }`, with
+        `<job>` the worker job main passes to blockUntilShutdown. As a child of the worker job it
+        is stopped by the shutdown that cancels and joins that job.
+        Reads the comment-scanned source, like the other main pins.
+        """
+        problems = []
+        code = _scan_kotlin(source_text, keep_strings=False)
+        main_decl = re.search(r"(?m)^fun\s+main\s*\(", code)
+        if not main_decl:
+            return ["the main source has no top-level fun main("]
+        brace = code.find("{", main_decl.end())
+        body = code[brace + 1:_close_of(code, brace)]
+
+        built = re.findall(r"(?m)^[ \t]*val\s+(\w+)\s*=\s*buildPurgeLoop\s*\(", body)
+        if not built:
+            problems.append("main does not build its purge loop with `val <id> = buildPurgeLoop(`")
+            return problems
+
+        tail = body.rstrip()
+        seam_job = None
+        if tail.endswith(")"):
+            close_idx = len(tail) - 1
+            open_idx = _open_of(tail, close_idx)
+            parts = _top_level_args(tail[open_idx + 1:close_idx])
+            if len(parts) == 1:
+                seam_job = parts[0].strip()
+        # The purge must be a child of that worker job: `<scope>.launch(<job>) { <id>.run() }`.
+        children = []
+        for m in re.finditer(r"[\w.]+\.launch\s*\(\s*(\w+)\s*\)\s*\{", body):
+            open_idx = m.end() - 1
+            children.append((m.group(1), body[open_idx + 1:_close_of(body, open_idx)]))
+        runs = [
+            block for parent, block in children
+            if parent == seam_job and any(r in built for r in re.findall(r"\b(\w+)\.run\s*\(\s*\)", block))
+        ]
+        if not runs:
+            problems.append(
+                "main starts no `<scope>.launch(%s) { %s.run() }`: the purge loop never runs as a "
+                "child of the worker job" % (seam_job, built[0])
+            )
+        return problems
+
+    def test_the_real_main_runs_the_purge_loop_in_the_worker_job(self):
+        """Green on the tip: main builds the purge loop and runs it inside the worker job."""
+        problems = self._purge_launch_problems(self._real_source())
+        assert problems == [], (
+            "whisper-server contract: main must run the purge loop inside the worker job, "
+            "got %r" % (problems,)
+        )
+
+    def test_a_main_that_never_runs_the_purge_loop_fails_the_purge_check(self):
+        """Removing only the purge loop's run call is reported."""
+        real_source = self._real_source()
+        sample = real_source.replace("workerScope.launch(workerJob) { purgeLoop.run() }", "", 1)
+        assert sample != real_source, "the no-purge sample must differ from the real source"
+        problems = self._purge_launch_problems(sample)
+        assert any("the purge loop never runs" in p for p in problems), (
+            "whisper-server contract: a main that never runs the purge loop must be reported, "
+            "got %r" % (problems,)
+        )
+
+    def test_a_purge_loop_outside_the_worker_job_fails_the_purge_check(self):
+        """A purge launched with no parent (not a child of the worker job) is reported."""
+        real_source = self._real_source()
+        sample = real_source.replace(
+            "workerScope.launch(workerJob) { purgeLoop.run() }", "workerScope.launch { purgeLoop.run() }", 1
+        )
+        assert sample != real_source, "the orphan-purge sample must differ from the real source"
+        problems = self._purge_launch_problems(sample)
+        assert any("child of the worker job" in p for p in problems), (
+            "whisper-server contract: a purge that is not a child of the worker job must be "
+            "reported, got %r" % (problems,)
+        )
+
+    def test_a_main_that_never_builds_the_purge_loop_fails_the_purge_check(self):
+        """Renaming the builder call is reported: only buildPurgeLoop wires the real purge."""
+        real_source = self._real_source()
+        sample = real_source.replace("= buildPurgeLoop(", "= PurgeLoop(", 1)
+        assert sample != real_source, "the no-build sample must differ from the real source"
+        problems = self._purge_launch_problems(sample)
+        assert problems == ["main does not build its purge loop with `val <id> = buildPurgeLoop(`"], (
+            "whisper-server contract: a main that does not build the purge loop must be "
+            "reported, got %r" % (problems,)
+        )
+
     def test_the_real_main_starts_the_worker_in_the_launch_block(self):
         """Green on the tip: the launch block that binds the worker job calls worker.run()."""
         problems = self._launch_body_problems(self._real_source())

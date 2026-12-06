@@ -197,7 +197,12 @@ paths:
                 error: "unauthorized"
                 message: "Invalid or missing token"
         "404":
-          description: Job not found — the job_id is unknown, non-numeric, or its result has passed its TTL
+          description: >-
+            Job not found — the job_id is unknown, non-numeric, or the job finished (done or
+            failed) and its result window (BREAKER_WHISPER_RESULT_TTL_S, default 600 s) has
+            passed. A done job answers 404 from the end of its window; a purge that runs every
+            60 s deletes every finished row past its window, so a failed job answers 404 too, at
+            most about 60 s after its window ends.
           content:
             application/json:
               schema:

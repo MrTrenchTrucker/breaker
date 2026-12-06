@@ -52,4 +52,7 @@ internal object JobSql {
     // the 10-minute window while PURGE_EXPIRED keeps its 24h schedule untouched.
     const val PURGE_TTL =
         "UPDATE jobs SET result = NULL WHERE status = ? AND result IS NOT NULL AND finished_at_ms <= ?"
+
+    // The finished-row purge: a done or failed row past the result window is deleted whole.
+    const val DELETE_FINISHED = "DELETE FROM jobs WHERE status IN (?, ?) AND finished_at_ms <= ?"
 }

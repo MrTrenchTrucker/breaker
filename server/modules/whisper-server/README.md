@@ -13,10 +13,17 @@ Full module card, including how to run its tests: `AGENTS.md` in this folder.
 `POST /v1/audio/transcriptions` takes a multipart `file` (the audio), the only required part. Optional `model` and `language` parts are accepted and ignored for now. The upload is capped at 25 MiB; over that is refused. It answers `202 { job_id, status: "queued" }` and wakes the worker. `GET /v1/jobs/{job_id}` answers the job's status and, once done, its result. A done result is
 idempotently re-fetchable for a short TTL after completion (default 10 minutes,
 `BREAKER_WHISPER_RESULT_TTL_S`, an upper bound of 86400 s = 24 h): every GET inside that window returns the same `done` result. After
-the window a store purge erases the result and a GET returns `404` reason `unknown or expired` — an
-unknown id gives the same `404`. Audio is erased on completion (ADR-010), unchanged.
+the window the result is erased and a GET returns `404` reason `unknown or expired` — an
+unknown id gives the same `404`. A purge runs at start and every 60 s and deletes every finished job
+row (done or failed) past its window, so a failed job also answers `404` once its window has passed
+and the purge has run, and nothing piles up in the job store. Audio is erased on completion (ADR-010), unchanged.
 
 The `model` part is optional and ignored - the configured downstream model serves every job today; per-request model selection is a later schema change. These routes require a caller session token in the `Authorization: Bearer` header; a missing, not-live, unavailable, or foreign-scheme token is refused with one plain 401, and each job is owned by the account the token resolves to.
+
+**Service key.** The key whisper-server shows sync-api comes from exactly one of
+`BREAKER_WHISPER_SYNC_API_SERVICE_KEY` (the key) or `BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE` (the
+path of the key file sync-api makes; it must be owner-only and hold one well-formed key). It is read
+once at start, so restart whisper-server after a key rotation.
 
 **Token check (built).** Jobs are owned by the account of the caller's session token, and a missing, unknown, revoked or expired token is refused with one plain 401 and nothing enqueued. The module asks sync-api over HTTP whether the presented token is live (`ARCHITECTURE.md` R31, ADR-015): the enqueue moves the token's expiry via `use`, polls and the result fetch use the read-only `peek` check, and when sync-api cannot be reached the request is refused with a plain 503 (fail closed) and nothing is enqueued.
 
