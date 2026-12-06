@@ -24,6 +24,13 @@ ROOT = os.path.normpath(os.path.join(
 ))
 
 SERVICES = ('sync-api', 'whisper-server', 'web-fe')
+# Recipes whose guards live with their own module, not here. The training image carries a
+# Python trainer beside the JVM service, so the JVM guards above do not fit it; its guards
+# are tests/unit/server/training/test_training_image.py (ADR-057). This file only checks
+# that its two recipe files exist and that nothing else sits in images/.
+GUARDED_ELSEWHERE = {
+    'training': 'tests/unit/server/training/test_training_image.py',
+}
 JVM_SERVICES = ('sync-api', 'whisper-server')
 
 # The module directory of each service, and the recipe assets that belong to it.
@@ -541,11 +548,19 @@ class ImageRecipesTest(unittest.TestCase):
         if os.path.isdir(images_root):
             for name in sorted(os.listdir(images_root)):
                 path = os.path.join(images_root, name)
-                if os.path.isdir(path) and name not in SERVICES:
+                if os.path.isdir(path) and name not in SERVICES and name not in GUARDED_ELSEWHERE:
                     problems.append('unexpected image dir ' + name)
-                if os.path.isfile(path) and name not in SERVICES:
+                if os.path.isfile(path) and name not in SERVICES and name not in GUARDED_ELSEWHERE:
                     problems.append('unexpected file ' + name)
         self.assertEqual([], problems, 'image recipe set: %r' % (problems,))
+
+    def test_each_recipe_guarded_elsewhere_exists_with_its_guards(self):
+        problems = []
+        for service, guards in sorted(GUARDED_ELSEWHERE.items()):
+            for rel in _recipe_files(service) + [guards]:
+                if not os.path.isfile(os.path.join(ROOT, rel)):
+                    problems.append('missing ' + rel)
+        self.assertEqual([], problems, 'recipes guarded elsewhere: %r' % (problems,))
 
     def test_every_recipe_reads_as_one_ascii_text(self):
         problems = []
