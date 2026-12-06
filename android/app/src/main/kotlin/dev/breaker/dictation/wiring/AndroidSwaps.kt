@@ -3,6 +3,7 @@ package dev.breaker.dictation.wiring
 import android.content.Context
 import android.hardware.SensorManager
 import android.media.AudioManager
+import android.net.ConnectivityManager
 import android.os.Build
 import dev.breaker.dictation.audio.AndroidMicSource
 import dev.breaker.dictation.audio.MicReleaseWatcher
@@ -20,6 +21,14 @@ import dev.breaker.dictation.gesture.ShakePort
 
 /** The committer that puts dictated text into the focused field, made once per process from the application context. */
 fun appTextCommitter(context: Context): TextCommitter = CommitServices.create(context)
+
+/**
+ * Whether the phone's active network is metered now (mobile data, or a network the user marked metered), read
+ * each time it is asked (issue #718). No reading, or no network, counts as metered. Needs ACCESS_NETWORK_STATE.
+ */
+fun appMeteredNow(context: Context): () -> Boolean = {
+    context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered ?: true
+}
 
 /** The microphone the capture reads: the real one over the phone's recording inputs. */
 fun appMicSource(audioManager: AudioManager): MicSource = AndroidMicSource.create(audioManager)
