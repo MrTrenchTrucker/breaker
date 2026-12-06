@@ -110,6 +110,11 @@
      "item": "unseal results sealed to the account (unsealAndReencrypt)",
      "status": "DONE",
      "evidence": "android/modules/crypto/src/main/kotlin/dev/breaker/dictation/crypto/AccountKeyServiceImpl.kt:174; android/modules/crypto/src/test/kotlin/dev/breaker/dictation/crypto/AccountKeyUnsealTest.kt:25-411"
+    },
+    {
+     "item": "the sync records' key port at key_version 1 or higher (RecordKeysImpl: seal, open, reseal, convertSealed)",
+     "status": "DONE",
+     "evidence": "android/modules/crypto/src/main/kotlin/dev/breaker/dictation/crypto/RecordKeysImpl.kt; android/modules/crypto/src/test/kotlin/dev/breaker/dictation/crypto/RecordKeysImplTest.kt, RecordKeysResealTest.kt"
     }
    ]
   },
