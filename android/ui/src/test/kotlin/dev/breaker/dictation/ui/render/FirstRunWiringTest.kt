@@ -88,7 +88,7 @@ private fun handlerProblemsIn(text: String): List<String> {
 private fun controllerProblemsIn(text: String): List<String> {
     val body = entryOf(text)?.body ?: return listOf(MISSING)
     val build = Regex(
-        """\bval\s+controller\s*=\s*FirstRunController\(\s*handler\s*,\s*modelReady\s*,\s*downloadLine\s*,\s*onDownloadModel\s*,\s*onFinished\s*,\s*onDownloadModelId\s*=\s*downloadIdFn\s*,\s*models\s*=\s*models\s*\)""" + LINE_END,
+        """\bval\s+controller\s*=\s*FirstRunController\(\s*handler\s*,\s*modelReady\s*,\s*downloadLine\s*,\s*onDownloadModel\s*,\s*onFinished\s*,\s*onDownloadModelId\s*=\s*downloadIdFn\s*,\s*models\s*=\s*models\s*,\s*onLater\s*=\s*onLater\s*\)""" + LINE_END,
     )
     val once = build.findAll(body).count() == 1 && times(body, "FirstRunController(") == 1
     return if (once) emptyList() else listOf("the controller is not built from the handler and the providers")

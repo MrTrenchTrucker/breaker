@@ -72,7 +72,7 @@ internal class FirstRunHostView(
         } else {
             val builder = PageBuilder(context, theme)
             val content: View = if (shown.page == FirstRunPage.DOWNLOAD) {
-                val page = builder.downloadPage(shown, this::downloadTap, this::downloadModelTap)
+                val page = builder.downloadPage(shown, this::downloadTap, this::downloadModelTap, this::laterTap)
                 if (page.hasBar) download = page
                 page.root
             } else {
@@ -123,6 +123,11 @@ internal class FirstRunHostView(
     private fun downloadModelTap(id: String) {
         controller.tapModel(id)
         draw()
+    }
+
+    /** Ends the first run without the model; the app's own answer replaces this view. */
+    private fun laterTap() {
+        controller.later()
     }
 
     override fun onAttachedToWindow() {

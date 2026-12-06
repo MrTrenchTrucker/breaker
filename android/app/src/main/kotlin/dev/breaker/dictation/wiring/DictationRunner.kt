@@ -76,6 +76,8 @@ class DictationRunner(
     private val capture: ReportingMicSource?,
     private val takeStart: TakeStartRecorder? = null,
 ) {
+    /** True in Auto mode with no phone model to take over; a failed take then says so (issue #718). */
+    internal val noPhoneModel = AtomicReference<() -> Boolean> { false }
     private val session = AtomicReference(DictationSession())
     private val lastTranscription = AtomicReference<Transcription?>(null)
     private val sendInFlight = AtomicBoolean(false)
@@ -154,7 +156,7 @@ class DictationRunner(
                 if (!session.compareAndSet(current, result.session.cancel())) return endedElsewhere()
                 lastTranscription.set(null)
                 takeStart?.clear()
-                FinishResult.Failed(result.detail ?: RunnerSentences.NOTHING_HEARD)
+                FinishResult.Failed(failureLine(result.detail, result.error, try { noPhoneModel.get()() } catch (e: Exception) { false }))
             }
         }
     }

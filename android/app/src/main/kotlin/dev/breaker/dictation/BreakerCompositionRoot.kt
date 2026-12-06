@@ -251,6 +251,8 @@ class BreakerCompositionRoot(
 
     /** Takes a device failure, with the fallback that the take end runs. Set by the tile host. */
     var onDeviceFailure: ((() -> Unit) -> Unit)? = null
+    /** True in Auto mode with no phone model to take over (issue #718). Set by the tile host. */
+    var noPhoneModelHint: (() -> Boolean)? = null
     /** The spoken-send slot, bound to the phrase handler by the tile host. */ val phraseSlot: PhraseSlot = PhraseSlot()
 
     /** The dictation parts, built on first use. */
@@ -274,6 +276,7 @@ class BreakerCompositionRoot(
             levelSink = LevelSink { level -> levelSink?.publish(level) },
             onDeviceFailure = { fallback -> onDeviceFailure?.invoke(fallback) ?: fallback() },
             phrase = phraseSlot,
+            noPhoneModel = { noPhoneModelHint?.invoke() == true },
         )
     }
 }

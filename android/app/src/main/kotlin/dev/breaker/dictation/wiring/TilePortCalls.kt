@@ -19,12 +19,14 @@ internal class TilePortCalls(
         }
 
 
-    fun isModelReady(): Boolean =
+    /** The sentence a refused begin shows, or null when a take may begin; a gate that throws refuses with the model sentence. */
+    fun refusal(): String? =
         try {
-            modelReady.isReady()
+            modelReady.refusal()
         } catch (e: Exception) {
-            false
+            ModelSentences.NO_MODEL
         }
+
 
 
     /** True when [block] was handed to the background; a background that refuses is not an exception here. */

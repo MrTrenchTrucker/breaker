@@ -62,6 +62,8 @@ class DictationComponent(
     private val onDeviceFailure: ((() -> Unit) -> Unit)? = null,
     /** The spoken-send slot: its word stream is offered each microphone frame, and each end of a take stops its detector. */
     private val phrase: PhraseSlot = PhraseSlot(),
+    /** True in Auto mode with no phone model to take over; the runner adds it to a failed take's line. */
+    private val noPhoneModel: () -> Boolean = { false },
 ) : AutoCloseable {
 
     private val runnerHolder = AtomicReference<DictationRunner?>(null)
@@ -131,6 +133,7 @@ class DictationComponent(
                 override fun clear() { TakeStartAnchor.clear() }
             },
         )
+        built.noPhoneModel.set(noPhoneModel)
         runnerHolder.set(built)
         runner = built
         controller.setEndedListener { runnerHolder.get()?.onServiceEnded(); phrase.onTakeEnded() }
