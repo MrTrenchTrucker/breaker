@@ -441,7 +441,7 @@ class ReaderClosedGrammarTest(unittest.TestCase):
         # the specific counts the contract promises
         job = [d for d in parse_kotlin_file(JOB_KT)["data_classes"] if d[0] == "Job"][0]
         self.assertEqual({f[0] for f in job[1]},
-                         {"status", "result", "error"},
-                         "Job must expose exactly status, result, error")
+                         {"status", "result", "error", "queuePosition"},
+                         "Job must expose exactly status, result, error, queuePosition")
         self.assertTrue(any("FAILED" in r and "error" in r for r in job[2]),
                         "Job's init must carry the failed<->error both-way rule")

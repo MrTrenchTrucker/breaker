@@ -10,7 +10,14 @@ internal class JobStore(
     private val db: SqliteDatabase,
     private val clock: Clock = Clock.systemUTC(),
     private val resultTtlMs: Long = JobPolicy.RESULT_WINDOW_MS,
+    private val maxProcessing: Int = 1,
 ) : JobStoreOps {
+    init {
+        require(maxProcessing in 1..MAX_PROCESSING_LIMIT) {
+            "whisper-server: the room for processing jobs must be 1..$MAX_PROCESSING_LIMIT, was $maxProcessing"
+        }
+    }
+
     private class State(val status: JobStatus, val attempts: Int)
 
     // cleared tells the caller, after the transaction, whether a result was removed.
@@ -36,12 +43,15 @@ internal class JobStore(
     override suspend fun claimNext(): ClaimedJob? {
         val nowMs = clock.millis()
         return db.transaction<ClaimedJob?> { connection ->
-            // One processing row blocks every claim: this is what keeps a second
-            // worker from running a second job at the same time.
-            if (existsWithStatus(connection, JobStatus.PROCESSING)) {
+            // The count and the claim share one write-locked transaction, so no number of loops
+            // (or processes) can push the processing rows past maxProcessing (ADR-052). With the
+            // default room of one, one processing row blocks every claim, as it always has.
+            if (countWithStatus(connection, JobStatus.PROCESSING) >= maxProcessing) {
                 null
             } else {
-                val id = readOldestQueuedId(connection)
+                // Never two jobs of one account at once: a busy account's queued jobs are skipped,
+                // so each account's jobs still start in the order they were sent.
+                val id = readOldestClaimableId(connection)
                 if (id == null) null else startAttempt(connection, id, nowMs)
             }
         }
@@ -175,7 +185,10 @@ internal class JobStore(
 
     private fun answerFor(connection: Connection, jobId: Long, rows: ResultSet, nowMs: Long): FetchOutcome {
         val status = JobStatus.fromDb(rows.getString(1))
-        if (status == JobStatus.QUEUED || status == JobStatus.PROCESSING) {
+        if (status == JobStatus.QUEUED) {
+            return FetchOutcome(JobPoll.Pending(status, 1 + countQueuedBefore(connection, jobId)), false)
+        }
+        if (status == JobStatus.PROCESSING) {
             return FetchOutcome(JobPoll.Pending(status), false)
         }
         if (status == JobStatus.FAILED) {
@@ -242,16 +255,30 @@ internal class JobStore(
         }
     }
 
-    private fun existsWithStatus(connection: Connection, status: JobStatus): Boolean =
-        connection.prepareStatement(JobSql.SELECT_ANY_WITH_STATUS).use { statement ->
+    private fun countWithStatus(connection: Connection, status: JobStatus): Int =
+        connection.prepareStatement(JobSql.COUNT_WITH_STATUS).use { statement ->
             statement.setString(1, status.dbValue)
-            statement.executeQuery().use { rows -> rows.next() }
+            statement.executeQuery().use { rows ->
+                check(rows.next()) { "whisper-server: the count of jobs could not be read" }
+                rows.getInt(1)
+            }
         }
 
-    private fun readOldestQueuedId(connection: Connection): Long? =
-        connection.prepareStatement(JobSql.SELECT_OLDEST_ID_WITH_STATUS).use { statement ->
+    private fun readOldestClaimableId(connection: Connection): Long? =
+        connection.prepareStatement(JobSql.SELECT_OLDEST_CLAIMABLE_ID).use { statement ->
             statement.setString(1, JobStatus.QUEUED.dbValue)
+            statement.setString(2, JobStatus.PROCESSING.dbValue)
             statement.executeQuery().use { rows -> if (rows.next()) rows.getLong(1) else null }
+        }
+
+    private fun countQueuedBefore(connection: Connection, jobId: Long): Int =
+        connection.prepareStatement(JobSql.COUNT_QUEUED_BEFORE).use { statement ->
+            statement.setString(1, JobStatus.QUEUED.dbValue)
+            statement.setLong(2, jobId)
+            statement.executeQuery().use { rows ->
+                check(rows.next()) { "whisper-server: the queue position could not be read" }
+                rows.getInt(1)
+            }
         }
 
     private fun readState(connection: Connection, jobId: Long): State? =
@@ -306,7 +333,10 @@ internal class JobStore(
         return if (rows.wasNull()) null else Instant.ofEpochMilli(millis)
     }
 
-    private companion object {
-        const val INTERRUPTED_ERROR = "the service call was interrupted by a restart and no retries are left"
+    companion object {
+        /** The most jobs that may be processing at once (BREAKER_WHISPER_WORKERS, ADR-052). */
+        const val MAX_PROCESSING_LIMIT: Int = 16
+
+        private const val INTERRUPTED_ERROR = "the service call was interrupted by a restart and no retries are left"
     }
 }

@@ -125,7 +125,9 @@ admins.
       assign other admins.
 - F23. **FIFO transcription queue:** the server queues transcription jobs
       first-in-first-out — concurrent requests never hammer the CPU Whisper
-      pipeline; one job at a time, order preserved, restart-safe.
+      pipeline; one job at a time by default; an admin may allow up to N;
+      never two jobs of one account at once; order preserved, restart-safe
+      (ADR-052, proposed).
 - F24. **Encryption by default:** transcriptions are encrypted at rest with a
       per-user key; the server stores ciphertext only and cannot read any
       user's notes in plaintext.
@@ -382,12 +384,16 @@ plain-text output, structured/JSON mode off) → formatted text.
 **FIFO transcription queue (F23):** the transcription service is CPU-bound, so
 concurrent requests would contend. A queue serializes jobs:
 1. `POST /v1/audio/transcriptions` → enqueue → `{ job_id, status: "queued" }`.
-2. A single worker processes one job at a time (strict FIFO, fair across users),
-   calling the existing CPU Whisper pipeline.
-3. `GET /v1/jobs/{job_id}` → `{ status: queued|processing|done|failed, result }`.
+2. By default a single worker processes one job at a time (strict FIFO, fair
+   across users), calling the existing CPU Whisper pipeline. An admin may allow
+   up to N jobs at once (`BREAKER_WHISPER_WORKERS`, 1 to 16) for a downstream
+   with more capacity; never two jobs of one account at once, so each account's
+   jobs still start in order (ADR-052, proposed).
+3. `GET /v1/jobs/{job_id}` → `{ status: queued|processing|done|failed, result }`;
+   a queued job also carries `queue_position` (1 = next).
 4. The Android client polls until `done`, then commits the text.
 Jobs are persisted (SQLite) so a server restart doesn't lose queued audio. No
-priority in v1 — strict FIFO. Timeouts + failure states surface in the app
+priority in v1 — strict FIFO with one worker. Timeouts + failure states surface in the app
 ("queued…", "transcribing…").
 
 **Retry + audio lifecycle (F28):** a failed transcription job auto-retries

@@ -1,8 +1,10 @@
 package dev.breaker.server.whisper.worker
 
 /**
- * The seam to the configured transcription service. The worker calls it for one job at a
- * time, so an implementation never has to expect two calls in parallel from one worker.
+ * The seam to the configured transcription service. With the default of one worker loop it is
+ * called for one job at a time; with BREAKER_WHISPER_WORKERS above 1 (ADR-052) up to that many
+ * calls, each for a different account's job, may be open at once, so an implementation must be
+ * safe for parallel calls (HttpTranscriptionForwarder keeps no per-call state on the instance).
  */
 fun interface TranscriptionForwarder {
     suspend fun forward(request: ForwardRequest): ForwardOutcome

@@ -165,7 +165,7 @@ internal class TranscriptionFormatRouteTest {
             val id = store.enqueue(1L, JobFixtures.audio(1))
             val response = client.poll(id, format = "srt")
             assertEquals("whisper-server: a queued job answers 200", 200, response.status.value)
-            assertEquals("whisper-server: a queued job keeps its json status body", """{"status":"queued","result":null}""", response.bodyAsText())
+            assertEquals("whisper-server: a queued job keeps its json status body", """{"status":"queued","result":null,"queue_position":1}""", response.bodyAsText())
             assertEquals("whisper-server: a queued job keeps the json content type", "application/json", response.headers[HttpHeaders.ContentType])
         }
     }

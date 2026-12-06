@@ -3820,6 +3820,15 @@ components:
             This is the contract's failure-reason field: whisper-server
             surfaces failures as failed with a clear error, and the
             stt-server client reads it into SttResult.failure.
+        queue_position:
+          type: integer
+          minimum: 1
+          description: >-
+            The job's place in the queue while status is "queued": 1 is next,
+            counted over the queued jobs of every account created before it.
+            Present only while the job is queued (ADR-052). With more than
+            one worker it is a place in line, not a promise of when the job
+            starts.
     TranscriptionResult:
       type: object
       required:

@@ -122,7 +122,7 @@ internal fun buildJobStore(
     db: SqliteDatabase,
     config: WhisperConfig,
     clock: Clock = Clock.systemUTC(),
-): JobStore = JobStore(db, clock, resultTtlMs = config.resultTtlSeconds * 1000L)
+): JobStore = JobStore(db, clock, resultTtlMs = config.resultTtlSeconds * 1000L, maxProcessing = config.workers)
 
 /** Blocks the calling thread until the worker job is cancelled, so main does not return while the service is up. */
 internal fun blockUntilShutdown(workerJob: Job) {
@@ -152,7 +152,7 @@ fun main() {
             wordTimestamps = config.wordTimestamps,
         )
     )
-    val worker = QueueWorker(store, forwarder)
+    val worker = QueueWorker(store, forwarder, workers = config.workers)
     val api = buildTranscriptionApi(store, worker::wake, config, System::nanoTime)
 
     val workerScope = CoroutineScope(Dispatchers.Default + SupervisorJob())

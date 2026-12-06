@@ -45,7 +45,9 @@
   login; the **first account registered is admin by default**; admins can assign
   other admins.
 - **F23** **FIFO transcription queue:** the server queues transcription jobs
-  first-in-first-out — one job at a time, order preserved, restart-safe.
+  first-in-first-out — one job at a time by default; an admin may allow up to
+  N (`BREAKER_WHISPER_WORKERS`, at most 16); never two jobs of one account at
+  once, each account's order preserved, restart-safe (ADR-052, proposed).
 - **F24** **Encryption by default:** transcriptions are encrypted at rest with a
   per-user key; the server stores ciphertext only and cannot read any user's
   notes in plaintext.
