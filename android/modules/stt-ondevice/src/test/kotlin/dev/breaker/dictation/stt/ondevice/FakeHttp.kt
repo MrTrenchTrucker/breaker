@@ -157,7 +157,10 @@ internal fun reply(
     location: String? = null,
     contentLength: Long = -1L,
     contentType: String? = "application/octet-stream",
-): HttpReply = HttpReply(status, location, contentType, contentLength, body)
+    contentRange: String? = null,
+    etag: String? = null,
+    lastModified: String? = null,
+): HttpReply = HttpReply(status, location, contentType, contentLength, body, contentRange, etag, lastModified)
 
 /** A 200 whose body is [bytes]; the length is declared unless [declare] is false. */
 internal fun okBytes(bytes: ByteArray, declare: Boolean = true): HttpReply =
@@ -269,7 +272,8 @@ internal fun fetcherOf(
     clock: FakeClock = FakeClock(),
     openOutput: (File) -> OutputStream = { FileOutputStream(it) },
     usableSpace: (File) -> Long = { Long.MAX_VALUE },
-): HttpModelFetcher = HttpModelFetcher(limits, cancelled, opener, { clock.now }, openOutput, usableSpace)
+    openAppend: (File) -> OutputStream = { FileOutputStream(it, true) },
+): HttpModelFetcher = HttpModelFetcher(limits, cancelled, opener, { clock.now }, openOutput, usableSpace, openAppend)
 
 /** The outcome of one fetch call: a result, or the exception it threw. An Error is never caught here. */
 internal class Attempt(val result: ModelFetcher.Result?, val thrown: Exception?) {

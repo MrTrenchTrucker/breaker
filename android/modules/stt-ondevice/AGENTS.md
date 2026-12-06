@@ -159,7 +159,8 @@ argument of `ModelLoader`; the default there is still `UnavailableRecognizerFact
   (`release-assets.githubusercontent.com`) and nowhere else. An address with user-info or a port
   other than 443 is refused. Redirects (301, 302, 303, 307, 308) are followed by hand, at most 5. No
   credentials and no cookies are sent: the request carries only fixed `Accept`, `Accept-Encoding`
-  and `User-Agent` headers.
+  and `User-Agent` headers, and a resumed request adds `Range` and `If-Range` on every hop (see the
+  resume bullet below).
 - How much and how long: the body is capped at the registry size plus one MiB (the registry gives
   the size to the nearest whole MiB). A declared length above
   the cap fails before one byte is read, and a body that grows past the cap is cut off. Connect
@@ -169,8 +170,28 @@ argument of `ModelLoader`; the default there is still `UnavailableRecognizerFact
 - A network problem is a failure result with a short reason that never carries an address, path or
   query. The installer sends that reason to the debug sink only; the user sees one fixed sentence.
   A problem writing the staging file (a full disk included) is thrown, as an `IOException`,
-  and the partial file is deleted first. A failed free-space check is raised before any byte is
+  and the partial file and its sidecar are deleted first. A failed free-space check is raised before any byte is
   written, as a `NoSpaceException`, which is also an `IOException`.
+- Resume (issue #718; built, unit-tested, not tried on a phone or against GitHub's CDN): a download
+  that breaks off on the network (a read error, a stall, a timeout, a cancel, or a body that ends
+  early) keeps `<id>.download` in staging, with a sidecar `<id>.download.meta`. The sidecar is plain
+  text: the validator (the reply's strong `ETag`, else its `Last-Modified`) and the full size. It is
+  written when the first 200 arrives, before any body byte, and only when that reply has a validator
+  and a length (and the length is the pinned size, when the entry has one). With no validator nothing
+  is kept: the partial is deleted, as before. `ResumeState.kt` reads and writes the sidecar and never
+  throws; a sidecar that does not parse is ignored, and the fetch starts from zero.
+- The next fetch of the same id continues the partial when its sidecar parses, the partial holds
+  more than nothing and less than the full size, and the full size is the pinned size. It sends
+  `Range: bytes=<n>-` and `If-Range: <validator>`. A 206 whose `Content-Range` is exactly
+  `bytes <n>-<total-1>/<total>`, with the recorded total and the pinned size, is appended. A 200
+  starts again from zero (the server ignored the range or the file changed) and writes a new sidecar.
+  Any other 206, a 416, or any other status deletes the partial and its sidecar and fails ("resume
+  refused" or "http <status>"), so the next tap starts clean. Progress counts the resumed bytes too,
+  and the total is the full size. The one-hour limit counts per fetch call, so a resumed fetch has
+  its own hour.
+- The partial and its sidecar are deleted on every other failure: the size cap, a refused address or
+  redirect, an unexpected status or content type, an empty body, a staging write failure, and an
+  unexpected exception. A complete download deletes the sidecar.
 - The fetcher never hashes. The installer's digest check is the judge of the bytes.
 
 **Unpack side:**
@@ -233,7 +254,7 @@ argument of `ModelLoader`; the default there is still `UnavailableRecognizerFact
   left by a crash changes no store answer and the model counts as installed only when that archive is
   really there. `files/` itself still holds exactly the four pinned names
   (`LocalModelStoreFourNamesTest`). Nor is the backup part of the stale-staging accounting:
-  `staleStagingBytes` (`InstallSupport.kt:49`) and `sweepStaleStaging` (`InstallSupport.kt:62`) both
+  `staleStagingBytes` and `sweepStaleStaging` (both in `InstallSupport.kt`) both
   filter on the `.download` suffix, so a backup left by a crash is neither counted by the free-space
   check nor removed by the stale-staging sweep - it holds bytes the free-space check does not see and
   does not reclaim. `delete(modelId)` removes the model directory only, so a backup survives a delete
@@ -261,8 +282,9 @@ argument of `ModelLoader`; the default there is still `UnavailableRecognizerFact
   The size is checked before the digest; no upstream list and no archive name is consulted (built, unit-tested, not tried on a phone).
   The archive is checked when it is
   installed (in staging, and again after the move). A load verifies it too, except when a stamp for the pinned model is present (see the load rules below).
-- A file that fails the check is deleted at once, never loaded, never kept, so
-  the next attempt downloads it fresh. If the delete itself fails, the refusal
+- A file that fails the check is deleted at once, with its resume sidecar, never loaded, never kept, so
+  the next attempt downloads it fresh. A partial download is never checked, moved or loaded: only a
+  complete fetch reaches the check. If the delete itself fails, the refusal
   stays: the result carries `leftOnDisk` and its fixed sentence says the file
   could not be removed.
 - A `.checksums` file left in a model folder by an earlier version is never read: it neither blocks nor helps a load and it stays on disk unused; the loader's refusal for unreadable stored checksums
@@ -375,6 +397,8 @@ it.
 ## Test Locations
 - Unit (Kotlin): `android/modules/stt-ondevice/src/test/kotlin/`, created with the module's first code. Run: `./gradlew :android:modules:stt-ondevice:test`
 - Registry pins: `RegistryTamperTest` loops `ModelRegistry.ALL` (five speech entries) and checks, per entry, that `ModelIntegrity.verify` refuses an archive that does not hash to its pin and an archive whose length is not the pinned byte size, and accepts a stand-in that matches its own pin and size; it works on a stand-in file, so no `tamper_verified` flag flips from it (built, unit-tested, not tried on a phone). The opt-in `RealArchiveTamperTest` (skipped unless `BREAKER_REAL_MODELS_DIR` names a folder that holds the real archives) loops all five speech entries, so it needs all five archives; it was run on 2026-11-13 against the four archives then listed (under the earlier pin rule, not re-run under the size and digest rule), accepted each real archive and refused a copy of it with one flipped byte, which is why `tamper_verified` is true on `small`, `tiny`, `base` and `medium` in `shared/modules/model-registry/models.yaml`; it has not been run with the `parakeet` archive, so that entry is false.
+- The resume tests are `HttpModelFetcherResumeTest` (the fetcher) and `ModelInstallerResumeTest` (the
+  sweep, the free-space figure, a resumed install and the digest refusal), with `ResumeFixtures.kt`.
 - The fetcher tests use a scripted opener and no network. One class, `JdkHttpOpenerLoopbackTest`,
   tests the real opener against a plain server on the loopback address only. Exactly one of its
   tests (the read timeout) waits on a real timer, by design: the timer is the behaviour under test.
@@ -601,10 +625,19 @@ Decided in ADR-050. Both of its build changes are in the code: this module and t
   (`Fixtures.seedExtracted`). The installer tests use the real extractor by default, so they need
   free disk space in the temp folder equal to the tiny model's written-bytes bound (80 MiB); on a
   full disk they fail with a no-space refusal, not a hang.
-- There is no resume: an interrupted download starts again from zero. A partial file named
-  `<id>.download` can stay in the staging directory after a process death; the installer sweeps every
-  such stale partial before the fetch and counts the bytes it actually frees toward the free-space
-  check, refusing NO_SPACE if they do not cover the shortfall (built, unit-tested, not tried on a phone).
+- A broken-off download resumes on the next install of the same model (see the resume bullets under
+  Download side; built, unit-tested, not tried on a phone or against GitHub's CDN). Resume needs an
+  `ETag` or `Last-Modified` validator on the reply: without one the partial is deleted and the next
+  try starts from zero. The redirect host's answers to `Range` and `If-Range` were not read from the
+  live release. A partial file named `<id>.download` can also stay in the staging directory after a
+  process death. Before the fetch the installer keeps the partial and sidecar of the model it is
+  installing when the fetcher would continue them, and sweeps every other stale partial and every
+  other sidecar; it counts the bytes it actually frees toward the free-space check, refusing NO_SPACE
+  if they do not cover the shortfall. For a kept partial the check needs only the archive bytes still
+  to come (built, unit-tested, not tried on a phone).
+- A partial whose bytes are wrong (for example a server that sent a different file under the same
+  validator) is only found by the digest check of the whole file; the installer then deletes it and
+  its sidecar, and the next try downloads from zero.
   No checksum list is staged any more (built, unit-tested, not tried on a phone).
 - The download limits and the two host sets are recommended values and are NOT measured on a
   device. The redirect host was read from the live release when the fetcher was written. If the
@@ -641,8 +674,8 @@ Decided in ADR-050. Both of its build changes are in the code: this module and t
 - The limit (30 seconds plus three times the clip length) is a recommended value, not a
   measurement. It has not been tried on a device.
 - Five source files under `src/main` are over the soft line cap of 300 lines and under the hard cap of 500:
-  `OnDeviceWordStream.kt` at 450 lines, `ModelInstaller.kt` at 355 lines, `ModelLoader.kt` at 329 lines,
-  `LocalModelStore.kt` at 331 lines and `OnDeviceSttEngine.kt` at 302 lines. None is split further for now.
+  `OnDeviceWordStream.kt` at 450 lines, `ModelInstaller.kt` at 379 lines, `ModelLoader.kt` at 329 lines,
+  `LocalModelStore.kt` at 371 lines and `OnDeviceSttEngine.kt` at 302 lines. None is split further for now. `HttpModelFetcher.kt` is at the soft cap, 300 lines; its address helpers moved to `HttpFetch.kt` and the resume record to `ResumeState.kt`.
 - The test `test_build_file_adds_exactly_one_external_dependency` (in the unpack pins) is false by
   its own name, because the build file now adds two coordinates. It is to be renamed in a later
   change.

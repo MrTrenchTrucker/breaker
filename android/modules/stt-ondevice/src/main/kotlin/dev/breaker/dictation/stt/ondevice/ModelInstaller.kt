@@ -189,6 +189,7 @@ class ModelInstaller(
         // Step 3: verify in staging
         val stagingVerdict = ModelIntegrity.verify(staged, entry.sha256, entry.sizeBytes)
         if (stagingVerdict is ModelIntegrity.Verdict.Refused) {
+            ResumeState.dropMeta(staged) // a resumed file that fails the check is never resumed again
             val removed = store.discardFailedDownload(staged)
             return refuse(
                 Refusal.DIGEST_REFUSED,

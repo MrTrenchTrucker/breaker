@@ -45,32 +45,52 @@ internal fun unpackRefusalFor(reason: ExtractionReason): Pair<ModelInstaller.Ref
             ModelInstaller.Refusal.EXTRACT_REFUSED to ModelMessages.UNPACK_REFUSED
     }
 
-/** Bytes held by stale partial downloads (`<id>.download`) directly inside [stagingDir]. */
-internal fun staleStagingBytes(stagingDir: File): Long =
+/** True for a partial download (`<id>.download`) directly in staging that is not [keep]. */
+private fun isStalePartial(file: File, keep: String?): Boolean =
+    file.isFile && file.name.endsWith(DOWNLOAD_SUFFIX) && file.name != keep
+
+/**
+ * The partial of [entry] the fetcher will continue (see [ResumeState.plan]), or null when there is
+ * none or it cannot be continued. The installer and the fetcher ask the same question, so the
+ * partial the sweep keeps is the one the fetch resumes.
+ */
+internal fun resumablePartial(stagingDir: File, entry: ModelEntry): ResumePlan? {
+    if (!LocalModelStore.isSafeName(entry.id)) return null
+    return ResumeState.plan(File(stagingDir, entry.id + DOWNLOAD_SUFFIX), entry.sizeBytes)
+}
+
+/** Bytes held by stale partial downloads (`<id>.download`) directly inside [stagingDir], except [keep]. */
+internal fun staleStagingBytes(stagingDir: File, keep: String? = null): Long =
     stagingDir.listFiles()
-        ?.filter { it.isFile && it.name.endsWith(DOWNLOAD_SUFFIX) }
+        ?.filter { isStalePartial(it, keep) }
         ?.sumOf { it.length() }
         ?: 0L
 
 /**
- * Deletes the stale partial downloads directly inside [stagingDir] and returns the BYTES actually
- * removed: each file's length is captured before its delete, and a file whose delete fails
- * contributes nothing. A failed delete is reported to [debug] (technical text only). The caller
- * re-checks the room against these bytes, so a stale file that cannot be removed never turns a
- * refusal into a pass.
+ * Deletes the stale partial downloads directly inside [stagingDir], except [keep] (the resumable
+ * partial of the model being installed), and returns the BYTES actually removed: each file's length
+ * is captured before its delete, and a file whose delete fails contributes nothing. A failed delete
+ * is reported to [debug] (technical text only). The caller re-checks the room against these bytes,
+ * so a stale file that cannot be removed never turns a refusal into a pass. Every resume sidecar
+ * (`<id>.download.meta`) except the one of [keep] goes too; sidecars are not counted as room.
  */
 internal fun sweepStaleStaging(
     stagingDir: File,
     debug: ModelDebugSink,
     delete: (File) -> Boolean = { it.delete() },
+    keep: String? = null,
 ): Long {
-    val stale = stagingDir.listFiles()?.filter { it.isFile && it.name.endsWith(DOWNLOAD_SUFFIX) } ?: return 0L
+    val files = stagingDir.listFiles() ?: return 0L
+    val keepMeta = if (keep == null) null else keep + META_SUFFIX
     var removedBytes = 0L
-    for (file in stale) {
+    for (file in files) {
+        val partial = isStalePartial(file, keep)
+        val sidecar = file.isFile && file.name.endsWith(DOWNLOAD_SUFFIX + META_SUFFIX) && file.name != keepMeta
+        if (!partial && !sidecar) continue
         val length = file.length()
         try {
             if (delete(file) || !file.exists()) {
-                removedBytes += length
+                if (partial) removedBytes += length
             } else {
                 debug.debug("stale staging cannot be removed: ${file.absolutePath}")
             }
@@ -104,10 +124,12 @@ internal fun refuseInstall(
 /**
  * The free-space pre-check, run before any byte is fetched. The disk holds the archive and the
  * files unpacked from it at the same moment, so the check needs the pinned archive size plus the
- * most the unpack profile lets it write. Stale partial downloads already in staging are
- * reclaimable: the first refusal counts them as room and deletes nothing; the sweep then removes
- * them and the recheck refuses NO_SPACE unless the bytes actually freed cover the shortfall, so a
- * stale file whose delete failed never turns a refusal into a pass.
+ * most the unpack profile lets it write. When the model being installed has a resumable partial
+ * (see [resumablePartial]), only the archive bytes still to come are needed, and that partial and
+ * its sidecar are kept. Every other stale partial download in staging is reclaimable: the first
+ * refusal counts them as room and deletes nothing; the sweep then removes them and the recheck
+ * refuses NO_SPACE unless the bytes actually freed cover the shortfall, so a stale file whose delete
+ * failed never turns a refusal into a pass.
  *
  * Returns the NO_SPACE refusal, or null when the install may fetch.
  */
@@ -119,26 +141,30 @@ internal fun freeSpaceRefusal(
     sweepDelete: (File) -> Boolean,
     debug: ModelDebugSink,
 ): ModelInstaller.InstallResult.Refused? {
-    val needBytes = entry.sizeBytes + unpackBytes
+    val resume = resumablePartial(stagingDir, entry)
+    val keep = if (resume == null) null else entry.id + DOWNLOAD_SUFFIX
+    val stagedBytes = resume?.haveBytes ?: 0L
+    val needBytes = entry.sizeBytes - stagedBytes + unpackBytes
+    val archiveText = if (resume == null) "archive ${entry.sizeBytes}" else "archive ${entry.sizeBytes} less $stagedBytes staged"
     val freeBytes = usableSpace(stagingDir)
-    val reclaimableBytes = staleStagingBytes(stagingDir)
+    val reclaimableBytes = staleStagingBytes(stagingDir, keep)
     if (freeBytes + reclaimableBytes < needBytes) {
         val reclaimed = if (reclaimableBytes > 0L) ", reclaimable $reclaimableBytes" else ""
         return refuseInstall(
             debug,
             ModelInstaller.Refusal.NO_SPACE,
             ModelMessages.DOWNLOAD_NO_SPACE,
-            "need $needBytes bytes (archive ${entry.sizeBytes} + unpacked $unpackBytes), " +
+            "need $needBytes bytes ($archiveText + unpacked $unpackBytes), " +
                 "free $freeBytes in ${stagingDir.absolutePath}$reclaimed",
         )
     }
-    val freedBytes = sweepStaleStaging(stagingDir, debug, sweepDelete)
+    val freedBytes = sweepStaleStaging(stagingDir, debug, sweepDelete, keep)
     if (freeBytes + freedBytes < needBytes) {
         return refuseInstall(
             debug,
             ModelInstaller.Refusal.NO_SPACE,
             ModelMessages.DOWNLOAD_NO_SPACE,
-            "need $needBytes bytes (archive ${entry.sizeBytes} + unpacked $unpackBytes), " +
+            "need $needBytes bytes ($archiveText + unpacked $unpackBytes), " +
                 "free $freeBytes + swept $freedBytes in ${stagingDir.absolutePath}",
         )
     }
