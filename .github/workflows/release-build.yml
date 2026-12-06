@@ -1,0 +1,102 @@
+# The release build check (issue #719, docs/10-release-checklist.md).
+#
+# On an app tag (app-vA.B.C.D) and by hand, this builds the UNSIGNED release
+# APK and checks it with tools/release_check.py: the tag matches the version
+# literals, the package id, not debuggable, arm64-v8a only, the update-key
+# asset present, unsigned, aligned. The APK is kept as a workflow artifact
+# marked CHECK-ONLY.
+#
+# Nothing here signs anything, and no secret is used: signing stays on the
+# project owner's machine with server/modules/deploy/scripts/sign-apk.sh and
+# his own keys. The update-key list this build pins is a THROWAWAY public key
+# made at run time (its private half is deleted at once), so the CHECK-ONLY APK
+# would refuse every real update and must never be signed or shipped. The
+# shippable APK is built by build-apk.sh with the owner's real key list.
+# Every job runs on GitHub only, so a mirror of this repo never starts a build
+# on its own machines.
+name: release-build
+
+on:
+  push:
+    tags: ["app-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-apk:
+    name: Unsigned release APK, checked (CHECK-ONLY artifact)
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Gradle wrapper is the published one
+        uses: gradle/actions/wrapper-validation@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+      - name: Android SDK platform 36
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "build-tools;36.0.0" > /dev/null
+      - name: The tag matches the version literals
+        if: startsWith(github.ref, 'refs/tags/app-v')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: python3 tools/release_check.py version --tag "$TAG" --build-file android/app/build.gradle.kts
+      - name: A throwaway update key (public half only, private half deleted)
+        run: |
+          set -eu
+          umask 077
+          openssl genpkey -algorithm ed25519 -out "$RUNNER_TEMP/throwaway.pem"
+          openssl pkey -in "$RUNNER_TEMP/throwaway.pem" -pubout -outform DER | tail -c 32 | base64 -w0 > "$RUNNER_TEMP/update-keys.txt"
+          echo >> "$RUNNER_TEMP/update-keys.txt"
+          rm -f "$RUNNER_TEMP/throwaway.pem"
+      - name: Build the unsigned release APK
+        run: ./gradlew --no-daemon :android:app:assembleRelease -PbreakerUpdateKeysFile="$RUNNER_TEMP/update-keys.txt"
+      - name: Check the APK
+        run: |
+          set -eu
+          # The same fixed glob build-apk.sh uses; exactly one match.
+          set -- android/app/build/outputs/apk/release/*-unsigned.apk
+          [ "$#" -eq 1 ] && [ -f "$1" ] || { echo "::error::expected exactly one android/app/build/outputs/apk/release/*-unsigned.apk, found: $*"; exit 1; }
+          apk="$1"
+          echo "unsigned APK: $apk"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          python3 tools/release_check.py apk --apk "$apk" --badging "$RUNNER_TEMP/badging.txt" --build-file android/app/build.gradle.kts --expect-keys
+          # Independent of the checker: the SDK's own tools agree.
+          "$tools/zipalign" -c 4 "$apk"
+          if "$tools/apksigner" verify "$apk" > /dev/null 2>&1; then
+            echo "::error::apksigner verifies this APK: it is signed, expected UNSIGNED"
+            exit 1
+          fi
+          name=$(python3 -c 'import sys; sys.path.insert(0, "tools"); import release_check as r; print(r.read_literals(open("android/app/build.gradle.kts", encoding="utf-8").read())[1])')
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          cp "$apk" "$out/breaker-$name-unsigned-CHECK-ONLY.apk"
+          (cd "$out" && sha256sum "breaker-$name-unsigned-CHECK-ONLY.apk" > "breaker-$name-unsigned-CHECK-ONLY.apk.sha256")
+          cp "$RUNNER_TEMP/badging.txt" "$out/badging.txt"
+          {
+            echo "CHECK-ONLY build of $GITHUB_REF_NAME at $GITHUB_SHA."
+            echo "It pins a throwaway update key, so it refuses every real update."
+            echo "Do not sign it and do not ship it: build the release with"
+            echo "server/modules/deploy/scripts/build-apk.sh (docs/10-release-checklist.md)."
+          } > "$out/CHECK-ONLY.txt"
+          echo "ARTIFACT_NAME=breaker-$name-unsigned-CHECK-ONLY" >> "$GITHUB_ENV"
+          echo "ARTIFACT_DIR=$out" >> "$GITHUB_ENV"
+          cat "$out/breaker-$name-unsigned-CHECK-ONLY.apk.sha256"
+      - name: Keep the CHECK-ONLY APK
+        # read 2026-12-06 from https://api.github.com/repos/actions/upload-artifact/releases/latest (v7.0.2, tag commit)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: ${{ env.ARTIFACT_DIR }}
+          retention-days: 14
+          if-no-files-found: error
