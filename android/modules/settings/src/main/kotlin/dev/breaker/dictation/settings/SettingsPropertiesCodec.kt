@@ -55,6 +55,7 @@ internal object SettingsPropertiesCodec {
     private const val KEY_FORMATTING_ENABLED = "formatting_enabled"
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_MICROPHONE_ASKED = "microphone_asked"
+    private const val KEY_WAKE_LISTENING = "wake_listening"
 
     /** The keys this module writes, in no particular order on disk. */
     private val WRITTEN_KEYS = arrayOf(
@@ -72,6 +73,7 @@ internal object SettingsPropertiesCodec {
         KEY_FORMATTING_ENABLED,
         KEY_THEME_MODE,
         KEY_MICROPHONE_ASKED,
+        KEY_WAKE_LISTENING,
     )
 
     /** Every key this codec writes; used by tests to prove nothing extra is written. */
@@ -102,6 +104,7 @@ internal object SettingsPropertiesCodec {
         properties[KEY_FORMATTING_ENABLED] = settings.formattingEnabled.toString()
         properties[KEY_THEME_MODE] = settings.themeMode.name
         properties[KEY_MICROPHONE_ASKED] = settings.microphoneAsked.toString()
+        properties[KEY_WAKE_LISTENING] = settings.wakeListening.toString()
         return properties
     }
 
@@ -165,6 +168,9 @@ internal object SettingsPropertiesCodec {
             ),
             serverLastGood = SettingsValidation.stringOrFallback(
                 properties.getProperty(KEY_SERVER_LAST_GOOD), defaults.serverLastGood,
+            ),
+            wakeListening = SettingsValidation.booleanOrFallback(
+                properties.getProperty(KEY_WAKE_LISTENING), defaults.wakeListening,
             ),
         )
     }
