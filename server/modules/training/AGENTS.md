@@ -49,7 +49,8 @@ Environment, read once at start (`TrainingConfig`). A missing or bad value stops
 | `BREAKER_TRAINING_DB` | yes | SQLite file |
 | `BREAKER_TRAINING_WORK_DIR` | yes | folder for each job's clips while the trainer runs |
 | `BREAKER_TRAINING_SYNC_API_URL` | yes | sync-api's internal listener (token check) |
-| `BREAKER_TRAINING_SYNC_API_SERVICE_KEY` | yes | sync-api's service key |
+| `BREAKER_TRAINING_SYNC_API_SERVICE_KEY` | one of these two | sync-api's service key |
+| `BREAKER_TRAINING_SYNC_API_SERVICE_KEY_FILE` | one of these two | the key file sync-api makes, read once at start with sync-api's rules (`config/ServiceKeyFileReader.kt`, a copy of whisper-server's): owner-only, 43 URL-safe characters, one trailing newline allowed; both set, or neither, refuses the start |
 | `BREAKER_TRAINING_TRAINER` | no | the trainer executable; absent means every job ends `training_error` |
 | `BREAKER_TRAINING_TRAINER_TIMEOUT_S` | no (default 3600) | 1..86400; a trainer past it is killed |
 | `BREAKER_TRAINING_RATE_LIMITS` | no (default `on`) | `off` switches the per-account limits off |

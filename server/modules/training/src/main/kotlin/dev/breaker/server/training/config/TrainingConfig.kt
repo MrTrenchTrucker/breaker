@@ -9,7 +9,9 @@ package dev.breaker.server.training.config
  * - BREAKER_TRAINING_WORK_DIR: required, the folder each job's samples are written to for the
  *   trainer, not blank.
  * - BREAKER_TRAINING_SYNC_API_URL: required, http or https with a host (sync-api's internal listener).
- * - BREAKER_TRAINING_SYNC_API_SERVICE_KEY: required, not blank. Its value is never printed.
+ * - BREAKER_TRAINING_SYNC_API_SERVICE_KEY: the service key itself, not blank. Its value is never printed.
+ * - BREAKER_TRAINING_SYNC_API_SERVICE_KEY_FILE: the path of the key file sync-api makes, read once here
+ *   with sync-api's rules (ServiceKeyFileReader). Exactly one of the key and the key file must be set.
  * - BREAKER_TRAINING_TRAINER: optional, the trainer command (one executable path, no arguments).
  *   Absent means no trainer: a job with enough samples ends failed with training_error.
  * - BREAKER_TRAINING_TRAINER_TIMEOUT_S: optional, default 3600, accepted 1..86400.
@@ -42,6 +44,7 @@ data class TrainingConfig(
         const val ENV_WORK_DIR = "BREAKER_TRAINING_WORK_DIR"
         const val ENV_SYNC_API_URL = "BREAKER_TRAINING_SYNC_API_URL"
         const val ENV_SYNC_API_SERVICE_KEY = "BREAKER_TRAINING_SYNC_API_SERVICE_KEY"
+        const val ENV_SYNC_API_SERVICE_KEY_FILE = "BREAKER_TRAINING_SYNC_API_SERVICE_KEY_FILE"
         const val ENV_TRAINER = "BREAKER_TRAINING_TRAINER"
         const val ENV_TRAINER_TIMEOUT = "BREAKER_TRAINING_TRAINER_TIMEOUT_S"
         const val ENV_RATE_LIMITS = "BREAKER_TRAINING_RATE_LIMITS"
@@ -59,7 +62,7 @@ data class TrainingConfig(
             val workDir = required(env, ENV_WORK_DIR)
             val syncUrl = required(env, ENV_SYNC_API_URL)
             if (!isHttpUrl(syncUrl)) throw IllegalStateException("$ENV_SYNC_API_URL is not an http or https address with a host")
-            val key = required(env, ENV_SYNC_API_SERVICE_KEY)
+            val key = readServiceKey(env)
             val trainer = env[ENV_TRAINER]?.let { value ->
                 if (value.isBlank()) throw IllegalStateException("$ENV_TRAINER is blank")
                 value.trim()
@@ -78,6 +81,22 @@ data class TrainingConfig(
                 else -> throw IllegalStateException("$ENV_RATE_LIMITS is not on or off")
             }
             return TrainingConfig(host, port, db, workDir, syncUrl, key, trainer, timeout, limitsOn)
+        }
+
+        /** The key from exactly one of the key and the key file; neither or both refuses, naming both. */
+        private fun readServiceKey(env: Map<String, String>): String {
+            val key = env[ENV_SYNC_API_SERVICE_KEY]
+            val file = env[ENV_SYNC_API_SERVICE_KEY_FILE]
+            if (key != null && file != null) {
+                throw IllegalStateException("$ENV_SYNC_API_SERVICE_KEY and $ENV_SYNC_API_SERVICE_KEY_FILE are both set; set only one")
+            }
+            if (file != null) {
+                if (file.isBlank()) throw IllegalStateException("$ENV_SYNC_API_SERVICE_KEY_FILE is set but blank")
+                return ServiceKeyFileReader.read(ENV_SYNC_API_SERVICE_KEY_FILE, java.nio.file.Paths.get(file.trim()))
+            }
+            if (key == null) throw IllegalStateException("$ENV_SYNC_API_SERVICE_KEY is not set (set it or $ENV_SYNC_API_SERVICE_KEY_FILE)")
+            if (key.isBlank()) throw IllegalStateException("$ENV_SYNC_API_SERVICE_KEY is blank")
+            return key.trim()
         }
 
         private fun required(env: Map<String, String>, name: String): String {
