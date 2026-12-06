@@ -3,7 +3,6 @@ package dev.breaker.dictation.wiring
 import dev.breaker.dictation.auth.client.AddressedSession
 import dev.breaker.dictation.core.port.CredentialVault
 import dev.breaker.dictation.core.port.RecordKeys
-import dev.breaker.dictation.crypto.AccountKeyServiceImpl
 import dev.breaker.dictation.crypto.RecordKeysImpl
 import dev.breaker.dictation.http.HttpTransport
 import dev.breaker.dictation.sync.PendingSealedTransport
@@ -22,7 +21,7 @@ internal class SealedSync(val keys: RecordKeys?, val pending: PendingSealedTrans
  * at the stored key version, and a phone with no keys sends nothing rather than a plain body.
  */
 internal fun recordKeysPort(credentials: CredentialVault): RecordKeys =
-    RecordKeysImpl(AccountKeyServiceImpl(), credentials)
+    RecordKeysImpl(accountKeyService(), credentials)
 
 /**
  * Builds [SealedSync]: both parts when [syncOn], else both null and [credentials] is never asked.
