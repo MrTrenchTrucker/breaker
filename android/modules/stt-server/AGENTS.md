@@ -46,7 +46,8 @@ The job-queue mechanics (enqueue, poll, backoff) stay behind this port, so
 **API (async job contract, see `shared/api-contracts`):**
 - `POST {base}/v1/audio/transcriptions`, multipart: part `file` (the WAV bytes,
   `audio.wav`), part `model`, part `language`. Expects `202` and a job id. The
-  POST is never repeated.
+  POST is never repeated. The in-repo server reads the `model` and `language`
+  parts and ignores them today (its own card says so).
 - Poll `GET {base}/v1/jobs/{job_id}`. The first poll waits 500 ms; each later
   pause is 1.5 times the one before (at least 1 ms more), capped at 2 s; at
   most 600 polls. `queued` and `processing` keep polling; `done` gives the
@@ -112,7 +113,7 @@ than in a hang.
 - TLS and certificates: Breaker serves plain HTTP; an admin who wants https puts a reverse proxy in front (ADR-034).
 
 ## Test Locations
-- Unit (Kotlin): `android/modules/stt-server/src/test/kotlin/`, created with the module's first code. Run: `./gradlew :android:modules:stt-server:test`
+- Unit (Kotlin): `android/modules/stt-server/src/test/kotlin/`. Run: `./gradlew :android:modules:stt-server:test`
 - Contract: `tests/contract/test_stt_server_contract.py`. Run: `python3 -m unittest discover -s tests/contract -t tests/contract -p test_stt_server_contract.py`
 - Every run must report more than 0 tests. A mistyped path or pattern runs nothing and still prints OK.
 
@@ -156,8 +157,16 @@ agents, not required: an outside contributor may write the code themselves
   poll failures in a row. None of these is measured on a device or against a
   real server.
 - What the in-repo server sends, read from its code and not from a running server: POST 202, 400, 401,
-  413, 429 (with Retry-After) and 500, never a 404; job GET 200, 401, 404 and 429 (with Retry-After).
-- Not verified yet, and waiting for the server module (Phase 4):
+  413, 429 (with Retry-After), 500 (the upload could not be read) and 503 (its token check is
+  unavailable), never a 404; job GET 200, 401, 404, 429 (with Retry-After) and 503 (token check
+  unavailable), and 400 only for an unknown `format` query value, which this client never sends.
+  The 503s fall in the 5xx rows above, so no new handling is needed.
+- While a job is `queued`, the server may add `queue_position` (an integer, at least 1) to the
+  job reply. This client ignores it: a queued reply with it keeps polling (pinned in
+  `ContractDecoderTest` and `SuccessPathTest`). Showing "N ahead of you" is not built; it would
+  need the field in the api-contracts `Job` type and a way to report progress through the
+  `core.SttEngine` port, which returns one result per call.
+- Not verified yet (the server module is on main; these wait for a running server and a phone):
   - those answers on a real running server (the 404, 429 and 5xx rows above are read from code only);
   - the retry timings and the default time limits, on a real server;
   - the certificate state of the real server. The module trusts the platform

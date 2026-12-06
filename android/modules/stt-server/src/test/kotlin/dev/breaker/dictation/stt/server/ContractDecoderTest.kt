@@ -70,6 +70,16 @@ class ContractDecoderTest {
     }
 
     @Test
+    fun `a queued poll that carries the agreed queue_position field still decodes as queued`() {
+        // The server adds queue_position (an integer of at least 1, only while queued). This
+        // client does not read it yet; it must not turn a waiting job into a bad answer.
+        val job = ContractDecoder.job("""{"status":"queued","result":null,"queue_position":3}""")
+        assertEquals("status", JobStatus.QUEUED, job.status)
+        assertNull("result", job.result)
+        assertNull("error", job.error)
+    }
+
+    @Test
     fun `ignores extra unknown fields on the accepted reply`() {
         val accepted = ContractDecoder.jobAccepted("""{"job_id":"j","status":"queued","extra":1}""")
         assertEquals("job id", "j", accepted.jobId)
