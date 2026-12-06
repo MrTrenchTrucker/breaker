@@ -1,25 +1,56 @@
 # 06 — Sideload & Install How-To (Android)
 
-> For the user and their friends/family. Everything happens over the local IP or
-> a VPN — no public internet exposure.
+> For the user and their friends/family. Everything happens over the local
+> network or a VPN — no public internet exposure (ADR-042).
 
 ## Prerequisites
-- Phone on the same VPN (or local Wi-Fi as Local Server).
-- Local Server reachable at `https://<breaker-host>` (VPN address or local IP).
+- Phone on the same VPN as the server, or on the same local Wi-Fi.
+- The server's address from the admin: `http://<server address>:<port>`, the
+  server's VPN or local address and the stack's one port (`BREAKER_PROXY_PORT`
+  on the server, ADR-055). The phone and the browser use that one address for
+  everything.
+- Plain HTTP: Breaker sets up no certificate and asks you to install none
+  (ADR-034). Keep it on the VPN or your own network. An admin who wants HTTPS
+  puts a reverse proxy of their choice in front and gives you its `https://`
+  address instead.
 
-## Step 1 — Trust the server (one time)
+## Step 1 — For admins: install the server (one time)
 
-> This step is changing for ADR-034. Breaker serves plain HTTP; TLS is the admin's choice via any reverse proxy. There is no certificate authority to set up and no one-time sign-in pairs the phone. The steps below are the route that applies until that is built, and they will then go away.
+> Built and tested with stand-ins; not yet run on a real server. Run on the
+> home server as root (the service key file must belong to uid 10001).
 
-1. On the phone, open the server's web FE: `https://<breaker-host>/`
-2. Download the **Breaker CA certificate** (link on the FE home page).
-3. Install it: Settings → Security & privacy → Other security settings →
-   **Install from device storage** → select the cert → name it "Breaker CA".
-4. Verify: revisit `https://<breaker-host>/` — it now shows **secured** (no
-   "connection not private" warning).
-
-> Why: this makes HTTPS to Local Server trusted on the local IP/VPN. Without it,
-> the phone treats the server's certificate as untrusted.
+1. Install git, Docker with Compose v2, curl and python3.
+2. Run the installer from a checkout of the deploy scripts:
+   `server/modules/deploy/scripts/install.sh --remote <git URL of the Breaker repo>`.
+   It picks the newest release tag, pulls it, builds the images and starts the stack.
+3. The first run creates `/etc/breaker/stack.env` (mode 0600) from
+   `server/modules/deploy/.env.example` and the service key file
+   `/etc/breaker/sync-api-service-key` (0600, owned by uid 10001). If a required
+   setting is still empty it stops and names it: fill it in `stack.env` and run
+   the installer again. The settings you choose:
+   - `BREAKER_BIND_ADDR`: the server's VPN or private address; never a public
+     address or `0.0.0.0` (the installer refuses both).
+   - `BREAKER_PROXY_PORT`: the one port phones and browsers use; the
+     containers' own ports are never published.
+   - `BREAKER_WHISPER_FORWARDER_URL`: the transcription backend.
+   - Optional settings are commented lines in `stack.env` (rate limits, result
+     time, word timestamps, training). Uncomment one only to give it a value; an
+     empty value stops the server.
+4. The service key: sync-api, whisper-server and training all read the same
+   key file, read-only. All three containers run as uid 10001, so the file
+   must be owned by uid 10001 with mode 0600, or the services refuse to start.
+   The installer makes it that way once. Never copy its value anywhere. To
+   change it, see the sync-api card's Rotation section.
+5. At the end the installer checks that the port listens only on the VPN or
+   private address, then prints the **install code** once, for the first
+   account (Step 4). Only to a terminal: if you missed it, the `install-code`
+   file in the sync-api data volume holds it until the first account exists.
+6. Later: `update.sh --remote <git URL>` moves to the newest release, and
+   `rollback.sh --remote <git URL>` goes back to the previous one. Both back up
+   the databases first.
+7. Training (phrase training on the server, Step 4.4) is off. Set
+   `BREAKER_TRAINING=on` and `BREAKER_TRAINING_PORT` in `stack.env` only for a
+   release that includes the training service.
 
 ## Step 2 — Enable sideloading (one time)
 1. Settings → Security & privacy → **Install unknown apps**.
@@ -27,19 +58,29 @@
 
 > Honest note: Android still shows a standard "unknown app — are you sure?"
 > prompt the first time you install a sideloaded APK. That is normal for
-> self-hosted apps and is not a virus warning. Verify the APK's SHA-256 (published
-> on the FE) matches what you downloaded.
+> self-hosted apps and is not a virus warning. Verify the APK's SHA-256 (the
+> `breaker.apk.sha256` file beside the APK, Step 3) matches what you downloaded.
 
 ## Step 3 — Download & install the APK
 
-> Planned, not built: the Downloads page, the published APK and its SHA-256 (ADR-011). The web FE on main is the sign-in page only.
-1. On the FE, go to **Downloads**.
-2. Download `Breaker.apk` (latest tagged release, built from the local GIT server).
-3. Tap the downloaded file → **Install** → confirm the unknown-app prompt.
-4. Open Breaker.
+> The release files are served once the admin has published a release on the
+> server (`serve-release.sh`). A Downloads page on the web FE is planned, not built.
+
+1. Ask the admin for the APK link and open it in the phone's browser. It has the form
+   `http://<server address>:<port>/releases/<version>-<version code>/breaker.apk`
+   (for example `/releases/1.0.0.0-1/breaker.apk`); the newest one is the
+   `apk_url` in `http://<server address>:<port>/v1/updates/latest.json`. The
+   SHA-256 is beside the APK, at the same path ending `breaker.apk.sha256`.
+2. Tap the downloaded file → **Install** → confirm the unknown-app prompt.
+3. Open Breaker and enter the server address from the Prerequisites.
 
 ## Step 4 — First-run onboarding
-1. **Register** (username + password) — one time. You stay signed in while you use
+1. **Register** (username + password) — one time. The **first** account on a new
+   server is the admin and needs the **install code** the admin was shown at the
+   end of the server install (Step 1); type it in
+   the **Install code** field. After the first account, registration is closed
+   until the admin opens it (ADR-043), so ask the admin before you register.
+   You stay signed in while you use
    the app: after 30 days without using it the session ends and you sign in
    again (ADR-031). The app keeps working offline either way, and the Settings
    tab shows a quiet notice with a way to sign in when you are signed out (ADR-033).
@@ -112,8 +153,9 @@
 ## Troubleshooting
 | Symptom | Fix |
 |---------|-----|
-| "Connection not private" | Trust the server (Step 1) |
+| The page or the app cannot reach the server | Check that the phone is on the VPN or the same Wi-Fi, and that the address is `http://` with the right port. There is no certificate to install. |
 | Settings shows a quiet notice with a way to sign in | You have not signed in yet, or your session ended (30 days without use, or an admin ended it). Sign in again from the notice; the app still works offline |
+| Registration says it is closed | The first account exists and the admin has not opened registration (Step 4.1) |
 | APK won't install | Enable "Install unknown apps" for your browser (Step 2) |
 | Wake phrase not responding | Train your phrases (Step 4.4); check mic permission |
 | Text goes to the clipboard instead of the field | The accessibility service is off or restricted (Step 4.5), or the field is a password field (never filled, by design) |
