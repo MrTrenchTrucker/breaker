@@ -52,7 +52,7 @@ internal fun Application.authLoginRoute(
                     LOGIN_GLOBAL,
                 )
                 if (refused != null) {
-                    respondRateLimited(call, refused)
+                    respondLimitBlock(call, refused)
                     return@post
                 }
             }

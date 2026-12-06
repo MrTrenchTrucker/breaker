@@ -2,7 +2,7 @@ package dev.breaker.server.syncapi.transcriptions
 
 import dev.breaker.server.syncapi.accounts.RateLimitCounterStore
 import dev.breaker.server.syncapi.auth.enforceLimits
-import dev.breaker.server.syncapi.auth.respondRateLimited
+import dev.breaker.server.syncapi.auth.respondLimitBlock
 import dev.breaker.server.syncapi.escapeJsonString
 import dev.breaker.server.syncapi.settings.ServerSettingsStore
 import dev.breaker.server.syncapi.tokens.ResolvedToken
@@ -49,7 +49,7 @@ internal fun Application.syncRoutes(
                     checkPair = { key -> counterStore.check(SYNC_ROUTE, key, SYNC_PER_ACCOUNT) },
                 )
                 if (refused != null) {
-                    respondRateLimited(call, refused)
+                    respondLimitBlock(call, refused)
                     return@post
                 }
             }
