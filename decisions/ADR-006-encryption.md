@@ -3,7 +3,8 @@
 **Status:** accepted, amended 2026-09-30 (client-side key derivation, the
 guarantee it actually gives, login, password change and account reset),
 amended 2026-10-01 (sync is development-only until Phase 19), amended 2026-10-21 (the sync body format),
-amended 2026-11-01 (a device may receive its keys sealed from the website; ADR-035, ADR-036)
+amended 2026-11-01 (a device may receive its keys sealed from the website; ADR-035, ADR-036),
+update 2026-12-06 proposed (what is built for the record keys; see the end)
 **Date:** 2026-09-29
 
 See ADR-018 for agent-token and queued-job results, which cannot go through
@@ -364,3 +365,24 @@ The unsealing of agent-token results (P5) now reads the sealed plaintext with on
 shared contract, so the crypto module has a module edge to the shared api-contracts module (an interface
 change, authorized on 2026-11-11). The reader checks the key order and refuses any source but server before
 the plaintext is re-encrypted. Built.
+
+## Update 2026-12-06: the record keys port is built (status: proposed)
+
+**Status of this update:** proposed. It records what the code now does and corrects lines above that no
+longer match the code; it changes no decision.
+
+- P1 framing is built in full. The shared `RecordFrame` (api-contracts) joins the three parts into the one
+  standard padded base64 string, splits it with the strict base64 reader, and refuses fewer than 28 decoded
+  bytes. The amendment above calls the join and the 28-byte floor "decided, not built"; that is no longer so.
+- P2 is built in full. `RecordFrame.aad` builds the associated data bytes, and the crypto module's
+  `RecordKeysImpl`, the implementation of the core `RecordKeys` port, chooses the data key by the row's
+  key_version. The phone holds one key set (the `CredentialVault` stores the data key, the box private key
+  and their key_version), so only a row at the stored key_version opens. A row at an older key_version,
+  left after a password change, is not opened on the phone: the sync module counts it unreadable or
+  unconvertible and it stays on the server. Keeping the previous data key at rest is decided above
+  (`prev_wrapped_dek`) and not built.
+- Generating the data key and the box key pair, wrapping and unwrapping them, and the account's first-login
+  key bootstrap are built (crypto `AccountKeyServiceImpl`, the app's login), although "Still decided, not
+  built" above still lists them.
+- Not changed by this update: sync still pushes key_version 0 until the app hands the port to the sync
+  module, and nothing is released before Phase 19. The nonce budget of P4 is still not counted.
