@@ -17,6 +17,7 @@ import { createWebSession } from './web-session.js';
 import { HOME, ROUTES, hashFor, resolve } from './web-router.js';
 import { createRegister } from './register.js';
 import { createRegisterNet } from './register-net.js';
+import { randomBytes } from './vendor/noble-ciphers/utils.js';
 import { mountRegister } from './register-view.js';
 import { mountTranscriptions } from './transcriptions-view.js';
 import { createTranscriptionsNet } from './transcriptions-net.js';
@@ -214,6 +215,8 @@ export function initSitePage({ document, window, location, history, fetch, crypt
   const net = createNet(fetchFn);
   mounts.register(roots.register, {
     register: createRegister({
+      // The salt comes from the browser's crypto.getRandomValues, the source aesgcm.js and bootstrap-crypto.js use.
+      random: randomBytes,
       derive: crypto.derive,
       register: registerNet.register,
       login: net.login,

@@ -24,7 +24,7 @@ function mountPage({ loginBody = {}, loginStatus = 200, available = true, hash =
   globalThis.document = doc;
   globalThis.localStorage = poisoned('localStorage');
   globalThis.sessionStorage = poisoned('sessionStorage');
-  const rec = { calls: [], mounted: [], replaced: [], copied: [] };
+  const rec = { calls: [], mounted: [], replaced: [], copied: [], derived: [] };
   const win = { listeners: [], addEventListener(type, fn) { win.listeners.push({ type, fn }); } };
   const location = { hash, origin: ORIGIN };
   const history = {
@@ -39,7 +39,10 @@ function mountPage({ loginBody = {}, loginStatus = 200, available = true, hash =
   };
   const crypto = {
     available,
-    derive: async () => ({ kek: new Uint8Array(KEK), verifier: new Uint8Array(VERIFIER) }),
+    derive: async (typed, salt) => {
+      rec.derived.push(new Uint8Array(salt));
+      return { kek: new Uint8Array(KEK), verifier: new Uint8Array(VERIFIER) };
+    },
     boxPublicKey: async () => new Uint8Array(BOX_PUB),
   };
   const record = (name) => (root, deps) => {
@@ -219,6 +222,20 @@ test('the register card is mounted into its root and a finished registration ask
   mount.deps.onRegistered({ ok: true });
   assert.equal(page.el['login-status'].text, PAGE_MESSAGES.registered);
   assert.equal(page.el['login-username'].focused, true);
+});
+
+// The register flow is the real one the page builds, with no random of the test's own: a run must draw a salt from
+// the page's own source and send it, never stop at the random refusal.
+test('a register run through the page wiring draws a fresh salt and sends it', async () => {
+  const page = mountPage();
+  const flow = page.rec.mounted.find((m) => m.name === 'register').deps.register;
+  const answer = await flow.run({ username: 'account.one', typedText: 'a long sample phrase', installCode: '' });
+  assert.notEqual(answer.code, 'random_refused');
+  assert.equal(page.rec.derived.length, 1);
+  assert.equal(page.rec.derived[0].length, 16);
+  const sent = page.rec.calls.find((c) => c.url === '/v1/auth/register');
+  assert.ok(sent, 'no register call was sent');
+  assert.equal(JSON.parse(sent.init.body).salt, Buffer.from(page.rec.derived[0]).toString('base64'));
 });
 
 test('the banner shows the reset date and the conversion counts after a sign-in', async () => {

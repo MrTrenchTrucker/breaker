@@ -66,9 +66,9 @@ NODE_MIN_MINOR = 19
 # reads as before; the hole {"text":"x"} and 19 refused plaintext shapes become the fixed
 # unreadable row) + 2 (transcriptions-view: a delete re-applies the typed term, and a delete that
 # signs out does not).
-# 1080 = 1000 + 14 login-steps + 22 web-session + 7 web-router + 11 download + 7 download-view
-# + 19 site-page (the website page; measured on the assembled whole set).
-PASSED_COUNT = 1080
+# 1081 = 1000 + 14 login-steps + 22 web-session + 7 web-router + 11 download + 7 download-view
+# + 20 site-page (the website page, with its register wiring; measured on the assembled whole set).
+PASSED_COUNT = 1081
 
 
 def _run(args, env=None):
