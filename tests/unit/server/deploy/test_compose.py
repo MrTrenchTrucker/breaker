@@ -94,6 +94,14 @@ KEY_MOUNT_SERVICES = ('sync-api', 'whisper-server')
 # key there and update/rollback compare the key file with it. The compose file
 # no longer interpolates it (no container receives the key as a value). It
 # leaves the example together with those script checks.
+# whisper-server's optional settings: written bare (a null value), so compose
+# passes each one only when the env file sets it.
+WHISPER_OPTIONAL_VARS = (
+    'BREAKER_WHISPER_AGENT_RATE_LIMIT_PER_MIN',
+    'BREAKER_WHISPER_USER_RATE_LIMIT_PER_MIN',
+    'BREAKER_WHISPER_RESULT_TTL_S',
+    'BREAKER_WHISPER_WORD_TIMESTAMPS',
+)
 SCRIPT_ONLY_ENV_NAMES = frozenset([WHISPER_KEY_VALUE_VAR])
 
 SECRET_NAME_RE = re.compile(r'(?i)(KEY|TOKEN|PASSWORD|SECRET)')
@@ -357,6 +365,28 @@ def _trusted_proxies_problem(doc):
     if env.get(TRUSTED_PROXIES_VAR) != required(ADDRESS_VAR['proxy']):
         return ("sync-api: %s must be the proxy's address variable %s"
                 % (TRUSTED_PROXIES_VAR, required(ADDRESS_VAR['proxy'])))
+    return None
+
+
+def _optional_settings_problem(doc):
+    """G23: whisper-server's optional settings are listed with no value, so an
+    unset one stays unset in the container and keeps its default. A value, even
+    an empty default such as ${NAME:-}, would reach whisper-server as a present
+    value, and it refuses a blank one. No other entry in any service is bare."""
+    env = _spec(doc, 'whisper-server').get('environment') or {}
+    for name in WHISPER_OPTIONAL_VARS:
+        if name not in env:
+            return "whisper-server: the optional setting %s must be listed" % name
+        if env[name] is not None:
+            return ("whisper-server: %s must be written bare, with no value (got %r); "
+                    "compose then passes it only when the env file sets it"
+                    % (name, env[name]))
+    for service in SERVICES:
+        for name, value in (_spec(doc, service).get('environment') or {}).items():
+            if value is None and not (service == 'whisper-server'
+                                      and name in WHISPER_OPTIONAL_VARS):
+                return ("%s: %s has no value; only whisper-server's optional "
+                        "settings are written bare" % (service, name))
     return None
 
 
@@ -625,6 +655,7 @@ COMPOSE_GUARDS = (
     _ports_problem,
     _proxy_upstream_problem,
     _trusted_proxies_problem,
+    _optional_settings_problem,
     _secret_form_problem,
     _forbidden_keys_problem,
     _hardening_problem,
@@ -965,6 +996,45 @@ class FiringControls(unittest.TestCase):
             'BREAKER_TRUSTED_PROXIES: ${BREAKER_WEB_FE_ADDRESS:?BREAKER_WEB_FE_ADDRESS is required}')
         problems = self._compose_problems(sample)
         self.assertIn(_trusted_proxies_problem(parse_compose_text(sample)), problems)
+
+    def test_the_optional_settings_parse_as_null(self):
+        env = _spec(load_compose(), 'whisper-server')['environment']
+        for name in WHISPER_OPTIONAL_VARS:
+            self.assertIn(name, env)
+            self.assertIsNone(env[name], name)
+
+    def test_an_empty_default_fails_the_optional_settings_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL, '      BREAKER_WHISPER_RESULT_TTL_S:\n',
+            '      BREAKER_WHISPER_RESULT_TTL_S: ${BREAKER_WHISPER_RESULT_TTL_S:-}\n')
+        message = _optional_settings_problem(parse_compose_text(sample))
+        self.assertIn('BREAKER_WHISPER_RESULT_TTL_S must be written bare', message)
+        self.assertIn(message, self._compose_problems(sample))
+
+    def test_a_value_fails_the_optional_settings_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL, '      BREAKER_WHISPER_WORD_TIMESTAMPS:\n',
+            '      BREAKER_WHISPER_WORD_TIMESTAMPS: "false"\n')
+        message = _optional_settings_problem(parse_compose_text(sample))
+        self.assertIn('BREAKER_WHISPER_WORD_TIMESTAMPS must be written bare', message)
+        self.assertIn(message, self._compose_problems(sample))
+
+    def test_a_dropped_optional_setting_fails_the_optional_settings_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL, '      BREAKER_WHISPER_USER_RATE_LIMIT_PER_MIN:\n', '')
+        message = _optional_settings_problem(parse_compose_text(sample))
+        self.assertIn('BREAKER_WHISPER_USER_RATE_LIMIT_PER_MIN must be listed', message)
+        self.assertIn(message, self._compose_problems(sample))
+
+    def test_a_bare_entry_elsewhere_fails_the_optional_settings_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            '      BREAKER_WEB_FE_PORT: ${BREAKER_WEB_FE_PORT:?BREAKER_WEB_FE_PORT is required}\n',
+            '      BREAKER_WEB_FE_PORT: ${BREAKER_WEB_FE_PORT:?BREAKER_WEB_FE_PORT is required}\n'
+            '      BREAKER_WEB_FE_EXTRA:\n')
+        message = _optional_settings_problem(parse_compose_text(sample))
+        self.assertIn('web-fe: BREAKER_WEB_FE_EXTRA has no value', message)
+        self.assertIn(message, self._compose_problems(sample))
 
     def test_a_dropped_proxy_healthcheck_fails_the_healthcheck_guard(self):
         sample = self._mutate(

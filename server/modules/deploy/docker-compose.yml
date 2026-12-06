@@ -72,6 +72,14 @@ services:
       # The key file sync-api makes, read once at start (restart whisper-server
       # after a key rotation). Never the key itself as a value.
       BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE: /run/breaker/keys/sync-api-service-key
+      # Optional settings, written with no value: compose passes each one only
+      # when the env file sets it, so an unset one keeps whisper-server's default
+      # (an empty default in the dollar-brace form would pass an empty value,
+      # which whisper-server refuses as blank).
+      BREAKER_WHISPER_AGENT_RATE_LIMIT_PER_MIN:
+      BREAKER_WHISPER_USER_RATE_LIMIT_PER_MIN:
+      BREAKER_WHISPER_RESULT_TTL_S:
+      BREAKER_WHISPER_WORD_TIMESTAMPS:
     volumes:
       - breaker_whisper_data:/var/lib/breaker/whisper-server
       # The host file's rules are in .env.example above BREAKER_SYNC_API_SERVICE_KEY_HOST.
