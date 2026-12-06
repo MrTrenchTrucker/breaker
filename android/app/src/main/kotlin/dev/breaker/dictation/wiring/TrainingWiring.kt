@@ -11,8 +11,10 @@ import dev.breaker.dictation.training.client.TrainingClient
 import java.io.File
 
 /**
- * The voice phrase training parts of the app (ADR-051, training option A), built by the composition root
- * on first use.
+ * The voice phrase training parts of the app (ADR-051, training option A). Nothing holds one yet: the
+ * training screen will build one per process with [trainingComponent], from the composition root's files
+ * directory, `serverUrl` and `addressedSession`. The composition root stays unchanged (its file is at the
+ * layout gate's 300-line cap).
  *
  * The samples live in the app-private folder [TRAINING_FOLDER] under the files directory (the manifest has
  * allowBackup=false); their ids come from [UuidIdSource] and the WAV from the same [Pcm16WavEncoder] as a
