@@ -24,22 +24,31 @@ class StepError(Exception):
 
 
 class Targets:
-    """The token-id sequences each kind of clip is trained towards."""
+    """The token-id sequences each kind of clip is trained towards, and the token table's shape."""
 
-    __slots__ = ("wake", "send")
+    __slots__ = ("wake", "send", "blank_id", "vocab_size")
 
-    def __init__(self, wake, send):
+    def __init__(self, wake, send, blank_id, vocab_size):
         self.wake = wake
         self.send = send
+        self.blank_id = blank_id
+        self.vocab_size = vocab_size
 
 
 def phrase_targets(tokens_text):
-    """Targets from a tokens.txt, or ValueError when a phrase token is missing."""
+    """Targets from a tokens.txt, or ValueError when a phrase token or <blk> is missing.
+
+    vocab_size follows icefall's num_tokens + 1: the tokens that are not disambiguation
+    symbols (#0, #1, ...), less one when id 0 is among them, plus one.
+    """
     ids = phrases.token_ids(tokens_text)
-    missing = phrases.PHRASE_TOKENS - set(ids)
-    if missing:
+    if phrases.PHRASE_TOKENS - set(ids):
         raise ValueError("the base tokens.txt lacks a phrase token")
-    return Targets([ids[t] for t in phrases.WAKE], [ids[t] for t in phrases.SEND])
+    if "<blk>" not in ids:
+        raise ValueError("the base tokens.txt has no <blk>")
+    real = [i for t, i in ids.items() if not (t.startswith("#") and t[1:].isdigit())]
+    vocab_size = len(real) - (1 if 0 in real else 0) + 1
+    return Targets([ids[t] for t in phrases.WAKE], [ids[t] for t in phrases.SEND], ids["<blk>"], vocab_size)
 
 
 def run(input_dir, output, base_dir, recipe_dir, pinned, steps, work_dir):

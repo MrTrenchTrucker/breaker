@@ -1,0 +1,9 @@
+#!/bin/sh
+# The training service's trainer command (BREAKER_TRAINING_TRAINER): breaker-trainer <input-folder> <output-file>.
+# Runs train.py with the trainer's own Python in isolated mode (-I: no PYTHONPATH, no user
+# site, not the current folder). BREAKER_TRAINER_PYTHON names that Python (the venv made from
+# requirements.txt); the image sets it, with BREAKER_TRAINER_BASE_DIR and _RECIPE_DIR.
+set -eu
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+: "${BREAKER_TRAINER_PYTHON:?BREAKER_TRAINER_PYTHON must name the trainer venv python}"
+exec "$BREAKER_TRAINER_PYTHON" -I "$here/train.py" "$@"
