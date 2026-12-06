@@ -21,6 +21,16 @@
 # python3 into a 0600 temp file in the key directory and moved onto its final
 # path; it is read back from that file, never passed as an argument.
 #
+# whisper-server reads the same key FILE as sync-api (mounted read-only; both
+# run as uid 10001, the file's owner). A release whose compose file still
+# names BREAKER_WHISPER_SYNC_API_SERVICE_KEY reads it from the env file
+# instead: deploy_whisper_key_line fills that line from the key file for such
+# a release and removes it for a release that reads the file.
+#
+# Training is off unless the env file says BREAKER_TRAINING=on; then every
+# compose call adds docker-compose.training.yml and the host build adds the
+# training module (deploy_compose, deploy_training_build_task).
+#
 # The install code step (last, after vpn-bind passes): while no account exists
 # the server keeps a one-time first-account install code in the file
 # `install-code` beside its database in the sync-api data volume. This step
@@ -69,32 +79,22 @@ install_fail() {
     deploy_fail "$@" || true
 }
 
-# install_env_rewrite PATH - rewrite the env file's two service-key lines.
-# PATH is both the host path to write and the key file to read the whisper
-# value from; the value itself is never an argument, it flows through awk.
+# install_env_rewrite PATH - rewrite the env file's key host line to PATH. The
+# whisper key line is deploy_whisper_key_line's (it depends on the release).
 install_env_rewrite() {
     _ier_path=$1
     _ier_tmp="${ENV_FILE}.tmp.$$"
-    awk -v host="$_ier_path" -v keyfile="$_ier_path" '
-        BEGIN {
-            _ier_key = ""
-            while ((getline _ier_line < keyfile) > 0) { _ier_key = _ier_line; break }
-            close(keyfile)
-        }
+    awk -v host="$_ier_path" '
         {
             if ($0 ~ /^BREAKER_SYNC_API_SERVICE_KEY_HOST=/) {
                 print "BREAKER_SYNC_API_SERVICE_KEY_HOST=" host
                 _ier_seen_host = 1
-            } else if ($0 ~ /^BREAKER_WHISPER_SYNC_API_SERVICE_KEY=/) {
-                print "BREAKER_WHISPER_SYNC_API_SERVICE_KEY=" _ier_key
-                _ier_seen_key = 1
             } else {
                 print
             }
         }
         END {
             if (!_ier_seen_host) print "BREAKER_SYNC_API_SERVICE_KEY_HOST=" host
-            if (!_ier_seen_key) print "BREAKER_WHISPER_SYNC_API_SERVICE_KEY=" _ier_key
         }
     ' "$ENV_FILE" > "$_ier_tmp" || {
         rm -f "$_ier_tmp"
@@ -452,6 +452,7 @@ PY
     # not leave an empty whisper line that the next run refuses forever.
     install_env_rewrite "$key_host" || exit 1
     need_env_rewrite=0
+    deploy_whisper_key_line "$key_host" || exit 1
     if ! chown 10001 "$key_host" 2>/dev/null; then
         install_fail "the key file must be owned by uid 10001; not root: run 'chown 10001 $key_host'"
         exit 1
@@ -478,21 +479,16 @@ else
         install_fail "the key file must be owned by uid 10001: $key_host"
         exit 1
     }
-    env_key=$(deploy_env_value BREAKER_WHISPER_SYNC_API_SERVICE_KEY)
     file_key=$(cat "$key_host")
     [ "${#file_key}" -eq 43 ] || {
         install_fail "the key file is not 43 characters"
         exit 1
     }
-    if [ -z "$env_key" ]; then
-        # An empty whisper line means "fill it from the key file"; a
-        # non-empty value that differs still refuses.
-        install_env_rewrite "$key_host" || exit 1
-        need_env_rewrite=0
-    elif [ "$file_key" != "$env_key" ]; then
-        install_fail "the key file does not match BREAKER_WHISPER_SYNC_API_SERVICE_KEY"
-        exit 1
-    fi
+    file_key=''
+    # For a release that reads the whisper key from the env file, an empty
+    # line is filled from the key file and a differing value still refuses;
+    # for one that reads the key file, the line is removed.
+    deploy_whisper_key_line "$key_host" || exit 1
 fi
 
 if [ "$need_env_rewrite" -eq 1 ]; then
@@ -516,14 +512,23 @@ if [ ! -x "$STAGING/gradlew" ]; then
     install_fail "gradlew is missing or not executable in the checkout: $STAGING/gradlew"
     exit 1
 fi
-if ! (cd "$STAGING" && ./gradlew :server:modules:sync-api:installDist :server:modules:whisper-server:installDist :server:modules:web-fe:assemble); then
+# With training on and an overlay in this release, the training module is
+# built too (its image COPYs the installDist tree); otherwise the task is
+# empty and the argv is the three modules alone.
+training_task=$(deploy_training_build_task) || {
+    install_fail "BREAKER_TRAINING must be on or off"
+    exit 1
+}
+# The task is one word or nothing; an empty one must vanish from the argv.
+# shellcheck disable=SC2086
+if ! (cd "$STAGING" && ./gradlew :server:modules:sync-api:installDist :server:modules:whisper-server:installDist :server:modules:web-fe:assemble $training_task); then
     install_fail "host build failed"
     exit 1
 fi
 
 # ---- 7. image build -------------------------------------------------------
 printf 'install: image\n'
-if ! docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" build --no-cache; then
+if ! deploy_compose build --no-cache; then
     install_fail "image build failed"
     exit 1
 fi
@@ -617,7 +622,7 @@ fi
 
 # ---- 9. swap --------------------------------------------------------------
 printf 'install: swap\n'
-if ! docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" up -d; then
+if ! deploy_compose up -d; then
     install_fail "swap failed"
     exit 1
 fi
@@ -646,7 +651,7 @@ if [ "$vpn_rc" -ne 0 ]; then
     exposed=$(printf '%s\n' "$vpn_out" | awk '$2 == "exposed" { printf "%s ", $1 }')
     if [ -n "$exposed" ]; then
         install_fail "port exposed: $exposed"
-        docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" stop
+        deploy_compose stop
         exit 1
     fi
     install_fail "vpn-bind failed"

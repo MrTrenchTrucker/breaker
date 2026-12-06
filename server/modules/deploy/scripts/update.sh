@@ -25,6 +25,11 @@
 # health-failure arm.
 #
 # update.sh NEVER creates or regenerates the service key; it only checks it.
+# The one env-file line it may change is the whisper key line, to match the
+# release it pulled (deploy_whisper_key_line): filled from the key file for a
+# release whose compose file still names it, removed for a release whose
+# whisper-server reads the key file. With BREAKER_TRAINING=on every compose
+# call adds the training overlay (deploy_compose).
 #
 # Exit: 0 ok; 1 a step failed; 2 usage; 3 no release tag.
 # POSIX sh, no bashisms. One line per step on stdout; never an environment
@@ -38,8 +43,9 @@ SCRIPT_DIR=$(CDPATH='' cd "$(dirname "$0")" && pwd)
 
 # The checkout and the builds must not inherit a restrictive caller umask: a
 # root shell with umask 077 would check out 0600 files and build 0600 outputs,
-# and the images COPY those trees. update.sh writes neither the env file nor
-# the service key (it only checks them), so a global 022 is safe here.
+# and the images COPY those trees. update.sh never writes the service key, and
+# its one env-file rewrite (deploy_whisper_key_line) sets its own 077 umask,
+# so a global 022 is safe here.
 umask 022
 
 REMOTE=""
@@ -273,12 +279,16 @@ fi
 
 # ---- 4. preflight part 2 and the service key ------------------------------
 echo "update: preflight part 2"
+KEY_HOST=$(deploy_env_value BREAKER_SYNC_API_SERVICE_KEY_HOST)
+# Before preflight: a release that still reads the whisper key from the env
+# file needs the line filled before preflight checks the required names.
+if ! deploy_whisper_key_line "$KEY_HOST"; then
+    exit 1
+fi
 if ! deploy_preflight; then
     exit 1
 fi
 echo "update: key"
-KEY_HOST=$(deploy_env_value BREAKER_SYNC_API_SERVICE_KEY_HOST)
-KEY_ENV=$(deploy_env_value BREAKER_WHISPER_SYNC_API_SERVICE_KEY)
 if [ ! -f "$KEY_HOST" ]; then
     update_fail "BREAKER_SYNC_API_SERVICE_KEY_HOST is missing or not a regular file"
     exit 1
@@ -292,22 +302,26 @@ if [ "$KEY_OWNER" != "10001" ]; then
     update_fail "BREAKER_SYNC_API_SERVICE_KEY_HOST owner is not 10001: $KEY_HOST"
     exit 1
 fi
-KEY_DISK=$(cat "$KEY_HOST")
-if [ "$KEY_DISK" != "$KEY_ENV" ]; then
-    update_fail "the service key file does not match BREAKER_WHISPER_SYNC_API_SERVICE_KEY"
-    exit 1
-fi
 
 # ---- 5. host build --------------------------------------------------------
 echo "update: build"
-if ! (cd "$STAGING" && ./gradlew :server:modules:sync-api:installDist :server:modules:whisper-server:installDist :server:modules:web-fe:assemble); then
+# With training on and an overlay in this release, the training module is
+# built too (its image COPYs the installDist tree); otherwise the task is
+# empty and the argv is the three modules alone.
+training_task=$(deploy_training_build_task) || {
+    update_fail "BREAKER_TRAINING must be on or off"
+    exit 1
+}
+# The task is one word or nothing; an empty one must vanish from the argv.
+# shellcheck disable=SC2086
+if ! (cd "$STAGING" && ./gradlew :server:modules:sync-api:installDist :server:modules:whisper-server:installDist :server:modules:web-fe:assemble $training_task); then
     update_fail "host build failed"
     exit 1
 fi
 
 # ---- 6. image build -------------------------------------------------------
 echo "update: image"
-if ! docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" build --no-cache; then
+if ! deploy_compose build --no-cache; then
     update_fail "image build failed"
     exit 1
 fi
@@ -416,7 +430,7 @@ if RECORDED_READ=$(deploy_running_image_tag 2>/dev/null); then
 elif [ -n "$RECORDED_READ" ] && [ "$RECORDED_READ" != unknown ]; then
     echo "update: running tag read: $RECORDED_READ"
 fi
-if ! docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" up -d; then
+if ! deploy_compose up -d; then
     update_fail "swap failed"
     exit 1
 fi
@@ -519,7 +533,7 @@ if [ "$vpn_rc" -ne 0 ]; then
         # Only a reported exposed bind stops the running version; every other
         # vpn-bind failure (usage error, ss failure, not-listening) leaves it.
         update_fail "port exposed: $bad_port"
-        docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" stop
+        deploy_compose stop
     else
         update_fail "vpn-bind failed"
     fi

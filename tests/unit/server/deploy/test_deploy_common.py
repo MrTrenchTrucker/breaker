@@ -196,7 +196,7 @@ class DeployCommonTest(unittest.TestCase):
         # core utilities they need, so removing a stub really removes the tool
         # (and no real git/docker on the host can satisfy `command -v`).
         for tool in ("sh", "dirname", "sed", "awk", "sort", "grep", "stat",
-                     "tail", "cat", "basename", "sleep"):
+                     "tail", "cat", "basename", "sleep", "mv", "rm", "chmod"):
             source = shutil.which(tool)
             if source:
                 os.symlink(source, str(self.bin / tool))
@@ -978,6 +978,270 @@ class DeployCommonTest(unittest.TestCase):
                 self.assertEqual(rc, 0 if expected in ("pass", "loopback") else 1,
                                  addr)
 
+
+    # -- the training switch (BREAKER_TRAINING) ------------------------------
+
+    OVERLAY_TEXT = ("services:\n  training:\n"
+                    "    image: t:${BREAKER_TRAINING_PORT:?BREAKER_TRAINING_PORT is required}\n")
+
+    def _module(self, compose_text, example_text, overlay_text=None):
+        """A module folder with a compose file, its env example and, when
+        given, a training overlay beside them; returns the compose path."""
+        module = self.tmp / "module"
+        module.mkdir(exist_ok=True)
+        (module / "docker-compose.yml").write_text(compose_text, encoding="utf-8")
+        (module / ".env.example").write_text(example_text, encoding="utf-8")
+        overlay = module / "docker-compose.training.yml"
+        if overlay_text is not None:
+            overlay.write_text(overlay_text, encoding="utf-8")
+        elif overlay.exists():
+            overlay.unlink()
+        return module / "docker-compose.yml"
+
+    def _small_module(self, overlay=True):
+        return self._module(
+            "services:\n  x:\n    image: x:${BREAKER_CUSTOM:?BREAKER_CUSTOM is required}\n",
+            "BREAKER_CUSTOM=\nBREAKER_IMAGE_TAG=\n",
+            self.OVERLAY_TEXT if overlay else None)
+
+    def _small_env(self, *extra):
+        self.write_env_file(self.env_file, [("BREAKER_BIND_ADDR", "10.8.0.5"),
+                                            ("BREAKER_CUSTOM", "set"),
+                                            ("BREAKER_IMAGE_TAG", "")] + list(extra))
+
+    def test_training_mode_reads_the_switch(self):
+        for pairs, expected in (([], "off"), ([("BREAKER_TRAINING", "")], "off"),
+                                ([("BREAKER_TRAINING", "off")], "off"),
+                                ([("BREAKER_TRAINING", "on")], "on")):
+            with self.subTest(pairs=pairs):
+                self._small_env(*pairs)
+                result = self.drive("deploy_training_mode")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, expected + "\n")
+
+    def test_training_mode_refuses_any_other_value(self):
+        for value in ("yes", "ON", "1", "on "):
+            with self.subTest(value=value):
+                self._small_env(("BREAKER_TRAINING", value))
+                result = self.drive("deploy_training_mode")
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, "")
+
+    def test_training_overlay_is_used_only_when_on_and_present(self):
+        compose = self._small_module(overlay=True)
+        overlay = compose.parent / "docker-compose.training.yml"
+        extra = {"COMPOSE_FILE": str(compose)}
+        self._small_env(("BREAKER_TRAINING", "off"))
+        self.assertEqual(self.drive("deploy_training_overlay", extra_env=extra).stdout, "")
+        self._small_env(("BREAKER_TRAINING", "on"))
+        result = self.drive("deploy_training_overlay", extra_env=extra)
+        self.assertEqual((result.returncode, result.stdout), (0, "%s\n" % overlay))
+        self._small_module(overlay=False)
+        result = self.drive("deploy_training_overlay", extra_env=extra)
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
+
+    def test_deploy_compose_adds_the_overlay_only_when_on(self):
+        compose = self._small_module(overlay=True)
+        overlay = compose.parent / "docker-compose.training.yml"
+        extra = {"COMPOSE_FILE": str(compose)}
+        base = "docker compose --env-file %s -p breaker -f %s" % (self.env_file, compose)
+        self._small_env()
+        result = self.drive("deploy_compose", "up", "-d", extra_env=extra)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.log_text(), base + " up -d\n")
+        self._small_env(("BREAKER_TRAINING", "on"))
+        result = self.drive("deploy_compose", "up", "-d", extra_env=extra)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.log_text(), "%s -f %s up -d\n" % (base, overlay))
+
+    def test_deploy_compose_refuses_a_bad_switch_and_never_calls_docker(self):
+        compose = self._small_module(overlay=True)
+        self._small_env(("BREAKER_TRAINING", "yes"))
+        result = self.drive("deploy_compose", "up", "-d",
+                            extra_env={"COMPOSE_FILE": str(compose)})
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("BREAKER_TRAINING must be on or off", result.stderr)
+        self.assertEqual(self.log_text(), "")
+
+    def test_training_build_task_follows_the_overlay(self):
+        compose = self._small_module(overlay=True)
+        extra = {"COMPOSE_FILE": str(compose)}
+        self._small_env()
+        self.assertEqual(self.drive("deploy_training_build_task", extra_env=extra).stdout, "")
+        self._small_env(("BREAKER_TRAINING", "on"))
+        self.assertEqual(self.drive("deploy_training_build_task", extra_env=extra).stdout,
+                         ":server:modules:training:installDist\n")
+        self._small_module(overlay=False)
+        self.assertEqual(self.drive("deploy_training_build_task", extra_env=extra).stdout, "")
+
+    def test_preflight_requires_the_overlay_names_when_training_is_on(self):
+        compose = self._small_module(overlay=True)
+        self._small_env(("BREAKER_TRAINING", "on"))
+        result = self.preflight(compose_file=compose)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("BREAKER_TRAINING_PORT is missing or empty (the training overlay needs it)",
+                      result.stderr)
+        self._small_env(("BREAKER_TRAINING", "on"), ("BREAKER_TRAINING_PORT", "8090"))
+        result = self.preflight(compose_file=compose)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # off: the overlay's names are never asked for
+        self._small_env(("BREAKER_TRAINING", "off"))
+        result = self.preflight(compose_file=compose)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_preflight_requires_the_real_overlay_names(self):
+        # The real overlay beside the real compose file: with training on and
+        # no training port, preflight names it.
+        with self.env_file.open("a", encoding="utf-8") as handle:
+            handle.write("BREAKER_TRAINING=on\n")
+        result = self.preflight()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("BREAKER_TRAINING_PORT", result.stderr)
+
+    def test_a_name_in_a_comment_line_is_not_required(self):
+        compose = self._module(
+            "# a comment may mention ${BREAKER_COMMENTED:?x}\n"
+            "services:\n  x:\n    image: x:${BREAKER_CUSTOM:?BREAKER_CUSTOM is required}\n",
+            "BREAKER_CUSTOM=\nBREAKER_IMAGE_TAG=\n",
+            "  # ${BREAKER_ALSO_COMMENTED:?x}\n" + self.OVERLAY_TEXT)
+        self._small_env(("BREAKER_TRAINING", "on"), ("BREAKER_TRAINING_PORT", "8090"))
+        result = self.preflight(compose_file=compose)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.drive("deploy_required_names", str(compose))
+        self.assertEqual(result.stdout, "BREAKER_CUSTOM\nBREAKER_IMAGE_TAG\n")
+
+    def test_preflight_notes_a_release_without_an_overlay(self):
+        compose = self._small_module(overlay=False)
+        self._small_env(("BREAKER_TRAINING", "on"))
+        result = self.preflight(compose_file=compose)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("NOTE BREAKER_TRAINING is on but this release has no "
+                      "docker-compose.training.yml", result.stdout)
+
+    def test_preflight_refuses_a_bad_training_switch(self):
+        compose = self._small_module(overlay=True)
+        self._small_env(("BREAKER_TRAINING", "maybe"))
+        result = self.preflight(compose_file=compose)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("BREAKER_TRAINING must be on or off", result.stderr)
+        self.assertNotIn("maybe", result.stderr)
+
+    # -- deploy_whisper_key_line ---------------------------------------------
+
+    WHISPER = "BREAKER_WHISPER_SYNC_API_SERVICE_KEY"
+    KEY_VALUE = ("abcdefghij" * 5)[:43]
+
+    def _key_file(self, value=None):
+        key = self.tmp / "key"
+        key.write_text((value or self.KEY_VALUE) + "\n", encoding="utf-8")
+        os.chmod(str(key), 0o600)
+        return key
+
+    def _file_layout_compose(self):
+        """The real compose file and example without the whisper key name:
+        the layout whose whisper-server reads the key file."""
+        compose = [line for line in COMPOSE.read_text(encoding="utf-8").splitlines(True)
+                   if "${%s:?" % self.WHISPER not in line]
+        example = [line for line in ENV_EXAMPLE.read_text(encoding="utf-8").splitlines(True)
+                   if not line.startswith(self.WHISPER + "=")]
+        return self._module("".join(compose), "".join(example))
+
+    def _key_line(self, *args, compose=None):
+        extra = {"COMPOSE_FILE": str(compose)} if compose is not None else None
+        return self.drive("deploy_whisper_key_line", *args, extra_env=extra)
+
+    def _env_text(self):
+        return self.env_file.read_text(encoding="utf-8")
+
+    def test_key_line_is_filled_for_a_release_that_reads_the_env_file(self):
+        key = self._key_file()
+        self.write_env(self.env_file, overrides={self.WHISPER: ""})
+        result = self._key_line(str(key))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("%s=%s\n" % (self.WHISPER, self.KEY_VALUE), self._env_text())
+        self.assertEqual(self._env_text().count(self.WHISPER + "="), 1)
+        self.assertEqual(os.stat(self.env_file).st_mode & 0o777, 0o600)
+        self.assertIn("filled from the key file", result.stdout)
+        self.assertNotIn(self.KEY_VALUE, result.stdout + result.stderr)
+
+    def test_key_line_is_appended_when_the_line_is_missing(self):
+        key = self._key_file()
+        self.write_env(self.env_file)
+        text = "".join(line for line in self._env_text().splitlines(True)
+                       if not line.startswith(self.WHISPER + "="))
+        self.env_file.write_text(text, encoding="utf-8")
+        result = self._key_line(str(key))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self._env_text().endswith("%s=%s\n" % (self.WHISPER, self.KEY_VALUE)))
+
+    def test_key_line_equal_to_the_file_is_left_alone(self):
+        key = self._key_file()
+        self.write_env(self.env_file, overrides={self.WHISPER: self.KEY_VALUE})
+        before = self._env_text()
+        result = self._key_line(str(key))
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+        self.assertEqual(self._env_text(), before)
+
+    def test_key_line_that_differs_from_the_file_is_refused(self):
+        key = self._key_file()
+        self.write_env(self.env_file, overrides={self.WHISPER: "B" * 43})
+        before = self._env_text()
+        result = self._key_line(str(key))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("does not match %s" % self.WHISPER, result.stderr)
+        self.assertNotIn(self.KEY_VALUE, result.stderr)
+        self.assertEqual(self._env_text(), before)
+
+    def test_key_line_fill_needs_the_key_file(self):
+        self.write_env(self.env_file, overrides={self.WHISPER: ""})
+        before = self._env_text()
+        result = self._key_line(str(self.tmp / "absent-key"))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("BREAKER_SYNC_API_SERVICE_KEY_HOST is missing", result.stderr)
+        self.assertEqual(self._env_text(), before)
+
+    def test_key_line_is_removed_for_a_release_that_reads_the_key_file(self):
+        key = self._key_file()
+        compose = self._file_layout_compose()
+        self.write_env(self.env_file, overrides={self.WHISPER: self.KEY_VALUE})
+        before = self._env_text().splitlines(True)
+        result = self._key_line(str(key), compose=compose)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn(self.WHISPER + "=", self._env_text())
+        self.assertNotIn(self.KEY_VALUE, self._env_text())
+        self.assertEqual(self._env_text().splitlines(True),
+                         [line for line in before if not line.startswith(self.WHISPER + "=")])
+        self.assertEqual(os.stat(self.env_file).st_mode & 0o777, 0o600)
+        self.assertIn("removed from the env file", result.stdout)
+        self.assertNotIn(self.KEY_VALUE, result.stdout + result.stderr)
+
+    def test_key_line_removal_ignores_a_differing_value(self):
+        # A stale value is removed, not refused: the release never reads it.
+        key = self._key_file()
+        compose = self._file_layout_compose()
+        self.write_env(self.env_file, overrides={self.WHISPER: "B" * 43})
+        result = self._key_line(str(key), compose=compose)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn(self.WHISPER + "=", self._env_text())
+
+    def test_key_line_absent_in_the_file_layout_changes_nothing(self):
+        key = self._key_file()
+        compose = self._file_layout_compose()
+        self.write_env(self.env_file)
+        text = "".join(line for line in self._env_text().splitlines(True)
+                       if not line.startswith(self.WHISPER + "="))
+        self.env_file.write_text(text, encoding="utf-8")
+        result = self._key_line(str(key), compose=compose)
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+        self.assertEqual(self._env_text(), text)
+
+    def test_key_line_leaves_an_env_file_that_is_not_0600_to_preflight(self):
+        key = self._key_file()
+        self.write_env(self.env_file, overrides={self.WHISPER: ""}, mode=0o644)
+        before = self._env_text()
+        result = self._key_line(str(key))
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
+        self.assertEqual(self._env_text(), before)
 
 if __name__ == "__main__":
     unittest.main()

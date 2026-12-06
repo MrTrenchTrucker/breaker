@@ -263,11 +263,16 @@ fi
 
 # ---- 3. preflight part 2 and the service key ----------------------------
 echo "rollback: preflight part 2"
+KEY_HOST=$(deploy_env_value BREAKER_SYNC_API_SERVICE_KEY_HOST)
+# Before preflight: an older release that reads the whisper key from the env
+# file needs that line filled from the key file first; a release that reads
+# the key file gets a leftover line removed (deploy_whisper_key_line).
+if ! deploy_whisper_key_line "$KEY_HOST"; then
+    exit 1
+fi
 if ! deploy_preflight; then
     exit 1
 fi
-KEY_HOST=$(deploy_env_value BREAKER_SYNC_API_SERVICE_KEY_HOST)
-KEY_ENV=$(deploy_env_value BREAKER_WHISPER_SYNC_API_SERVICE_KEY)
 if [ ! -f "$KEY_HOST" ]; then
     deploy_fail "BREAKER_SYNC_API_SERVICE_KEY_HOST is missing or not a regular file"
     exit 1
@@ -281,11 +286,6 @@ if [ "$KEY_OWNER" != "10001" ]; then
     deploy_fail "BREAKER_SYNC_API_SERVICE_KEY_HOST owner is not uid 10001: $KEY_HOST"
     exit 1
 fi
-KEY_DISK=$(cat "$KEY_HOST")
-if [ "$KEY_DISK" != "$KEY_ENV" ]; then
-    deploy_fail "the service key file does not match BREAKER_WHISPER_SYNC_API_SERVICE_KEY"
-    exit 1
-fi
 
 # ---- 4. host build, 5. image build --------------------------------------
 echo "rollback: host build"
@@ -294,11 +294,20 @@ echo "rollback: host build"
 if [ ! -x "$STAGING/gradlew" ]; then
     deploy_fail "gradlew is missing or not executable in the checkout: $STAGING/gradlew" || exit 1
 fi
-if ! (cd "$STAGING" && ./gradlew :server:modules:sync-api:installDist :server:modules:whisper-server:installDist :server:modules:web-fe:assemble); then
+# With training on and an overlay in this release, the training module is
+# built too (its image COPYs the installDist tree); otherwise the task is
+# empty and the argv is the three modules alone.
+training_task=$(deploy_training_build_task) || {
+    deploy_fail "BREAKER_TRAINING must be on or off" || true
+    exit 1
+}
+# The task is one word or nothing; an empty one must vanish from the argv.
+# shellcheck disable=SC2086
+if ! (cd "$STAGING" && ./gradlew :server:modules:sync-api:installDist :server:modules:whisper-server:installDist :server:modules:web-fe:assemble $training_task); then
     deploy_fail "host build failed" || exit 1
 fi
 echo "rollback: image build"
-if ! docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" build --no-cache; then
+if ! deploy_compose build --no-cache; then
     deploy_fail "image build failed" || exit 1
 fi
 
@@ -356,7 +365,7 @@ fi
 
 # ---- 7. swap ------------------------------------------------------------
 echo "rollback: swap in the previous tag"
-if ! docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" up -d; then
+if ! deploy_compose up -d; then
     deploy_fail "the swap failed" || exit 1
 fi
 
@@ -388,7 +397,7 @@ if [ "$VPN_RC" -ne 0 ]; then
     BAD_PORT=$(printf '%s\n' "$VPN_OUT" | awk '$2 == "exposed" { print $1; exit }')
     if [ -n "$BAD_PORT" ]; then
         deploy_fail "vpn-bind refused port $BAD_PORT" || true
-        docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" stop
+        deploy_compose stop
         exit 1
     fi
     deploy_fail "vpn-bind failed" || exit 1

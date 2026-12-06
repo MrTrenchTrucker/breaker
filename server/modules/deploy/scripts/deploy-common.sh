@@ -26,6 +26,23 @@
 #                                   component that is numerically >= 2; 1.x,
 #                                   an empty answer and unparsable text fail
 #   deploy_preflight                check ENV_FILE, COMPOSE_FILE, STAGING_PARENT
+#                                   (and the training overlay's names when
+#                                   training is on)
+#   deploy_training_mode            print on or off from ENV_FILE's
+#                                   BREAKER_TRAINING (no line, empty or off is
+#                                   off); 1 for any other value
+#   deploy_training_overlay         print the path of
+#                                   docker-compose.training.yml beside
+#                                   COMPOSE_FILE when training is on and the
+#                                   checkout has it; nothing otherwise
+#   deploy_training_build_task      print the training host-build task when the
+#                                   overlay is in use; nothing otherwise
+#   deploy_compose ARGS...          docker compose --env-file ENV_FILE -p
+#                                   breaker -f COMPOSE_FILE [-f OVERLAY] ARGS
+#   deploy_whisper_key_line KEYHOST make ENV_FILE's whisper key line match the
+#                                   release: filled from KEYHOST when
+#                                   COMPOSE_FILE still needs it, removed when
+#                                   it reads the key file instead
 #   deploy_check_health URL...      run health-check.sh, retrying every
 #                                   HEALTH_STEP seconds (default 2) until it
 #                                   passes or HEALTH_WAIT seconds (default 60)
@@ -186,18 +203,7 @@ deploy_required_names() {
     _drn_compose=${1:-}
     _drn_names=""
     if [ -n "$_drn_compose" ] && [ -f "$_drn_compose" ]; then
-        _drn_names=$(awk '
-            {
-                s = $0
-                while (match(s, /\$\{[A-Z][A-Z0-9_]*:\?[^}]*\}/)) {
-                    tok = substr(s, RSTART, RLENGTH)
-                    rest = substr(tok, 3)
-                    q = index(rest, ":?")
-                    if (q > 0) print substr(rest, 1, q - 1)
-                    s = substr(s, RSTART + RLENGTH)
-                }
-            }
-        ' "$_drn_compose" | sort -u)
+        _drn_names=$(deploy_interpolated_names "$_drn_compose")
     fi
     if [ -n "$_drn_compose" ]; then
         _drn_example=$(dirname "$_drn_compose")/.env.example
@@ -208,6 +214,150 @@ deploy_required_names() {
         fi
     fi
     printf '%s\n' "$_drn_names" | sort -u | grep -v '^$'
+}
+
+# deploy_interpolated_names FILE -> the ${NAME:?...} names of one compose file,
+# one per line, sorted. Prints nothing for a file with none. A whole-line
+# comment names nothing: compose never reads it.
+deploy_interpolated_names() {
+    awk '
+        /^[[:space:]]*#/ { next }
+        {
+            s = $0
+            while (match(s, /\$\{[A-Z][A-Z0-9_]*:\?[^}]*\}/)) {
+                tok = substr(s, RSTART, RLENGTH)
+                rest = substr(tok, 3)
+                q = index(rest, ":?")
+                if (q > 0) print substr(rest, 1, q - 1)
+                s = substr(s, RSTART + RLENGTH)
+            }
+        }
+    ' "$1" | sort -u
+}
+
+# deploy_training_mode -> `on` or `off` on stdout, from ENV_FILE's
+# BREAKER_TRAINING. No line, an empty value or `off` is off; `on` is on. Any
+# other value prints nothing and returns 1, so a typo never silently decides.
+deploy_training_mode() {
+    _dtm_value=$(deploy_env_value BREAKER_TRAINING)
+    case "$_dtm_value" in
+        ''|off) printf 'off\n' ;;
+        on) printf 'on\n' ;;
+        *) return 1 ;;
+    esac
+}
+
+# deploy_training_overlay -> the path of docker-compose.training.yml beside
+# COMPOSE_FILE, printed only when training is on AND the checkout carries that
+# file. Off, or a release with no overlay (an older tag), prints nothing: the
+# stack is the base file alone. Returns 1 only for a bad BREAKER_TRAINING.
+deploy_training_overlay() {
+    _dto_mode=$(deploy_training_mode) || return 1
+    [ "$_dto_mode" = "on" ] || return 0
+    _dto_path=$(dirname "${COMPOSE_FILE:-}")/docker-compose.training.yml
+    if [ -f "$_dto_path" ]; then
+        printf '%s\n' "$_dto_path"
+    fi
+    return 0
+}
+
+# deploy_training_build_task -> the Gradle task the training image COPYs,
+# printed only when the overlay is in use; nothing otherwise.
+deploy_training_build_task() {
+    _dtb_overlay=$(deploy_training_overlay) || return 1
+    if [ -n "$_dtb_overlay" ]; then
+        printf '%s\n' ':server:modules:training:installDist'
+    fi
+    return 0
+}
+
+# deploy_compose ARGS... -> run docker compose on the stack: the env file, the
+# fixed project name, the base compose file and, when training is on and the
+# release has it, the training overlay as a second -f. Every compose call of
+# install, update and rollback goes through here, so build, up and stop always
+# see the same files. Returns docker's code, or 1 for a bad BREAKER_TRAINING.
+deploy_compose() {
+    _dc_overlay=$(deploy_training_overlay) || {
+        deploy_fail "BREAKER_TRAINING must be on or off"
+        return 1
+    }
+    if [ -n "$_dc_overlay" ]; then
+        docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" -f "$_dc_overlay" "$@"
+    else
+        docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" "$@"
+    fi
+}
+
+# deploy_whisper_key_line KEYHOST -> make ENV_FILE's
+# BREAKER_WHISPER_SYNC_API_SERVICE_KEY line match the release in COMPOSE_FILE.
+#
+# A release whose compose file still interpolates that name (an older tag)
+# reads the key from the env file: an empty or missing line is FILLED from
+# KEYHOST, and a set value that differs from KEYHOST is refused. A release that
+# no longer names it reads the key FILE: a leftover line is REMOVED, so the
+# value no longer sits in the env file. Anything else changes nothing. This is
+# what lets update and rollback move between the two layouts in either
+# direction.
+#
+# The key is never an argument or an environment value: awk reads it from
+# KEYHOST with getline into a 0600 temp file beside ENV_FILE, which is then
+# moved over ENV_FILE. An ENV_FILE that is not 0600 is left alone (preflight
+# refuses it). One line on stdout when the file changed; never the value.
+deploy_whisper_key_line() {
+    _dwk_host=${1:-}
+    _dwk_name=BREAKER_WHISPER_SYNC_API_SERVICE_KEY
+    deploy_env_mode_ok "${ENV_FILE:-}" || return 0
+    if deploy_required_names "${COMPOSE_FILE:-}" | grep -qx "$_dwk_name"; then
+        if [ ! -f "$_dwk_host" ]; then
+            deploy_fail "BREAKER_SYNC_API_SERVICE_KEY_HOST is missing or not a regular file"
+            return 1
+        fi
+        _dwk_env=$(deploy_env_value "$_dwk_name")
+        if [ -n "$_dwk_env" ]; then
+            _dwk_disk=$(cat "$_dwk_host") || _dwk_disk=''
+            if [ "$_dwk_disk" != "$_dwk_env" ]; then
+                deploy_fail "the service key file does not match $_dwk_name"
+                return 1
+            fi
+            return 0
+        fi
+        _dwk_mode=fill
+    else
+        grep -q "^$_dwk_name=" "$ENV_FILE" || return 0
+        _dwk_mode=drop
+    fi
+    _dwk_tmp="${ENV_FILE}.tmp.$$"
+    if ! (umask 077; awk -v mode="$_dwk_mode" -v name="$_dwk_name" -v keyfile="$_dwk_host" '
+        BEGIN {
+            key = ""
+            if (mode == "fill") {
+                while ((getline line < keyfile) > 0) { key = line; break }
+                close(keyfile)
+            }
+            prefix = name "="
+        }
+        index($0, prefix) == 1 {
+            if (mode == "fill" && !done) { print prefix key; done = 1 }
+            next
+        }
+        { print }
+        END { if (mode == "fill" && !done) print prefix key }
+    ' "$ENV_FILE" > "$_dwk_tmp"); then
+        rm -f "$_dwk_tmp"
+        deploy_fail "cannot rewrite the env file"
+        return 1
+    fi
+    if ! chmod 600 "$_dwk_tmp" || ! mv "$_dwk_tmp" "$ENV_FILE"; then
+        rm -f "$_dwk_tmp"
+        deploy_fail "cannot replace the env file"
+        return 1
+    fi
+    if [ "$_dwk_mode" = "fill" ]; then
+        printf '%s\n' "deploy: $_dwk_name filled from the key file (this release reads it from the env file)"
+    else
+        printf '%s\n' "deploy: $_dwk_name removed from the env file (this release reads the key file)"
+    fi
+    return 0
 }
 
 # deploy_compose_version_ok ANSWER -> 0 iff the compose version named by a
@@ -275,6 +425,35 @@ EOF
     if [ -n "$_dp_bad" ]; then
         deploy_fail "$_dp_bad is missing or empty"
         return 1
+    fi
+    # 3b. the training switch: on or off. When on, the overlay beside the
+    #     compose file adds its own required names; a release with no overlay
+    #     (an older tag) is a NOTE, and the stack runs without training.
+    _dp_training=$(deploy_training_mode) || {
+        deploy_fail "BREAKER_TRAINING must be on or off"
+        return 1
+    }
+    if [ "$_dp_training" = "on" ]; then
+        _dp_overlay=$(deploy_training_overlay)
+        if [ -z "$_dp_overlay" ]; then
+            echo "deploy: NOTE BREAKER_TRAINING is on but this release has no docker-compose.training.yml; training is left out"
+        else
+            _dp_bad=""
+            while IFS= read -r _dp_name; do
+                [ -n "$_dp_name" ] || continue
+                [ "$_dp_name" = "BREAKER_IMAGE_TAG" ] && continue
+                if [ -z "$(deploy_env_value "$_dp_name")" ]; then
+                    _dp_bad=$_dp_name
+                    break
+                fi
+            done <<EOF
+$(deploy_interpolated_names "$_dp_overlay")
+EOF
+            if [ -n "$_dp_bad" ]; then
+                deploy_fail "$_dp_bad is missing or empty (the training overlay needs it)"
+                return 1
+            fi
+        fi
     fi
     # 4. the required tools: only what the scripts really invoke. The sqlite3
     #    CLI is not one of them (every schema read goes through python3's

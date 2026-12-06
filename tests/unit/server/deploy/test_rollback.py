@@ -25,6 +25,7 @@ SCRIPTS = REPO_ROOT / "server" / "modules" / "deploy" / "scripts"
 SCRIPT = SCRIPTS / "rollback.sh"
 COMPOSE = REPO_ROOT / "server" / "modules" / "deploy" / "docker-compose.yml"
 ENV_EXAMPLE = REPO_ROOT / "server" / "modules" / "deploy" / ".env.example"
+OVERLAY = REPO_ROOT / "server" / "modules" / "deploy" / "docker-compose.training.yml"
 
 # The file the tests run. The mutant proofs point ROLLBACK_SRC at a scratch
 # copy with one branch removed; the default is the real file.
@@ -76,6 +77,9 @@ if [ "$is_clone" = 1 ]; then
     mkdir -p "$dest/server/modules/deploy"
     cp "$STUB_BIN/default-compose.yml" "$dest/server/modules/deploy/docker-compose.yml"
     cp "$STUB_BIN/default-env-example" "$dest/server/modules/deploy/.env.example"
+    if [ -f "$STUB_BIN/default-training.yml" ]; then
+        cp "$STUB_BIN/default-training.yml" "$dest/server/modules/deploy/docker-compose.training.yml"
+    fi
     cp "$STUB_BIN/gradlew" "$dest/gradlew"
     if [ "${STUB_GRADLEW_EXEC:-1}" = 1 ]; then chmod +x "$dest/gradlew"; else chmod 644 "$dest/gradlew"; fi
     exit 0
@@ -212,7 +216,8 @@ exit "${STUB_GRADLEW_RC:-0}"
 
 # The core utilities the real sibling scripts and the stubs need on PATH.
 CORE_TOOLS = ("sh", "dirname", "sed", "awk", "sort", "grep", "tail", "cat",
-              "basename", "cut", "tr", "date", "pwd", "chmod", "cp", "mkdir")
+              "basename", "cut", "tr", "date", "pwd", "chmod", "cp", "mkdir",
+              "mv", "rm")
 
 
 def env_example_names():
@@ -1112,6 +1117,84 @@ class RollbackTest(unittest.TestCase):
         self.assertIn("not available", r.stderr)
         self.assertNotIn("ls-remote", self.log_text())
 
+
+    # -- the training switch and the whisper key line (BREAKER_TRAINING) -----
+
+    WHISPER = "BREAKER_WHISPER_SYNC_API_SERVICE_KEY"
+
+    def _use_file_layout(self):
+        """Make the pulled release one whose whisper-server reads the key
+        FILE: its compose file and example no longer name the whisper key."""
+        for name, keep in (("default-compose.yml", lambda l: "${%s:?" % self.WHISPER not in l),
+                           ("default-env-example", lambda l: not l.startswith(self.WHISPER + "="))):
+            path = self.bin / name
+            text = "".join(line for line in path.read_text(encoding="utf-8").splitlines(True)
+                           if keep(line))
+            path.write_text(text, encoding="utf-8")
+
+    def _append_env(self, *pairs):
+        with self.env_file.open("a", encoding="utf-8") as handle:
+            for name, value in pairs:
+                handle.write("%s=%s\n" % (name, value))
+
+    def _env_text(self):
+        return self.env_file.read_text(encoding="utf-8")
+
+    def test_training_on_adds_the_overlay_to_every_compose_call_and_the_build(self):
+        shutil.copyfile(OVERLAY, str(self.bin / "default-training.yml"))
+        overlay = self.staging / "server" / "modules" / "deploy" / "docker-compose.training.yml"
+        self._append_env(("BREAKER_TRAINING", "on"), ("BREAKER_TRAINING_PORT", "8090"))
+        r = self.run_ok(use_compose=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        compose_calls = [line for line in self.log_text().splitlines()
+                         if line.startswith("docker compose --env-file")]
+        self.assertTrue(compose_calls, self.log_text())
+        for line in compose_calls:
+            self.assertIn(" -f %s " % overlay, line)
+        builds = [line for line in self.log_text().splitlines() if line.startswith("gradlew ")]
+        self.assertEqual(len(builds), 1, self.log_text())
+        self.assertTrue(builds[0].endswith(" :server:modules:training:installDist"), builds)
+
+    def test_training_off_leaves_the_overlay_out(self):
+        shutil.copyfile(OVERLAY, str(self.bin / "default-training.yml"))
+        r = self.run_ok(use_compose=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("docker-compose.training.yml", self.log_text())
+
+    def test_a_release_that_reads_the_key_file_removes_the_key_from_the_env_file(self):
+        self._use_file_layout()
+        r = self.run_ok(use_compose=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn(self.WHISPER + "=", self._env_text())
+        self.assertNotIn(KEY, self._env_text())
+        self.assertIn("removed from the env file", r.stdout)
+        self.assertNotIn(KEY, r.stdout + r.stderr + self.log_text())
+
+    def test_a_stale_key_line_never_blocks_a_release_that_reads_the_key_file(self):
+        self._use_file_layout()
+        self.write_env(overrides={self.WHISPER: "B" * 43})
+        r = self.run_ok(use_compose=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn(self.WHISPER + "=", self._env_text())
+
+    def test_a_release_that_reads_the_env_file_gets_an_empty_line_filled(self):
+        # Moving back to an older release (its compose file still names the
+        # whisper key) after the line was removed: it is filled from the file.
+        self.write_env(overrides={self.WHISPER: ""})
+        r = self.run_ok(use_compose=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("%s=%s\n" % (self.WHISPER, KEY), self._env_text())
+        self.assertIn("filled from the key file", r.stdout)
+        self.assertNotIn(KEY, r.stdout + r.stderr)
+
+    def test_a_differing_key_line_still_refuses_for_a_release_that_reads_it(self):
+        self.write_env(overrides={self.WHISPER: "B" * 43})
+        before = self._env_text()
+        r = self.run_ok(use_compose=False)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("does not match", r.stderr)
+        self.assertEqual(self._env_text(), before)
+        self.assertNotIn("up -d", self.log_text())
 
 if __name__ == "__main__":
     unittest.main()

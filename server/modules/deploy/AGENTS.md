@@ -13,8 +13,14 @@ and ship updates. One port is published, the proxy's (ADR-055, proposed): the ph
 - `tls/` — no longer planned: no certificate handling in Breaker; TLS is the admin's choice through any reverse proxy (ADR-034).
 - `auth/` — API key generation + rotation; key in env/secret file with 0600
   perms, never in git. The sync-api service key already has its rotation:
-  delete the key file and restart, see the sync-api card section Rotation. The
-  whisper-server key comes from its environment.
+  delete the key file and restart, see the sync-api card section Rotation.
+  whisper-server reads the same read-only key file (`BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE`;
+  both run as uid 10001, the file's owner). The scripts keep the env line
+  `BREAKER_WHISPER_SYNC_API_SERVICE_KEY` only for a release whose compose file or env example
+  still names it: `deploy_whisper_key_line` in `deploy-common.sh` fills that line from the key
+  file for such a release (so rolling back to an older tag works) and removes it for a release
+  that reads the file, and it refuses a set value that differs from the file for a release that
+  reads it. The value is read by awk with getline, never put in an argument, and never printed.
 - `apk-signing/` — (a) the Android APK signing certificate: what Android checks
   when an update installs over an installed app; none exists yet, no release-signed
   APK exists (debug builds only), and the key must exist before the first public
@@ -39,6 +45,19 @@ and ship updates. One port is published, the proxy's (ADR-055, proposed): the ph
   `build-apk.sh` builds the unsigned release APK of a checkout whose HEAD has an exact tag `app-vA.B.C.D` in the builder container; the signing keystore is never mounted and nothing in `android/app` is edited. It requires `--update-keys FILE` (the owner's list of public update keys, one base64 raw 32-byte key per line): the file is mounted read-only at `/keys/update-keys` and passed to Gradle as `-PbreakerUpdateKeysFile=/keys/update-keys` (the app build reads that property: the updater wiring in android/app copies the list into the release assets and the release build fails when the property names a bad file; without it the APK pins no key; built, not tried on a phone); the script refuses before any container starts when the file is missing, a symlink or empty, and it never copies or prints the list. The build container runs with the test-box caps by default (`--memory 8g --memory-swap 8g --cpus 4 --cpu-shares 2 --pids-limit 2048`, `nice -n 19` inside, Gradle `--max-workers=2` with `-Xmx3g` and a Kotlin daemon `-Xmx2g`), changeable only through `--memory`, `--cpus` and `--pids-limit`.
   `sign-apk.sh` signs that APK with `apksigner` in the builder container (password only as a file mount) and verifies the result in a second container with no keystore; both containers run with `--memory 512m --memory-swap 512m --pids-limit 256`.
   `serve-release.sh` copies the APK and manifest into `releases/<name>-<code>/` of the `breaker_releases` volume, writes `breaker.apk.sha256`, swaps the relative symlink `current` atomically, and keeps the previous release directory. Compose mounts the volume read-only into sync-api (`/var/lib/breaker/releases`, with `BREAKER_SYNC_API_MANIFEST_FILE=/var/lib/breaker/releases/current/latest.json`) and into web-fe (`/srv/breaker/releases`); the web-fe nginx template has a `location ^~ /releases/` for GET and HEAD only, with no directory listing.
+- `docker-compose.training.yml` - BUILT (tested in the Python tier, not run on a real
+  server; the training image recipe is i22's, `images/training/`): the training service as an
+  overlay, so the base compose file never names a training variable (a profile-gated service
+  with a missing `${NAME:?}` stops `config` and `up` for every service). It builds
+  `breaker/training` at the release tag, publishes no port, keeps its data in
+  `breaker_training_data`, reads the service key file read-only, and adds one line to the
+  proxy (`BREAKER_PROXY_TRAINING_UPSTREAM`). The switch is `BREAKER_TRAINING=on` in the env file
+  (no line, empty or `off` is off; anything else is refused): every compose call of install,
+  update and rollback then goes through `deploy_compose` with the overlay as a second `-f`, the
+  host build adds `:server:modules:training:installDist`, and preflight requires the overlay's
+  names. A release whose checkout has no overlay (an older tag) prints a NOTE and runs the base
+  stack. Training's own health goes through compose's healthcheck; the deploy health URLs do
+  not include it, and the backup does not cover the training volume.
 - **Persistence (F31):** all server data (DB, models, config, signing key)
   lives on **docker volumes / disk** — nothing in ephemeral container layers, so
   recovery via an admin-scoped token is always possible.
@@ -131,7 +150,7 @@ Still unconfirmed: the BuildKit build-context listing (no buildx on the builder 
 Git-pull deploy, docker-compose, the one-port proxy (ADR-055), APK signing, VPN bind, volumes, NOTICE.
 
 ## Public Interface
-Thirteen command-line scripts under `scripts/`: `health-check.sh`, `release-tags.sh`, `backup-data.py`, `vpn-bind.sh`, `git-pull.sh`, `install.sh`, `update.sh`, `rollback.sh`, `sign-manifest.sh`, `write-manifest.sh`, `build-apk.sh`, `sign-apk.sh` and `serve-release.sh` (usage in each file's header), with the sourced `deploy-common.sh`. No code of another module imports them. `DeployScripts` stays the planned name of the whole set when the rest exists.
+The training overlay `docker-compose.training.yml` and its switch `BREAKER_TRAINING` (optional names in `.env.example` are commented lines: an empty value stops whisper-server). Thirteen command-line scripts under `scripts/`: `health-check.sh`, `release-tags.sh`, `backup-data.py`, `vpn-bind.sh`, `git-pull.sh`, `install.sh`, `update.sh`, `rollback.sh`, `sign-manifest.sh`, `write-manifest.sh`, `build-apk.sh`, `sign-apk.sh` and `serve-release.sh` (usage in each file's header), with the sourced `deploy-common.sh`. No code of another module imports them. `DeployScripts` stays the planned name of the whole set when the rest exists.
 
 ## Depends On
 - server (registered in modules.toml)
@@ -141,7 +160,7 @@ Thirteen command-line scripts under `scripts/`: `health-check.sh`, `release-tags
 - TLS and certificates: Breaker serves plain HTTP; an admin who wants https puts a reverse proxy in front (ADR-034).
 
 ## Test Locations
-- Unit (Python): `tests/unit/server/deploy/` (`test_compose.py`, `test_images.py`, `test_proxy_routes.py` (runs the real proxy entrypoint and resolves every openapi path and server route literal against the rendered config; needs `sh` and `envsubst`), `test_health_check.py`, `test_release_tags.py`, `test_backup_data.py`, `test_git_pull.py`, `test_sign_manifest.py`, `test_write_manifest.py`, `test_build_apk.py`, `test_sign_apk.py`, `test_serve_release.py`, `test_install_code.py`). Run: `python3 -m unittest discover -s tests/unit/server/deploy`
+- Unit (Python): `tests/unit/server/deploy/` (`test_compose.py`, `test_images.py`, `test_proxy_routes.py` (runs the real proxy entrypoint and resolves every openapi path and server route literal against the rendered config; needs `sh` and `envsubst`), `test_health_check.py`, `test_release_tags.py`, `test_backup_data.py`, `test_git_pull.py`, `test_sign_manifest.py`, `test_write_manifest.py`, `test_build_apk.py`, `test_sign_apk.py`, `test_serve_release.py`, `test_install_code.py`, `test_env_optional.py`, `test_training_overlay.py`). Run: `python3 -m unittest discover -s tests/unit/server/deploy`
 - Contract: `tests/contract/test_deploy_contract.py`. Run: `python3 -m unittest discover -s tests/contract -t tests/contract -p test_deploy_contract.py`
 - Every run must report more than 0 tests. A mistyped path or pattern runs nothing and still prints OK.
 

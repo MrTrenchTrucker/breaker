@@ -24,6 +24,7 @@ SCRIPTS = REPO_ROOT / "server" / "modules" / "deploy" / "scripts"
 INSTALL = Path(os.environ.get("INSTALL_SRC", str(SCRIPTS / "install.sh")))
 COMPOSE = REPO_ROOT / "server" / "modules" / "deploy" / "docker-compose.yml"
 ENV_EXAMPLE = REPO_ROOT / "server" / "modules" / "deploy" / ".env.example"
+OVERLAY = REPO_ROOT / "server" / "modules" / "deploy" / "docker-compose.training.yml"
 # A file the web-fe image COPYs out of the checkout (Dockerfile:
 # `COPY server/modules/deploy/images/web-fe/nginx.conf.template ...`), used by
 # the D5 umask-scope test.
@@ -1367,6 +1368,81 @@ class InstallTest(unittest.TestCase):
         self.assertNotIn("down", log)
         self.assertTrue(any("8080" in line for line in r.stderr.splitlines()))
 
+
+    # -- the training switch and the whisper key line (BREAKER_TRAINING) -----
+
+    WHISPER = "BREAKER_WHISPER_SYNC_API_SERVICE_KEY"
+
+    def _fixture_deploy(self):
+        return self.fixture / "server" / "modules" / "deploy"
+
+    def _use_file_layout(self):
+        """Make the pulled release one whose whisper-server reads the key
+        FILE: its compose file and example no longer name the whisper key."""
+        deploy = self._fixture_deploy()
+        for name, keep in (("docker-compose.yml", lambda l: "${%s:?" % self.WHISPER not in l),
+                           (".env.example", lambda l: not l.startswith(self.WHISPER + "="))):
+            path = deploy / name
+            text = "".join(line for line in path.read_text(encoding="utf-8").splitlines(True)
+                           if keep(line))
+            path.write_text(text, encoding="utf-8")
+
+    def _append_env(self, *pairs):
+        with self.env_file.open("a", encoding="utf-8") as handle:
+            for name, value in pairs:
+                handle.write("%s=%s\n" % (name, value))
+
+    def test_training_on_adds_the_overlay_to_every_compose_call_and_the_build(self):
+        overlay = self.staging / "server" / "modules" / "deploy" / "docker-compose.training.yml"
+        shutil.copyfile(OVERLAY, self._fixture_deploy() / "docker-compose.training.yml")
+        self._append_env(("BREAKER_TRAINING", "on"), ("BREAKER_TRAINING_PORT", "8090"))
+        r = self.run_default()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        compose_calls = [line for line in self.log_lines()
+                         if line.startswith("docker compose --env-file")]
+        self.assertTrue(compose_calls, self.log_text())
+        for line in compose_calls:
+            self.assertIn(" -f %s " % overlay, line)
+        builds = [line for line in self.log_lines() if line.startswith("gradlew ")]
+        self.assertEqual(len(builds), 1, self.log_text())
+        self.assertTrue(builds[0].endswith(" :server:modules:training:installDist"), builds)
+
+    def test_training_on_without_an_overlay_runs_the_base_stack_with_a_note(self):
+        self._append_env(("BREAKER_TRAINING", "on"))
+        r = self.run_default()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("NOTE BREAKER_TRAINING is on but this release has no", r.stdout)
+        self.assertNotIn("docker-compose.training.yml", self.log_text())
+        self.assertNotIn("training", " ".join(l for l in self.log_lines()
+                                              if l.startswith("gradlew ")))
+
+    def test_a_bad_training_switch_is_refused_before_the_build(self):
+        self._append_env(("BREAKER_TRAINING", "yes"))
+        r = self.run_default()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("BREAKER_TRAINING must be on or off", r.stderr)
+        self.assertEqual([l for l in self.log_lines() if l.startswith("gradlew ")], [])
+
+    def test_a_release_that_reads_the_key_file_removes_the_key_from_the_env_file(self):
+        self._use_file_layout()
+        r = self.run_default()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        text = self.env_file.read_text(encoding="utf-8")
+        self.assertNotIn(self.WHISPER + "=", text)
+        self.assertNotIn(FAKE_KEY, text)
+        self.assertIn("removed from the env file", r.stdout)
+        self.assertNotIn(FAKE_KEY, r.stdout + r.stderr + self.log_text())
+
+    def test_a_first_install_of_a_file_layout_release_never_writes_the_key_to_the_env(self):
+        self._use_file_layout()
+        self.key_file.unlink()
+        self.write_env(whisper="")
+        r = self.run_default()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.key_file.read_text(encoding="utf-8").strip(), FAKE_KEY)
+        text = self.env_file.read_text(encoding="utf-8")
+        self.assertNotIn(self.WHISPER + "=", text)
+        self.assertNotIn(FAKE_KEY, text)
 
 if __name__ == "__main__":
     unittest.main()
