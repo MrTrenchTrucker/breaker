@@ -34,6 +34,7 @@ internal val NONDEFAULT: AppSettings = AppSettings(
     // single form), so a single address would leave this field equal to the default.
     serverAddresses = listOf("https://srv.example.invalid:8443", "https://alt.example.invalid:8443"),
     serverLastGood = "https://srv.example.invalid:8443",
+    wakeListening = true,
 )
 
 /**

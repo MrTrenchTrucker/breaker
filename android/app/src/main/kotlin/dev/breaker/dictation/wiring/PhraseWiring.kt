@@ -27,8 +27,8 @@ class PhraseSlot {
 
 /**
  * The app's phrase handler over [source]. Without a source it is given [NoPhraseStream] and the spoken send stays off.
- * The app passes the keyword source, so the spoken send is active only when the keyword model is installed; nothing
- * downloads that model yet, and waking by voice while idle is not wired.
+ * The app passes the keyword source, so the spoken send, and idle wake listening (ADR-056), are active only when the
+ * keyword model is installed; the app downloads that model by itself, never on mobile data.
  */
 internal fun phraseHandlerFor(background: Background, main: MainPost, source: PhraseStreamSource = NoPhraseStream): PhraseSendHandler =
     PhraseSendHandler(background, main, source)

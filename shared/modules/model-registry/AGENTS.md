@@ -19,8 +19,8 @@ asr-models ref), and every download is verified against our own recorded pin: th
   (see Known Gotchas); their `kind` is `offline` and their `model_type` is `whisper` in the data, and the engine still refuses them: `whisper` is not in the supported set of tools/model_types.py, so they carry no files or limits and are never offered (ADR-050 J: the app does not offer or run a type it does not support; built as data and generator rules and run as Python tests, the generated Kotlin compiles in the project's CI build), and there is no Whisper recogniser (not built)
 - `parakeet` — NVIDIA Parakeet TDT 0.6B v3 int8 (CC-BY-4.0), an OFFLINE model labelled "Better", rated 2 of 3 and offered, with its own sha256, byte size and asset id (built as registry data; upstream publishes no checksum.txt line for it, so the sha256 is our own hash). Its model type, file names, extraction limits and language are registry data (built, unit-tested, not tried on a phone: run as Python tests of the generator, and the generated Kotlin compiles in the project's CI build), and stt-ondevice builds its unpack profile and offline recogniser from that entry with no model id in its code (built, unit-tested, not tried on a phone; the recogniser's native binding is compiled against the library by the project's CI build); the first-run and settings screens offer it (built, unit-tested, not tried on a phone).
 - `kws-gigaspeech-3m` — a keyword-spotting model (English), kept in its own
-  list (`keyword_models:`) apart from the speech models; it is a registry
-  entry only: nothing downloads, unpacks or loads it yet
+  list (`keyword_models:`) apart from the speech models; the app downloads, unpacks and loads
+  it through stt-ondevice (built, unit-tested, not tried on a phone)
 
 **Server (Whisper X container, CPU):** whatever the existing pipeline already
 serves — document it here for parity.
@@ -102,7 +102,7 @@ Generated Kotlin model registry (ADR-016)
 - `ModelRegistry.ALL` and `byId` answer for the speech models only.
   `ModelRegistry.KEYWORD_MODELS`, `KWS_GIGASPEECH_3M` and `byKeywordId` answer
   for the keyword models only, so a keyword model is never offered or looked up
-  as a speech model by accident. No consumer uses the keyword list yet.
+  as a speech model by accident. The consumers of the keyword list are stt-ondevice's `KeywordModelLoader` and the app's keyword download (`keywordEntryFor`).
 
 ## Depends On
 - shared (registered in modules.toml)

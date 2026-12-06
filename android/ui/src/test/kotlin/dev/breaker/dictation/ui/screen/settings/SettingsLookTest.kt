@@ -85,6 +85,7 @@ class SettingsLookTest {
             listOf(
                 "settings.switches.heading", "settings.preloadModel", "settings.hairline.preload",
                 "settings.wakeGesture", "settings.hairline.wake", "settings.formattingEnabled",
+                "settings.hairline.formatting", "settings.wakeListening",
             ),
             childIds(s, "settings.switches"),
         )
@@ -154,12 +155,14 @@ class SettingsLookTest {
         val cases = listOf(
             Triple("settings.preloadModel", "Preload model", "preloadModel"),
             Triple("settings.formattingEnabled", "Formatting", "formattingEnabled"),
+            Triple("settings.wakeListening", "Wake listening", "wake_listening"),
         )
         for (current in listOf(false, true)) {
             val held = NONDEFAULT.copy(
                 preloadModel = current,
                 wakeGestureMode = WakeGestureMode.OFF,
                 formattingEnabled = current,
+                wakeListening = current,
             )
             val s = screen.render(held, themeOf(), null)
             for ((id, label, key) in cases) {
@@ -175,6 +178,7 @@ class SettingsLookTest {
             assertEquals("Keeps the model ready for a faster start.", switchOf(s, "settings.preloadModel").help)
             assertEquals("Shake the phone to bring the tile back.", labelOf(s, "settings.wakeGesture.help").text)
             assertEquals("Spoken lists become lists. Filler words go.", switchOf(s, "settings.formattingEnabled").help)
+            assertEquals(SettingsTexts.WAKE_LISTENING_HELP, switchOf(s, "settings.wakeListening").help)
         }
     }
 

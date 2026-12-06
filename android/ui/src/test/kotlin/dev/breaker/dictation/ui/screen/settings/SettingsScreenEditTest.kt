@@ -32,6 +32,8 @@ class SettingsScreenEditTest {
             Triple("preloadModel", false, NONDEFAULT.copy(preloadModel = false)),
             Triple("formattingEnabled", true, NONDEFAULT.copy(formattingEnabled = true)),
             Triple("formattingEnabled", false, NONDEFAULT.copy(formattingEnabled = false)),
+            Triple("wake_listening", true, NONDEFAULT.copy(wakeListening = true)),
+            Triple("wake_listening", false, NONDEFAULT.copy(wakeListening = false)),
         )
         for ((key, value, expected) in cases) {
             assertEquals(
@@ -81,7 +83,7 @@ class SettingsScreenEditTest {
 
     @Test
     fun `a value that is not exactly what a switch sends is refused`() {
-        for (key in listOf("preloadModel", "wake_gesture_mode", "formattingEnabled")) {
+        for (key in listOf("preloadModel", "wake_gesture_mode", "formattingEnabled", "wake_listening")) {
             for (value in listOf("True", "yes", "", "  ", "1", "0", "on", "off")) {
                 assertNull("key $key value '$value'", applied(ScreenIntent.SetSetting(key, value)))
             }

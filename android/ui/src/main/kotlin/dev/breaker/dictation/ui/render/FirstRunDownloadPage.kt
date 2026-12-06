@@ -1,9 +1,11 @@
 package dev.breaker.dictation.ui.render
 
 import android.view.View
+import android.widget.LinearLayout
 import android.widget.TextView
 import dev.breaker.dictation.ui.controls.DownloadBarMath
 import dev.breaker.dictation.ui.render.controls.DownloadBarView
+import dev.breaker.dictation.ui.render.controls.NeutralButtonView
 import dev.breaker.dictation.ui.screen.firstrun.DownloadPhase
 import dev.breaker.dictation.ui.screen.firstrun.FirstRunLayout
 import dev.breaker.dictation.ui.screen.firstrun.FirstRunShown
@@ -46,10 +48,26 @@ internal class DownloadPage(
 }
 
 /**
- * The download page for [shown]. [onDownload] is what the one download button does. When [onModel] is given and the
+ * The download page for [shown]. [onDownload] is what the one download button does. When [shown] offers it, a
+ * later button under the buttons calls [onLater] (issue #718); it is not drawn while the model is checked. When [onModel] is given and the
  * shown state offers models, the page draws one button per model instead, and each button hands its id to [onModel].
  */
-internal fun PageBuilder.downloadPage(shown: FirstRunShown, onDownload: () -> Unit, onModel: ((String) -> Unit)? = null): DownloadPage {
+internal fun PageBuilder.downloadPage(shown: FirstRunShown, onDownload: () -> Unit, onModel: ((String) -> Unit)? = null, onLater: () -> Unit = {}): DownloadPage {
+    val page = downloadPageBody(shown, onDownload, onModel)
+    val phase = shown.download.phase
+    val column = page.root as? LinearLayout
+    if (shown.laterOffered && column != null && phase != DownloadPhase.CHECKING && phase != DownloadPhase.READY) {
+        column.addView(mutedText(FirstRunWords.laterWhy()))
+        column.addView(NeutralButtonView(context, FirstRunWords.laterButton(), theme).apply {
+            setOnClickListener { onLater() }
+            layoutParams = rowParams(true)
+        })
+    }
+    return page
+}
+
+/** The download page without the later button. */
+private fun PageBuilder.downloadPageBody(shown: FirstRunShown, onDownload: () -> Unit, onModel: ((String) -> Unit)?): DownloadPage {
     val page = column()
     shown.notice?.let { page.addView(dangerText(it)) }
     page.addView(bodyText(FirstRunWords.modelWhy()))

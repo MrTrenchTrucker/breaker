@@ -62,6 +62,8 @@ internal object SettingsIds {
     const val SWITCHES_HEADING = "settings.switches.heading"
     const val SWITCH_PRELOAD = "settings.preloadModel"
     const val SWITCH_FORMATTING = "settings.formattingEnabled"
+    const val SWITCH_WAKE_LISTENING = "settings.wakeListening"
+    const val HAIRLINE_FORMATTING = "settings.hairline.formatting"
     const val HAIRLINE_PRELOAD = "settings.hairline.preload"
     const val HAIRLINE_WAKE = "settings.hairline.wake"
 
@@ -107,6 +109,7 @@ internal object SettingsIds {
     const val KEY_PRELOAD = "preloadModel"
     const val KEY_WAKE_GESTURE_MODE = "wake_gesture_mode"
     const val KEY_FORMATTING = "formattingEnabled"
+    const val KEY_WAKE_LISTENING = "wake_listening"
 }
 
 /**
@@ -169,6 +172,14 @@ internal fun switchesBlock(held: AppSettings): Box = Box(
             SettingsTexts.FORMATTING_HELP,
             SettingsIds.KEY_FORMATTING,
             held.formattingEnabled,
+        ),
+        TrimStripe(SettingsIds.HAIRLINE_FORMATTING),
+        switchRow(
+            SettingsIds.SWITCH_WAKE_LISTENING,
+            SettingsTexts.WAKE_LISTENING_LABEL,
+            SettingsTexts.WAKE_LISTENING_HELP,
+            SettingsIds.KEY_WAKE_LISTENING,
+            held.wakeListening,
         ),
     ),
 )

@@ -445,7 +445,9 @@ ends it.
   word stream only, so the wake phrase can be heard; nothing is stored or sent
   until the wake phrase starts a normal recording. A Settings switch turns wake
   listening off (the send phrase is unaffected). Android shows its microphone
-  indicator the whole time (ADR-022, amended 2026-10-09).
+  indicator the whole time (ADR-022, amended 2026-10-09). The switch is off by
+  default and its row says listening may stop while the phone sleeps (ADR-056,
+  proposed; built, unit-tested on the JVM, not tried on a phone).
 - **Microphone sharing (F37):** Breaker never competes for the microphone. When
   any other app or a phone call wants it, Breaker releases it at once, with no
   prompt and no retry while it is in use. Wake listening comes back only after

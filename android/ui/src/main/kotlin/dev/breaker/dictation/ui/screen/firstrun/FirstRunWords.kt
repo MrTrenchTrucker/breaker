@@ -109,4 +109,10 @@ internal object FirstRunWords {
 
     /** The text of the model page's download button. */
     fun modelButton(): String = SetupTexts.BUTTON_DOWNLOAD_MODEL
+
+    /** The text of the model page's button that ends the first run without the download. */
+    fun laterButton(): String = SetupTexts.BUTTON_LATER
+
+    /** The line above the later button: why a driver may leave the download for now. */
+    fun laterWhy(): String = SetupTexts.WHY_LATER
 }

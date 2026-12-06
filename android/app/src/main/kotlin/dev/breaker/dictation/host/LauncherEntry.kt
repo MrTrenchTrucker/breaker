@@ -11,6 +11,7 @@ import dev.breaker.dictation.wiring.BreakerSwitchAdapter
 import dev.breaker.dictation.wiring.HomeScreenMic
 import dev.breaker.dictation.wiring.HomeTakeWiring
 import dev.breaker.dictation.wiring.ProbeRefreshingSettingsStore
+import dev.breaker.dictation.wiring.WakeSwitchSettingsStore
 import dev.breaker.dictation.wiring.Rebuilt
 import dev.breaker.dictation.wiring.StoreModelReady
 import dev.breaker.dictation.wiring.formatTime
@@ -84,10 +85,10 @@ internal fun buildSettingsRebuilt(
     downloadLine: () -> String?,
     onSignIn: () -> Unit,
 ): Rebuilt<android.view.View> {
-    val refreshing = ProbeRefreshingSettingsStore(
+    val refreshing = WakeSwitchSettingsStore(ProbeRefreshingSettingsStore(
         delegate = app.settingsStore,
         onServerUrlChanged = { app.compositionRoot.refreshProbeInBackground() },
-    )
+    )) { on -> app.tileHost.onWakeSwitchChanged(on) }
     return Rebuilt {
         createSettingsView(
             activity,

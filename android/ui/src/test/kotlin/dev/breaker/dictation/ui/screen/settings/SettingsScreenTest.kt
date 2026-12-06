@@ -114,12 +114,14 @@ class SettingsScreenTest {
         val cases = listOf(
             "settings.preloadModel" to "preloadModel",
             "settings.formattingEnabled" to "formattingEnabled",
+            "settings.wakeListening" to "wake_listening",
         )
         for (current in listOf(false, true)) {
             val held = NONDEFAULT.copy(
                 preloadModel = current,
                 wakeGestureMode = WakeGestureMode.OFF,
                 formattingEnabled = current,
+                wakeListening = current,
             )
             val s = screen.render(held, themeOf(), null)
             for ((id, key) in cases) {
@@ -189,6 +191,7 @@ class SettingsScreenTest {
             "settings.preloadModel",
             "settings.wakeGesture.cells",
             "settings.formattingEnabled",
+            "settings.wakeListening",
         )) {
             assertTrue("$absent is drawn from settings that were never read", absent !in ids)
         }

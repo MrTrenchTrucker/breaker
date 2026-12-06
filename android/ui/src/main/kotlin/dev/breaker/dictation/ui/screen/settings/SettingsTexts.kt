@@ -40,6 +40,13 @@ internal object SettingsTexts {
     const val FORMATTING_LABEL = "Formatting"
     const val FORMATTING_HELP = "Spoken lists become lists. Filler words go."
 
+    /** The idle wake listening switch (ADR-056): off by default; the help says what it costs. Words are provisional. */
+    const val WAKE_LISTENING_LABEL = "Wake listening"
+    const val WAKE_LISTENING_HELP =
+        "Say \"Breaker Breaker\" to start a recording. The microphone stays on while dictation is on, " +
+            "Android shows its microphone dot, and it uses more battery. Listening may stop while the phone sleeps. " +
+            "Nothing is kept until you say it."
+
     /** The model and server block: its heading and the rows that hold the values. */
     const val VALUES_HEADING = "Model and server"
     const val SERVER_ROW_LABEL = "Server address"

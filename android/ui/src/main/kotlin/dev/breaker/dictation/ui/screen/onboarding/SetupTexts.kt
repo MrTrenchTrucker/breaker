@@ -32,6 +32,10 @@ internal object SetupTexts {
     const val WHY_MODEL = "Breaker needs a speech model on your phone to turn your voice into text."
     const val BUTTON_DOWNLOAD_MODEL = "Download the speech model"
 
+    /** The way past the speech model step without the download, for a driver who uses their own server. */
+    const val BUTTON_LATER = "Later"
+    const val WHY_LATER = "Using your own server? You can download this later in Settings."
+
     /** Step: display over other apps. */
     const val HEADING_OVERLAY = "Display over other apps"
     const val WHY_OVERLAY =

@@ -9,7 +9,7 @@ internal const val SETTLED_FIRST_RUN = "fun createFirstRunView(context: android.
     "modelDownloadMb: () -> Int, onDownloadModel: () -> Unit, " +
     "settings: dev.breaker.dictation.core.port.SettingsStore, onFinished: () -> Unit, " +
     "offeredModels: (() -> List<dev.breaker.dictation.ui.SpeechModelChoice>)? = null, " +
-    "modelReadyFor: ((String) -> Boolean)? = null, onDownloadModelId: ((String) -> Unit)? = null): android.view.View"
+    "modelReadyFor: ((String) -> Boolean)? = null, onDownloadModelId: ((String) -> Unit)? = null, onLater: (() -> Unit)? = null): android.view.View"
 
 /** The file of the first-run entry, which hands its view to the app and may name the framework. */
 internal const val FIRST_RUN_ENTRY_FILE = "FirstRunEntry.kt"
