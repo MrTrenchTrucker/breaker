@@ -1,0 +1,59 @@
+# Breaker training overlay: the training service, added to the stack only when
+# the env file says BREAKER_TRAINING=on.
+#
+# install.sh, update.sh and rollback.sh then pass this file as a second -f after
+# docker-compose.yml (deploy_compose in scripts/deploy-common.sh), so build, up
+# and stop always see both files; off, or a release without this file, uses the
+# base file alone. The base file never names training: a service gated by a
+# profile still has its ${NAME:?...} variables read, so a missing training
+# address would stop `config` and `up` for every service.
+#
+# The service is server/modules/training (its card has the variables). It
+# reads the same service key FILE as sync-api and whisper-server, mounted
+# read-only; all three run as uid 10001, the file's owner (.env.example has the
+# rules above BREAKER_SYNC_API_SERVICE_KEY_HOST). It publishes no port: the
+# proxy forwards /v1/training/ to it, and the one line under proxy below tells
+# the proxy where training listens (ADR-055).
+services:
+  training:
+    build:
+      context: ../../..
+      dockerfile: server/modules/deploy/images/training/Dockerfile
+    image: breaker/training:${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}
+    restart: unless-stopped
+    environment:
+      BREAKER_TRAINING_HOST: ${BREAKER_TRAINING_ADDRESS:?BREAKER_TRAINING_ADDRESS is required}
+      BREAKER_TRAINING_PORT: ${BREAKER_TRAINING_PORT:?BREAKER_TRAINING_PORT is required}
+      BREAKER_TRAINING_DB: /var/lib/breaker/training/training.db
+      BREAKER_TRAINING_WORK_DIR: /var/lib/breaker/training/work
+      BREAKER_TRAINING_SYNC_API_URL: http://${BREAKER_SYNC_API_ADDRESS:?BREAKER_SYNC_API_ADDRESS is required}:${BREAKER_SYNC_API_INTERNAL_PORT:?BREAKER_SYNC_API_INTERNAL_PORT is required}/
+      BREAKER_TRAINING_SYNC_API_SERVICE_KEY_FILE: /run/breaker/keys/sync-api-service-key
+      BREAKER_TRAINING_RATE_LIMITS: ${BREAKER_TRAINING_RATE_LIMITS:-on}
+    volumes:
+      - breaker_training_data:/var/lib/breaker/training
+      # The host file's rules are in .env.example above BREAKER_SYNC_API_SERVICE_KEY_HOST.
+      - ${BREAKER_SYNC_API_SERVICE_KEY_HOST:?BREAKER_SYNC_API_SERVICE_KEY_HOST is required}:/run/breaker/keys/sync-api-service-key:ro
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - -fsS
+        - http://${BREAKER_TRAINING_ADDRESS:?BREAKER_TRAINING_ADDRESS is required}:${BREAKER_TRAINING_PORT:?BREAKER_TRAINING_PORT is required}/health
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      breaker:
+        ipv4_address: ${BREAKER_TRAINING_ADDRESS:?BREAKER_TRAINING_ADDRESS is required}
+
+  proxy:
+    environment:
+      BREAKER_PROXY_TRAINING_UPSTREAM: ${BREAKER_TRAINING_ADDRESS:?BREAKER_TRAINING_ADDRESS is required}:${BREAKER_TRAINING_PORT:?BREAKER_TRAINING_PORT is required}
+
+volumes:
+  breaker_training_data:
