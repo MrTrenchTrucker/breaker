@@ -25,6 +25,7 @@ import { mountDevices } from './devices-view.js';
 import { createDevicesNet } from './devices-net.js';
 import { mountDownload } from './download-view.js';
 import { createDownloadNet } from './download.js';
+import { mountAdminPanel } from './admin-panel.js';
 
 export const PAGE_MESSAGES = Object.freeze({
   not_available: 'Signing in is not available in this browser.',
@@ -36,7 +37,9 @@ export const PAGE_MESSAGES = Object.freeze({
   rekeyed: 'The keys of this account last changed on ',
 });
 
-const TITLES = Object.freeze({ home: 'Breaker', history: 'History', devices: 'Devices', download: 'Get the App' });
+const TITLES = Object.freeze({
+  home: 'Breaker', history: 'History', devices: 'Devices', download: 'Get the App', admin: 'Admin',
+});
 
 // A stored_at or last_seen stamp as local text; a stamp that does not parse is shown as it came.
 export function formatStamp(iso) {
@@ -57,7 +60,10 @@ export function bannerText(info, format = formatStamp) {
 }
 
 function defaultMounts() {
-  return { register: mountRegister, transcriptions: mountTranscriptions, devices: mountDevices, download: mountDownload };
+  return {
+    register: mountRegister, transcriptions: mountTranscriptions, devices: mountDevices, download: mountDownload,
+    admin: mountAdminPanel,
+  };
 }
 
 // The session's injected steps, built on the page's fetch and crypto. The pending-sealed conversion runs on every
@@ -88,11 +94,13 @@ function sessionDeps(fetchFn, crypto) {
   };
 }
 
-export function initSitePage({ document, window, location, history, fetch, crypto, clipboard, mounts = defaultMounts() }) {
+export function initSitePage({
+  document, window, location, history, fetch, crypto, clipboard, now = () => Date.now(), mounts = defaultMounts(),
+}) {
   const $ = (id) => document.getElementById(id);
   const views = {};
   for (const name of Object.keys(ROUTES)) views[name] = $('view-' + name);
-  const nav = { history: $('nav-history'), devices: $('nav-devices') };
+  const nav = { history: $('nav-history'), devices: $('nav-devices'), admin: $('nav-admin') };
   const loginLink = $('nav-login');
   const logoutButton = $('nav-logout');
   const banner = $('site-banner');
@@ -103,21 +111,34 @@ export function initSitePage({ document, window, location, history, fetch, crypt
   const submit = $('login-submit');
   const status = $('login-status');
   const signedOutCards = [$('login-card'), $('register-card')];
-  const roots = { history: $('history-root'), devices: $('devices-root'), download: $('download-root'), register: $('register-root') };
+  const roots = {
+    history: $('history-root'), devices: $('devices-root'), download: $('download-root'), register: $('register-root'),
+  };
+  const adminRoots = {
+    status: $('admin-status'), users: $('admin-users-root'), tokens: $('admin-tokens-root'),
+    store: $('admin-store-root'), settings: $('admin-settings-root'),
+  };
 
   const fetchFn = (url, init) => fetch(url, init);
   const session = createWebSession(sessionDeps(fetchFn, crypto));
   const getToken = () => session.getToken();
   let shown = null;
+  // When this browser first saw each service down; kept for the session only.
+  let statusMemory = null;
   let running = false;
 
   function say(text) { status.textContent = text; }
   function showBanner(text) { banner.textContent = text; banner.hidden = text === ''; }
   function empty(root) { while (root.firstChild !== null) root.removeChild(root.firstChild); }
+  // Empties every root of one view; the admin view has five.
+  function clearView(name) {
+    for (const root of name === 'admin' ? Object.values(adminRoots) : [roots[name]]) empty(root);
+  }
 
   // A view's own 401 or 403: the server already ended the session, so the page drops it with no logout call.
   function onSignedOut() {
     session.drop();
+    statusMemory = null;
     showBanner('');
     say(PAGE_MESSAGES.session_ended);
     go(HOME);
@@ -141,14 +162,21 @@ export function initSitePage({ document, window, location, history, fetch, crypt
       getToken, onSignedOut, net: createDevicesNet({ baseUrl: '', fetchFn }), format: formatStamp,
     }),
     download: (root) => mounts.download(root, { net: createDownloadNet({ baseUrl: '', fetchFn }), origin: location.origin }).load(),
+    admin: () => {
+      mounts.admin(adminRoots, {
+        getToken, onSignedOut, fetchFn, format: formatStamp, now, memory: statusMemory,
+        onMemory: (next) => { statusMemory = next; },
+      }).refreshStatus();
+    },
   };
 
   function render() {
     const signedIn = session.signedIn();
-    const route = resolve(location.hash, { signedIn });
+    const route = resolve(location.hash, { signedIn, isAdmin: session.isAdmin() });
     if (location.hash !== hashFor(route)) history.replaceState(null, '', hashFor(route));
     nav.history.hidden = !signedIn;
     nav.devices.hidden = !signedIn;
+    nav.admin.hidden = !session.isAdmin();
     loginLink.hidden = signedIn;
     logoutButton.hidden = !signedIn;
     who.textContent = signedIn ? session.username() : '';
@@ -156,9 +184,9 @@ export function initSitePage({ document, window, location, history, fetch, crypt
     for (const [name, view] of Object.entries(views)) view.hidden = name !== route;
     document.title = TITLES[route];
     if (route !== shown || route === HOME) {
-      for (const name of Object.keys(mounters)) if (name !== route) empty(roots[name]);
+      for (const name of Object.keys(mounters)) if (name !== route) clearView(name);
       if (Object.hasOwn(mounters, route)) {
-        empty(roots[route]);
+        clearView(route);
         mounters[route](roots[route]);
       }
     }
@@ -172,6 +200,7 @@ export function initSitePage({ document, window, location, history, fetch, crypt
 
   function signOut() {
     session.end();
+    statusMemory = null;
     showBanner('');
     say(PAGE_MESSAGES.signed_out);
     go(HOME);

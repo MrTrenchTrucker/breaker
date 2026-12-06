@@ -26,8 +26,22 @@ test('signed out, home and download open', () => {
   assert.equal(resolve('#download', { signedIn: false }), 'download');
 });
 
-test('signed in, every view opens', () => {
-  for (const name of Object.keys(ROUTES)) assert.equal(resolve('#' + name, { signedIn: true }), name);
+test('signed in as admin, every view opens', () => {
+  for (const name of Object.keys(ROUTES)) assert.equal(resolve('#' + name, { signedIn: true, isAdmin: true }), name);
+});
+
+test('the admin view needs a session whose role is admin', () => {
+  assert.equal(ROUTES.admin, 'admin');
+  assert.equal(resolve('#admin', { signedIn: true, isAdmin: false }), SIGNED_IN_HOME);
+  assert.equal(resolve('#admin', { signedIn: true }), SIGNED_IN_HOME);
+  assert.equal(resolve('#admin', { signedIn: false, isAdmin: true }), HOME);
+  assert.equal(resolve('#admin', { signedIn: false }), HOME);
+});
+
+test('signed in without admin, every other view opens', () => {
+  for (const name of Object.keys(ROUTES).filter((n) => n !== 'admin')) {
+    assert.equal(resolve('#' + name, { signedIn: true, isAdmin: false }), name);
+  }
 });
 
 test('an empty fragment is home signed out and the history view signed in', () => {

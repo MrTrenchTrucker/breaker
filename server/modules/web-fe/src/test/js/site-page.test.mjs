@@ -6,10 +6,11 @@ import { BOX_PUB, DEK, KEK, VERIFIER, isZero, loginAnswer, poisoned, saltAnswer,
 import { fakeDocument } from './site-dom-fixtures.mjs';
 
 const IDS = [
-  'view-home', 'view-history', 'view-devices', 'view-download',
-  'nav-history', 'nav-devices', 'nav-login', 'nav-logout', 'site-banner', 'site-who',
+  'view-home', 'view-history', 'view-devices', 'view-download', 'view-admin',
+  'nav-history', 'nav-devices', 'nav-admin', 'nav-login', 'nav-logout', 'site-banner', 'site-who',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'register-card',
   'history-root', 'devices-root', 'download-root', 'register-root',
+  'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root',
 ];
 const ORIGIN = 'http://breaker.lan:8080';
 
@@ -50,7 +51,14 @@ function mountPage({ loginBody = {}, loginStatus = 200, available = true, hash =
     root.appendChild(globalThis.document.createElement('div'));
     return { load: async () => {} };
   };
-  const mounts = { register: record('register'), transcriptions: record('history'), devices: record('devices'), download: record('download') };
+  const mounts = {
+    register: record('register'), transcriptions: record('history'), devices: record('devices'), download: record('download'),
+    admin: (roots, deps) => {
+      rec.mounted.push({ name: 'admin', root: roots, deps, token: deps.getToken() });
+      for (const root of Object.values(roots)) root.appendChild(globalThis.document.createElement('div'));
+      return { refreshStatus: async () => { rec.refreshed = (rec.refreshed || 0) + 1; } };
+    },
+  };
   const clipboard = {
     writeText: async (text) => { if (clipboardFails) throw new Error('denied'); rec.copied.push(text); },
   };
@@ -68,7 +76,7 @@ function mountPage({ loginBody = {}, loginStatus = 200, available = true, hash =
   return { page, el, rec, win, location, doc, signIn, navigate };
 }
 
-const visible = (el) => ['home', 'history', 'devices', 'download'].filter((n) => el['view-' + n].hidden === false);
+const visible = (el) => ['home', 'history', 'devices', 'download', 'admin'].filter((n) => el['view-' + n].hidden === false);
 const mountedNames = (rec) => rec.mounted.map((m) => m.name);
 
 test('signed out, the page shows home with the login and register cards and hides the signed-in links', () => {
@@ -266,4 +274,71 @@ test('the sign-in uses only same-site routes, with no cookies', async () => {
     assert.ok(call.url.startsWith('/v1/'), call.url);
     assert.equal(call.init.credentials, 'omit', call.url);
   }
+});
+
+test('a user signed in sees no admin link and #admin lands on history', async () => {
+  const page = mountPage();
+  await page.signIn();
+  assert.equal(page.el['nav-admin'].hidden, true);
+  await page.navigate('#admin');
+  assert.deepEqual(visible(page.el), ['history']);
+  assert.equal(mountedNames(page.rec).includes('admin'), false);
+});
+
+test('signed out, #admin lands on home', () => {
+  const page = mountPage({ hash: '#admin' });
+  assert.deepEqual(visible(page.el), ['home']);
+});
+
+test('an admin sees the admin link, and #admin mounts the panel into its five roots and reads the status', async () => {
+  const page = mountPage({ loginBody: { role: 'admin' } });
+  await page.signIn();
+  assert.equal(page.el['nav-admin'].hidden, false);
+  await page.navigate('#admin');
+  assert.deepEqual(visible(page.el), ['admin']);
+  const mount = page.rec.mounted.find((m) => m.name === 'admin');
+  assert.equal(mount.token, sessionText);
+  assert.deepEqual(Object.keys(mount.root).sort(), ['settings', 'status', 'store', 'tokens', 'users']);
+  assert.equal(mount.root.users, page.el['admin-users-root']);
+  assert.equal(mount.root.status, page.el['admin-status']);
+  assert.equal(page.rec.refreshed, 1);
+});
+
+test('leaving the admin view empties all five admin roots', async () => {
+  const page = mountPage({ loginBody: { role: 'admin' } });
+  await page.signIn();
+  await page.navigate('#admin');
+  await page.navigate('#devices');
+  for (const id of ['admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root']) {
+    assert.equal(page.el[id].children.length, 0, id);
+  }
+});
+
+test('the status memory is handed back to the next admin mount and forgotten at sign-out', async () => {
+  const page = mountPage({ loginBody: { role: 'admin' } });
+  await page.signIn();
+  await page.navigate('#admin');
+  const memory = new Map([['whisper-server', 5]]);
+  page.rec.mounted.find((m) => m.name === 'admin').deps.onMemory(memory);
+  await page.navigate('#devices');
+  await page.navigate('#admin');
+  const second = page.rec.mounted.filter((m) => m.name === 'admin')[1];
+  assert.equal(second.deps.memory, memory);
+  await page.el['nav-logout'].fire('click');
+  await page.signIn();
+  await page.navigate('#admin');
+  const third = page.rec.mounted.filter((m) => m.name === 'admin')[2];
+  assert.equal(third.deps.memory, null);
+});
+
+test('a dead session reported by a view also forgets the status memory', async () => {
+  const page = mountPage({ loginBody: { role: 'admin' } });
+  await page.signIn();
+  await page.navigate('#admin');
+  const first = page.rec.mounted.find((m) => m.name === 'admin');
+  first.deps.onMemory(new Map([['sync-api', 1]]));
+  first.deps.onSignedOut();
+  await page.signIn();
+  await page.navigate('#admin');
+  assert.equal(page.rec.mounted.filter((m) => m.name === 'admin')[1].deps.memory, null);
 });

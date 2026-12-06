@@ -17,10 +17,11 @@ import contract_support
 
 WEB = os.path.join("server", "modules", "web-fe", "src", "main", "resources", "web")
 HTML, CSS, PAGE = "index.html", "css/site.css", "js/site-page.js"
-SESSION, ROUTER, DOWNLOAD, DOWNLOAD_VIEW, STEPS = (
+SESSION, ROUTER, DOWNLOAD, DOWNLOAD_VIEW, STEPS, ADMIN = (
     "js/web-session.js", "js/web-router.js", "js/download.js", "js/download-view.js", "js/login-steps.js",
+    "js/admin-panel.js",
 )
-JS = [PAGE, SESSION, ROUTER, DOWNLOAD, DOWNLOAD_VIEW, STEPS]
+JS = [PAGE, SESSION, ROUTER, DOWNLOAD, DOWNLOAD_VIEW, STEPS, ADMIN]
 # Modules with no page of their own: they never reach the document or the window.
 PURE = [SESSION, ROUTER, DOWNLOAD, STEPS]
 FILES = [HTML, CSS] + JS
@@ -52,7 +53,7 @@ CSS_FORBIDDEN = ["@import", "url(", "expression("]
 BANNED = ["it" "em", "ro" "und", "ga" "te", "verd" "ict", "rul" "ed", "rul" "ing", "sli" "ce",
           "sub" "-agent", "plan" " file", "read" "back", "review" "er", "le" "ad"]
 BANNED_RE = re.compile(r"\b(?:" + "|".join(re.escape(w) for w in BANNED) + r")\b", re.I)
-ROUTE_NAMES = ["home", "history", "devices", "download"]
+ROUTE_NAMES = ["home", "history", "devices", "download", "admin"]
 
 
 def _read(path):
@@ -170,6 +171,9 @@ CONTROLS = [
      "links another site"),
     ("id_missing", rule_ids, _replace(HTML, 'id="login-status"', 'id="login-state"'), "looks up login-status"),
     ("view_missing", rule_ids, _replace(HTML, 'id="view-devices"', 'id="view-device"'), "looks up view-devices"),
+    ("admin_root_missing", rule_ids, _replace(HTML, 'id="admin-store-root"', 'id="admin-stores-root"'),
+     "looks up admin-store-root"),
+    ("admin_markup", rule_forbidden, _append(ADMIN, "\nroot.outerHTML = '';\n"), "forbidden token outerHTML"),
     ("id_twice", rule_ids, _replace(HTML, 'id="history-root"', 'id="devices-root"'), "is used twice"),
     ("markup_write", rule_forbidden, _append(DOWNLOAD_VIEW, "\nroot.innerHTML = '';\n"), "forbidden token innerHTML"),
     ("storage_write", rule_forbidden, _append(PAGE, "\nlocalStorage.setItem('k', 'v');\n"),

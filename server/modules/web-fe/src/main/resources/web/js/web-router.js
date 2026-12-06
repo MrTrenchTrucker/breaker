@@ -1,12 +1,14 @@
 // Website router: turns the URL fragment into one of the site's views, and refuses a view the visitor may not
 // open. Pure: no DOM, no window, no history; the page reads the fragment and writes the answer back.
 
-// Every view of the site, with who may open it. 'any' is open to everyone, 'signed_in' needs a session.
+// Every view of the site, with who may open it. 'any' is open to everyone, 'signed_in' needs a session, 'admin'
+// needs a session whose login said the role is admin.
 export const ROUTES = Object.freeze({
   home: 'any',
   download: 'any',
   history: 'signed_in',
   devices: 'signed_in',
+  admin: 'admin',
 });
 
 export const HOME = 'home';
@@ -21,13 +23,15 @@ export function parseHash(hash) {
   return Object.hasOwn(ROUTES, name) ? name : null;
 }
 
-// The view to show for a fragment and a visitor. A view the visitor may not open falls back to home; an empty
-// or unknown fragment goes to home, or to the history view once signed in.
-export function resolve(hash, { signedIn }) {
+// The view to show for a fragment and a visitor. An empty or unknown fragment, or a view the visitor may not open,
+// goes to home, or to the history view once signed in.
+export function resolve(hash, { signedIn, isAdmin }) {
+  const fallback = signedIn === true ? SIGNED_IN_HOME : HOME;
   const named = parseHash(hash);
-  if (named === null) return signedIn === true ? SIGNED_IN_HOME : HOME;
+  if (named === null) return fallback;
   const need = ROUTES[named];
-  if (need === 'signed_in' && signedIn !== true) return HOME;
+  if (need === 'signed_in' && signedIn !== true) return fallback;
+  if (need === 'admin' && (signedIn !== true || isAdmin !== true)) return fallback;
   return named;
 }
 

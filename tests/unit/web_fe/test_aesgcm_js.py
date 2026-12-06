@@ -68,7 +68,9 @@ NODE_MIN_MINOR = 19
 # signs out does not).
 # 1081 = 1000 + 14 login-steps + 22 web-session + 7 web-router + 11 download + 7 download-view
 # + 20 site-page (the website page, with its register wiring; measured on the assembled whole set).
-PASSED_COUNT = 1081
+# 1100 = 1081 + 11 admin-panel + 2 web-router admin + 6 site-page admin (the admin view on the
+# website page; measured on the assembled whole set).
+PASSED_COUNT = 1100
 
 
 def _run(args, env=None):

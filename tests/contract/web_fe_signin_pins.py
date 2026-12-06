@@ -36,6 +36,7 @@ TEST_SIDE = [
     CONVERSION_FIXTURES,
 ]
 RUNNER_FILES = sorted([
+    "admin-panel.test.mjs",
     "admin-settings-net.test.mjs",
     "admin-settings-view.test.mjs",
     "admin-settings.test.mjs",
