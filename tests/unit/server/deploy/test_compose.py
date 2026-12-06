@@ -390,6 +390,15 @@ def _optional_settings_problem(doc):
     return None
 
 
+def _git_tag_problem(doc):
+    """G24: sync-api reports the release tag every image is built from."""
+    env = _spec(doc, 'sync-api').get('environment') or {}
+    if env.get('BREAKER_SYNC_API_GIT_TAG') != required('BREAKER_IMAGE_TAG'):
+        return ("sync-api: BREAKER_SYNC_API_GIT_TAG must be the image tag %s"
+                % required('BREAKER_IMAGE_TAG'))
+    return None
+
+
 def _secret_form_problem(doc):
     """G12: a secret-looking name enters a service only as ${NAME:?message}. The
     exception is a name that locates the mounted key FILE (sync-api's and
@@ -656,6 +665,7 @@ COMPOSE_GUARDS = (
     _proxy_upstream_problem,
     _trusted_proxies_problem,
     _optional_settings_problem,
+    _git_tag_problem,
     _secret_form_problem,
     _forbidden_keys_problem,
     _hardening_problem,
@@ -996,6 +1006,23 @@ class FiringControls(unittest.TestCase):
             'BREAKER_TRUSTED_PROXIES: ${BREAKER_WEB_FE_ADDRESS:?BREAKER_WEB_FE_ADDRESS is required}')
         problems = self._compose_problems(sample)
         self.assertIn(_trusted_proxies_problem(parse_compose_text(sample)), problems)
+
+    def test_a_dropped_git_tag_fails_the_git_tag_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            '      BREAKER_SYNC_API_GIT_TAG: ${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}\n', '')
+        message = _git_tag_problem(parse_compose_text(sample))
+        self.assertIn('BREAKER_SYNC_API_GIT_TAG must be the image tag', message)
+        self.assertIn(message, self._compose_problems(sample))
+
+    def test_another_git_tag_fails_the_git_tag_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            'BREAKER_SYNC_API_GIT_TAG: ${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}',
+            'BREAKER_SYNC_API_GIT_TAG: v0.0.0')
+        message = _git_tag_problem(parse_compose_text(sample))
+        self.assertIn('BREAKER_SYNC_API_GIT_TAG must be the image tag', message)
+        self.assertIn(message, self._compose_problems(sample))
 
     def test_the_optional_settings_parse_as_null(self):
         env = _spec(load_compose(), 'whisper-server')['environment']

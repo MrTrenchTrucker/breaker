@@ -30,6 +30,9 @@ services:
       BREAKER_SYNC_API_DB: /var/lib/breaker/sync-api/sync-api.db
       BREAKER_SYNC_API_SERVICE_KEY_FILE: /run/breaker/keys/sync-api-service-key
       BREAKER_SYNC_API_MANIFEST_FILE: /var/lib/breaker/releases/current/latest.json
+      # The release tag sync-api reports as its version: the same tag every
+      # image is built from.
+      BREAKER_SYNC_API_GIT_TAG: ${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}
       BREAKER_WHISPER_HEALTH_URL: http://${BREAKER_WHISPER_ADDRESS:?BREAKER_WHISPER_ADDRESS is required}:${BREAKER_WHISPER_PORT:?BREAKER_WHISPER_PORT is required}/health
       # Every client reaches sync-api through the proxy: rate limits key on the
       # X-Forwarded-For entry the proxy adds, not on the proxy (ADR-041, ADR-055).
