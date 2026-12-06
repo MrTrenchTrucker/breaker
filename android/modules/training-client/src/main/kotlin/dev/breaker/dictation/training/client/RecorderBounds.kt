@@ -5,8 +5,8 @@ import dev.breaker.dictation.core.port.AudioSource
 /**
  * The length and loudness limits of one recorded phrase sample.
  *
- * All lengths are in samples at [AudioSource.SAMPLE_RATE_HZ] (16 kHz, mono). Written
- * but not compiled or run when this file was added.
+ * All lengths are in samples at [AudioSource.SAMPLE_RATE_HZ] (16 kHz, mono). Built and
+ * unit-tested, not tried on a phone.
  */
 object RecorderBounds {
     /** 0.5 s: a phrase of a few syllables is not shorter than this, so less is a mis-tap. */

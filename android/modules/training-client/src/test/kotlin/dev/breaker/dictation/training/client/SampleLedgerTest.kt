@@ -13,7 +13,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** Behaviour of the ledger, and of deleteAll, through the store. Written without a compiler, not run. */
+/** Behaviour of the ledger, and of deleteAll, through the store. */
 class SampleLedgerTest {
     @get:Rule
     val tmp = TemporaryFolder()
@@ -109,7 +109,7 @@ class SampleLedgerTest {
         val root = tmp.newFolder("root")
         val store = storeOn(root)
         assertEquals(StoreResult.Ok(Unit), store.markConfirmed(PhraseKind.WAKE, "w1"))
-        File(root, "ledger.txt.tmp/inner").also { it.parentFile.mkdirs() }.writeText("x")
+        File(root, "ledger.txt.tmp/inner").also { it.parentFile!!.mkdirs() }.writeText("x")
         assertEquals(StoreResult.IoFailed, store.markConfirmed(PhraseKind.WAKE, "w2"))
         assertEquals(setOf("w1"), store.confirmed(PhraseKind.WAKE))
         assertEquals(listOf("confirmed wake w1"), ledgerLines(root))

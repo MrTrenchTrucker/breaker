@@ -29,7 +29,7 @@ sealed interface StoreResult<out T> {
  *
  * Calls block and are not synchronised: the caller decides which context runs them and must not run two calls at once.
  *
- * Status: written without a compiler, not built, not tried on a phone.
+ * Status: built and unit-tested, not tried on a phone.
  */
 class SampleStore(private val root: File, private val ids: IdSource, private val wav: WavEncoder) {
     private val ledger = SampleLedger(root)

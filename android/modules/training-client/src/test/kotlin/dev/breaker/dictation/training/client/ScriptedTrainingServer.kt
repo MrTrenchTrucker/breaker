@@ -8,8 +8,7 @@ class StoredSample(val kind: PhraseKind, val sampleId: String, val wav: ByteArra
 }
 
 /**
- * A scriptable stand-in for the training server, for tests only (not compiled
- * or run yet). It lives in the test folder so it never ships in the app.
+ * A scriptable stand-in for the training server, for tests only. It lives in the test folder so it never ships in the app.
  *
  * Each operation has a queue of scripted results, returned in order; when the
  * queue is empty the operation answers its default. The defaults: an operation

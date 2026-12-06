@@ -22,8 +22,14 @@ sealed interface RecordResult {
  *
  * Frames arrive on the capture thread of the source while [finish] runs on the caller's
  * thread, so everything they share is guarded by ONE lock. This class creates no thread
- * and no timer and never blocks on the source while holding the lock. Written and
- * unit-tested by reading only: not compiled, not run, not tried on a phone.
+ * and no timer and never blocks on the source while holding the lock. Built and unit-tested,
+ * not tried on a phone.
+ *
+ * Why a lock and not a coroutines primitive (root AGENTS.md section 6): frames arrive through
+ * [AudioListener.onFrame], a plain (non-suspending) callback on a thread the platform source
+ * owns, so a suspending `Mutex` cannot be taken there, and the take's buffer, length and
+ * overflow flag change together, which one atomic value cannot hold. The lock guards only an
+ * array copy of one frame and is never held while the source starts or stops.
  */
 class PhraseRecorder(private val source: AudioSource) {
 
