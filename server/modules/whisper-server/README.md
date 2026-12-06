@@ -10,7 +10,7 @@ Full module card, including how to run its tests: `AGENTS.md` in this folder.
 
 ## HTTP front
 
-`POST /v1/audio/transcriptions` takes a multipart `file` (the audio), the only required part. Optional `model` and `language` parts are accepted and ignored for now. The upload is capped at 25 MiB; over that is refused. It answers `202 { job_id, status: "queued" }` and wakes the worker. `GET /v1/jobs/{job_id}` answers the job's status and, once done, its result. A done result is
+`POST /v1/audio/transcriptions` takes a multipart `file` (the audio), the only required part. Optional `model` and `language` parts are accepted and ignored for now. The upload is capped at 25 MiB; over that is refused. It answers `202 { job_id, status: "queued" }` and wakes the worker. `GET /v1/jobs/{job_id}` answers the job's status and, once done, its result; while the job is queued it also answers `queue_position` (1 = next in line). A done result is
 idempotently re-fetchable for a short TTL after completion (default 10 minutes,
 `BREAKER_WHISPER_RESULT_TTL_S`, an upper bound of 86400 s = 24 h): every GET inside that window returns the same `done` result. After
 the window a store purge erases the result and a GET returns `404` reason `unknown or expired` — an
@@ -32,5 +32,10 @@ account inside a fixed 60 second window get 429 with a `Retry-After` header befo
 read. Only the upload route, POST /v1/audio/transcriptions, counts against it, one counter per account kept in
 memory; a poll of a job is never counted and never refused by it. The per-account check runs after
 the per-agent-token check, so a request refused by T19 uses no account slot. A restart resets the counters.
+
+**Worker count (built, ADR-052 proposed).** One job at a time unless `BREAKER_WHISPER_WORKERS` is
+set to a whole number from 1 to 16. With more than one, up to that many jobs are forwarded at once,
+but never two jobs of one account, so each account's jobs still start in the order they were sent.
+Keep it at 1 for a CPU-bound downstream such as the default WhisperX container.
 
 Breaker serves plain HTTP; TLS is the admin's choice through a reverse proxy in front of it (ADR-034).

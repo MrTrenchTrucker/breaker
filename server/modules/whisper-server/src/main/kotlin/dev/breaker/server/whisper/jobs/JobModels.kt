@@ -24,7 +24,8 @@ internal sealed class JobPoll {
     // cannot probe which ids exist.
     object NotFound : JobPoll()
 
-    class Pending(val status: JobStatus) : JobPoll()
+    // position: 1 + the queued jobs of every account created before this one; set only while queued.
+    class Pending(val status: JobStatus, val position: Int? = null) : JobPoll()
 
     class Failed(val error: String) : JobPoll()
 

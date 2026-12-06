@@ -180,7 +180,10 @@ internal fun Route.transcriptionRoutes(
         }
         when (poll) {
             is JobPoll.Pending -> {
-                call.respondText("{\"status\":\"${poll.status.dbValue}\",\"result\":null}", ContentType.Application.Json, HttpStatusCode.OK)
+                // queue_position is present only while the job is queued (ADR-052).
+                val position = poll.position
+                val tail = if (position == null) "" else ",\"queue_position\":$position"
+                call.respondText("{\"status\":\"${poll.status.dbValue}\",\"result\":null$tail}", ContentType.Application.Json, HttpStatusCode.OK)
             }
             is JobPoll.Failed -> {
                 call.respondText("{\"status\":\"failed\",\"result\":null,\"error\":${escapeJsonString(poll.error)}}", ContentType.Application.Json, HttpStatusCode.OK)

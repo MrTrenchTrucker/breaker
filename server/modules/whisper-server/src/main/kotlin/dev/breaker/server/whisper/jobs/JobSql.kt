@@ -10,9 +10,17 @@ internal object JobSql {
     const val INSERT =
         "INSERT INTO jobs (owner_account_id, status, attempts, created_at_ms, audio) VALUES (?, ?, 0, ?, ?)"
 
-    const val SELECT_ANY_WITH_STATUS = "SELECT 1 FROM jobs WHERE status = ? LIMIT 1"
+    const val COUNT_WITH_STATUS = "SELECT count(*) FROM jobs WHERE status = ?"
 
-    const val SELECT_OLDEST_ID_WITH_STATUS = "SELECT id FROM jobs WHERE status = ? ORDER BY id LIMIT 1"
+    // The oldest queued job whose account has no job processing (ADR-052). Bound: queued, processing.
+    // With nothing processing this is simply the oldest queued job.
+    const val SELECT_OLDEST_CLAIMABLE_ID =
+        "SELECT q.id FROM jobs q WHERE q.status = ? AND NOT EXISTS " +
+            "(SELECT 1 FROM jobs p WHERE p.status = ? AND p.owner_account_id = q.owner_account_id) " +
+            "ORDER BY q.id LIMIT 1"
+
+    // How many queued jobs (of every account) were created before the given one. Bound: queued, id.
+    const val COUNT_QUEUED_BEFORE = "SELECT count(*) FROM jobs WHERE status = ? AND id < ?"
 
     const val SELECT_META = "SELECT $META_COLUMNS FROM jobs WHERE id = ?"
 

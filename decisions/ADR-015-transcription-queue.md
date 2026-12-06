@@ -39,3 +39,5 @@ Amended 2026-11-01: jobs are to be owned by the account of the session token (AD
 6. A revoke never lags. No migration of jobs stored under the old fixed owner is required.
 
 Rejected: whisper-server opening sync-api's database file (a second writer and schema coupling); the token code as a shared library (it shares code, not data); a self-contained signed token (it cannot be revoked at once and cannot slide without a lookup). All of this is built: whisper-server asks sync-api over HTTP (HttpTokenCheck, with the service key), a job is owned by the account of the token, a refused token is one plain 401, and an unreachable sync-api is a plain 503.
+
+See ADR-052 (proposed): the number of jobs processing at once becomes an admin setting, default 1, never two jobs of one account at once.

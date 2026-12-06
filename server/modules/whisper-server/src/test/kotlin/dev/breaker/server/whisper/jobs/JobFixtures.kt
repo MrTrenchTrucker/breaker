@@ -57,8 +57,12 @@ internal object JobFixtures {
             "ifnull(started_at_ms, '-') || '|' || ifnull(finished_at_ms, '-') || '|' || " +
             "ifnull(hex(audio), '-') FROM jobs ORDER BY id"
 
-    fun store(temp: TempDatabase, clock: Clock, ttlMs: Long = JobPolicy.RESULT_WINDOW_MS): JobStore =
-        JobStore(temp.db, clock, ttlMs)
+    fun store(
+        temp: TempDatabase,
+        clock: Clock,
+        ttlMs: Long = JobPolicy.RESULT_WINDOW_MS,
+        maxProcessing: Int = 1,
+    ): JobStore = JobStore(temp.db, clock, ttlMs, maxProcessing)
 
     /** Every row of the jobs table as one text line, read with plain SQL. */
     fun snapshot(connection: Connection): List<String> = TestDatabases.strings(connection, SNAPSHOT_SQL)

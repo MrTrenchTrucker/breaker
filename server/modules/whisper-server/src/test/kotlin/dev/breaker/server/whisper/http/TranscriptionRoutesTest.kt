@@ -215,13 +215,32 @@ internal class TranscriptionRoutesTest {
     }
 
     @Test
-    fun `a queued job reports queued with a null result`() {
+    fun `a queued job reports queued with a null result and its queue position`() {
         val store = openStore()
         withTranscriptionApi(store) { client ->
             val id = store.enqueue(1L, JobFixtures.audio(1))
             val response = client.poll(id)
             assertEquals(200, response.status.value)
-            assertEquals("{\"status\":\"queued\",\"result\":null}", response.bodyAsText())
+            assertEquals("{\"status\":\"queued\",\"result\":null,\"queue_position\":1}", response.bodyAsText())
+        }
+    }
+
+    @Test
+    fun `a queued job's position counts every account's queued jobs before it`() {
+        val store = openStore()
+        withTranscriptionApi(store) { client ->
+            store.enqueue(2L, JobFixtures.audio(1))
+            store.enqueue(3L, JobFixtures.audio(2))
+            val id = store.enqueue(1L, JobFixtures.audio(3))
+            assertEquals(
+                "{\"status\":\"queued\",\"result\":null,\"queue_position\":3}",
+                client.poll(id).bodyAsText(),
+            )
+            store.claimNext()
+            assertEquals(
+                "{\"status\":\"queued\",\"result\":null,\"queue_position\":2}",
+                client.poll(id).bodyAsText(),
+            )
         }
     }
 
@@ -303,7 +322,7 @@ internal class TranscriptionRoutesTest {
 
     @Test
     fun `the status mapping covers every job status`() {
-        assertEquals("{\"status\":\"queued\",\"result\":null}", pollSingle("queued"))
+        assertEquals("{\"status\":\"queued\",\"result\":null,\"queue_position\":1}", pollSingle("queued"))
         assertEquals("{\"status\":\"processing\",\"result\":null}", pollSingle("processing"))
         assertEquals("{\"status\":\"done\",\"result\":{\"text\":\"x\"}}", pollSingle("done"))
         assertEquals("{\"status\":\"failed\",\"result\":null,\"error\":\"e\"}", pollSingle("failed"))

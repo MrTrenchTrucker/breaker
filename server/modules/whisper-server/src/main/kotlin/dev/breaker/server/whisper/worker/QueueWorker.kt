@@ -5,13 +5,18 @@ import dev.breaker.server.whisper.jobs.JobPolicy
 import dev.breaker.server.whisper.jobs.JobStoreOps
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.util.logging.Logger
 
 /**
- * Runs the queued jobs strictly one at a time, in creation order. The next job is claimed
- * only after the previous one has returned, including all of its retries.
+ * Runs the queued jobs. With the default of one [workers] loop they run strictly one at a time,
+ * in creation order: the next job is claimed only after the previous one has returned, including
+ * all of its retries. With N loops (BREAKER_WHISPER_WORKERS, ADR-052) up to N run at once; the
+ * store's claim rule keeps two jobs of one account from ever running together, so each account's
+ * jobs still start in order. Recovery runs once, before any loop claims.
  *
  * Every store call is wrapped by [retryingStoreCall]: a store that throws is retried after
  * [JobPolicy.RETRY_DELAY], so a store outage stalls the worker instead of killing its loop,
@@ -22,7 +27,12 @@ class QueueWorker internal constructor(
     private val store: JobStoreOps,
     private val forwarder: TranscriptionForwarder,
     private val pause: Pause = Pause.REAL,
+    private val workers: Int = 1,
 ) {
+    init {
+        require(workers in 1..MAX_WORKERS) { "whisper-server: the worker count must be 1..$MAX_WORKERS, was $workers" }
+    }
+
     // Conflated: a wake-up sent while the worker is busy is kept, so an enqueue that lands
     // between the last empty claim and the wait is never lost, and many wake-ups cost one.
     private val wakeUps: Channel<Unit> = Channel(Channel.CONFLATED)
@@ -35,6 +45,9 @@ class QueueWorker internal constructor(
             // The store gave up on the claim; there is no job to carry and the slot is free.
             return true
         } ?: return false
+        // With more than one loop, a claim may leave room for another: wake a peer so an idle loop
+        // tries the next job instead of waiting for the next enqueue. One loop never needs this.
+        if (workers > 1) wake()
         return try {
             carryJob(claimed, claimed.job.id)
         } catch (exhausted: StoreExhausted) {
@@ -80,13 +93,23 @@ class QueueWorker internal constructor(
     }
 
     /**
-     * Recovers jobs a previous process left processing, then works until cancelled. Call it
-     * from the one worker of a process, at start: a second recovery would requeue a job
-     * that a running worker still holds. Recovery is retried until it returns, so the worker
-     * claims nothing while recovery is still fighting a store outage.
+     * Recovers jobs a previous process left processing, then works until cancelled with [workers]
+     * loops. Call it once per process, at start: a second recovery would requeue a job that a
+     * running loop still holds. Recovery is retried until it returns, so no loop claims anything
+     * while recovery is still fighting a store outage.
      */
     suspend fun run() {
         recoverInterrupted()
+        if (workers == 1) {
+            loop()
+        } else {
+            coroutineScope {
+                repeat(workers) { launch { loop() } }
+            }
+        }
+    }
+
+    private suspend fun loop(): Nothing {
         while (true) {
             while (runOnce()) {
                 // keep draining the queue
@@ -203,5 +226,8 @@ class QueueWorker internal constructor(
          * ([JobPolicy.MAX_ATTEMPTS]) is separate and untouched.
          */
         const val MAX_STORE_ATTEMPTS: Int = 10
+
+        /** The most worker loops one process runs (BREAKER_WHISPER_WORKERS, ADR-052). */
+        const val MAX_WORKERS: Int = 16
     }
 }
