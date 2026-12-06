@@ -51,6 +51,25 @@ class ProcessTrainerTest {
     }
 
     @Test
+    fun the_trainer_sees_only_its_own_settings_never_the_service_key() = runBlocking {
+        val parent = mapOf(
+            "PATH" to "/usr/bin:/bin",
+            "HOME" to dir.absolutePath,
+            "BREAKER_TRAINER_BASE_DIR" to "/opt/base",
+            "BREAKER_TRAINER_PYTHON" to "/opt/venv/bin/python",
+            "BREAKER_TRAINING_SYNC_API_SERVICE_KEY" to "the-service-key",
+            "BREAKER_TRAINING_SYNC_API_SERVICE_KEY_FILE" to "/run/key",
+            "BREAKER_TRAINING_DB" to "/data/training.db",
+            "AWS_SECRET_ACCESS_KEY" to "other-secret",
+        )
+        val cmd = script("env > \"$2\"")
+        assertEquals(TrainerOutcome.WROTE_ARCHIVE, ProcessTrainer(cmd, 60, parent).train(input, output))
+        val seen = output.readLines().map { it.substringBefore('=') }.filter { it.isNotEmpty() && it != "PWD" && it != "SHLVL" && it != "_" }.toSet()
+        assertEquals(setOf("PATH", "HOME", "BREAKER_TRAINER_BASE_DIR", "BREAKER_TRAINER_PYTHON"), seen)
+        assertFalse(output.readText().contains("the-service-key"))
+    }
+
+    @Test
     fun a_trainer_past_its_timeout_is_killed_and_fails() = runBlocking {
         // The script never ends by itself; the 5 s timeout is the input of the test, not a measured speed.
         val pidFile = File(dir, "pid")

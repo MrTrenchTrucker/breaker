@@ -6,10 +6,10 @@ Per-user voice phrase model training (CPU; GPU via Local Inference). Per-user vo
 records, the server trains.
 
 **In:** sample audio + user token: `PUT /v1/training/samples/{kind}/{sample_id}` (one WAV, 1 to 131072 bytes), then `POST /v1/training/jobs`. The six operations are in `shared/modules/api-contracts/openapi.yaml` (ADR-051 C). Built and unit-tested, not run on a real server.
-**Out:** a small per-user KWS model archive for the phone to download, `GET /v1/training/jobs/{job_id}/model`, with `X-Model-Sha256`, `X-Model-Size-Bytes` and `X-Model-Samples-Used` (ADR-051 D). The route is built and unit-tested; no real model is produced yet, because the trainer is not built (ADR-057).
+**Out:** a small per-user KWS model archive for the phone to download, `GET /v1/training/jobs/{job_id}/model`, with `X-Model-Sha256`, `X-Model-Size-Bytes` and `X-Model-Samples-Used` (ADR-051 D). The route is built and unit-tested; no real model is produced yet: the trainer is written but its torch steps have not run (ADR-057).
 
 **Status on main:** the service is built and unit-tested, not run on a real server and not in an image. That covers the six `/v1/training/*` operations (`TrainingApi`), the per-account sample and model store, the FIFO job worker, the archive check, the token check through sync-api, the rate limits and `GET /health`. Not built:
-- the Python trainer (ADR-057, proposed). Without `BREAKER_TRAINING_TRAINER`, every job with enough samples ends `failed` / `training_error`;
+- a trainer run that makes a real model. The Python trainer (`trainer/`, ADR-057, proposed) is written: its checks are unit-tested with fake steps, but its torch steps have not run, because its packages and base model wait on the owner's yes to download. Its base-model pins are empty until then, so it refuses to start. Without `BREAKER_TRAINING_TRAINER`, every job with enough samples ends `failed` / `training_error`;
 - the container image (`server/modules/deploy/images/training/`);
 - the compose overlay and the proxy route.
 
@@ -28,7 +28,13 @@ records, the server trains.
 - **Publish.** Before an archive is stored as the account's model, the service checks it against the phone's user keyword rules, and stores its SHA-256 with it (T21). Built and unit-tested.
   - The rules: a bzip2 tar; the four model files one folder deep; no links; limits on size and count; the fixed-phrase tokens present.
   - An archive that fails ends the job as `training_error` and is never offered.
-- **Fine-tune.** The trainer fine-tunes a small KWS model (sherpa-onnx KWS toolkit / k2-fsa recipes) for the user's wake/end phrases in their environment. Decided, not built (ADR-057, proposed): a pinned Python icefall fine-tune, run as `<trainer> <input-folder> <output-file>`.
+- **Fine-tune.** The trainer fine-tunes a small KWS model (sherpa-onnx KWS toolkit / k2-fsa recipes) for the user's wake/end phrases in their environment (ADR-057, proposed). Written, checks unit-tested, torch steps not run. `trainer/breaker-trainer <input-folder> <output-file>`, in order:
+  - checks the input folder (exactly `wake/` and `send/`, 10 to 20 16 kHz mono 16-bit WAV clips each, no links);
+  - checks the base model (`pretrained.pt`, `tokens.txt`) and every icefall recipe file against `trainer/pins.toml` by size and SHA-256; an empty pin refuses;
+  - scans the checkpoint's pickle with the standard library and refuses any callable a tensor state dict does not need, then loads it with `torch.load(weights_only=True)` only (never a plain pickle load);
+  - fine-tunes the gigaspeech KWS 3.3M zipformer towards the fixed phrases' token ids, exports streaming ONNX at chunk 16 / left context 64, quantises the encoder and joiner to int8;
+  - writes the archive in the phone's layout (`user-kws/` and the four files) and checks it with the same rules as `ArchiveCheck` before renaming it into place.
+  - Exit codes: 0 written; 2 input; 3 pins or unsafe checkpoint; 4 a step or the archive; 5 its own settings. Output names no clip (F32).
 - **Untrusted models.** These models are loaded by the phone's sherpa-onnx, so Security Review's mitigation 1 (treat every .onnx as untrusted, verify checksums) applies to them too [2].
 
 **Compute (D26):** KWS fine-tuning is small — **CPU is the default path**;
@@ -55,10 +61,21 @@ Environment, read once at start (`TrainingConfig`). A missing or bad value stops
 | `BREAKER_TRAINING_TRAINER_TIMEOUT_S` | no (default 3600) | 1..86400; a trainer past it is killed |
 | `BREAKER_TRAINING_RATE_LIMITS` | no (default `on`) | `off` switches the per-account limits off |
 
+The trainer child process does not inherit the service's environment: it sees only `PATH`, `HOME`, `LANG`, `LC_ALL`, `TZ`, `TMPDIR` and `BREAKER_TRAINER_*` (`childEnvironment` in `trainer/Trainer.kt`), so the service key never reaches it. The trainer's own settings:
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `BREAKER_TRAINER_PYTHON` | yes (for `breaker-trainer`) | the Python of the venv made from `trainer/requirements.txt` |
+| `BREAKER_TRAINER_BASE_DIR` | yes | folder with the base model's `pretrained.pt` and `tokens.txt` |
+| `BREAKER_TRAINER_RECIPE_DIR` | yes | folder with the pinned icefall files under `zipformer/` |
+| `BREAKER_TRAINER_PINS` | no (default `trainer/pins.toml`) | the pins file |
+| `BREAKER_TRAINER_STEPS` | no (default 200, not measured) | fine-tune steps, 1..100000 |
+| `BREAKER_TRAINER_THREADS` | no (default 2) | torch CPU threads, 1..64 |
+
 ## Invariants
 - **Training completes; model + checksum downloadable (F16).**
   - Built and unit-tested: a done job serves its archive with the three headers; the sha256 is computed by the server; `?kind=wake` and `?kind=send` give the same bytes.
-  - Not built: the trainer that makes a real model (ADR-057).
+  - Not run: the trainer's torch steps, so no real model has been made yet (ADR-057).
 - **Cross-user access refused (N13); samples deletable (T15).** Built and unit-tested.
   - Every store query carries the account id the token check resolved.
   - Another account's job answers the same 404 as an unknown job.
@@ -73,7 +90,11 @@ Environment, read once at start (`TrainingConfig`). A missing or bad value stops
 - **Tampered model refused on the phone (T21).** That is the phone's check; the server's header digest is what it checks against.
 - **No sample, token, id or exception text in a log or an error body (F32).**
   - Built and unit-tested: the worker logs one event per job, without ids.
-  - The trainer's output is discarded.
+  - The trainer's output is discarded, and it prints events only.
+- **The trainer never runs a file it has not checked.** Its checks are built and unit-tested with fakes (`tests/unit/server/training`).
+  - Every base-model and recipe file is checked against its pin first.
+  - The checkpoint's pickle is scanned before torch opens it, and is loaded only with `weights_only=True`. A source test fails on any `torch.load` without it and on any `pickle.load`.
+  - The trainer gets none of the service's secrets (`childEnvironment`).
   - Error bodies are fixed strings.
 - **For the model size confirmed in Phase 13, a training run completes on the CPU path; if it cannot, training uses the GPU through Local Inference (D26, R27).** Not measured yet (ADR-051 J).
 
@@ -94,6 +115,7 @@ TrainingApi: the Ktor routes of the six training operations plus `GET /health`, 
 
 ## Test Locations
 - Unit (Kotlin): `server/modules/training/src/test/kotlin/`. Run: `./gradlew :server:modules:training:test`
+- Unit (Python, the trainer, standard library only): `tests/unit/server/training/`. Run: `python3 -m unittest discover -s tests/unit/server/training`
 - Contract: `tests/contract/test_training_contract.py`. Run: `python3 -m unittest discover -s tests/contract -t tests/contract -p test_training_contract.py`
 - Every run must report more than 0 tests. A mistyped path or pattern runs nothing and still prints OK.
 
@@ -128,3 +150,7 @@ agents, not required: an outside contributor may write the code themselves
 - The rate-limit numbers are defaults, not measured (ADR-041 asks for a measurement).
 - Account delete in sync-api (F33) does not reach this service yet: a deleted account's samples and model stay until a follow-up wires it.
 - The store and `TrainingWorker` read no wall clock; the only clock is the rate limiter's, injected for tests.
+- The trainer's base model has no published checksum: GitHub records no digest for the 2024 release asset, and neither the release nor icefall publishes one. Its sha256 pins will come from the first download.
+- The trainer exports with the pinned icefall's `export-onnx-streaming.py`, which is newer than the export behind the shipped `kws-gigaspeech-3m`. Whether the phone's sherpa-onnx loads it is not tried.
+- `phrases.py` in the trainer is a third copy of the phone's file names and phrase tokens (after the phone and `ArchiveCheck`). `test_trainer_sources.py` fails when it drifts from either.
+- The step count, learning rate and batch size are taken from the recipe or chosen, not measured on real recordings.

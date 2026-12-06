@@ -37,20 +37,27 @@ internal object NoTrainer : Trainer {
  * are discarded, so nothing the trainer prints (paths, sample names) reaches this service's log.
  * The run is bounded by [timeoutSeconds]; on the timeout, or when the calling coroutine is
  * cancelled, the process is killed and waited for.
+ *
+ * The child does not inherit this service's environment: it gets only [childEnvironment] of
+ * [parentEnvironment], so the sync-api service key and the service's own settings never reach
+ * the trainer or anything it loads.
  */
 internal class ProcessTrainer(
     private val command: String,
     private val timeoutSeconds: Long,
+    private val parentEnvironment: Map<String, String> = System.getenv(),
 ) : Trainer {
 
     override suspend fun train(input: File, output: File): TrainerOutcome {
         val process = try {
             withContext(Dispatchers.IO) {
-                ProcessBuilder(command, input.absolutePath, output.absolutePath)
+                val builder = ProcessBuilder(command, input.absolutePath, output.absolutePath)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                     .redirectError(ProcessBuilder.Redirect.DISCARD)
                     .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
-                    .start()
+                builder.environment().clear()
+                builder.environment().putAll(childEnvironment(parentEnvironment))
+                builder.start()
             }
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -77,3 +84,10 @@ internal class ProcessTrainer(
         process.onExit().await()
     }
 }
+
+/** The variables a trainer may see: a few basics and its own `BREAKER_TRAINER_*` settings. */
+internal fun childEnvironment(parent: Map<String, String>): Map<String, String> =
+    parent.filterKeys { it in TRAINER_BASICS || it.startsWith(TRAINER_PREFIX) }
+
+private val TRAINER_BASICS = setOf("PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR")
+private const val TRAINER_PREFIX = "BREAKER_TRAINER_"
