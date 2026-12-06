@@ -66,7 +66,7 @@ open class AppLayoutGateRules {
         "host/LauncherEntry.kt", "wiring/AndroidSwaps.kt", "wiring/AndroidInsets.kt", "wiring/ThemedScreens.kt",
         "wiring/InfoScreensWiring.kt",
         "wiring/HomeTakeWiring.kt", "wiring/HomeScreenMic.kt", "wiring/SignInHostWiring.kt",
-        "host/TakenClipboardAndroid.kt", "host/ActivityHelpers.kt",
+        "host/TakenClipboardAndroid.kt", "host/ActivityHelpers.kt", "host/KeywordHost.kt",
         "host/SignInBrowser.kt", "host/HandoffReturnActivity.kt",
         "wiring/KeystoreSessionKey.kt",
         "wiring/SyncAllowed.kt",
