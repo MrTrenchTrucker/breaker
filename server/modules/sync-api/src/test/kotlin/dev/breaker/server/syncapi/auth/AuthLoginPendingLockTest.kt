@@ -39,6 +39,9 @@ internal class AuthLoginPendingLockTest : ResetRouteTestBase() {
 
     @Test
     fun `five wrong logins answer 401 and a sixth answers 423 without Retry-After for six names`() {
+        // This test makes 37 sign-ins from one test address to prove the per-NAME lock; the per-ADDRESS limit
+        // (20 a minute, AuthLoginRateLimitTest) is switched off so only the lock can answer.
+        runBlocking { accountStore.settings.setRateLimitsEnabled(false) }
         val adminText = startAdmin()
         pendingAccount(adminText, "Alice", 2)
         pendingAccount(adminText, "Carol", 4)

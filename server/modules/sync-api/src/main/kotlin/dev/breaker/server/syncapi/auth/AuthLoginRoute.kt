@@ -2,6 +2,7 @@ package dev.breaker.server.syncapi.auth
 
 import dev.breaker.server.syncapi.accounts.AccountStore
 import dev.breaker.server.syncapi.accounts.AuthVerifier
+import dev.breaker.server.syncapi.accounts.RateLimitCounterStore
 import dev.breaker.server.syncapi.accounts.VerifyResult
 import dev.breaker.server.syncapi.tokens.IssueResult
 import dev.breaker.server.syncapi.tokens.TokenStore
@@ -27,9 +28,34 @@ import java.util.Base64
  * Hand-written JSON — no serialization library, no api-contracts import.
  * Wire names match openapi.yaml exactly.
  */
-internal fun Application.authLoginRoute(accountStore: AccountStore, tokenStore: TokenStore) {
+/** Rate-limit caps (constants, source: ADR-041 Update "login"). */
+internal const val LOGIN_PER_ADDRESS: Int = 20
+internal const val LOGIN_GLOBAL: Int = 240
+
+internal fun Application.authLoginRoute(
+    accountStore: AccountStore,
+    tokenStore: TokenStore,
+    // Null means no limit: the module passes the real store; a test of the route alone can leave it out.
+    counterStore: RateLimitCounterStore? = null,
+) {
     routing {
         post("/v1/auth/login") {
+            // The address limit runs first: before the body is read and before any hash or lookup, so a known name,
+            // an unknown name and a malformed body are counted the same (ADR-041 Update "login").
+            if (counterStore != null) {
+                val refused = checkRateLimits(
+                    call,
+                    counterStore,
+                    accountStore.settings,
+                    "login",
+                    LOGIN_PER_ADDRESS,
+                    LOGIN_GLOBAL,
+                )
+                if (refused != null) {
+                    respondRateLimited(call, refused)
+                    return@post
+                }
+            }
             val body = call.receiveAuthBody() ?: return@post
             val request = parseLoginRequest(body)
             if (request == null) {
