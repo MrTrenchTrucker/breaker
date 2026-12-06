@@ -122,6 +122,46 @@ internal class ServerSettingsStoreTest : TempDatabaseTest() {
     }
 
     @Test
+    fun `a stored blob reads on`() {
+        val temp = openTemp()
+        runBlocking {
+            temp.db.transaction { connection ->
+                connection.prepareStatement(
+                    "INSERT INTO server_settings (setting_key, int_value) VALUES ('wrong_pw_limit', X'00')",
+                ).use { statement -> statement.executeUpdate() }
+            }
+        }
+        assertTrue("a stored blob of one zero byte reads on", runBlocking { newStore(temp).wrongPwLimitEnabled() })
+    }
+
+    // The INTEGER column turns a real 0.0 and a text '0' into the integer 0 when they are
+    // stored, so they are an integer 0 and read off; only a value that stays a real, a text
+    // or a blob reads on.
+    @Test
+    fun `a real zero and a text zero are stored as the integer 0 and read off`() {
+        for (literal in listOf("0.0", "'0'")) {
+            val temp = openTemp()
+            val storedType = runBlocking {
+                temp.db.transaction { connection ->
+                    connection.prepareStatement(
+                        "INSERT INTO server_settings (setting_key, int_value) VALUES ('wrong_pw_limit', $literal)",
+                    ).use { statement -> statement.executeUpdate() }
+                    connection.prepareStatement(
+                        "SELECT typeof(int_value) FROM server_settings WHERE setting_key = 'wrong_pw_limit'",
+                    ).use { statement ->
+                        statement.executeQuery().use { rows ->
+                            rows.next()
+                            rows.getString(1)
+                        }
+                    }
+                }
+            }
+            assertEquals("$literal is stored as an integer", "integer", storedType)
+            assertFalse("$literal stored as the integer 0 reads off", runBlocking { newStore(temp).wrongPwLimitEnabled() })
+        }
+    }
+
+    @Test
     fun `the read is live flip read flip read`() {
         val temp = openTemp()
         val store = newStore(temp)
