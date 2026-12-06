@@ -33,6 +33,18 @@ class SyncApiMainWiringTest {
         )
     }
 
+    // A source pin, not a behaviour test: the sweep itself is tested on its own; this only keeps main from dropping the launch.
+    @Test
+    fun `main launches the sign-in attempt sweep`() {
+        assertTrue("the source file must exist: ${mainFile.absolutePath}", mainFile.isFile)
+        val text = mainFile.readText()
+        assertEquals(
+            "the sweep is launched once with the account store's attempt store",
+            1,
+            Regex("launch \\{ runSigninAttemptSweep\\(accountStore\\.attempts\\) \\}").findAll(text).count(),
+        )
+    }
+
     // A source pin, not a behaviour test: the lookup the internal listener answers with is the box PUBLIC key of the
     // stored keys, asked from the account store, and the wrapped private key is never named in this file. The lookup
     // itself is tested against a real store in SyncApiMainKeyLookupTest.
