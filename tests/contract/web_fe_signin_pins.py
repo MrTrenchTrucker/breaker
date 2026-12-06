@@ -22,7 +22,8 @@ TEST_DIR = os.path.join("server", "modules", "web-fe", "src", "test", "js")
 AESGCM = "aesgcm.js"
 SIGNIN = "signin.js"
 LINK = "signin-link.js"
-SOURCES = [SIGNIN, LINK]
+STEPS = "login-steps.js"
+SOURCES = [SIGNIN, LINK, STEPS]
 FIXTURES = "signin-fixtures.mjs"
 CONVERSION_FIXTURES = "conversion-fixtures.mjs"
 TEST_SIDE = [
@@ -55,6 +56,7 @@ RUNNER_FILES = sorted([
     "devices-net.test.mjs",
     "devices-view.test.mjs",
     "devices.test.mjs",
+    "login-steps.test.mjs",
     "noble-curves-served.test.mjs",
     "pending-sealed-net.test.mjs",
     "pending-sealed.test.mjs",
@@ -85,7 +87,11 @@ RUNNER_FILES = sorted([
     "unseal.test.mjs",
 ])
 LINE_CAP = 300
-ALLOWED_IMPORTS = {SIGNIN: ("./aesgcm.js", "./signin-link.js"), LINK: ()}
+ALLOWED_IMPORTS = {
+    SIGNIN: ("./login-steps.js", "./signin-link.js"),
+    LINK: (),
+    STEPS: ("./aesgcm.js", "./signin-link.js"),
+}
 # The two alphabet lines, by file and line number; nothing else may be long.
 ALPHABET_LINES = {
     (LINK, 7), (LINK, 8),
