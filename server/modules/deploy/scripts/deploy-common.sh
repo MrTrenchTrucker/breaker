@@ -15,10 +15,11 @@
 #                                   contains a colon (IPv6) or is the wildcard
 #                                   `*`; one bracket pair already present is
 #                                   kept; anything else unchanged
-#   deploy_health_urls BIND S W WEB print three lines, one per health URL:
-#                                   http://HOST:S/health, http://HOST:W/health
-#                                   and http://HOST:WEB/health, HOST from
-#                                   deploy_url_host
+#   deploy_health_urls BIND PORT    print four lines, one per health URL, all
+#                                   through the one published port (ADR-055):
+#                                   http://HOST:PORT/health (the proxy) and
+#                                   /health/sync-api, /health/whisper-server,
+#                                   /health/web-fe; HOST from deploy_url_host
 #   deploy_env_mode_ok PATH         exit 0 iff PATH is a regular file, mode 0600
 #   deploy_compose_version_ok ANSWER exit 0 iff the compose version named by a
 #                                   `docker compose version` ANSWER has a MAJOR
@@ -134,18 +135,21 @@ deploy_url_host() {
     esac
 }
 
-# deploy_health_urls BIND SYNC_PORT WHISPER_PORT WEB_PORT -> three lines, one
-# per health URL, host taken from deploy_url_host. Nothing else on stdout; a
-# usage diagnostic goes to stderr through deploy_fail.
+# deploy_health_urls BIND PROXY_PORT -> four lines, one per health URL, all
+# through the proxy, the stack's one published port (ADR-055): the proxy's own
+# /health, then each service's /health as the proxy forwards it. Host taken
+# from deploy_url_host. Nothing else on stdout; a usage diagnostic goes to
+# stderr through deploy_fail.
 deploy_health_urls() {
-    [ $# -eq 4 ] || {
-        deploy_fail "deploy_health_urls requires BIND SYNC_PORT WHISPER_PORT WEB_PORT"
+    [ $# -eq 2 ] || {
+        deploy_fail "deploy_health_urls requires BIND PROXY_PORT"
         return 2
     }
     _dhu_host=$(deploy_url_host "$1")
     printf 'http://%s:%s/health\n' "$_dhu_host" "$2"
-    printf 'http://%s:%s/health\n' "$_dhu_host" "$3"
-    printf 'http://%s:%s/health\n' "$_dhu_host" "$4"
+    printf 'http://%s:%s/health/sync-api\n' "$_dhu_host" "$2"
+    printf 'http://%s:%s/health/whisper-server\n' "$_dhu_host" "$2"
+    printf 'http://%s:%s/health/web-fe\n' "$_dhu_host" "$2"
 }
 
 # deploy_env_mode_ok PATH -> 0 iff PATH is a regular file whose mode is

@@ -233,11 +233,12 @@ BASE_VALUES = {
     "BREAKER_SYNC_API_ADDRESS": "10.20.30.11",
     "BREAKER_WHISPER_ADDRESS": "10.20.30.12",
     "BREAKER_WEB_FE_ADDRESS": "10.20.30.13",
-    "BREAKER_TRAINING_ADDRESS": "10.20.30.14",
+    "BREAKER_PROXY_ADDRESS": "10.20.30.15",
     "BREAKER_SYNC_API_PORT": "8081",
     "BREAKER_SYNC_API_INTERNAL_PORT": "8082",
     "BREAKER_WHISPER_PORT": "8083",
     "BREAKER_WEB_FE_PORT": "8084",
+    "BREAKER_PROXY_PORT": "8080",
     "BREAKER_WHISPER_FORWARDER_URL": FORWARDER_URL,
     "BREAKER_WHISPER_SYNC_API_SERVICE_KEY": KEY,
 }
@@ -267,9 +268,7 @@ class RollbackTest(unittest.TestCase):
         shutil.copyfile(COMPOSE, str(self.bin / "default-compose.yml"))
         shutil.copyfile(ENV_EXAMPLE, str(self.bin / "default-env-example"))
         self._write(self.bin / "default-listeners",
-                    "LISTEN 0 128 10.8.0.5:8081 *:*\n"
-                    "LISTEN 0 128 10.8.0.5:8083 *:*\n"
-                    "LISTEN 0 128 10.8.0.5:8084 *:*\n")
+                    "LISTEN 0 128 10.8.0.5:8080 *:*\n")
         # The daemon's `docker volume ls --format '{{.Name}}'` answer (both
         # volumes exist) and the NAME SPACE MOUNT table for `volume inspect`.
         # The mountpoints are per-test temp dirs holding two REAL SQLite
@@ -430,24 +429,24 @@ class RollbackTest(unittest.TestCase):
         r = self.run_ok()
         self.assertEqual(r.returncode, 0, r.stderr)
         log = self.log_text()
-        for url in ("http://10.8.0.5:8081/health",
-                    "http://10.8.0.5:8083/health",
-                    "http://10.8.0.5:8084/health"):
+        for url in ("http://10.8.0.5:8080/health",
+                    "http://10.8.0.5:8080/health/sync-api",
+                    "http://10.8.0.5:8080/health/whisper-server",
+                    "http://10.8.0.5:8080/health/web-fe"):
             self.assertIn(url, log)
         self.assertIn("docker-env BREAKER_IMAGE_TAG=set", log)
 
     def test_an_ipv6_private_bind_is_bracketed_in_the_health_urls(self):
         listeners = self.tmp / "listeners-ipv6"
         listeners.write_text(
-            "LISTEN 0 128 [fd00::5]:8081 *:*\n"
-            "LISTEN 0 128 [fd00::5]:8083 *:*\n"
-            "LISTEN 0 128 [fd00::5]:8084 *:*\n", encoding="utf-8")
+            "LISTEN 0 128 [fd00::5]:8080 *:*\n", encoding="utf-8")
         self.write_env(overrides={"BREAKER_BIND_ADDR": "fd00::5"})
         r = self.run_ok(env_extra={"STUB_LISTENERS_FILE": str(listeners)})
         self.assertEqual(r.returncode, 0, r.stderr)
-        for url in ("http://[fd00::5]:8081/health",
-                    "http://[fd00::5]:8083/health",
-                    "http://[fd00::5]:8084/health"):
+        for url in ("http://[fd00::5]:8080/health",
+                    "http://[fd00::5]:8080/health/sync-api",
+                    "http://[fd00::5]:8080/health/whisper-server",
+                    "http://[fd00::5]:8080/health/web-fe"):
             self.assertIn(url, r.stdout)
         self.assertNotIn("http://fd00::5:", r.stdout)
 
@@ -761,9 +760,7 @@ class RollbackTest(unittest.TestCase):
         # the stack on a host where a bare `-p breaker` is not enough.
         listeners = self.tmp / "listeners-public"
         listeners.write_text(
-            "LISTEN 0 128 10.8.0.5:8081 *:*\n"
-            "LISTEN 0 128 8.8.8.8:8083 *:*\n"
-            "LISTEN 0 128 10.8.0.5:8084 *:*\n", encoding="utf-8")
+            "LISTEN 0 128 8.8.8.8:8080 *:*\n", encoding="utf-8")
         r = self.run_ok(env_extra={"STUB_LISTENERS_FILE": str(listeners)})
         self.assertEqual(r.returncode, 1, r.stderr)
         log = self.log_text()
@@ -945,9 +942,7 @@ class RollbackTest(unittest.TestCase):
     def test_a_bad_bind_after_the_swap_stops_the_stack_and_never_takes_it_down(self):
         listeners = self.tmp / "listeners-public"
         listeners.write_text(
-            "LISTEN 0 128 10.8.0.5:8081 *:*\n"
-            "LISTEN 0 128 8.8.8.8:8083 *:*\n"
-            "LISTEN 0 128 10.8.0.5:8084 *:*\n", encoding="utf-8")
+            "LISTEN 0 128 8.8.8.8:8080 *:*\n", encoding="utf-8")
         r = self.run_ok(env_extra={"STUB_LISTENERS_FILE": str(listeners)})
         self.assertEqual(r.returncode, 1, r.stderr)
         log = self.log_text()
@@ -957,7 +952,7 @@ class RollbackTest(unittest.TestCase):
             ["docker compose --env-file %s -p breaker -f %s stop"
              % (self.env_file, COMPOSE)], log)
         self.assertNotIn("down", log)
-        self.assertIn("8083", r.stderr)
+        self.assertIn("8080", r.stderr)
 
     def test_a_vpn_bind_usage_error_leaves_the_running_version_alone(self):
         # exit 2 (unreadable listener file) carries no `exposed` line, so the
@@ -1011,9 +1006,10 @@ class RollbackTest(unittest.TestCase):
         self.assertNotIn(FORWARDER_URL, out)
         # ruling 2(d): the bind address, the ports and the three health URLs
         # built from them MAY print.
-        for url in ("http://10.8.0.5:8081/health",
-                    "http://10.8.0.5:8083/health",
-                    "http://10.8.0.5:8084/health"):
+        for url in ("http://10.8.0.5:8080/health",
+                    "http://10.8.0.5:8080/health/sync-api",
+                    "http://10.8.0.5:8080/health/whisper-server",
+                    "http://10.8.0.5:8080/health/web-fe"):
             self.assertIn(url, r.stdout)
 
 

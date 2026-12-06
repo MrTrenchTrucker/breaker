@@ -636,7 +636,7 @@ class ComposePins(unittest.TestCase):
                         self.assertTrue(mount.endswith(':ro'), mount)
         self.assertEqual([m for m in self.doc['services']['whisper-server']['volumes']
                           if 'releases' in m], [])
-        self.assertNotIn('volumes', self.doc['services']['training'])
+        self.assertNotIn('volumes', self.doc['services']['proxy'])
 
     def test_the_hardening_stays(self):
         for name in ('sync-api', 'web-fe'):
