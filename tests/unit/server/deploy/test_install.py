@@ -1395,7 +1395,8 @@ class InstallTest(unittest.TestCase):
     def test_training_on_adds_the_overlay_to_every_compose_call_and_the_build(self):
         overlay = self.staging / "server" / "modules" / "deploy" / "docker-compose.training.yml"
         shutil.copyfile(OVERLAY, self._fixture_deploy() / "docker-compose.training.yml")
-        self._append_env(("BREAKER_TRAINING", "on"), ("BREAKER_TRAINING_PORT", "8090"))
+        self._append_env(("BREAKER_TRAINING", "on"), ("BREAKER_TRAINING_ADDRESS", "10.20.30.14"),
+                         ("BREAKER_TRAINING_PORT", "8090"))
         r = self.run_default()
         self.assertEqual(r.returncode, 0, r.stderr)
         compose_calls = [line for line in self.log_lines()

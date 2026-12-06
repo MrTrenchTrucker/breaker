@@ -1091,12 +1091,18 @@ class DeployCommonTest(unittest.TestCase):
 
     def test_preflight_requires_the_real_overlay_names(self):
         # The real overlay beside the real compose file: with training on and
-        # no training port, preflight names it.
+        # no training port, preflight names a training name; with the two
+        # training names set it passes.
         with self.env_file.open("a", encoding="utf-8") as handle:
             handle.write("BREAKER_TRAINING=on\n")
         result = self.preflight()
         self.assertEqual(result.returncode, 1)
-        self.assertIn("BREAKER_TRAINING_PORT", result.stderr)
+        self.assertRegex(result.stderr, r"BREAKER_TRAINING_[A-Z]+ is missing or empty "
+                                        r"\(the training overlay needs it\)")
+        with self.env_file.open("a", encoding="utf-8") as handle:
+            handle.write("BREAKER_TRAINING_ADDRESS=10.20.30.14\nBREAKER_TRAINING_PORT=8090\n")
+        result = self.preflight()
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_a_name_in_a_comment_line_is_not_required(self):
         compose = self._module(
