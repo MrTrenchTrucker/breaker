@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { HOME, ROUTES, SIGNED_IN_HOME, hashFor, parseHash, resolve } from '../../main/resources/web/js/web-router.js';
+
+test('a known fragment names its view', () => {
+  for (const name of Object.keys(ROUTES)) {
+    assert.equal(parseHash('#' + name), name);
+    assert.equal(parseHash(name), name);
+  }
+});
+
+test('an unknown, empty or odd fragment names no view', () => {
+  for (const hash of ['', '#', '#nope', '#history?x=1', '#history/1', '#HISTORY', '#__proto__', '#toString', null, 7]) {
+    assert.equal(parseHash(hash), null, String(hash));
+  }
+});
+
+test('signed out, the history and devices views fall back to home', () => {
+  assert.equal(resolve('#history', { signedIn: false }), HOME);
+  assert.equal(resolve('#devices', { signedIn: false }), HOME);
+  assert.equal(resolve('#history', {}), HOME);
+});
+
+test('signed out, home and download open', () => {
+  assert.equal(resolve('#home', { signedIn: false }), 'home');
+  assert.equal(resolve('#download', { signedIn: false }), 'download');
+});
+
+test('signed in, every view opens', () => {
+  for (const name of Object.keys(ROUTES)) assert.equal(resolve('#' + name, { signedIn: true }), name);
+});
+
+test('an empty fragment is home signed out and the history view signed in', () => {
+  assert.equal(resolve('', { signedIn: false }), HOME);
+  assert.equal(resolve('', { signedIn: true }), SIGNED_IN_HOME);
+  assert.equal(SIGNED_IN_HOME, 'history');
+});
+
+test('hashFor writes a known view and falls back to home', () => {
+  assert.equal(hashFor('devices'), '#devices');
+  assert.equal(hashFor('nope'), '#home');
+});
