@@ -83,6 +83,9 @@ interface TakePort {
 /** Whether the speech model the settings select is installed and unpacked. */
 interface ModelReady {
     fun isReady(): Boolean
+
+    /** The sentence a refused begin shows, or null when a take may begin. The default is the model sentence. */
+    fun refusal(): String? = if (isReady()) null else ModelSentences.NO_MODEL
 }
 
 /** The notifications that tell the user what the tile cannot. */

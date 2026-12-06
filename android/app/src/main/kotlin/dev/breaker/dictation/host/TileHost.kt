@@ -24,6 +24,8 @@ import dev.breaker.dictation.wiring.NoticeClearingTilePort
 import dev.breaker.dictation.wiring.Opener
 import dev.breaker.dictation.wiring.OwnedTakePort
 import dev.breaker.dictation.wiring.StoreModelReady
+import dev.breaker.dictation.wiring.RecordReady
+import dev.breaker.dictation.wiring.appMeteredNow
 import dev.breaker.dictation.wiring.TakeOwner
 import dev.breaker.dictation.wiring.TakeOwnerKind
 import dev.breaker.dictation.wiring.TakePortAdapter
@@ -119,13 +121,22 @@ internal class TileHost(
     /** The one microphone release watcher for the app, built on first use from the application context. */
     private val releaseWatcher: MicReleaseWatcher by lazy { appReleaseWatcher(context) }
 
+    /** The record gate of the tile and the Home mic (ADR-054): one instance, read on every tap; it never dials. */
+    internal val recordReady: RecordReady = RecordReady(
+        StoreModelReady(root.modelStore, selectedId),
+        mode = { root.settingsStore.load().mode },
+        serverAddressSet = { root.serverUrl().isNotBlank() },
+        serverSeenDown = { root.probe.cachedAnswer(root.serverUrl()) == false },
+        onRefused = { root.refreshProbeInBackground() },
+    )
+
     private val coordinator: TileCoordinator by lazy {
         val c = TileCoordinator(
             noticePort,
             main,
             takeWorker,
             tileSpokenTake(OwnedTakePort(TakePortAdapter(root.dictation.runner), takeOwner, TakeOwnerKind.TILE), phrase) { toCoordinator { it.onSend() } },
-            StoreModelReady(root.modelStore, selectedId),
+            recordReady,
             notifications,
             this,
             appTakenClipboard(context),
@@ -147,6 +158,7 @@ internal class TileHost(
         root.onMicTaken = { val m = takeOwner.mark(); toCoordinator { takeOwner.settledIf(m); it.onTakeMicTaken() } }
         root.onDeviceFailure = { fallback -> val m = takeOwner.mark(); toCoordinator { takeOwner.settledIf(m); if (!it.onTakeFailed()) fallback() } }
         root.levelSink = compositeLevelSink
+        root.noPhoneModelHint = { recordReady.noPhoneModelInAuto() }
         compositeLevelSink.add(LevelFeed(noticePort, main) { root.dictation.runner.sessionState == DictationState.RECORDING })
     }
 
@@ -169,7 +181,10 @@ internal class TileHost(
         background = modelBackground,
         main = main,
         notice = forwardingNotice,
+        metered = appMeteredNow(context),
     )
+    /** The keyword model's own download (issue #16), on the speech model's serial background; never on mobile data. */
+    private val keyword = KeywordHost(context, root.modelStore, modelBackground, main)
     private val modelDeletion = ModelDeletion(
         StoreModelDelete(root.modelStore, { root.settingsStore.load().modelSize }, { downloader.downloadingId() }),
         modelBackground,
@@ -203,6 +218,7 @@ internal class TileHost(
         main.post { if (armed) gesture.start { if (wakeGate.mayShake()) toCoordinator { it.onShake() } } else gesture.stop() }
         main.post { if (armed) displayWatch.start() else displayWatch.stop() }
         toCoordinator { it.onArmedChanged(armed) }
+        main.post { if (armed) keyword.maybeStart() }
     }
 
     /** Shows the tile again when the switch is on, for a tile that could not be shown before. Any thread. */
@@ -212,12 +228,12 @@ internal class TileHost(
 
     /** Starts the download of the speech model the settings select. Call it on the main thread. */
     fun requestDownload() {
-        downloader.requestDownload()
+        downloader.requestDownload(keyword.afterSpeech {})
     }
 
     /** Starts the download of the model [id], answering [onFinished] when it ends. Call it on the main thread. */
     fun requestDownload(id: String, onFinished: (DownloadOutcome) -> Unit = {}) {
-        downloader.requestDownload(id, onFinished)
+        downloader.requestDownload(id, keyword.afterSpeech(onFinished))
     }
 
     /** The id of the model downloading now, or null when no download runs. */

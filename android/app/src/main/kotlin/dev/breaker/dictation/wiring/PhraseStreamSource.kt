@@ -15,8 +15,8 @@ interface PhraseStreamSource {
 
 /**
  * A source that never answers with a stream. It is only the default argument of phraseHandlerFor, used when
- * no source is given. The app does not use it: the tile host passes the keyword source. Not built: nothing
- * downloads the keyword model, so that source answers no stream until a model is installed by other means,
+ * no source is given. The app does not use it: the tile host passes the keyword source. The app downloads the
+ * keyword model by itself on an unmetered network (KeywordAutoDownload), so that source answers no stream until it is installed,
  * and waking by voice while idle is not wired.
  */
 internal object NoPhraseStream : PhraseStreamSource {

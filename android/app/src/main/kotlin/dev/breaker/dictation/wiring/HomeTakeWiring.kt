@@ -36,6 +36,7 @@ internal class HomeTakeWiring(
     background: Background,
     private val main: MainPost,
     private val modelReady: () -> Boolean,
+    private val refusal: () -> String? = { if (modelReady()) null else ModelSentences.NO_MODEL },
     private val onFinishResult: (FinishResult?) -> Unit = {},
     /** The app's spoken-send handler; null leaves the Home take without a spoken send. */
     private val phrase: PhraseSendHandler? = null,
@@ -150,8 +151,9 @@ internal class HomeTakeWiring(
      */
     fun onTap() {
         val finishing: Boolean = owner.heldByHome() && port.sessionState == DictationState.RECORDING
-        if (!finishing && !modelReady()) {
-            main.post { home?.showLine(ModelSentences.NO_MODEL) }
+        val refused: String? = if (finishing) null else refusal()
+        if (refused != null) {
+            main.post { home?.showLine(refused) }
             return
         }
         adapter.onTap()

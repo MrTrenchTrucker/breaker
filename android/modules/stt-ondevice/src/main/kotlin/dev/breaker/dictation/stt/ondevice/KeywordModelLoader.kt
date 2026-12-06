@@ -14,7 +14,7 @@ import java.io.File
  * given a factory that opens no engine and creates no recognizer, so a ready load
  * only carries the directory and the digest. Speech loading is untouched.
  *
- * No engine for this model is built here, and nothing downloads the model.
+ * No engine for this model is built here, and nothing here downloads the model (the app does, through [ModelInstaller]).
  *
  * @param lookup resolves an id to its registry entry; the default is the keyword list.
  * @param debug receives the technical text of each refusal; the default drops it.

@@ -206,8 +206,12 @@ internal class ModelSupportTest {
 
     @Test
     fun `the download file holds no address and no checksum of its own`() {
-        val stripped = AppSourceFiles.strip(AppSourceFiles.mainFile("kotlin/dev/breaker/dictation/wiring/ModelSupport.kt"))
-        assertTrue("app: the file was read as empty", stripped.code.isNotBlank())
+        for (name in listOf("ModelSupport.kt", "ModelInstallPort.kt")) assertNoAddressOrChecksum(name)
+    }
+
+    private fun assertNoAddressOrChecksum(name: String) {
+        val stripped = AppSourceFiles.strip(AppSourceFiles.mainFile("kotlin/dev/breaker/dictation/wiring/$name"))
+        assertTrue("app: the file $name was read as empty", stripped.code.isNotBlank())
         val hex = Regex("""[0-9a-fA-F]{64}""")
         for (literal in stripped.literals) {
             assertFalse("app: a string literal holds an address: '$literal'", literal.contains("http", ignoreCase = true))

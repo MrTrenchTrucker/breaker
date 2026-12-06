@@ -12,8 +12,8 @@ import org.junit.Test
 /**
  * The keyword model list of the generated registry: `KEYWORD_MODELS`,
  * `KWS_GIGASPEECH_3M` and `byKeywordId`, beside the speech list `ALL` and
- * `byId`, which stay speech only. The app does not download or load the
- * keyword model yet: these tests pin the registry data only.
+ * `byId`, which stay speech only. These tests pin the registry data only;
+ * the download and the load are tested in the app and in stt-ondevice.
  *
  * models.yaml is read here only as plain lines (an `id:` scan under one
  * top-level key), never by a YAML parser, as in ModelRegistryTest.
