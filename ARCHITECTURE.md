@@ -417,6 +417,11 @@ How the sealed copy reaches sync-api is OPEN until Phase 19/20
 **Default mode: SERVER-PRIMARY.** Probe Local Server (TCP connect, 1.5 s timeout,
 TTL-cached 30 s) → reachable = server; unreachable = on-device fallback.
 Re-probe on demand.
+When the probe chose the server and the server attempt then fails (any failure, or
+the engine throws a RuntimeException), the phone takes over once with the same audio and the text is
+shown as the fallback (orange); if the phone fails too, the server's reason is
+shown. Server mode never falls back; an interrupted take does not either (ADR-053,
+proposed).
 
 **Modes:** `server-primary` (default) / `local` / `server`. Local without a model
 → clear `LOCAL_MODEL_MISSING` error, no server attempt (Security Review fix #1) [1].

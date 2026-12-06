@@ -48,8 +48,19 @@ private const val SPEECH_NOT_CONVERTED = "The speech could not be converted."
  * does not reach for any other path — a phone that was told to work locally has
  * no model, and the honest answer is "no model is installed". A dictation that
  * quietly leaves the device is a privacy failure, so the failure is surfaced
- * instead. A server failure is surfaced the same way rather than retried: the
- * fallback decision belongs to the probe, made once, before the attempt.
+ * instead. The server is never retried.
+ *
+ * ### When the server fails in AUTO
+ *
+ * In [SttMode.AUTO] the probe decides which engine goes first. When it chose the
+ * server and the server attempt then fails — any [SttResult.Failure], or the
+ * engine throws — the same request (the same audio) goes to the on-device engine
+ * once (ADR-053). A phone success is recorded as [TranscriptionSource.LOCAL] with
+ * `serverPathFailed` set, the fact the tile shows as the fallback; a phone failure
+ * returns the server's failure, which is the root cause. An interrupted thread
+ * gets no phone attempt: an interrupt means stop. [SttMode.SERVER] never falls
+ * back: a user who asked for the server does not silently get a phone attempt.
+ * The move only ever goes from the server to the phone, never the other way.
  *
  * ### Formatting
  *
@@ -218,32 +229,45 @@ class DictateUseCase(
             language = config.language,
         )
 
-        val result = try {
-            route.engine.transcribe(request)
-        } catch (e: RuntimeException) {
-            // An adapter that throws instead of returning a failure would take
-            // the whole flow down. Report it the same way as any other error
-            // and let the caller carry on.
-            SttResult.failure(SttError.OTHER, SPEECH_NOT_CONVERTED)
+        val first = attempt(route.engine, request)
+        // AUTO chose the server and the server failed: the phone takes over with the
+        // same audio, once (ADR-053). Not after an interrupt, which means stop.
+        val (taken, result) = if (first is SttResult.Failure && route.mayFallBack && !Thread.currentThread().isInterrupted) {
+            val phone = attempt(localEngine, request)
+            if (phone is SttResult.Success) phoneAfterServerFailed to phone else route to first
+        } else {
+            route to first
         }
 
         return when (result) {
             is SttResult.Failure -> fail(transcribing, result.error, result.detail)
             is SttResult.Success -> {
-                val text = formatted(result.text, route, config)
+                val text = formatted(result.text, taken, config)
                 val transcription = Transcription(
                     id = ids.newId(),
                     text = text,
-                    source = route.source,
+                    source = taken.source,
                     model = config.modelSize,
                     durationMs = request.durationMs,
                     createdAt = clock.nowEpochMillis(),
-                    serverPathFailed = route.fallback,
+                    serverPathFailed = taken.fallback,
                 )
                 DictationResult.Success(transcribing.withTranscription(transcription), transcription)
             }
         }
     }
+
+    /**
+     * One engine call. An adapter that throws instead of returning a failure would
+     * take the whole flow down, so a thrown exception is reported the same way as
+     * any other error and the caller carries on.
+     */
+    private fun attempt(engine: SttEngine, request: SttRequest): SttResult =
+        try {
+            engine.transcribe(request)
+        } catch (e: RuntimeException) {
+            SttResult.failure(SttError.OTHER, SPEECH_NOT_CONVERTED)
+        }
 
     /**
      * Pick the engine for [mode]. In [SttMode.AUTO] the probe decides; in the
@@ -255,7 +279,7 @@ class DictateUseCase(
             SttMode.SERVER -> Route(serverEngine, TranscriptionSource.SERVER, false)
             SttMode.AUTO ->
                 if (probe.isServerReachable()) {
-                    Route(serverEngine, TranscriptionSource.SERVER, false)
+                    Route(serverEngine, TranscriptionSource.SERVER, false, mayFallBack = true)
                 } else {
                     Route(localEngine, TranscriptionSource.LOCAL, true)
                 }
@@ -346,8 +370,18 @@ class DictateUseCase(
 
     /**
      * An engine plus the source its transcripts are recorded as. [fallback] is
-     * true only for the auto probe-down: the phone transcribed because the
-     * probe found no server, which is the fact the tile shows as SENT_LOCAL.
+     * true only when AUTO ended on the phone: the probe found no server, or the
+     * server attempt failed and the phone took over. That is the fact the tile
+     * shows as SENT_LOCAL. [mayFallBack] is true only for AUTO's server route: a
+     * failure there gets one phone attempt.
      */
-    private data class Route(val engine: SttEngine, val source: TranscriptionSource, val fallback: Boolean)
+    private data class Route(
+        val engine: SttEngine,
+        val source: TranscriptionSource,
+        val fallback: Boolean,
+        val mayFallBack: Boolean = false,
+    )
+
+    /** The route a take ended on when AUTO's server attempt failed and the phone took over. */
+    private val phoneAfterServerFailed = Route(localEngine, TranscriptionSource.LOCAL, fallback = true)
 }

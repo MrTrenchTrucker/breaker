@@ -166,7 +166,12 @@ modules implement, and the use cases that run a dictation.
 **Use cases** (`usecase/`):
 - `DictateUseCase` — orchestrates audio → routing → STT → formatting → result (state machine).
   **Local mode with no model → `SttError.LOCAL_MODEL_MISSING` surfaced clearly.**
-  Never falls through to a server or cloud path. Formatting follows the route the
+  Never falls through to a server or cloud path. In `AUTO`, when the probe chose the server
+  and the server attempt fails (any `SttResult.Failure`, or the engine throws a `RuntimeException`),
+  the same request goes to the on-device engine once: a phone success is recorded as LOCAL with
+  `serverPathFailed = true`; a phone failure returns the server's failure (its error and
+  sentence); an interrupted thread gets no phone attempt. `SERVER` mode never falls back and
+  the server is never retried (ADR-053, proposed). Formatting follows the route the
   dictation actually took: `serverFormatter`, which may be a cloud service, is used only
   on the server route, an on-device transcript goes to `localFormatter`, and
   `formattingEnabled = false` means the text is committed as dictated on either route.
@@ -232,6 +237,9 @@ thread's interrupt flag, which is what the re-arm restores:
 - No `android.*` imports anywhere in `core/`; the framework-free tests read both the
   sources and the compiled classes and fail if a platform or framework package appears.
 - Local mode with no model → error, NOT a server attempt (`NoCloudFallthroughTest`).
+- Auto mode with a failed server attempt → one phone attempt on the same audio, recorded as the
+  fallback; both failing → the server's reason; never server → phone → server, never in `SERVER`
+  mode, never after an interrupt (`DictateUseCaseServerFailFallbackTest`, ADR-053).
 - Nothing from an on-device dictation reaches a cloud formatter, whatever the
   formatting setting says; the route decides, so automatic routing that fell back to
   the phone counts as on-device.
