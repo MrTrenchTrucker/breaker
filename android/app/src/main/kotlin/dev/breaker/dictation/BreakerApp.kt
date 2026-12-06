@@ -40,6 +40,7 @@ import dev.breaker.dictation.wiring.finishClearIfNeeded
 import dev.breaker.dictation.wiring.appMicSource
 import dev.breaker.dictation.wiring.appTextCommitter
 import dev.breaker.dictation.wiring.pullTransport
+import dev.breaker.dictation.wiring.sealedSync
 import dev.breaker.dictation.wiring.syncAllowed
 import java.io.File
 
@@ -89,9 +90,11 @@ class BreakerApp : android.app.Application() {
             probe = compositionRoot.probe,
             pullTransport = pullTransportForSync,
             pullSink = if (syncOn) history else null,
+            recordKeys = sealedSync.keys, pendingTransport = sealedSync.pending,
         )
     }
 
+    private val sealedSync by lazy { compositionRoot.sealedSync(syncOn) } // issue #19: sealed pushes; null parts unless sync is on
     /** The app's uploader: the real transport over the effective address, one addressed session per call. */
     private val syncUploader: SyncUploader by lazy {
         SyncHttpUploader(
@@ -102,10 +105,7 @@ class BreakerApp : android.app.Application() {
     }
 
     /** The pull transport: the same pieces the uploader uses, wired only when sync is on. */
-    private val pullTransportForSync: PullTransport? by lazy {
-        if (syncOn) pullTransport(compositionRoot.serverUrl, compositionRoot.addressedSession)
-        else null
-    }
+    private val pullTransportForSync: PullTransport? by lazy { if (syncOn) pullTransport(compositionRoot.serverUrl, compositionRoot.addressedSession) else null }
 
     /** One serial background thread for sync drains; the scheduler arms the delayed re-runs on it. */
     private val syncBackground: Background = SerialBackground("breaker-sync")
@@ -125,7 +125,7 @@ class BreakerApp : android.app.Application() {
     private val syncOn: Boolean by lazy { syncAllowed(applicationInfo.flags) }
 
     /** Older rows (Load more): null unless sync is on; built through OlderRowsWiring.kt. */
-    val olderHistory by lazy { olderRowsTransport(syncOn, compositionRoot.serverUrl, compositionRoot.addressedSession, syncService, syncWorker) }
+    val olderHistory by lazy { olderRowsTransport(syncOn, compositionRoot.serverUrl, compositionRoot.addressedSession, syncService, syncWorker, recordKeys = sealedSync.keys) }
 
     /** The store every save caller reaches: the real store wrapped by the sync decorator. */
     private val decoratedHistoryStore: SyncingHistoryStore by lazy {

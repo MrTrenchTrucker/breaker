@@ -69,6 +69,12 @@ internal class SyncHttpUploader(
         )
         return try {
             val reply: BytesReply = transport.send(call)
+            if (reply.status == 409) {
+                // ADR-039 update (proposed): the push reports the 409 so the sync queue can remember
+                // the refused key version (RefusedKeyVersion) instead of stopping at the head row on
+                // every drain. 409 is not 400 or 413, so the row is not parked; the drain stops there.
+                throw PermanentRefusalException(409, reasonFor(409))
+            }
             mapReply(reply.status, reply.headers)
         } catch (e: HttpRefusal) {
             // A refusal is the module saying the request or the reply broke one of its rules. It is
@@ -88,7 +94,7 @@ internal class SyncHttpUploader(
         400 -> throw PermanentRefusalException(400, reasonFor(status))
         401 -> UploadOutcome.FAILED
         403 -> UploadOutcome.FAILED
-        409 -> UploadOutcome.FAILED // ADR-039 Option 4: row stays queued, drain stops
+        409 -> UploadOutcome.FAILED // a delete answered 409: the row stays queued, the drain stops
         413 -> throw PermanentRefusalException(413, reasonFor(status))
         429 -> throw PermanentRefusalException(429, reasonFor(status), retryAfterSeconds = retryAfterSeconds(headers))
         else -> UploadOutcome.FAILED
@@ -113,6 +119,7 @@ internal class SyncHttpUploader(
     private fun reasonFor(status: Int): String = when (status) {
         400 -> "bad_request"
         413 -> "payload_too_large"
+        409 -> "conflict"
         else -> "refused"
     }
 

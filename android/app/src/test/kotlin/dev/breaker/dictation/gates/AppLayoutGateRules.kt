@@ -48,6 +48,7 @@ open class AppLayoutGateRules {
         "wiring/ServiceStatusAsker.kt", "wiring/ServiceStatusJson.kt", "wiring/ServiceStatusProbe.kt", "wiring/ServiceStatusSchedule.kt", "wiring/ServiceStatusHome.kt",
         "wiring/PullHttpTransport.kt", "wiring/PullChainWiring.kt",
         "wiring/OlderRowsTransport.kt", "wiring/OlderRowsWiring.kt",
+        "wiring/SealedSyncWiring.kt", "wiring/PendingSealedWiring.kt",
         "wiring/ProbeRefreshingSettingsStore.kt",
         "wiring/PhraseFeedTap.kt", "wiring/PhraseSendHandler.kt", "wiring/PhraseStreamSource.kt", "wiring/PhraseWiring.kt",
         "wiring/KeywordPhraseSource.kt", "wiring/PrivateKeywordsFileWriter.kt",
