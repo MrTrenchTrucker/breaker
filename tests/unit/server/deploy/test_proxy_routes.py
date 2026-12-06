@@ -16,7 +16,7 @@ What is pinned:
 - the website, /releases/ and anything else reach web-fe;
 - /internal/ (the service-key token check) is never forwarded;
 - /health is the proxy's own answer and /health/<service> reaches that service;
-- X-Forwarded-For is appended, the access log holds no query string, header or
+- X-Forwarded-For is replaced by the peer the proxy saw, the access log holds no query string, header or
   body, server_tokens is off, the audio upload limit fits whisper's 25 MiB;
 - the entrypoint refuses a missing or malformed setting before nginx starts.
 
@@ -271,9 +271,12 @@ def routing_problems(config, training, training_on=True):
 def header_problems(config):
     problems = []
     http = http_block(config)
-    if 'proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;' not in http:
-        problems.append('X-Forwarded-For must be appended with $proxy_add_x_forwarded_for '
-                        '(sync-api keys rate limits on the right-most untrusted entry)')
+    if 'proxy_set_header X-Forwarded-For $remote_addr;' not in http:
+        problems.append('X-Forwarded-For must be replaced by $remote_addr (sync-api '
+                        'trusts the proxy, so a client-supplied entry must never '
+                        'reach it)')
+    if '$proxy_add_x_forwarded_for' in http or '$http_x_forwarded_for' in http:
+        problems.append('X-Forwarded-For must never carry the client-supplied header')
     if not re.search(r'(?m)^\s*server_tokens off;', http):
         problems.append('server_tokens must be off')
     formats = re.findall(r"log_format[^;]*;", http)
@@ -420,9 +423,9 @@ class FiringControls(unittest.TestCase):
             'proxy_pass http://${BREAKER_PROXY_SYNC_API_UPSTREAM}/health;')
         self.assertIn('/health/whisper-server', report)
 
-    def test_a_replaced_forwarded_for_fails(self):
-        report = self._mutated('X-Forwarded-For $proxy_add_x_forwarded_for',
-                               'X-Forwarded-For $remote_addr')
+    def test_an_appended_forwarded_for_fails(self):
+        report = self._mutated('X-Forwarded-For $remote_addr;',
+                               'X-Forwarded-For $proxy_add_x_forwarded_for;')
         self.assertIn('X-Forwarded-For', report)
 
     def test_a_query_string_in_the_log_fails(self):

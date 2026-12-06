@@ -33,7 +33,7 @@ The routes of the three services do not collide (checked against `openapi.yaml` 
 
 3. Each upstream is an IPv4 literal and a port from the stack's fixed addresses (`BREAKER_PROXY_*_UPSTREAM`). The entrypoint refuses a missing or malformed setting, and a listening port outside 1025-65535, before nginx starts.
 
-4. The proxy appends to `X-Forwarded-For`, and sync-api lists the proxy's address in `BREAKER_TRUSTED_PROXIES`, so its rate limits still key on each client (ADR-041). An admin's own TLS proxy in front is one more hop; listing it as well is a later, optional setting.
+4. The proxy REPLACES `X-Forwarded-For` with the peer it saw, and sync-api lists the proxy's address in `BREAKER_TRUSTED_PROXIES`, so its rate limits key on each client (ADR-041) and a client-forged header never reaches a service. Appending was rejected: under rootless podman every peer reaches the proxy as its own address, so an appended forged entry would have become the client's rate-limit key (found on the real-stack run). The cost: an admin's own TLS proxy in front counts as one client; trusting it too is a later, optional setting.
 
 5. The access log holds the peer, the time, the method, the path without its query string, the status, the size and the duration: no header, query string or body (F32).
 
