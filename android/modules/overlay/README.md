@@ -19,10 +19,10 @@ a tap.
 | `IDLE` | the microphone with a plain outline | `onTap` |
 | `ARMED` | the microphone with a pulsing outline | `onBegin` |
 | `RECORDING` | the expanded tile, below | `onSend` |
-| `SENDING` | the microphone; taps do nothing | nothing |
+| `SENDING` | the outline turns grey and pulses slowly; taps do nothing | nothing |
 | `FAILED` | the outline turns to the failure colour | `onTap` |
 | `SENT` | the outline turns green: the text is committed | `onTap` |
-| `SENT_LOCAL` | the outline turns orange: the phone model committed it after the server failed | `onTap` |
+| `SENT_LOCAL` | the outline turns orange: the phone model made the text because the server failed; no other state is orange | `onTap` |
 | `MIC_BUSY` | the microphone with a red circle and slash (danger colour) over a dark outline; the circle and slash pulse slowly | `onTap` |
 
 The armed outline pulses while the state is `ARMED` and the tile is shown: a platform animator
