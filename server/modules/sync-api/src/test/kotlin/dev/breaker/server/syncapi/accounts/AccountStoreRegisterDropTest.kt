@@ -55,6 +55,21 @@ internal class AccountStoreRegisterDropTest : TempDatabaseTest() {
         assertTrue("the right password signs in", verify("carol", 1) is VerifyResult.Verified)
     }
 
+    // registerIfOpen is the path the register route takes.
+    @Test
+    fun `a name locked before it existed is clean after registerIfOpen and signs in at once`() {
+        wrongTries("carol", 5)
+        assertTrue("the name is locked", verify("carol", 1) is VerifyResult.Locked)
+
+        val result = runBlocking {
+            store.registerIfOpen("carol", AccountFixtures.salt(1), AccountFixtures.validKdf, 1, AccountFixtures.verifier(1))
+        }
+        assertTrue("registerIfOpen registers the first account: $result", result is RegisterIfOpenResult.Registered)
+
+        assertNull("the row is gone", attemptOf("carol"))
+        assertTrue("the right password signs in", verify("carol", 1) is VerifyResult.Verified)
+    }
+
     @Test
     fun `a partial count left for a name is dropped by its registration`() {
         wrongTries("carol", 3)
