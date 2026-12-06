@@ -100,7 +100,7 @@ screens render with ui-tokens; light/dark toggle persists.
   then, so it follows the app's reading. Tested in `SettingsServerAddressStatusLineTest`.
 - The Settings view draws live through the theme controller. `SettingsHostView` redraws the whole screen when
   the theme changes, and its model download bar takes the same theme, so no part keeps a fixed theme. The view
-  has no setup block and no History button; its sections are the theme, the routing, the two switches (the preload and the formatting), the wake-gesture choice (a three-cell row), the
+  has no setup block and no History button; its sections are the theme, the routing, the switches (the preload, the formatting and Wake listening, ADR-056: off by default, its help says the microphone stays on, the indicator shows, it uses more battery and listening may stop while the phone sleeps), the wake-gesture choice (a three-cell row), the
   server address box, the API key value, and the speech model row.
 
 - Built (ADR-033): Settings draws a quiet signed-out notice and a Sign in action while `sessionLive` is false, from the reader the app passes in. The tap reports `HomeActions.SIGN_IN` and the host calls the app's answer. Home no longer draws the block. This module opens no sign-in screen by itself and nothing here blocks dictation, history or settings when the user is signed out.

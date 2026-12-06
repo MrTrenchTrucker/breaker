@@ -28,6 +28,17 @@ class SettingsTextsTest {
     }
 
     @Test
+    fun `the wake listening row says what it costs and that it may stop while the phone sleeps`() {
+        assertEquals("Wake listening", SettingsTexts.WAKE_LISTENING_LABEL)
+        assertEquals(
+            "Say \"Breaker Breaker\" to start a recording. The microphone stays on while dictation is on, " +
+                "Android shows its microphone dot, and it uses more battery. Listening may stop while the phone sleeps. " +
+                "Nothing is kept until you say it.",
+            SettingsTexts.WAKE_LISTENING_HELP,
+        )
+    }
+
+    @Test
     fun `the plain http line words are exactly the approved words`() {
         assertEquals(
             "This connection is not encrypted. Use a VPN or an https address.",

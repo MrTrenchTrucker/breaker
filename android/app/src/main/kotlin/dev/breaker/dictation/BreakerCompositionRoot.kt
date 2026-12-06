@@ -103,7 +103,7 @@ class BreakerCompositionRoot(
     val historyStore: HistoryStore,
     private val serviceController: DictationServiceController,
     private val committer: TextCommitter,
-    private val micSource: MicSource = appMicSource(),
+    internal val micSource: MicSource = appMicSource(),
     private val serverEngineFactory: (target: () -> ServerTarget) -> SttEngine = REAL_SERVER_ENGINE,
     private val authHttp: (() -> String) -> AuthHttp = ::defaultAuthHttp,
     private val keyDerivation: () -> KeyDerivation = ::defaultKeyDerivation,

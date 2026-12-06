@@ -22,9 +22,9 @@ internal class SettingsStoreGateTest {
     /** The createSettingsView call, with the refreshing store as its second argument. */
     private val rule = Regex("""\bcreateSettingsView\s*\(\s*activity\s*,\s*refreshing\s*,""")
 
-    /** The refreshing store: built over the app's store, calling the root's background refresh. */
+    /** The refreshing store: built over the app's store, calling the root's background refresh, inside the wake switch store (ADR-056). */
     private val decoratorRule = Regex(
-        """\bval\s+refreshing\s*=\s*ProbeRefreshingSettingsStore\s*\(\s*delegate\s*=\s*app\s*\.\s*settingsStore\s*,\s*""" +
+        """\bval\s+refreshing\s*=\s*WakeSwitchSettingsStore\s*\(\s*ProbeRefreshingSettingsStore\s*\(\s*delegate\s*=\s*app\s*\.\s*settingsStore\s*,\s*""" +
             """onServerUrlChanged\s*=\s*\{\s*app\s*\.\s*compositionRoot\s*\.\s*refreshProbeInBackground\s*\(\s*\)\s*\}\s*,?\s*\)""",
     )
 

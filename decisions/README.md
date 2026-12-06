@@ -103,5 +103,6 @@ existing ADR can then change: amended in place, or superseded by a new one.
 | [ADR-050](ADR-050-two-speech-models-user-chooses.md) | Two speech models (Good and Better), the user chooses between them, and each model is pinned by our own sha256; decided, not built | accepted |
 | [ADR-051](ADR-051-per-user-phrase-training.md) | Per-user voice phrase training: the phone records, the server trains, the phone checks and installs the model; decided, not built | accepted |
 | [ADR-054](ADR-054-phone-model-optional-outside-local-mode.md) | The phone speech model is optional outside Local mode; downloads ask first on mobile data and resume | proposed |
+| [ADR-056](ADR-056-idle-wake-listening.md) | Idle "Breaker Breaker" wake listening is off by default and runs only inside the microphone service | proposed; built and unit-tested on the JVM, not tried on a phone |
 
 Next free number: **ADR-052**.

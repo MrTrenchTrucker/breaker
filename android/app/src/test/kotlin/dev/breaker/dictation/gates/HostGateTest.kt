@@ -57,7 +57,7 @@ internal class HostGateTest {
         rx("COORDINATOR_IS_REACHED_ON_THE_MAIN_POST", "host", """\bmain\s*\.\s*post\s*\{\s*block\s*\(\s*coordinator\s*\)\s*\}"""),
         rx("COORDINATOR_IS_BUILT_LAZILY", "host", """\bval\s+coordinator\s*:\s*TileCoordinator\s+by\s+lazy\b"""),
         rx("TILE_TAPS_GO_THROUGH_THE_POST", "host", """\bonTap\s*=\s*\{\s*toCoordinator\s*\{\s*it\s*\.\s*onTap\s*\(\s*\)\s*\}\s*\}\s*,\s*onBegin\s*=\s*\{\s*toCoordinator\s*\{\s*it\s*\.\s*onBegin\s*\(\s*\)\s*\}\s*\}\s*,\s*onCancel\s*=\s*\{\s*toCoordinator\s*\{\s*it\s*\.\s*onCancel\s*\(\s*\)\s*\}\s*\}\s*,\s*onSend\s*=\s*\{\s*toCoordinator\s*\{\s*it\s*\.\s*onSend\s*\(\s*\)\s*\}\s*\}"""),
-        rx("ARMED_CHANGE_GOES_THROUGH_THE_POST", "host", """\bgesture\s*\.\s*stop\s*\(\s*\)\s*\}\s*main\s*\.\s*post\s*\{\s*if\s*\(\s*armed\s*\)\s*displayWatch\s*\.\s*start\s*\(\s*\)\s*else\s*displayWatch\s*\.\s*stop\s*\(\s*\)\s*\}\s*toCoordinator\s*\{\s*it\s*\.\s*onArmedChanged\s*\(\s*armed\s*\)\s*\}\s*main\s*\.\s*post\s*\{\s*if\s*\(\s*armed\s*\)\s*keyword\s*\.\s*maybeStart\s*\(\s*\)\s*\}\s*\}"""),
+        rx("ARMED_CHANGE_GOES_THROUGH_THE_POST", "host", """\bgesture\s*\.\s*stop\s*\(\s*\)\s*\}\s*main\s*\.\s*post\s*\{\s*if\s*\(\s*armed\s*\)\s*displayWatch\s*\.\s*start\s*\(\s*\)\s*else\s*displayWatch\s*\.\s*stop\s*\(\s*\)\s*\}\s*toCoordinator\s*\{\s*it\s*\.\s*onArmedChanged\s*\(\s*armed\s*\)\s*\}\s*main\s*\.\s*post\s*\{\s*if\s*\(\s*armed\s*\)\s*keyword\s*\.\s*maybeStart\s*\(\s*\)\s*\}\s*wake\s*\.\s*onArmedChanged\s*\(\s*armed\s*\)\s*\}"""),
         rx("ONE_DOWNLOADER", "host", """\bModelDownloader\s*\("""),
         rx("ONE_DOWNLOAD_ENTRY_POINT", "host", """\bfun\s+requestDownload\s*\(\s*\)\s*\{\s*downloader\s*\.\s*requestDownload\s*\(\s*keyword\s*\.\s*afterSpeech\s*\{\s*\}\s*\)\s*\}"""),
         rx("SELECTED_MODEL_IS_THE_MODEL_SIZE_SETTING", "host", """\bselectedId\s*:\s*\(\s*\)\s*->\s*String\s*=\s*\{\s*root\s*\.\s*settingsStore\s*\.\s*load\s*\(\s*\)\s*\.\s*modelSize\s*\}"""),
@@ -82,8 +82,8 @@ internal class HostGateTest {
         rx("TILE_SHOW_NOTICE_PASSES_THE_TEXT", "tile", """\boverride\s+fun\s+showNotice\s*\(\s*text\s*:\s*String\s*\)\s*\{\s*tile\s*\?\.\s*showNotice\s*\(\s*text\s*\)\s*\}"""),
         rx("TILE_CLEAR_NOTICE_CLEARS_THE_NOTICE", "tile", """\boverride\s+fun\s+clearNotice\s*\(\s*\)\s*\{\s*tile\s*\?\.\s*clearNotice\s*\(\s*\)\s*\}"""),
         rx("DOWNLOADER_GETS_THE_FORWARDING_NOTICE", "host", """\bnotice\s*=\s*forwardingNotice\s*,"""),
-        rx("TAKE_ENDED_IS_WIRED_THROUGH_THE_POST", "host", """\broot\.onTakeEnded\s*=\s*\{\s*val\s+m\s*=\s*takeOwner\.mark\(\)\s*;\s*toCoordinator\s*\{\s*takeOwner\.settledIf\(m\)\s*;\s*it\.onTakeEnded\(\)\s*\}\s*\}"""),
-        rx("TAKEN_HOOK_IS_WIRED_THROUGH_THE_POST", "host", """\broot\.onMicTaken\s*=\s*\{\s*val\s+m\s*=\s*takeOwner\.mark\(\)\s*;\s*toCoordinator\s*\{\s*takeOwner\.settledIf\(m\)\s*;\s*it\.onTakeMicTaken\(\)\s*\}\s*\}"""),
+        rx("TAKE_ENDED_IS_WIRED_THROUGH_THE_POST", "host", """\broot\.onTakeEnded\s*=\s*\{\s*val\s+m\s*=\s*takeOwner\.mark\(\)\s*;\s*wake\.nudge\(\)\s*;\s*toCoordinator\s*\{\s*takeOwner\.settledIf\(m\)\s*;\s*it\.onTakeEnded\(\)\s*\}\s*\}"""),
+        rx("TAKEN_HOOK_IS_WIRED_THROUGH_THE_POST", "host", """\broot\.onMicTaken\s*=\s*\{\s*val\s+m\s*=\s*takeOwner\.mark\(\)\s*;\s*wake\.yieldForTake\(\)\s*;\s*toCoordinator\s*\{\s*takeOwner\.settledIf\(m\)\s*;\s*it\.onTakeMicTaken\(\)\s*\}\s*\}"""),
     )
     private val firing: List<Sample> = listOf(
         Sample("MAIN_POST_USES_THE_MAIN_LOOPER", "Handler(Looper.getMainLooper())", "Handler(Looper.myLooper()!!)"),
@@ -187,12 +187,12 @@ internal class HostGateTest {
         Sample("TILE_CLEAR_NOTICE_CLEARS_THE_NOTICE", "tile?.clearNotice()", "tile?.showNotice(\"\")"),
         Sample("DOWNLOADER_GETS_THE_FORWARDING_NOTICE", "notice = forwardingNotice,", "notice = notifications,"),
         Sample("DOWNLOADER_GETS_THE_FORWARDING_NOTICE", "notice = forwardingNotice,", "notice = otherNotice,"),
-        Sample("TAKE_ENDED_IS_WIRED_THROUGH_THE_POST", "root.onTakeEnded = { val m = takeOwner.mark(); toCoordinator { takeOwner.settledIf(m); it.onTakeEnded() } }", "root.onTakeEnded = null"),
-        Sample("TAKEN_HOOK_IS_WIRED_THROUGH_THE_POST", "root.onMicTaken = { val m = takeOwner.mark(); toCoordinator { takeOwner.settledIf(m); it.onTakeMicTaken() } }", "root.onMicTaken = null"),
-        Sample("TAKEN_HOOK_IS_WIRED_THROUGH_THE_POST", "root.onMicTaken = { val m = takeOwner.mark(); toCoordinator { takeOwner.settledIf(m); it.onTakeMicTaken() } }", "root.onMicTaken = { }"),
-        Sample("TAKE_ENDED_IS_WIRED_THROUGH_THE_POST", "root.onTakeEnded = { val m = takeOwner.mark(); toCoordinator { takeOwner.settledIf(m); it.onTakeEnded() } }", "root.onTakeEnded = { }"),
-        Sample("TAKE_ENDED_IS_WIRED_THROUGH_THE_POST", "root.onTakeEnded = { val m = takeOwner.mark(); toCoordinator { takeOwner.settledIf(m); it.onTakeEnded() } }", "root.onTakeEnded = { toCoordinator { it.onTakeEnded() } }"),
-        Sample("TAKEN_HOOK_IS_WIRED_THROUGH_THE_POST", "root.onMicTaken = { val m = takeOwner.mark(); toCoordinator { takeOwner.settledIf(m); it.onTakeMicTaken() } }", "root.onMicTaken = { toCoordinator { it.onTakeMicTaken() } }"),
+        Sample("TAKE_ENDED_IS_WIRED_THROUGH_THE_POST", "root.onTakeEnded = { val m = takeOwner.mark(); wake.nudge(); toCoordinator { takeOwner.settledIf(m); it.onTakeEnded() } }", "root.onTakeEnded = null"),
+        Sample("TAKEN_HOOK_IS_WIRED_THROUGH_THE_POST", "root.onMicTaken = { val m = takeOwner.mark(); wake.yieldForTake(); toCoordinator { takeOwner.settledIf(m); it.onTakeMicTaken() } }", "root.onMicTaken = null"),
+        Sample("TAKEN_HOOK_IS_WIRED_THROUGH_THE_POST", "root.onMicTaken = { val m = takeOwner.mark(); wake.yieldForTake(); toCoordinator { takeOwner.settledIf(m); it.onTakeMicTaken() } }", "root.onMicTaken = { }"),
+        Sample("TAKE_ENDED_IS_WIRED_THROUGH_THE_POST", "root.onTakeEnded = { val m = takeOwner.mark(); wake.nudge(); toCoordinator { takeOwner.settledIf(m); it.onTakeEnded() } }", "root.onTakeEnded = { }"),
+        Sample("TAKE_ENDED_IS_WIRED_THROUGH_THE_POST", "root.onTakeEnded = { val m = takeOwner.mark(); wake.nudge(); toCoordinator { takeOwner.settledIf(m); it.onTakeEnded() } }", "root.onTakeEnded = { toCoordinator { it.onTakeEnded() } }"),
+        Sample("TAKEN_HOOK_IS_WIRED_THROUGH_THE_POST", "root.onMicTaken = { val m = takeOwner.mark(); wake.yieldForTake(); toCoordinator { takeOwner.settledIf(m); it.onTakeMicTaken() } }", "root.onMicTaken = { toCoordinator { it.onTakeMicTaken() } }"),
     )
 
     private val quiet: List<Quiet> = listOf(
@@ -205,8 +205,8 @@ internal class HostGateTest {
         Quiet("host", "selectedId = selectedId,", "selectedId = selectedId, // { \"small\" }"),
         Quiet("host", "StoreModelReady(root.modelStore, selectedId)", "StoreModelReady( root.modelStore,\n            selectedId )"),
         Quiet("tile", "tile?.clearNotice()", "tile\n            ?.clearNotice() // tile?.hide()"),
-        Quiet("host", "root.onTakeEnded = { val m = takeOwner.mark(); toCoordinator { takeOwner.settledIf(m); it.onTakeEnded() } }", "root.onTakeEnded = { val m = takeOwner.mark(); toCoordinator { takeOwner.settledIf(m); it.onTakeEnded() } } // comment"),
-        Quiet("host", "root.onMicTaken = { val m = takeOwner.mark(); toCoordinator { takeOwner.settledIf(m); it.onTakeMicTaken() } }", "root.onMicTaken = { val m = takeOwner.mark(); toCoordinator { takeOwner.settledIf(m); it.onTakeMicTaken() } } // the taken cut"),
+        Quiet("host", "root.onTakeEnded = { val m = takeOwner.mark(); wake.nudge(); toCoordinator { takeOwner.settledIf(m); it.onTakeEnded() } }", "root.onTakeEnded = { val m = takeOwner.mark(); wake.nudge(); toCoordinator { takeOwner.settledIf(m); it.onTakeEnded() } } // comment"),
+        Quiet("host", "root.onMicTaken = { val m = takeOwner.mark(); wake.yieldForTake(); toCoordinator { takeOwner.settledIf(m); it.onTakeMicTaken() } }", "root.onMicTaken = { val m = takeOwner.mark(); wake.yieldForTake(); toCoordinator { takeOwner.settledIf(m); it.onTakeMicTaken() } } // the taken cut"),
     )
 
     private fun edit(text: String, old: String, new: String): String {

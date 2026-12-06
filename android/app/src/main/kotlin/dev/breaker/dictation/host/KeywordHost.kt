@@ -19,15 +19,22 @@ import dev.breaker.dictation.wiring.thenOnDone
  * speech install never run at the same time, and it reads the same [store]. The automatic download asks nothing
  * and starts nothing on mobile data (a reading that throws counts as metered). [maybeStart] is called on the main
  * thread when the service goes on, and [afterSpeech] wraps a speech download's answer so a `Done` starts it too.
+ * [onDone] runs on the main thread when a keyword download ends `Done` (idle wake listening checks again, ADR-056).
  */
-internal class KeywordHost(context: Context, store: LocalModelStore, modelBackground: Background, main: MainPost) {
+internal class KeywordHost(
+    context: Context,
+    store: LocalModelStore,
+    modelBackground: Background,
+    main: MainPost,
+    private val onDone: () -> Unit = {},
+) {
 
     private val downloader = keywordDownloaderFor(store, modelBackground, main, appMeteredNow(context))
 
     private val auto = KeywordAutoDownload(
         installed = { keywordModelInstalled(store) },
         metered = appMeteredNow(context),
-        request = { onFinished -> downloader.requestDownload(KEYWORD_MODEL_ID, onFinished) },
+        request = { onFinished -> downloader.requestDownload(KEYWORD_MODEL_ID, thenOnDone(onFinished) { onDone() }) },
     )
 
     /** Downloads the keyword model when it is missing and the network is not metered. Main thread. */

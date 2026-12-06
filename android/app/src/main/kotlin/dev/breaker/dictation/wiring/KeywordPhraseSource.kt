@@ -19,8 +19,8 @@ import java.io.File
  * the take then runs exactly as it runs with [NoPhraseStream]. Nothing is thrown into the take: an
  * Exception or a LinkageError from either step is an answer of null. The spoken send is active only when
  * a keyword model is installed: a user model that checks out is used when there is one, else the shipped
- * model. Nothing downloads or installs a user model yet, no setting turns the send on, and waking by voice
- * while the app is idle is not wired.
+ * model. Nothing downloads or installs a user model yet and no setting turns the send on. Idle wake listening
+ * (ADR-056) asks the same source for its idle stream.
  *
  * @param load the keyword load of the take; asked once per call, and cheap because it relies on the install stamp.
  * @param create makes the word stream for a loaded model.

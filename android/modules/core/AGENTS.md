@@ -98,7 +98,7 @@ modules implement, and the use cases that run a dictation.
   themeMode: SYSTEM|LIGHT|DARK, microphoneAsked, serverAddresses, serverLastGood, wakeListening)`,
   `SttMode`, `ThemeMode`, `TilePosition`
   `microphoneAsked` is bookkeeping: whether the system microphone prompt was shown once. It is not a user setting.
-  `wakeListening` is the Settings switch for waking by voice while armed and idle (F10); it is off by default and nothing reads it yet (issue #16: the idle wake and its Settings row come in a later change).
+  `wakeListening` is the Settings switch for waking by voice while armed and idle (F10); it is off by default; the app reads it for idle wake listening (ADR-056) and the Settings screen shows it as the Wake listening switch.
   `serverUrl` is entry 1 of `serverAddresses`, the ordered 1-3 list whose order is probe priority;
   `serverLastGood` is the address that answered last, written by the probe thread. The two new fields
   sit LAST so positional construction still compiles.

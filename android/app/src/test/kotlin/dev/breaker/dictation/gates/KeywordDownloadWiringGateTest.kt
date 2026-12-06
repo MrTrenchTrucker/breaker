@@ -24,12 +24,12 @@ internal class KeywordDownloadWiringGateTest {
 
     private val rules: List<Rule> = listOf(
         Rule("KEYWORD_DOWNLOADER_SHARES_THE_MODEL_BACKGROUND", host) { code ->
-            count(code, """\bprivate\s+val\s+keyword\s*=\s*KeywordHost\s*\(\s*context\s*,\s*root\s*\.\s*modelStore\s*,\s*modelBackground\s*,\s*main\s*\)""") == 1 &&
+            count(code, """\bprivate\s+val\s+keyword\s*=\s*KeywordHost\s*\(\s*context\s*,\s*root\s*\.\s*modelStore\s*,\s*modelBackground\s*,\s*main\s*\)\s*\{\s*wake\s*\.\s*nudge\s*\(\s*\)\s*\}""") == 1 &&
                 count(code, """\bKeywordHost\s*\(""") == 1
         },
         Rule("KEYWORD_AUTO_READS_THE_STORE_AND_THE_NETWORK", keywordHost) { code ->
             count(code, """\bprivate\s+val\s+downloader\s*=\s*keywordDownloaderFor\s*\(\s*store\s*,\s*modelBackground\s*,\s*main\s*,\s*appMeteredNow\s*\(\s*context\s*\)\s*\)""") == 1 &&
-                count(code, """\bKeywordAutoDownload\s*\(\s*installed\s*=\s*\{\s*keywordModelInstalled\s*\(\s*store\s*\)\s*\}\s*,\s*metered\s*=\s*appMeteredNow\s*\(\s*context\s*\)\s*,\s*request\s*=\s*\{\s*onFinished\s*->\s*downloader\s*\.\s*requestDownload\s*\(\s*KEYWORD_MODEL_ID\s*,\s*onFinished\s*\)\s*\}\s*,?\s*\)""") == 1 &&
+                count(code, """\bKeywordAutoDownload\s*\(\s*installed\s*=\s*\{\s*keywordModelInstalled\s*\(\s*store\s*\)\s*\}\s*,\s*metered\s*=\s*appMeteredNow\s*\(\s*context\s*\)\s*,\s*request\s*=\s*\{\s*onFinished\s*->\s*downloader\s*\.\s*requestDownload\s*\(\s*KEYWORD_MODEL_ID\s*,\s*thenOnDone\s*\(\s*onFinished\s*\)\s*\{\s*onDone\s*\(\s*\)\s*\}\s*\)\s*\}\s*,?\s*\)""") == 1 &&
                 count(code, """\bfun\s+afterSpeech\s*\(\s*onFinished\s*:\s*\(\s*DownloadOutcome\s*\)\s*->\s*Unit\s*\)\s*:\s*\(\s*DownloadOutcome\s*\)\s*->\s*Unit\s*=\s*thenOnDone\s*\(\s*onFinished\s*\)\s*\{\s*maybeStart\s*\(\s*\)\s*\}""") == 1
         },
         Rule("KEYWORD_DOWNLOAD_STARTS_ON_ARM_AND_AFTER_EACH_SPEECH_DOWNLOAD", host) { code ->
@@ -37,13 +37,15 @@ internal class KeywordDownloadWiringGateTest {
                 count(code, """\bdownloader\s*\.\s*requestDownload\s*\(\s*keyword\s*\.\s*afterSpeech\s*\{\s*\}\s*\)""") == 1 &&
                 count(code, """\bdownloader\s*\.\s*requestDownload\s*\(\s*id\s*,\s*keyword\s*\.\s*afterSpeech\s*\(\s*onFinished\s*\)\s*\)""") == 1 &&
                 count(code, """\bdownloader\s*\.\s*requestDownload\s*\(""") == 2 &&
-                count(code, """\bkeyword\s*\.\s*maybeStart\s*\(""") == 1
+                count(code, """\bkeyword\s*\.\s*maybeStart\s*\(""") == 2
         },
     )
 
     private val byName: Map<String, Rule> = rules.associateBy { it.name }
 
     private val firing: List<Sample> = listOf(
+        Sample("KEYWORD_DOWNLOADER_SHARES_THE_MODEL_BACKGROUND", "main) { wake.nudge() }", "main)"),
+        Sample("KEYWORD_AUTO_READS_THE_STORE_AND_THE_NETWORK", "thenOnDone(onFinished) { onDone() }", "onFinished"),
         Sample("KEYWORD_DOWNLOADER_SHARES_THE_MODEL_BACKGROUND", "KeywordHost(context, root.modelStore, modelBackground, main)", "KeywordHost(context, root.modelStore, SerialBackground(\"keyword\"), main)"),
         Sample("KEYWORD_DOWNLOADER_SHARES_THE_MODEL_BACKGROUND", "KeywordHost(context, root.modelStore, modelBackground, main)", "KeywordHost(context, LocalModelStore(context.filesDir), modelBackground, main)"),
         Sample("KEYWORD_AUTO_READS_THE_STORE_AND_THE_NETWORK", "metered = appMeteredNow(context),\n        request", "metered = { false },\n        request"),
@@ -57,7 +59,7 @@ internal class KeywordDownloadWiringGateTest {
 
     private val quiet: List<Sample> = listOf(
         Sample("KEYWORD_DOWNLOADER_SHARES_THE_MODEL_BACKGROUND", "private val keyword =", "// KeywordHost(x)\n    private val keyword ="),
-        Sample("KEYWORD_AUTO_READS_THE_STORE_AND_THE_NETWORK", "request = { onFinished -> downloader.requestDownload(KEYWORD_MODEL_ID, onFinished) },", "request = { onFinished -> downloader.requestDownload(KEYWORD_MODEL_ID, onFinished) }"),
+        Sample("KEYWORD_AUTO_READS_THE_STORE_AND_THE_NETWORK", "request = { onFinished -> downloader.requestDownload(KEYWORD_MODEL_ID, thenOnDone(onFinished) { onDone() }) },", "request = { onFinished -> downloader.requestDownload(KEYWORD_MODEL_ID, thenOnDone(onFinished) { onDone() }) }"),
         Sample("KEYWORD_DOWNLOAD_STARTS_ON_ARM_AND_AFTER_EACH_SPEECH_DOWNLOAD", "        main.post { if (armed) keyword.maybeStart() }\n", "        main.post { if (armed) keyword.maybeStart() } // the keyword model, never on mobile data\n"),
     )
 

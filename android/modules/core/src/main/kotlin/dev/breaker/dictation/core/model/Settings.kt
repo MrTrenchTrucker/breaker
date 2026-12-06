@@ -56,7 +56,7 @@ data class TilePosition(val x: Float, val y: Float) {
  * [wakeListening] is the Settings switch for waking by voice while Breaker is armed and idle (F10, ARCHITECTURE
  * section 8): on, the microphone may stay open for the keyword stream only, so "Breaker Breaker" can be heard. It
  * is off by default on a fresh install and in a file written before it existed. The send phrase does not read
- * it. Nothing reads it yet: idle wake listening is not wired (issue #16).
+ * it. The app reads it for idle wake listening (ADR-056).
  *
  * Defaults match the documented behaviour: server-primary routing, the small
  * on-device model, the model preloaded so a wake phrase can start a dictation

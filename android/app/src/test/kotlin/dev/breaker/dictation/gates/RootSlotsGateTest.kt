@@ -50,7 +50,7 @@ internal class RootSlotsGateTest {
         Rule("NO_THROW") { !has(it, """\bthrow\b""") },
         Rule("COMMITTER_COMES_FROM_ITS_PARAMETER") { has(it, bound("committer", "committer")) },
         Rule("MIC_DEFAULT_COMES_FROM_ITS_SWAP_POINT") {
-            has(it, """\bprivate\s+val\s+micSource\s*:\s*MicSource\s*=\s*appMicSource\s*\(\s*\)(?=\s*[,)])""")
+            has(it, """\binternal\s+val\s+micSource\s*:\s*MicSource\s*=\s*appMicSource\s*\(\s*\)(?=\s*[,)])""")
         },
         Rule("COMPONENT_GETS_THE_ROOT_MIC") { has(it, bound("micSource", """micSource""")) },
         Rule("NO_PLACEHOLDER_NAMED_IN_ROOT") { !has(it, """\bUnavailable(?:MicSource|TextCommitter|RecognizerFactory)\b""") },
@@ -76,7 +76,7 @@ internal class RootSlotsGateTest {
     private val localLine = "localFormatter = RuleBasedFormatter()"
     private val serverLine = "serverFormatter = RuleBasedFormatter()"
     private val committerLine = "committer = committer"
-    private val micDefaultLine = "private val micSource: MicSource = appMicSource(),"
+    private val micDefaultLine = "internal val micSource: MicSource = appMicSource(),"
     private val micLine = "micSource = micSource,"
     private val storeLine = "val modelStore: LocalModelStore = LocalModelStore("
     private val engineLine = "localEngine = OnDeviceSttEngine(ModelLoader(store = modelStore, factory = RECOGNIZER_FACTORY))"
@@ -126,9 +126,9 @@ internal class RootSlotsGateTest {
             "$committerLine," to "",
         ),
         "MIC_DEFAULT_COMES_FROM_ITS_SWAP_POINT" to listOf(
-            micDefaultLine to "private val micSource: MicSource = UnavailableMicSource(),",
-            micDefaultLine to "private val micSource: MicSource = appMicSource().also { },",
-            micDefaultLine to "private val micSource: MicSource,",
+            micDefaultLine to "internal val micSource: MicSource = UnavailableMicSource(),",
+            micDefaultLine to "internal val micSource: MicSource = appMicSource().also { },",
+            micDefaultLine to "internal val micSource: MicSource,",
             micDefaultLine to "private val source: MicSource = appMicSource(),",
         ),
         "COMPONENT_GETS_THE_ROOT_MIC" to listOf(
@@ -182,7 +182,7 @@ internal class RootSlotsGateTest {
         "micSource = micSource," to "micSource = micSource, // the real source drops in here",
         committerLine to "committer =\n            committer",
         "ids = UuidIdSource()," to "ids = UuidIdSource(), // UnavailableMicSource FailingCommitter UnavailableRecognizerFactory",
-        micDefaultLine to "private val micSource: MicSource =\n        appMicSource( ),",
+        micDefaultLine to "internal val micSource: MicSource =\n        appMicSource( ),",
         storeLine to "val modelStore: LocalModelStore =\n        LocalModelStore(",
         "factory = RECOGNIZER_FACTORY" to "factory =\n                RECOGNIZER_FACTORY",
         engineLine to "localEngine = OnDeviceSttEngine(\n                ModelLoader(store = modelStore, factory = RECOGNIZER_FACTORY),\n            )",
