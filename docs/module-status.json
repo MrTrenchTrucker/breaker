@@ -371,7 +371,7 @@
     {
      "item": "the Python trainer (ADR-057): input, pin and pickle checks, fine-tune, streaming ONNX export, int8 quantisation, the phone's archive layout",
      "status": "PARTIAL",
-     "evidence": "server/modules/training/trainer; the standard-library parts are unit-tested with fake steps in tests/unit/server/training; the torch steps (icefall_steps.py) are written but not run, because the trainer's packages and base model wait on the owner's yes to download; the base model's sha256 pins are empty, so the trainer refuses to start"
+     "evidence": "server/modules/training/trainer; the standard-library parts are unit-tested with fake steps in tests/unit/server/training; a tiny run on the fleet VM (20 one-second synthetic clips, 2 steps, 2 threads) went through fine-tune, export, int8 quantisation and the archive check in 11 s with at most 588 MB of memory and wrote a 5.2 MB archive whose three ONNX files load and run one streaming chunk in onnxruntime; not run on real recordings, not loaded in sherpa-onnx, not tried on a phone"
     },
     {
      "item": "the container image (server/modules/deploy/images/training)",

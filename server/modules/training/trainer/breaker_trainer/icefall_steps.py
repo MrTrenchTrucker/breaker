@@ -8,8 +8,8 @@ imports a data pipeline, tensorboard and the full icefall package that the train
 need. Every checkpoint is read with torch.load(weights_only=True); there is no fallback to a
 plain pickle load.
 
-Not run yet: it needs the trainer's packages (requirements.txt), whose download waits on
-DeAndre's yes. The pure-Python parts around it are tested with fakes.
+Run once on the fleet VM on tiny synthetic fixtures (2 steps); not run on real recordings.
+It needs the trainer's venv (requirements.txt), so CI tests the parts around it with fakes.
 """
 
 import importlib.util

@@ -6,10 +6,10 @@ Per-user voice phrase model training (CPU; GPU via Local Inference). Per-user vo
 records, the server trains.
 
 **In:** sample audio + user token: `PUT /v1/training/samples/{kind}/{sample_id}` (one WAV, 1 to 131072 bytes), then `POST /v1/training/jobs`. The six operations are in `shared/modules/api-contracts/openapi.yaml` (ADR-051 C). Built and unit-tested, not run on a real server.
-**Out:** a small per-user KWS model archive for the phone to download, `GET /v1/training/jobs/{job_id}/model`, with `X-Model-Sha256`, `X-Model-Size-Bytes` and `X-Model-Samples-Used` (ADR-051 D). The route is built and unit-tested; no real model is produced yet: the trainer is written but its torch steps have not run (ADR-057).
+**Out:** a small per-user KWS model archive for the phone to download, `GET /v1/training/jobs/{job_id}/model`, with `X-Model-Sha256`, `X-Model-Size-Bytes` and `X-Model-Samples-Used` (ADR-051 D). The route is built and unit-tested; a real model has not been trained yet: the trainer has only made a model from two steps on synthetic audio (ADR-057).
 
 **Status on main:** the service is built and unit-tested, not run on a real server and not in an image. That covers the six `/v1/training/*` operations (`TrainingApi`), the per-account sample and model store, the FIFO job worker, the archive check, the token check through sync-api, the rate limits and `GET /health`. Not built:
-- a trainer run that makes a real model. The Python trainer (`trainer/`, ADR-057, proposed) is written: its checks are unit-tested with fake steps, but its torch steps have not run, because its packages and base model wait on the owner's yes to download. Its base-model pins are empty until then, so it refuses to start. Without `BREAKER_TRAINING_TRAINER`, every job with enough samples ends `failed` / `training_error`;
+- a real training run. The Python trainer (`trainer/`, ADR-057, proposed) is built: its checks are unit-tested with fake steps, and a tiny run on the fleet VM (20 one-second synthetic clips, 2 steps, 2 threads) went through fine-tune, export, int8 quantisation and the archive check in 11 s with at most 588 MB of memory and wrote a 5.2 MB archive whose three ONNX files load and run one streaming chunk in onnxruntime; not run on real recordings, not loaded in sherpa-onnx, not tried on a phone. Without `BREAKER_TRAINING_TRAINER`, every job with enough samples ends `failed` / `training_error`;
 - the container image (`server/modules/deploy/images/training/`);
 - the compose overlay and the proxy route.
 
@@ -28,7 +28,7 @@ records, the server trains.
 - **Publish.** Before an archive is stored as the account's model, the service checks it against the phone's user keyword rules, and stores its SHA-256 with it (T21). Built and unit-tested.
   - The rules: a bzip2 tar; the four model files one folder deep; no links; limits on size and count; the fixed-phrase tokens present.
   - An archive that fails ends the job as `training_error` and is never offered.
-- **Fine-tune.** The trainer fine-tunes a small KWS model (sherpa-onnx KWS toolkit / k2-fsa recipes) for the user's wake/end phrases in their environment (ADR-057, proposed). Written, checks unit-tested, torch steps not run. `trainer/breaker-trainer <input-folder> <output-file>`, in order:
+- **Fine-tune.** The trainer fine-tunes a small KWS model (sherpa-onnx KWS toolkit / k2-fsa recipes) for the user's wake/end phrases in their environment (ADR-057, proposed). Built; checks unit-tested; run once on tiny fixtures only. `trainer/breaker-trainer <input-folder> <output-file>`, in order:
   - checks the input folder (exactly `wake/` and `send/`, 10 to 20 16 kHz mono 16-bit WAV clips each, no links);
   - checks the base model (`pretrained.pt`, `tokens.txt`) and every icefall recipe file against `trainer/pins.toml` by size and SHA-256; an empty pin refuses;
   - scans the checkpoint's pickle with the standard library and refuses any callable a tensor state dict does not need, then loads it with `torch.load(weights_only=True)` only (never a plain pickle load);
@@ -75,7 +75,7 @@ The trainer child process does not inherit the service's environment: it sees on
 ## Invariants
 - **Training completes; model + checksum downloadable (F16).**
   - Built and unit-tested: a done job serves its archive with the three headers; the sha256 is computed by the server; `?kind=wake` and `?kind=send` give the same bytes.
-  - Not run: the trainer's torch steps, so no real model has been made yet (ADR-057).
+  - Run once on tiny synthetic fixtures only; no model has been trained on real recordings (ADR-057).
 - **Cross-user access refused (N13); samples deletable (T15).** Built and unit-tested.
   - Every store query carries the account id the token check resolved.
   - Another account's job answers the same 404 as an unknown job.
@@ -150,7 +150,7 @@ agents, not required: an outside contributor may write the code themselves
 - The rate-limit numbers are defaults, not measured (ADR-041 asks for a measurement).
 - Account delete in sync-api (F33) does not reach this service yet: a deleted account's samples and model stay until a follow-up wires it.
 - The store and `TrainingWorker` read no wall clock; the only clock is the rate limiter's, injected for tests.
-- The trainer's base model has no published checksum: GitHub records no digest for the 2024 release asset, and neither the release nor icefall publishes one. Its sha256 pins will come from the first download.
-- The trainer exports with the pinned icefall's `export-onnx-streaming.py`, which is newer than the export behind the shipped `kws-gigaspeech-3m`. Whether the phone's sherpa-onnx loads it is not tried.
+- The trainer's base model has no published checksum: GitHub records no digest for the 2024 release asset, and neither the release nor icefall publishes one. Its sha256 pins come from the first download (2026-12-06), whose size matched the GitHub API's.
+- The trainer exports with the pinned icefall's `export-onnx-streaming.py`, which is newer than the export behind the shipped `kws-gigaspeech-3m`. Its files load and run in onnxruntime and carry the zipformer2 metadata sherpa-onnx reads; whether sherpa-onnx or the phone loads them is not tried.
 - `phrases.py` in the trainer is a third copy of the phone's file names and phrase tokens (after the phone and `ArchiveCheck`). `test_trainer_sources.py` fails when it drifts from either.
 - The step count, learning rate and batch size are taken from the recipe or chosen, not measured on real recordings.
