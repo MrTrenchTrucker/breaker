@@ -5,6 +5,8 @@
 
 **Amendment 2026-11-18 (ADR-050; the replacement rule is built, unit-tested, not tried on a phone, in the speech module and the registry).** The Decision below says every download is verified against upstream's checksum.txt before load. That rule is replaced: each model is pinned by our own sha256, byte size and release-asset id, and the download is verified against that pin. Upstream checksum.txt is advisory. The second model, Parakeet TDT 0.6B v3, has no checksum.txt line. The original text below is kept as written.
 
+**Proposed amendment 2026-12-06 (ADR-054, status proposed; issue #718).** The line "First-run onboarding includes the model download so fallback works immediately" would change: the first run still offers the download first, and adds a "Later" button, so a driver who uses their own server can finish the first run without the phone model. Local mode still needs the model before a take begins. This amendment takes effect only if ADR-054 is accepted.
+
 ## Context
 On-device models download over the network and are parsed by sherpa-onnx —
 Security Review's #3983 finding makes a tampered model a memory-corruption primitive [2].

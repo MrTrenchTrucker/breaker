@@ -13,6 +13,15 @@ object ModelSentences {
     /** Shown when dictation starts and the speech model is not on the phone. */
     const val NO_MODEL: String = "Download the speech model in Breaker first."
 
+    /** Shown when dictation starts in Server mode and no server address is set. */
+    const val NO_SERVER_ADDRESS: String = "Set your server address in Breaker first."
+
+    /** Added to a failed take's line in Auto mode when there is no phone model to take over. */
+    const val NO_PHONE_MODEL_HINT: String = "There is no phone model to take over."
+
+    /** A failed Auto take whose server was out of reach, with no phone model. */
+    const val SERVER_AND_PHONE_OUT: String = "The server is out of reach and there is no phone model."
+
     /** Shown while the speech model is being downloaded. */
     private const val DOWNLOADING_TEMPLATE: String = "Downloading the speech model from GitHub ({size} MB)..."
 

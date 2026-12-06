@@ -80,7 +80,7 @@ class TileCoordinator(
         if (armed) arm() else disarm()
     }
 
-    /** The microphone on an armed tile was tapped: start a take, if the speech model is there. */
+    /** The microphone on an armed tile was tapped: start a take, if the record gate allows one (ADR-054). */
     fun onBegin() {
         if (failureBarrier()) return
         if (!armed || (!tileShown && !tileShowGuard.isClosed) || beginPending || yield.yieldRunning() ||
@@ -88,11 +88,11 @@ class TileCoordinator(
         val wasSent: Boolean = pushed == TileState.SENT || pushed == TileState.SENT_LOCAL
         lastCommit = null; lastLocalFallback = false
         if (tileShowGuard.onBegin { shown -> tileShown = (shown == TileShow.SHOWN); if (shown == TileShow.SHOWN) push() } || !tileShown) return
-        if (!portCalls.isModelReady()) {
+        val refused: String? = portCalls.refusal()
+        if (refused != null) {
             if (wasSent) push()
-            guarded { modelNotice.showMissing() }
-            // The notification may be switched off for the app, so the tile says it too.
-            guarded { tile.showNotice(ModelSentences.NO_MODEL) }
+            if (refused == ModelSentences.NO_MODEL) guarded { modelNotice.showMissing() }
+            guarded { tile.showNotice(refused) }  // the notification may be off for the app, so the tile says it too
             return
         }
         beginPending = true
@@ -152,7 +152,7 @@ class TileCoordinator(
         lastFailed = false
         guarded { tile.clearNotice() }
         if (armed) push()
-        val route: String? = if (portCalls.isModelReady()) null else ROUTE_MODEL_VALUE
+        val route: String? = if (portCalls.refusal() == ModelSentences.NO_MODEL) ROUTE_MODEL_VALUE else null
         guarded { opener.openLauncher(route) }
     }
 
