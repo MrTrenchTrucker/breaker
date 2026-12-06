@@ -32,6 +32,11 @@ import dev.breaker.dictation.wiring.TakePortAdapter
 import dev.breaker.dictation.wiring.PhraseSendHandler
 import dev.breaker.dictation.wiring.TileCoordinator
 import dev.breaker.dictation.wiring.keywordPhraseSource
+import dev.breaker.dictation.wiring.KeywordAutoDownload
+import dev.breaker.dictation.wiring.keywordDownloaderFor
+import dev.breaker.dictation.wiring.keywordModelInstalled
+import dev.breaker.dictation.wiring.thenOnDone
+import dev.breaker.dictation.stt.ondevice.KEYWORD_MODEL_ID
 import dev.breaker.dictation.wiring.phraseHandlerFor
 import dev.breaker.dictation.wiring.tileSpokenTake
 import dev.breaker.dictation.wiring.WakeGestureGate
@@ -183,6 +188,14 @@ internal class TileHost(
         notice = forwardingNotice,
         metered = appMeteredNow(context),
     )
+    /** The keyword model's downloader, on the speech model's serial background so the two installs never overlap. */
+    private val keywordDownloader = keywordDownloaderFor(root.modelStore, modelBackground, main, appMeteredNow(context))
+    /** Downloads the keyword model by itself, never on mobile data: when the service goes on and after a speech model is downloaded. */
+    private val keywordAuto = KeywordAutoDownload(
+        installed = { keywordModelInstalled(root.modelStore) },
+        metered = appMeteredNow(context),
+        request = { onFinished -> keywordDownloader.requestDownload(KEYWORD_MODEL_ID, onFinished) },
+    )
     private val modelDeletion = ModelDeletion(
         StoreModelDelete(root.modelStore, { root.settingsStore.load().modelSize }, { downloader.downloadingId() }),
         modelBackground,
@@ -216,6 +229,7 @@ internal class TileHost(
         main.post { if (armed) gesture.start { if (wakeGate.mayShake()) toCoordinator { it.onShake() } } else gesture.stop() }
         main.post { if (armed) displayWatch.start() else displayWatch.stop() }
         toCoordinator { it.onArmedChanged(armed) }
+        main.post { if (armed) keywordAuto.maybeStart() }
     }
 
     /** Shows the tile again when the switch is on, for a tile that could not be shown before. Any thread. */
@@ -225,12 +239,12 @@ internal class TileHost(
 
     /** Starts the download of the speech model the settings select. Call it on the main thread. */
     fun requestDownload() {
-        downloader.requestDownload()
+        downloader.requestDownload(thenOnDone({}) { keywordAuto.maybeStart() })
     }
 
     /** Starts the download of the model [id], answering [onFinished] when it ends. Call it on the main thread. */
     fun requestDownload(id: String, onFinished: (DownloadOutcome) -> Unit = {}) {
-        downloader.requestDownload(id, onFinished)
+        downloader.requestDownload(id, thenOnDone(onFinished) { keywordAuto.maybeStart() })
     }
 
     /** The id of the model downloading now, or null when no download runs. */
