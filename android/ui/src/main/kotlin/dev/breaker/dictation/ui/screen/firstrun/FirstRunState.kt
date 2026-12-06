@@ -28,4 +28,6 @@ internal data class FirstRunShown(
     val download: DownloadShown,
     /** The speech models the download page offers, one button each; empty keeps the one download button. */
     val models: List<FirstRunModel> = emptyList(),
+    /** Whether the download page offers the later button: only when the app gave a way to end the first run without the model. */
+    val laterOffered: Boolean = false,
 )

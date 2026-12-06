@@ -1,13 +1,9 @@
 package dev.breaker.dictation.wiring
 
-import dev.breaker.dictation.stt.ondevice.HttpModelFetcher
-import dev.breaker.dictation.stt.ondevice.LocalModelStore
-import dev.breaker.dictation.stt.ondevice.ModelFetcher
 import dev.breaker.dictation.stt.ondevice.ModelInstaller
 import dev.breaker.dictation.stt.ondevice.ModelMessages
 import dev.breaker.shared.models.ModelEntry
 import dev.breaker.shared.models.ModelRegistry
-import java.io.File
 import kotlin.math.roundToInt
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -25,6 +21,12 @@ object ModelSentences {
 
     /** The size in decimal megabytes Android shows, from the registry's mebibytes. */
     fun mibToMb(sizeMb: Int): Int = (sizeMb * 1.048576).roundToInt()
+
+    /** Asked on a metered network (mobile data) before a download starts; the placeholder is megabytes. */
+    private const val METERED_TEMPLATE: String = "You are on mobile data. Tap Download again to use {size} MB."
+
+    /** The mobile-data ask for a model of [sizeMb] mebibytes, with the size Android shows. */
+    fun meteredFor(sizeMb: Int): String = METERED_TEMPLATE.replace("{size}", mibToMb(sizeMb).toString())
 
     /** Shown when the speech model could not be downloaded; the download button in Breaker tries again. */
     const val DOWNLOAD_FAILED: String = "Could not download the speech model. Open Breaker to retry."
@@ -55,75 +57,6 @@ object ModelSentences {
     fun totalMb(bytes: Long): Int = ((bytes + 500_000L) / 1_000_000L).toInt()
 }
 
-/** What an install attempt came to. */
-sealed class InstallOutcome {
-    /** The model is installed, verified and unpacked. */
-    object Installed : InstallOutcome()
-
-    /** Nothing was installed because the phone has too little free space. */
-    object NoSpace : InstallOutcome()
-
-    /** Nothing usable was installed; [reason] is the installer's fixed sentence and [refusal] its category, when the installer named one. */
-    data class Refused(val reason: String, val refusal: ModelInstaller.Refusal? = null) : InstallOutcome()
-}
-
-/** Installs one registry model into the local store. Blocking: call it off the main thread. */
-interface ModelInstallPort {
-    fun install(entry: ModelEntry): InstallOutcome
-
-    /**
-     * Installs like [install] and reports the model bytes received so far and the total, on the thread
-     * that installs; the total is -1 when the length is not known. The default ignores the reports.
-     */
-    fun install(entry: ModelEntry, onProgress: (received: Long, total: Long) -> Unit): InstallOutcome = install(entry)
-}
-
-/**
- * An install port that asks [installer] to install and maps its answer. [installerWithProgress] is the
- * same install with the progress callback and is optional: the callback form of [install] uses it when
- * it is given, and otherwise ignores the reports and behaves like the one-argument form. The mapping of
- * the installer's answer is in one place, [toOutcome], for both forms. The optional parameter comes
- * first so that a trailing lambda still binds to [installer].
- */
-class InstallerPort(
-    private val installerWithProgress: ((ModelEntry, (Long, Long) -> Unit) -> ModelInstaller.InstallResult)? = null,
-    private val installer: (ModelEntry) -> ModelInstaller.InstallResult,
-) : ModelInstallPort {
-    override fun install(entry: ModelEntry): InstallOutcome = toOutcome(installer(entry))
-
-    override fun install(entry: ModelEntry, onProgress: (received: Long, total: Long) -> Unit): InstallOutcome =
-        toOutcome(installerWithProgress?.invoke(entry, onProgress) ?: installer(entry))
-
-    private fun toOutcome(result: ModelInstaller.InstallResult): InstallOutcome =
-        when (result) {
-            is ModelInstaller.InstallResult.Installed -> InstallOutcome.Installed
-            is ModelInstaller.InstallResult.Refused ->
-                if (result.refusal == ModelInstaller.Refusal.NO_SPACE) {
-                    InstallOutcome.NoSpace
-                } else {
-                    InstallOutcome.Refused(result.detail, result.refusal)
-                }
-        }
-}
-
-/**
- * The real install port over [store]: the speech engine module's installer, fetching through [fetcher]
- * (the module's network fetcher unless another is handed in). It reports the fetch progress too.
- * [usableSpace] is the installer's free-space reader; the default asks the file system, and a test may
- * hand in another so that the result does not depend on the disk of the machine it runs on.
- */
-fun modelInstallPortFor(
-    store: LocalModelStore,
-    fetcher: ModelFetcher = HttpModelFetcher(),
-    usableSpace: (File) -> Long = { it.usableSpace },
-): ModelInstallPort {
-    val modelInstaller = ModelInstaller(store, fetcher, usableSpace = usableSpace)
-    return InstallerPort(
-        installerWithProgress = { entry, progress -> modelInstaller.install(entry, progress) },
-        installer = { modelInstaller.install(it) },
-    )
-}
-
 /** The notices a download shows. Each call is made on the main thread. */
 interface ModelDownloadNotice {
     /** A download started; the sentence names the source and the size. */
@@ -149,6 +82,12 @@ sealed class DownloadOutcome {
 
     /** A download was already running; this request did nothing. */
     object AlreadyRunning : DownloadOutcome()
+
+    /**
+     * The phone is on a metered network (mobile data), so nothing was started: the driver is asked first.
+     * Asking again for the same [modelId] goes ahead; [sizeMb] is the registry size in mebibytes.
+     */
+    data class NeedsConfirm(val modelId: String, val sizeMb: Int) : DownloadOutcome()
 }
 
 /**
@@ -173,6 +112,7 @@ class ModelDownloader(
     private val background: Background,
     private val main: MainPost,
     private val notice: ModelDownloadNotice,
+    private val metered: () -> Boolean = { false },
 ) {
     private val running = AtomicBoolean(false)
     private val active = AtomicReference<Any?>(null)
@@ -185,7 +125,7 @@ class ModelDownloader(
      * when a download is already running.
      */
     fun requestDownload(onFinished: (DownloadOutcome) -> Unit = {}) {
-        start(null, onFinished)
+        start(null, false, onFinished)
     }
 
     /**
@@ -193,7 +133,15 @@ class ModelDownloader(
      * [requestDownload] does, and it is refused in the same way while another download runs.
      */
     fun requestDownload(id: String, onFinished: (DownloadOutcome) -> Unit = {}) {
-        start(id, onFinished)
+        start(id, false, onFinished)
+    }
+
+    /**
+     * Starts the download of the model [id] as the form above does; with [allowMetered] true it goes ahead on
+     * a metered network without asking first (for a caller that has asked the driver itself).
+     */
+    fun requestDownload(id: String, allowMetered: Boolean, onFinished: (DownloadOutcome) -> Unit = {}) {
+        start(id, allowMetered, onFinished)
     }
 
     /** The id of the model being downloaded now, or null when no download runs; a read that starts nothing. */
@@ -201,7 +149,10 @@ class ModelDownloader(
 
     private class Download(val id: String)
 
-    private fun start(id: String?, onFinished: (DownloadOutcome) -> Unit) {
+    /** The model the driver was asked about on mobile data; a second request for it is the yes. Spent when a download starts. */
+    private val asked = AtomicReference<String?>(null)
+
+    private fun start(id: String?, allowMetered: Boolean, onFinished: (DownloadOutcome) -> Unit) {
         if (!running.compareAndSet(false, true)) {
             tell(onFinished, DownloadOutcome.AlreadyRunning)
             return
@@ -217,6 +168,19 @@ class ModelDownloader(
             finish(DownloadOutcome.Failed(ModelSentences.DOWNLOAD_FAILED), onFinished)
             return
         }
+        if (!allowMetered && meteredNow() && asked.getAndSet(null) != token.id) {
+            asked.set(token.id)
+            active.set(null)
+            running.set(false)
+            try {
+                notice.failed(ModelSentences.meteredFor(entry.sizeMb))
+            } catch (e: Exception) {
+                // The notice could not be shown; the answer is still given.
+            }
+            tell(onFinished, DownloadOutcome.NeedsConfirm(token.id, entry.sizeMb))
+            return
+        }
+        asked.set(null)
         try {
             notice.downloading(ModelSentences.downloadingFor(entry.sizeMb))
             background.submit { installAndReport(entry, token, onFinished) }
@@ -224,6 +188,14 @@ class ModelDownloader(
             finish(DownloadOutcome.Failed(ModelSentences.DOWNLOAD_FAILED), onFinished)
         }
     }
+
+    /** Whether the phone is on a metered network now; a reading that fails counts as metered. */
+    private fun meteredNow(): Boolean =
+        try {
+            metered()
+        } catch (e: Exception) {
+            true
+        }
 
     private fun installAndReport(entry: ModelEntry, token: Any, onFinished: (DownloadOutcome) -> Unit) {
         val outcome = try {
@@ -278,7 +250,7 @@ class ModelDownloader(
             when (outcome) {
                 is DownloadOutcome.Done -> notice.done()
                 is DownloadOutcome.Failed -> notice.failed(outcome.sentence)
-                DownloadOutcome.AlreadyRunning -> Unit
+                DownloadOutcome.AlreadyRunning, is DownloadOutcome.NeedsConfirm -> Unit
             }
         } catch (e: Exception) {
             // The notice could not be shown; the answer is still given.

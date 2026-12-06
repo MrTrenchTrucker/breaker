@@ -32,6 +32,7 @@ import dev.breaker.dictation.ui.theme.storedTheme
  * @param offeredModels answers the speech models the download page offers, each with its id, label, rating and size; empty keeps the one download button.
  * @param modelReadyFor answers whether the model with that id is on the phone right now.
  * @param onDownloadModelId asks the app to download the model with that id.
+ * @param onLater ends the first run without the model from the download page's later button (issue #718); null draws no later button.
  * @return a view that shows the first run and can be put in a layout as it stands.
  */
 // The parameter types are written out in full, for the same reason as in the other entries.
@@ -47,6 +48,7 @@ fun createFirstRunView(
     offeredModels: (() -> List<dev.breaker.dictation.ui.SpeechModelChoice>)? = null,
     modelReadyFor: ((String) -> Boolean)? = null,
     onDownloadModelId: ((String) -> Unit)? = null,
+    onLater: (() -> Unit)? = null,
 ): android.view.View {
     val phoneIsDark = isNightMode(context.resources.configuration.uiMode)
     val theme = storedTheme(settings, phoneIsDark)
@@ -57,7 +59,7 @@ fun createFirstRunView(
     val downloadIdFn: (String) -> Unit = onDownloadModelId ?: {}
     val models: () -> List<FirstRunModel> = { firstRunModelsOf(offeredFn(), readyFn) }
     val handler = SetupIntentHandler(platform, NoSwitch, modelReady, downloadLine, modelDownloadMb, onDownloadModel, SetupScreen(), settings, onDownloadModelId = downloadIdFn, models = models)
-    val controller = FirstRunController(handler, modelReady, downloadLine, onDownloadModel, onFinished, onDownloadModelId = downloadIdFn, models = models)
+    val controller = FirstRunController(handler, modelReady, downloadLine, onDownloadModel, onFinished, onDownloadModelId = downloadIdFn, models = models, onLater = onLater)
     return FirstRunHostView(context, controller, theme, phoneIsDark)
 }
 

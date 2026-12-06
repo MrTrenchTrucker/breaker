@@ -24,6 +24,7 @@ import dev.breaker.dictation.wiring.NoticeClearingTilePort
 import dev.breaker.dictation.wiring.Opener
 import dev.breaker.dictation.wiring.OwnedTakePort
 import dev.breaker.dictation.wiring.StoreModelReady
+import dev.breaker.dictation.wiring.appMeteredNow
 import dev.breaker.dictation.wiring.TakeOwner
 import dev.breaker.dictation.wiring.TakeOwnerKind
 import dev.breaker.dictation.wiring.TakePortAdapter
@@ -169,6 +170,7 @@ internal class TileHost(
         background = modelBackground,
         main = main,
         notice = forwardingNotice,
+        metered = appMeteredNow(context),
     )
     private val modelDeletion = ModelDeletion(
         StoreModelDelete(root.modelStore, { root.settingsStore.load().modelSize }, { downloader.downloadingId() }),

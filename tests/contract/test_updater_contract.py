@@ -57,9 +57,10 @@ CARD_CHECKS = (
     ),
 )
 
-# The app card must name the seventh permission in its permission invariant.
-APP_CARD_NEEDED = ("REQUEST_INSTALL_PACKAGES", "(seven)")
-APP_CARD_BANNED = ("(six)",)
+# The app card must name the install permission and the permission count in its permission invariant
+# (eight since ACCESS_NETWORK_STATE, issue #718).
+APP_CARD_NEEDED = ("REQUEST_INSTALL_PACKAGES", "(eight)")
+APP_CARD_BANNED = ("(six)", "(seven)")
 
 # The module's public types, which the registry entry must list.
 REGISTRY_PUBLIC = (

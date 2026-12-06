@@ -34,6 +34,7 @@ import dev.breaker.dictation.ui.screen.onboarding.SetupState
  *   built again still sees a download that is running.
  * @param onDownloadModelId asks the app to download the speech model with the given id, from [tapModel].
  * @param models answers the speech models the download page offers, asked again on every read.
+ * @param onLater ends the first run without the model, from [later]; null offers no later button.
  */
 internal class FirstRunController(
     private val handler: SetupIntentHandler,
@@ -44,6 +45,7 @@ internal class FirstRunController(
     private val tracker: DownloadTracker = DownloadTracker(),
     private val onDownloadModelId: (String) -> Unit = {},
     private val models: () -> List<FirstRunModel> = { emptyList() },
+    private val onLater: (() -> Unit)? = null,
 ) {
     /** The page the user is on; starts on the welcome page. */
     var page: FirstRunPage = FirstRunPage.WELCOME
@@ -69,6 +71,7 @@ internal class FirstRunController(
         missing = FirstRunMissing.of(state),
         download = DownloadShown(tracker.phase, tracker.doneMb, tracker.totalMb, lastLine),
         models = lastModels,
+        laterOffered = onLater != null && page == FirstRunPage.DOWNLOAD,
     )
 
     /** Asks the phone, the model and the download sentence again, then finishes if the model is ready on the download page. */
@@ -118,6 +121,14 @@ internal class FirstRunController(
             tracker.onStopped(false, null)
             notice = SetupNotice.COULD_NOT_DOWNLOAD.text
         }
+    }
+
+    /** Ends the first run without the model, once, on the download page; a download that runs is left running. */
+    fun later() {
+        val leave: () -> Unit = onLater ?: return
+        if (page != FirstRunPage.DOWNLOAD || finished) return
+        finished = true
+        leave()
     }
 
     /** Shows a switch-on that the app refused as the notice of this page. The handler keeps it until a tap or a read that finds the switch on. */

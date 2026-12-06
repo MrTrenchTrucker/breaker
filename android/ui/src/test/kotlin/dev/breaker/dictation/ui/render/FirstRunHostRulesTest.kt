@@ -104,7 +104,7 @@ private fun tapProblemsIn(text: String): List<String> {
     val code = flatCode(text)
     val problems = mutableListOf<String>()
     val draw = blockOf(code, DRAW_HEADER).orEmpty()
-    if (!draw.contains("downloadPage(shown, this::downloadTap, this::downloadModelTap)")) problems.add("the download closure is not handed to the download page")
+    if (!draw.contains("downloadPage(shown, this::downloadTap, this::downloadModelTap, this::laterTap)")) problems.add("the download closure is not handed to the download page")
     if (!draw.contains("permissionPage(shown, dark, this::grant, this::next)")) {
         problems.add("the grant and next closures are not handed to the permission page")
     }
@@ -215,7 +215,7 @@ class FirstRunHostRulesTest {
         assertFires(
             "the download closure not wired",
             tapProblemsIn(
-                editOnce(host, "downloadPage(shown, this::downloadTap, this::downloadModelTap)", "downloadPage(shown, this::next, this::downloadModelTap)"),
+                editOnce(host, "downloadPage(shown, this::downloadTap, this::downloadModelTap, this::laterTap)", "downloadPage(shown, this::next, this::downloadModelTap, this::laterTap)"),
             ),
             "not handed to the download page",
         )
