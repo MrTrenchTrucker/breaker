@@ -2,7 +2,7 @@
 //
 // Card: android/modules/crypto/AGENTS.md   Registry: modules.toml [module.android_crypto]
 // Owns: Per-user DEK unwrap (Argon2id + AES-256-GCM), encrypt/decrypt transcriptions.
-// Depends on: android, android_core
+// Depends on: android, android_core, shared_api_contracts, shared_seal
 // Cross-module calls go through the core ports or the app's own
 // dependency wiring; this module never reaches into a sibling's code.
 //

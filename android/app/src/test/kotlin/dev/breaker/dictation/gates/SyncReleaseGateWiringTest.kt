@@ -10,7 +10,8 @@ import org.junit.Test
  * Pins the one wiring that keeps sync off in a release build, because no JVM test can run
  * BreakerApp. The app reads one decision, `syncOn`, once from the runtime debuggable flag. The
  * sync worker starts and stops only under it, and the history store the app exposes is the plain
- * store unless it is on. The rules read the real BreakerApp.kt with comments and literal text
+ * store unless it is on. The record keys port and the pending-sealed fetch exist only under it too, and
+ * the same port reaches both the queue and the older-rows read (issue #19). The rules read the real BreakerApp.kt with comments and literal text
  * removed by the shared scanner. Each rule holds on the real file, fires on its edited samples
  * and stays quiet on harmless edits.
  */
@@ -32,6 +33,10 @@ internal class SyncReleaseGateWiringTest {
     private val pullTransportCall: String = "if (syncOn) pullTransport(compositionRoot.serverUrl, compositionRoot.addressedSession)"
     private val pullSinkArg: String = "pullSink = if (syncOn) history else null"
     private val pullTransportArg: String = "pullTransport = pullTransportForSync"
+    private val sealedDecide: String = "compositionRoot.sealedSync(syncOn)"
+    private val keysQueueArg: String = "recordKeys = sealedSync.keys,"
+    private val keysOlderArg: String = "syncWorker, recordKeys = sealedSync.keys)"
+    private val pendingArg: String = "pendingTransport = sealedSync.pending"
 
     private val rules: List<Rule> = listOf(
         Rule("SYNC_ON_IS_THE_RUNTIME_DEBUGGABLE_DECISION",
@@ -48,6 +53,11 @@ internal class SyncReleaseGateWiringTest {
             """\bpullSink\s*=\s*if\s*\(\s*syncOn\s*\)\s*history\s+else\s+null\b"""),
         Rule("PULL_TRANSPORT_IS_PASSED_TO_THE_QUEUE",
             """\bpullTransport\s*=\s*pullTransportForSync\b"""),
+        Rule("SEALED_SYNC_IS_UNDER_SYNC_ON",
+            """\bval\s+sealedSync\s+by\s+lazy\s*\{\s*compositionRoot\s*\.\s*sealedSync\s*\(\s*syncOn\s*\)\s*\}"""),
+        Rule("SEALED_SYNC_IS_BUILT_ONCE", """\bcompositionRoot\s*\.\s*sealedSync\b"""),
+        Rule("RECORD_KEYS_REACH_THE_QUEUE_AND_THE_OLDER_READ", """\brecordKeys\s*=\s*sealedSync\s*\.\s*keys\b""", times = 2),
+        Rule("PENDING_TRANSPORT_IS_PASSED_TO_THE_QUEUE", """\bpendingTransport\s*=\s*sealedSync\s*\.\s*pending\b"""),
         Rule("SYNC_WORKER_HAS_FIVE_REFERENCES", """\bsyncWorker\b""", times = 5),
         Rule("DECORATED_STORE_HAS_TWO_REFERENCES", """\bdecoratedHistoryStore\b""", times = 2),
     )
@@ -81,9 +91,21 @@ internal class SyncReleaseGateWiringTest {
         Sample("PULL_SINK_IS_UNDER_SYNC_ON", pullSinkArg, "pullSink = if (!syncOn) history else null"),
         Sample("PULL_TRANSPORT_IS_PASSED_TO_THE_QUEUE", pullTransportArg, "pullTransport = null"),
         Sample("PULL_TRANSPORT_IS_PASSED_TO_THE_QUEUE", pullTransportArg, "pullSink = history"),
+        Sample("SEALED_SYNC_IS_UNDER_SYNC_ON", sealedDecide, "compositionRoot.sealedSync(true)"),
+        Sample("SEALED_SYNC_IS_UNDER_SYNC_ON", sealedDecide, "compositionRoot.sealedSync(!syncOn)"),
+        Sample("SEALED_SYNC_IS_BUILT_ONCE", sealedDecide, sealedDecide + "\n    private val again = compositionRoot.sealedSync(true)"),
+        Sample("SEALED_SYNC_IS_BUILT_ONCE", keysOlderArg, "syncWorker, recordKeys = sealedSync.keys, other = compositionRoot.sealedSync(true))"),
+        Sample("RECORD_KEYS_REACH_THE_QUEUE_AND_THE_OLDER_READ", keysQueueArg, "recordKeys = null,"),
+        Sample("RECORD_KEYS_REACH_THE_QUEUE_AND_THE_OLDER_READ", keysQueueArg, ""),
+        Sample("RECORD_KEYS_REACH_THE_QUEUE_AND_THE_OLDER_READ", keysOlderArg, "syncWorker)"),
+        Sample("PENDING_TRANSPORT_IS_PASSED_TO_THE_QUEUE", pendingArg, "pendingTransport = null"),
+        Sample("PENDING_TRANSPORT_IS_PASSED_TO_THE_QUEUE", pendingArg, "pullSink = null"),
     )
 
     private val quiet: List<Quiet> = listOf(
+        Quiet(sealedDecide, "compositionRoot . sealedSync( syncOn )"),
+        Quiet(keysQueueArg, "recordKeys =   sealedSync . keys ,"),
+        Quiet(pendingArg, "pendingTransport =\n            sealedSync.pending // recordKeys = null pendingTransport = null compositionRoot.sealedSync(true)"),
         Quiet(startCall, "if ( syncOn )   syncWorker . onStart ( )"),
         Quiet(startCall, startCall + " // syncWorker.onStart() syncWorker.stop() decoratedHistoryStore"),
         Quiet(stopCall, "if ( syncOn )\n            syncWorker\n                .stop()"),
