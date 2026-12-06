@@ -73,3 +73,11 @@ The release tool that writes the file is built in the deploy module: `write-mani
 Server-side deploy rollback (`rollback.sh`, `git-pull.sh --previous`, the recovery in `update.sh`) is a different thing and stays as it is.
 
 **Built.** The held-rollback code in `android/modules/updater` (`RollbackOffer`, `HeldRollback`, `RollbackAwareCheck`, `RollbackReasons`, and the rollback path of `UpdateCheckerImpl`) and the core port's `rollback()` are removed, because the project owner dropped the phone rollback button. The check is the plain `UpdateCheck`: a re-offered older build under a higher version code is Available and "Install update" installs it. The force check stays admin-gated. The code now matches this decision.
+
+## Amendment 2026-12-06: the title and the user notice (status: proposed)
+
+**Status:** proposed, for the project owner to accept or reject.
+
+**Title.** The title of this ADR still says "+ rollback". That word is historical: the phone rollback was dropped on 2026-11-18 (amendment above, commit 0f21794a). The title is kept so links to it stay stable. Read it as "daily check + signed APK". Server-side deploy rollback is unchanged.
+
+**User notice (F20) is not built.** The Decision says the app notifies the user when an update is available. The built daily check posts no notification. An offered update is shown only to an admin, on the About screen ("Install update"). A non-admin user is not told and cannot install the update from the app. Building the notice is left open. This amendment records the gap and decides nothing about how to close it.

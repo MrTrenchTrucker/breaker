@@ -56,7 +56,7 @@ Public types: `UpdateChecker` (the core port, implemented by `UpdateCheckerImpl`
 
 **Update flow:**
 1. Fetch `latest.json` → `{ version, version_code, apk_url, sha256, signature, notes }`.
-2. If version > installed → notify ("Breaker X.Y.Z available — update?").
+2. If version > installed → the update is offered. **No notification is built (F20 gap):** the daily check posts nothing, so only an admin sees an offered update, on the About screen ("Install update"); a non-admin user is not told and cannot install it from the app. The planned wording of a notice is "Breaker X.Y.Z available — update?".
 3. On confirm, download the APK from the configured server (a plain http
    address is allowed, ADR-034), then verify **SHA-256** and **signature**
    (public key pinned in-app) and refuse on mismatch (T11).
@@ -89,7 +89,7 @@ Public types: `UpdateChecker` (the core port, implemented by `UpdateCheckerImpl`
 - The Android installer adapter, the key file and the timer start (the `android/app` wiring)
 
 ## Test Locations
-- Unit (Kotlin): `android/modules/updater/src/test/kotlin/` (`UpdateScheduleTest`, `UpdateOrderTest`, `ApkDigestTest`, `UpdateDecisionTest`, `ReleaseMapperTest`, `ManifestJsonTest`, `ManifestFetchTest`, `UpdateCheckTest`, `ApkDownloadTest`, `SignatureCheckTest`, `UpdateVerificationTest`, `ScheduledUpdateCheckTest`, `UpdateInstallerTest`, `UpdateTimerTest`, `UpdateCheckerImplTest`, `UpdaterBuildTest`). Run: `./gradlew :android:modules:updater:test`
+- Unit (Kotlin): `android/modules/updater/src/test/kotlin/` (`UpdateScheduleTest`, `UpdateOrderTest`, `ApkDigestTest`, `UpdateDecisionTest`, `ReleaseMapperTest`, `ManifestJsonTest`, `ManifestFetchTest`, `UpdateCheckTest`, `ApkDownloadTest`, `SignatureCheckTest`, `UpdateVerificationTest`, `ScheduledUpdateCheckTest`, `UpdateInstallerTest`, `UpdateTimerTest`, `UpdateCheckerImplTest`, `UpdaterBuildTest`, `ApkDownloadAnnouncedLengthTest`, `ApkDownloadKelvinHostTest`, `NoPinnedKeyChainTest`). Run: `./gradlew :android:modules:updater:test`
 - Contract: `tests/contract/test_updater_contract.py`. Run: `python3 -m unittest discover -s tests/contract -t tests/contract -p test_updater_contract.py`
 - Every run must report more than 0 tests. A mistyped path or pattern runs nothing and still prints OK.
 

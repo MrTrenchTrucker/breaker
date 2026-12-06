@@ -101,9 +101,10 @@
 
 > Built, not tried on a phone: the daily check, the APK download and signature check, the install through the system installer and the daily timer are wired into the app, but nothing has run on a phone yet. An admin sees the Check for updates row on About; the Install row appears once an update is available and held, and runs the install in the background (wired, not tried on a phone). There is no phone rollback (project owner's decision 2026-11-18, ADR-011).
 
-- Breaker checks for updates **once a day** automatically. When a new tagged
-  release is available you'll get a notification: **"Breaker X.Y.Z is available —
-  update?"** → tap to download and install. Your data and settings are preserved.
+- Breaker checks for updates **once a day** automatically. A notification
+  ("Breaker X.Y.Z is available — update?") is planned but **not built yet**: today
+  only an admin sees an offered update, on the About screen (**Install update**),
+  and installs it from there. Your data and settings are preserved.
 - **Admins:** the first account to register is admin by default and has a
   **force-check** button (Home menu → About → Check for updates) for immediate checks.
 - Updates are **signed APKs** verified against the published SHA-256 before
