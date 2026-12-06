@@ -56,6 +56,7 @@ open class AppLayoutGateRules {
         "wiring/PackageInstallRun.kt", "wiring/InstallStatusRule.kt", "wiring/InstallNonce.kt", "wiring/InstallAnswerRelay.kt",
         "wiring/UpdaterWiring.kt",
         "wiring/AboutControlWiring.kt",
+        "wiring/TrainingHttpServer.kt", "wiring/TrainingJobJson.kt", "wiring/TrainingWiring.kt",
     )
 
     /** Main files that are the layer over the platform and name Android types. */

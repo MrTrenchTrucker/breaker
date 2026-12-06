@@ -252,6 +252,8 @@ class BreakerCompositionRoot(
     /** Takes a device failure, with the fallback that the take end runs. Set by the tile host. */
     var onDeviceFailure: ((() -> Unit) -> Unit)? = null
     /** The spoken-send slot, bound to the phrase handler by the tile host. */ val phraseSlot: PhraseSlot = PhraseSlot()
+    /** The voice phrase training parts (ADR-051), built on first use; nothing is sent until training is started. */
+    internal val training: dev.breaker.dictation.wiring.TrainingComponent by lazy { dev.breaker.dictation.wiring.trainingComponent(filesDir, serverUrl, addressedSession) }
 
     /** The dictation parts, built on first use. */
     val dictation: DictationComponent by lazy {
