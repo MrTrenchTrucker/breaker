@@ -424,11 +424,10 @@ fi
 # ---- 10. health -----------------------------------------------------------
 echo "update: health"
 bind=$(deploy_env_value BREAKER_BIND_ADDR)
-sync_port=$(deploy_env_value BREAKER_SYNC_API_PORT)
-whisper_port=$(deploy_env_value BREAKER_WHISPER_PORT)
-web_port=$(deploy_env_value BREAKER_WEB_FE_PORT)
-# The shared builder brackets an IPv6 bind; split its three lines into words.
-_health_urls=$(deploy_health_urls "$bind" "$sync_port" "$whisper_port" "$web_port")
+# One published port, the proxy's (ADR-055); every health URL goes through it.
+proxy_port=$(deploy_env_value BREAKER_PROXY_PORT)
+# The shared builder brackets an IPv6 bind; split its four lines into words.
+_health_urls=$(deploy_health_urls "$bind" "$proxy_port")
 # shellcheck disable=SC2086
 if ! deploy_check_health $_health_urls; then
     update_fail "health check failed"
@@ -513,7 +512,7 @@ fi
 # ---- 12. vpn-bind (fail closed) -------------------------------------------
 echo "update: vpn-bind"
 vpn_rc=0
-vpn_out=$("$DEPLOY_SCRIPTS_DIR/vpn-bind.sh" --vpn-addr "$bind" --ports "$sync_port,$whisper_port,$web_port" 2>&1) || vpn_rc=$?
+vpn_out=$("$DEPLOY_SCRIPTS_DIR/vpn-bind.sh" --vpn-addr "$bind" --ports "$proxy_port" 2>&1) || vpn_rc=$?
 if [ "$vpn_rc" -ne 0 ]; then
     bad_port=$(printf '%s\n' "$vpn_out" | awk '$2 == "exposed" { print $1; exit }')
     if [ -n "$bad_port" ]; then

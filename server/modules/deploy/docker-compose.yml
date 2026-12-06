@@ -1,12 +1,18 @@
 # Breaker stack: one compose file for the four containers.
 #
+# ONE port is published, the proxy's (ADR-055): the phone and the browser use one
+# address, and the proxy forwards each path to sync-api, whisper-server or web-fe
+# on the compose network. The other three publish nothing. training is not in
+# this file: it lives in its own overlay file, which also tells the proxy where
+# training listens.
+#
 # Compose v2 reads this file with `docker compose`; there is no version: key.
 # The top-level name is fixed, so the named volumes and the containers keep
 # their names across releases. Every host binding goes through BREAKER_BIND_ADDR
 # and every container address is a fixed variable on one network (ADR-042
-# option A). The service key reaches sync-api as a read-only file and
-# whisper-server as an environment value; both names are required and neither
-# value is written in this repository.
+# option A). The service key reaches sync-api and whisper-server as the same
+# read-only file (both images run as uid 10001, which owns it); its host path is
+# required and the key is never written in this repository.
 name: breaker
 
 services:
@@ -24,14 +30,18 @@ services:
       BREAKER_SYNC_API_DB: /var/lib/breaker/sync-api/sync-api.db
       BREAKER_SYNC_API_SERVICE_KEY_FILE: /run/breaker/keys/sync-api-service-key
       BREAKER_SYNC_API_MANIFEST_FILE: /var/lib/breaker/releases/current/latest.json
+      # The release tag sync-api reports as its version: the same tag every
+      # image is built from.
+      BREAKER_SYNC_API_GIT_TAG: ${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}
       BREAKER_WHISPER_HEALTH_URL: http://${BREAKER_WHISPER_ADDRESS:?BREAKER_WHISPER_ADDRESS is required}:${BREAKER_WHISPER_PORT:?BREAKER_WHISPER_PORT is required}/health
+      # Every client reaches sync-api through the proxy: rate limits key on the
+      # X-Forwarded-For entry the proxy adds, not on the proxy (ADR-041, ADR-055).
+      BREAKER_TRUSTED_PROXIES: ${BREAKER_PROXY_ADDRESS:?BREAKER_PROXY_ADDRESS is required}
     volumes:
       - breaker_sync_api_data:/var/lib/breaker/sync-api
       - breaker_releases:/var/lib/breaker/releases:ro
       # The host file's rules are in .env.example above BREAKER_SYNC_API_SERVICE_KEY_HOST.
       - ${BREAKER_SYNC_API_SERVICE_KEY_HOST:?BREAKER_SYNC_API_SERVICE_KEY_HOST is required}:/run/breaker/keys/sync-api-service-key:ro
-    ports:
-      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:${BREAKER_SYNC_API_PORT:?BREAKER_SYNC_API_PORT is required}:${BREAKER_SYNC_API_PORT:?BREAKER_SYNC_API_PORT is required}
     healthcheck:
       test:
         - CMD
@@ -62,11 +72,21 @@ services:
       BREAKER_WHISPER_DB: /var/lib/breaker/whisper-server/whisper-server.db
       BREAKER_WHISPER_FORWARDER_URL: ${BREAKER_WHISPER_FORWARDER_URL:?BREAKER_WHISPER_FORWARDER_URL is required}
       BREAKER_WHISPER_SYNC_API_URL: http://${BREAKER_SYNC_API_ADDRESS:?BREAKER_SYNC_API_ADDRESS is required}:${BREAKER_SYNC_API_INTERNAL_PORT:?BREAKER_SYNC_API_INTERNAL_PORT is required}/
-      BREAKER_WHISPER_SYNC_API_SERVICE_KEY: ${BREAKER_WHISPER_SYNC_API_SERVICE_KEY:?BREAKER_WHISPER_SYNC_API_SERVICE_KEY is required}
+      # The key file sync-api makes, read once at start (restart whisper-server
+      # after a key rotation). Never the key itself as a value.
+      BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE: /run/breaker/keys/sync-api-service-key
+      # Optional settings, written with no value: compose passes each one only
+      # when the env file sets it, so an unset one keeps whisper-server's default
+      # (an empty default in the dollar-brace form would pass an empty value,
+      # which whisper-server refuses as blank).
+      BREAKER_WHISPER_AGENT_RATE_LIMIT_PER_MIN:
+      BREAKER_WHISPER_USER_RATE_LIMIT_PER_MIN:
+      BREAKER_WHISPER_RESULT_TTL_S:
+      BREAKER_WHISPER_WORD_TIMESTAMPS:
     volumes:
       - breaker_whisper_data:/var/lib/breaker/whisper-server
-    ports:
-      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:${BREAKER_WHISPER_PORT:?BREAKER_WHISPER_PORT is required}:${BREAKER_WHISPER_PORT:?BREAKER_WHISPER_PORT is required}
+      # The host file's rules are in .env.example above BREAKER_SYNC_API_SERVICE_KEY_HOST.
+      - ${BREAKER_SYNC_API_SERVICE_KEY_HOST:?BREAKER_SYNC_API_SERVICE_KEY_HOST is required}:/run/breaker/keys/sync-api-service-key:ro
     healthcheck:
       test:
         - CMD
@@ -95,8 +115,6 @@ services:
       BREAKER_WEB_FE_PORT: ${BREAKER_WEB_FE_PORT:?BREAKER_WEB_FE_PORT is required}
     volumes:
       - breaker_releases:/srv/breaker/releases:ro
-    ports:
-      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:${BREAKER_WEB_FE_PORT:?BREAKER_WEB_FE_PORT is required}:${BREAKER_WEB_FE_PORT:?BREAKER_WEB_FE_PORT is required}
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -105,17 +123,45 @@ services:
       breaker:
         ipv4_address: ${BREAKER_WEB_FE_ADDRESS:?BREAKER_WEB_FE_ADDRESS is required}
 
-  # Nothing is built for training yet; the service is declared so one file
-  # brings the stack up, and `up --profile training` starts it once an image
-  # exists. No build block, no ports, no health check.
-  training:
-    image: breaker/training:${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}
+  # The one published port (ADR-055). Plain HTTP; TLS is the admin's choice in
+  # front of it (ADR-034). It forwards /v1/audio/transcriptions and /v1/jobs/ to
+  # whisper-server, every other /v1/ path to sync-api's public port, and the rest
+  # to web-fe; /internal/ is never forwarded. Each upstream is an IP:port pair
+  # the entrypoint checks before nginx starts.
+  proxy:
+    build:
+      context: ../../..
+      dockerfile: server/modules/deploy/images/proxy/Dockerfile
+    image: breaker/proxy:${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}
     restart: unless-stopped
-    profiles:
-      - training
+    environment:
+      BREAKER_PROXY_PORT: ${BREAKER_PROXY_PORT:?BREAKER_PROXY_PORT is required}
+      BREAKER_PROXY_SYNC_API_UPSTREAM: ${BREAKER_SYNC_API_ADDRESS:?BREAKER_SYNC_API_ADDRESS is required}:${BREAKER_SYNC_API_PORT:?BREAKER_SYNC_API_PORT is required}
+      BREAKER_PROXY_WHISPER_UPSTREAM: ${BREAKER_WHISPER_ADDRESS:?BREAKER_WHISPER_ADDRESS is required}:${BREAKER_WHISPER_PORT:?BREAKER_WHISPER_PORT is required}
+      BREAKER_PROXY_WEB_FE_UPSTREAM: ${BREAKER_WEB_FE_ADDRESS:?BREAKER_WEB_FE_ADDRESS is required}:${BREAKER_WEB_FE_PORT:?BREAKER_WEB_FE_PORT is required}
+    depends_on:
+      - sync-api
+      - whisper-server
+      - web-fe
+    ports:
+      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:${BREAKER_PROXY_PORT:?BREAKER_PROXY_PORT is required}:${BREAKER_PROXY_PORT:?BREAKER_PROXY_PORT is required}
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - -fsS
+        - http://${BREAKER_PROXY_ADDRESS:?BREAKER_PROXY_ADDRESS is required}:${BREAKER_PROXY_PORT:?BREAKER_PROXY_PORT is required}/health
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     networks:
       breaker:
-        ipv4_address: ${BREAKER_TRAINING_ADDRESS:?BREAKER_TRAINING_ADDRESS is required}
+        ipv4_address: ${BREAKER_PROXY_ADDRESS:?BREAKER_PROXY_ADDRESS is required}
 
 networks:
   breaker:

@@ -6,12 +6,15 @@ comments only, no document marker, no multi-line scalars, no anchors. Each guard
 below has a control test that mutates the REAL file with one edit, checks the
 text really changed, and requires the guard's own message. The guards cover:
 the fixed project name, exactly the four services, the build blocks and image
-lines, the restart policy, the profile gate, the required-variable form, one
-fixed-subnet network with one fixed address per service, every host variable
-equal to its own address variable and never a wildcard, every published port
-starting with the bind variable, the secret-name form, the forbidden keys, the
-hardening keys, the health checks, the named data volumes, the single read-only
-service-key bind mount, and the env example names and placeholders.
+lines, the restart policy, no profile in the base file (training lives in its
+overlay file), the required-variable form, one fixed-subnet network with one
+fixed address per service, every host variable equal to its own address
+variable and never a wildcard, ONE published port (the proxy's, starting with
+the bind variable; ADR-055), the proxy's upstreams (each service's own public
+address and port, never the sync-api internal port), sync-api trusting the
+proxy's address for X-Forwarded-For, the secret-name form, the forbidden keys,
+the hardening keys, the health checks, the named data volumes, the single
+read-only service-key bind mount, and the env example names and placeholders.
 
 Run: python3 -m unittest discover -s tests/unit/server/deploy -p 'test_compose.py'
 """
@@ -33,8 +36,7 @@ import yaml_subset  # noqa: E402
 COMPOSE_REL = 'server/modules/deploy/docker-compose.yml'
 ENV_EXAMPLE_REL = 'server/modules/deploy/.env.example'
 
-SERVICES = ('sync-api', 'whisper-server', 'web-fe', 'training')
-DEFAULT_SERVICES = ('sync-api', 'whisper-server', 'web-fe')
+SERVICES = ('sync-api', 'whisper-server', 'web-fe', 'proxy')
 JVM_SERVICES = ('sync-api', 'whisper-server')
 NETWORK_NAME = 'breaker'
 PROJECT_NAME = 'breaker'
@@ -43,7 +45,7 @@ ADDRESS_VAR = {
     'sync-api': 'BREAKER_SYNC_API_ADDRESS',
     'whisper-server': 'BREAKER_WHISPER_ADDRESS',
     'web-fe': 'BREAKER_WEB_FE_ADDRESS',
-    'training': 'BREAKER_TRAINING_ADDRESS',
+    'proxy': 'BREAKER_PROXY_ADDRESS',
 }
 HOST_VAR = {
     'sync-api': 'BREAKER_SYNC_API_HOST',
@@ -53,7 +55,18 @@ PORT_VAR = {
     'sync-api': 'BREAKER_SYNC_API_PORT',
     'whisper-server': 'BREAKER_WHISPER_PORT',
     'web-fe': 'BREAKER_WEB_FE_PORT',
+    'proxy': 'BREAKER_PROXY_PORT',
 }
+# The proxy's upstream for each service it forwards to: that service's own
+# address and PUBLIC port variable (ADR-055). The sync-api internal port carries
+# the service-key token check and is never an upstream.
+PROXY_UPSTREAM_VAR = {
+    'BREAKER_PROXY_SYNC_API_UPSTREAM': 'sync-api',
+    'BREAKER_PROXY_WHISPER_UPSTREAM': 'whisper-server',
+    'BREAKER_PROXY_WEB_FE_UPSTREAM': 'web-fe',
+}
+PROXIED_SERVICES = ('sync-api', 'whisper-server', 'web-fe')
+TRUSTED_PROXIES_VAR = 'BREAKER_TRUSTED_PROXIES'
 DB_VAR = {
     'sync-api': 'BREAKER_SYNC_API_DB',
     'whisper-server': 'BREAKER_WHISPER_DB',
@@ -72,6 +85,24 @@ SUBNET_VAR = 'BREAKER_NETWORK_SUBNET'
 KEY_FILE_VAR = 'BREAKER_SYNC_API_SERVICE_KEY_FILE'
 KEY_FILE_PATH = '/run/breaker/keys/sync-api-service-key'
 KEY_HOST_VAR = 'BREAKER_SYNC_API_SERVICE_KEY_HOST'
+# whisper-server reads the same key file sync-api makes, mounted read-only at
+# the same path (needs whisper-server's key-file support, PR #728).
+WHISPER_KEY_FILE_VAR = 'BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE'
+WHISPER_KEY_VALUE_VAR = 'BREAKER_WHISPER_SYNC_API_SERVICE_KEY'
+KEY_MOUNT_SERVICES = ('sync-api', 'whisper-server')
+# A name the env example carries for the deploy scripts only: install writes the
+# key there and update/rollback compare the key file with it. The compose file
+# no longer interpolates it (no container receives the key as a value). It
+# leaves the example together with those script checks.
+# whisper-server's optional settings: written bare (a null value), so compose
+# passes each one only when the env file sets it.
+WHISPER_OPTIONAL_VARS = (
+    'BREAKER_WHISPER_AGENT_RATE_LIMIT_PER_MIN',
+    'BREAKER_WHISPER_USER_RATE_LIMIT_PER_MIN',
+    'BREAKER_WHISPER_RESULT_TTL_S',
+    'BREAKER_WHISPER_WORD_TIMESTAMPS',
+)
+SCRIPT_ONLY_ENV_NAMES = frozenset([WHISPER_KEY_VALUE_VAR])
 
 SECRET_NAME_RE = re.compile(r'(?i)(KEY|TOKEN|PASSWORD|SECRET)')
 INTERPOLATED_RE = re.compile(r'\$\{([A-Z][A-Z0-9_]*)(:[^}]*)?\}')
@@ -146,10 +177,12 @@ def split_volume(entry):
 # -- guards: each returns its own message, or None ----------------------------
 
 def _services_problem(doc):
-    """G1: exactly the four services, no more and no fewer."""
+    """G1: exactly the four services, no more and no fewer. training is not one
+    of them: it lives in its own overlay file, so the base file never
+    interpolates a training variable."""
     if set(doc.get('services') or {}) != set(SERVICES):
-        return ("the compose file must hold exactly the four services: %s"
-                % ', '.join(SERVICES))
+        return ("the compose file must hold exactly the four services: %s "
+                "(training belongs in its overlay file)" % ', '.join(SERVICES))
     return None
 
 
@@ -164,19 +197,17 @@ def _project_name_problem(doc):
 
 
 def _build_problem(doc):
-    """G3: the three default services build from the repo root; training does not."""
-    for service in DEFAULT_SERVICES:
+    """G3: every service builds from the repo root with its own recipe."""
+    for service in SERVICES:
         build = _spec(doc, service).get('build')
         if not isinstance(build, dict):
-            return ("%s: a default service must carry a build block" % service)
+            return ("%s: the service must carry a build block" % service)
         if build.get('context') != '../../..':
             return ("%s: the build context must be '../../..' (the repository root "
                     "of the checkout)" % service)
         expected = 'server/modules/deploy/images/%s/Dockerfile' % service
         if build.get('dockerfile') != expected:
             return "%s: the build dockerfile must be %s" % (service, expected)
-    if 'build' in _spec(doc, 'training'):
-        return "training: the profile service must not carry a build block"
     return None
 
 
@@ -213,12 +244,13 @@ def _restart_problem(doc):
 
 
 def _profiles_problem(doc):
-    """G7: training is gated behind its profile; the default three are not."""
-    if _spec(doc, 'training').get('profiles') != ['training']:
-        return "training: profiles must be [training]"
-    for service in DEFAULT_SERVICES:
+    """G7: no service in the base file is gated behind a profile (a profile-gated
+    service still has its variables interpolated, so an optional service lives
+    in its overlay file instead)."""
+    for service in SERVICES:
         if 'profiles' in _spec(doc, service):
-            return "%s: a default service must not carry profiles" % service
+            return ("%s: no service in the base file carries profiles (an optional "
+                    "service belongs in its overlay file)" % service)
     return None
 
 
@@ -279,32 +311,99 @@ def _host_problem(doc):
 
 
 def _ports_problem(doc):
-    """G11: every published port starts with the bind variable and targets the
-    service's own port variable; training publishes nothing."""
-    for service in DEFAULT_SERVICES:
-        ports = _spec(doc, service).get('ports')
-        if not isinstance(ports, list) or not ports:
-            return "%s: the default service must publish its port" % service
-        expected = '%s:%s:%s' % (required(BIND_ADDR_VAR), required(PORT_VAR[service]),
-                                 required(PORT_VAR[service]))
-        for entry in ports:
-            if not isinstance(entry, str):
-                return "%s: a published port must be a string" % service
-            if entry.startswith('0.0.0.0:'):
-                return "%s: a published port must never bind 0.0.0.0" % service
-            if entry.startswith(':'):
-                return "%s: a published port must never have an empty bind address" % service
-            if entry != expected:
-                return ("%s: the published port must be %s" % (service, expected))
-    if _spec(doc, 'training').get('ports'):
-        return "training: no ports are published"
+    """G11: exactly one port is published, the proxy's: one entry that starts
+    with the bind variable and maps the proxy port variable to itself (ADR-055).
+    The services behind the proxy publish nothing; the phone has one address."""
+    for service in PROXIED_SERVICES:
+        if _spec(doc, service).get('ports'):
+            return ("%s: publishes no port (only the proxy publishes one; the "
+                    "service is reached through it)" % service)
+    ports = _spec(doc, 'proxy').get('ports')
+    if not isinstance(ports, list) or len(ports) != 1:
+        return "proxy: the proxy must publish exactly one port"
+    entry = ports[0]
+    expected = '%s:%s:%s' % (required(BIND_ADDR_VAR), required(PORT_VAR['proxy']),
+                             required(PORT_VAR['proxy']))
+    if not isinstance(entry, str):
+        return "proxy: a published port must be a string"
+    if entry.startswith('0.0.0.0:'):
+        return "proxy: a published port must never bind 0.0.0.0"
+    if entry.startswith(':'):
+        return "proxy: a published port must never have an empty bind address"
+    if entry != expected:
+        return "proxy: the published port must be %s" % expected
+    return None
+
+
+def _proxy_upstream_problem(doc):
+    """G21: the proxy forwards to each service's own address and PUBLIC port,
+    never to the sync-api internal port (the token check), listens on its own
+    port variable, and starts after the three services."""
+    env = _spec(doc, 'proxy').get('environment')
+    if not isinstance(env, dict):
+        return "proxy: an environment mapping is required"
+    expected = {PORT_VAR['proxy']: required(PORT_VAR['proxy'])}
+    for name, service in PROXY_UPSTREAM_VAR.items():
+        expected[name] = '%s:%s' % (required(ADDRESS_VAR[service]),
+                                    required(PORT_VAR[service]))
+    for name, value in sorted(env.items()):
+        if isinstance(value, str) and 'INTERNAL' in value:
+            return ("proxy: %s must never name the sync-api internal port (the "
+                    "token check is never forwarded)" % name)
+    if env != expected:
+        return ("proxy: the environment must be exactly %s"
+                % ', '.join('%s=%s' % item for item in sorted(expected.items())))
+    if sorted(_spec(doc, 'proxy').get('depends_on') or []) != sorted(PROXIED_SERVICES):
+        return "proxy: depends_on must list %s" % ', '.join(PROXIED_SERVICES)
+    return None
+
+
+def _trusted_proxies_problem(doc):
+    """G22: sync-api trusts the proxy's own address for X-Forwarded-For, so its
+    rate limits key on each client, not on the proxy (ADR-041, ADR-055)."""
+    env = _spec(doc, 'sync-api').get('environment') or {}
+    if env.get(TRUSTED_PROXIES_VAR) != required(ADDRESS_VAR['proxy']):
+        return ("sync-api: %s must be the proxy's address variable %s"
+                % (TRUSTED_PROXIES_VAR, required(ADDRESS_VAR['proxy'])))
+    return None
+
+
+def _optional_settings_problem(doc):
+    """G23: whisper-server's optional settings are listed with no value, so an
+    unset one stays unset in the container and keeps its default. A value, even
+    an empty default such as ${NAME:-}, would reach whisper-server as a present
+    value, and it refuses a blank one. No other entry in any service is bare."""
+    env = _spec(doc, 'whisper-server').get('environment') or {}
+    for name in WHISPER_OPTIONAL_VARS:
+        if name not in env:
+            return "whisper-server: the optional setting %s must be listed" % name
+        if env[name] is not None:
+            return ("whisper-server: %s must be written bare, with no value (got %r); "
+                    "compose then passes it only when the env file sets it"
+                    % (name, env[name]))
+    for service in SERVICES:
+        for name, value in (_spec(doc, service).get('environment') or {}).items():
+            if value is None and not (service == 'whisper-server'
+                                      and name in WHISPER_OPTIONAL_VARS):
+                return ("%s: %s has no value; only whisper-server's optional "
+                        "settings are written bare" % (service, name))
+    return None
+
+
+def _git_tag_problem(doc):
+    """G24: sync-api reports the release tag every image is built from."""
+    env = _spec(doc, 'sync-api').get('environment') or {}
+    if env.get('BREAKER_SYNC_API_GIT_TAG') != required('BREAKER_IMAGE_TAG'):
+        return ("sync-api: BREAKER_SYNC_API_GIT_TAG must be the image tag %s"
+                % required('BREAKER_IMAGE_TAG'))
     return None
 
 
 def _secret_form_problem(doc):
     """G12: a secret-looking name enters a service only as ${NAME:?message}. The
-    one exception is the name that locates the mounted key FILE, which holds an
-    absolute container path (a location, not the key)."""
+    exception is a name that locates the mounted key FILE (sync-api's and
+    whisper-server's), which holds an absolute container path (a location, not
+    the key)."""
     for service in SERVICES:
         env = _spec(doc, service).get('environment') or {}
         for name, value in env.items():
@@ -312,11 +411,12 @@ def _secret_form_problem(doc):
                 continue
             if value == required(name):
                 continue
-            if name == KEY_FILE_VAR and isinstance(value, str) and value.startswith('/'):
+            if (name in (KEY_FILE_VAR, WHISPER_KEY_FILE_VAR) and isinstance(value, str)
+                    and value.startswith('/')):
                 continue
-            return ("%s: %s must enter the service as %s (the one exception is %s, "
-                    "which names the mounted key file and holds an absolute path)"
-                    % (service, name, required(name), KEY_FILE_VAR))
+            return ("%s: %s must enter the service as %s (the exceptions are %s and "
+                    "%s, which name the mounted key file and hold an absolute path)"
+                    % (service, name, required(name), KEY_FILE_VAR, WHISPER_KEY_FILE_VAR))
     return None
 
 
@@ -336,8 +436,8 @@ def _forbidden_keys_problem(doc):
 
 
 def _hardening_problem(doc):
-    """G14: every default service drops the capabilities and refuses new ones."""
-    for service in DEFAULT_SERVICES:
+    """G14: every service drops the capabilities and refuses new ones."""
+    for service in SERVICES:
         spec = _spec(doc, service)
         if spec.get('security_opt') != ['no-new-privileges:true']:
             return "%s: security_opt must be [no-new-privileges:true]" % service
@@ -350,13 +450,14 @@ def _hardening_problem(doc):
 
 
 def _healthcheck_problem(doc):
-    """G15: the two JVM services probe their own /health with curl; the other
-    two carry no health check."""
-    for service in JVM_SERVICES:
+    """G15: the two JVM services and the proxy probe their own /health with curl;
+    web-fe carries no health check (its image has no curl; the proxy's
+    /health/web-fe reaches it)."""
+    for service in JVM_SERVICES + ('proxy',):
         spec = _spec(doc, service)
         check = spec.get('healthcheck')
         if not isinstance(check, dict):
-            return "%s: the JVM service must carry a healthcheck" % service
+            return "%s: the service must carry a healthcheck" % service
         test = check.get('test')
         if not isinstance(test, list) or 'curl' not in test or '-fsS' not in test:
             return "%s: the healthcheck must run curl -fsS" % service
@@ -365,7 +466,7 @@ def _healthcheck_problem(doc):
         if expected not in test:
             return ("%s: the healthcheck must probe %s with its own address and "
                     "port variable" % (service, expected))
-    for service in ('web-fe', 'training'):
+    for service in ('web-fe',):
         if 'healthcheck' in _spec(doc, service):
             return ("%s: no healthcheck (the image carries no curl)" % service)
     return None
@@ -378,7 +479,7 @@ RELEASES_WEB_ENTRY = 'breaker_releases:/srv/breaker/releases:ro'
 def _volumes_problem(doc):
     """G16: one named volume per data service at the path the image creates; the
     DB path sits inside it; web-fe carries only the release volume, read-only;
-    sync-api also mounts the release volume read-only; training carries no volume."""
+    sync-api also mounts the release volume read-only; the proxy carries no volume."""
     declared = set(doc.get('volumes') or {})
     for service in JVM_SERVICES:
         spec = _spec(doc, service)
@@ -403,14 +504,16 @@ def _volumes_problem(doc):
     if _spec(doc, 'web-fe').get('volumes') != [RELEASES_WEB_ENTRY]:
         return ("web-fe: the only volume is breaker_releases at "
                 "/srv/breaker/releases, read-only")
-    if _spec(doc, 'training').get('volumes'):
-        return "training: no volume is needed"
+    if _spec(doc, 'proxy').get('volumes'):
+        return "proxy: no volume is needed"
     return None
 
 
 def _bind_mount_problem(doc):
-    """G17: exactly one host bind mount, read-only, sourcing the required host
-    variable and targeting the path the key-file variable names."""
+    """G17: the only host bind mount is the service key file: one read-only entry
+    in sync-api and the same one in whisper-server, sourcing the required host
+    variable and targeting the path each service's key-file variable names.
+    whisper-server takes the key from the file only, never as a value."""
     declared = set(doc.get('volumes') or {})
     binds = []
     for service in SERVICES:
@@ -422,19 +525,27 @@ def _bind_mount_problem(doc):
                     and (len(parts) == 2 or parts[2] in ('ro', 'rw'))):
                 continue
             binds.append((service, entry))
-    if len(binds) != 1:
-        return ("exactly one host bind mount is allowed (the service key file); "
-                "found %d" % len(binds))
-    _, entry = binds[0]
-    parts = split_volume(entry)
-    if len(parts) != 3 or parts[2] != 'ro':
-        return "the service key bind mount must be read-only (:ro)"
-    if parts[0] != required(KEY_HOST_VAR):
-        return ("the bind mount source must be the required variable %s"
-                % required(KEY_HOST_VAR))
-    env = _spec(doc, 'sync-api').get('environment') or {}
-    if parts[1] != env.get(KEY_FILE_VAR):
-        return ("the bind mount target must be the path %s names" % KEY_FILE_VAR)
+    if sorted(service for service, _ in binds) != sorted(KEY_MOUNT_SERVICES):
+        return ("the only host bind mounts are the service key file, once in "
+                "sync-api and once in whisper-server; found %s"
+                % (', '.join(service for service, _ in binds) or 'none'))
+    file_var = {'sync-api': KEY_FILE_VAR, 'whisper-server': WHISPER_KEY_FILE_VAR}
+    for service, entry in binds:
+        parts = split_volume(entry)
+        if len(parts) != 3 or parts[2] != 'ro':
+            return "%s: the service key bind mount must be read-only (:ro)" % service
+        if parts[0] != required(KEY_HOST_VAR):
+            return ("%s: the bind mount source must be the required variable %s"
+                    % (service, required(KEY_HOST_VAR)))
+        env = _spec(doc, service).get('environment') or {}
+        if parts[1] != env.get(file_var[service]):
+            return ("%s: the bind mount target must be the path %s names"
+                    % (service, file_var[service]))
+    env = _spec(doc, 'whisper-server').get('environment') or {}
+    if WHISPER_KEY_VALUE_VAR in env:
+        return ("whisper-server: %s must not be set; the key comes from the file "
+                "%s names (whisper-server refuses both)"
+                % (WHISPER_KEY_VALUE_VAR, WHISPER_KEY_FILE_VAR))
     return None
 
 
@@ -448,9 +559,13 @@ def _env_example_problem(text, compose_text):
             return ("the env example has no line for %s, which the compose file "
                     "interpolates" % name)
     for name in sorted(values):
-        if name not in referenced:
+        if name not in referenced and name not in SCRIPT_ONLY_ENV_NAMES:
             return ("the env example names %s, which the compose file never "
                     "interpolates" % name)
+    for name in sorted(SCRIPT_ONLY_ENV_NAMES):
+        if name in referenced:
+            return ("%s is for the deploy scripts only; the compose file must not "
+                    "interpolate it (no container receives the key as a value)" % name)
     for line in text.splitlines():
         stripped = line.strip()
         if stripped and not stripped.startswith('#') and ('<' in stripped or '>' in stripped):
@@ -547,6 +662,10 @@ COMPOSE_GUARDS = (
     _network_problem,
     _host_problem,
     _ports_problem,
+    _proxy_upstream_problem,
+    _trusted_proxies_problem,
+    _optional_settings_problem,
+    _git_tag_problem,
     _secret_form_problem,
     _forbidden_keys_problem,
     _hardening_problem,
@@ -626,7 +745,7 @@ class FiringControls(unittest.TestCase):
         return problems
 
     def test_a_dropped_service_fails_the_services_guard(self):
-        sample = self._mutate(COMPOSE_REL, '  training:', '  training2:')
+        sample = self._mutate(COMPOSE_REL, '  proxy:\n', '  proxy2:\n')
         problems = self._compose_problems(sample)
         self.assertIn(_services_problem(parse_compose_text(sample)), problems)
 
@@ -660,14 +779,6 @@ class FiringControls(unittest.TestCase):
         problems = self._compose_problems(sample)
         self.assertIn(_build_problem(parse_compose_text(sample)), problems)
 
-    def test_a_training_build_block_fails_the_build_guard(self):
-        sample = self._mutate(
-            COMPOSE_REL, '    image: breaker/training:${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}\n',
-            '    build:\n      context: ../../..\n'
-            '    image: breaker/training:${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}\n')
-        problems = self._compose_problems(sample)
-        self.assertIn(_build_problem(parse_compose_text(sample)), problems)
-
     def test_a_dropped_image_fails_the_image_guard(self):
         sample = self._mutate(
             COMPOSE_REL,
@@ -694,11 +805,22 @@ class FiringControls(unittest.TestCase):
         problems = self._compose_problems(sample)
         self.assertIn(_restart_problem(parse_compose_text(sample)), problems)
 
-    def test_a_wrong_training_profile_fails_the_profiles_guard(self):
-        sample = self._mutate(COMPOSE_REL, '    profiles:\n      - training',
-                              '    profiles:\n      - other')
+    def test_a_training_service_in_the_base_file_fails_the_services_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL, '\nnetworks:\n  breaker:\n',
+            '  training:\n'
+            '    image: breaker/training:${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}\n'
+            '\nnetworks:\n  breaker:\n')
         problems = self._compose_problems(sample)
-        self.assertIn(_profiles_problem(parse_compose_text(sample)), problems)
+        self.assertIn(_services_problem(parse_compose_text(sample)), problems)
+
+    def test_a_proxy_build_block_dropped_fails_the_build_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            '    build:\n      context: ../../..\n'
+            '      dockerfile: server/modules/deploy/images/proxy/Dockerfile\n', '')
+        problems = self._compose_problems(sample)
+        self.assertIn(_build_problem(parse_compose_text(sample)), problems)
 
     def test_a_default_service_profile_fails_the_profiles_guard(self):
         sample = self._mutate(
@@ -783,83 +905,185 @@ class FiringControls(unittest.TestCase):
         problems = self._compose_problems(sample)
         self.assertIn(_host_problem(parse_compose_text(sample)), problems)
 
-    def test_a_dropped_public_port_fails_the_ports_guard(self):
-        sample = self._mutate(
-            COMPOSE_REL,
-            '      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:${BREAKER_SYNC_API_PORT:?BREAKER_SYNC_API_PORT is required}:${BREAKER_SYNC_API_PORT:?BREAKER_SYNC_API_PORT is required}\n', '')
+    PROXY_PORT_LINE = (
+        '      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:'
+        '${BREAKER_PROXY_PORT:?BREAKER_PROXY_PORT is required}:'
+        '${BREAKER_PROXY_PORT:?BREAKER_PROXY_PORT is required}\n')
+
+    def test_a_dropped_proxy_port_fails_the_ports_guard(self):
+        sample = self._mutate(COMPOSE_REL, self.PROXY_PORT_LINE, '')
+        problems = self._compose_problems(sample)
+        self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
+
+    def test_a_second_proxy_port_fails_the_ports_guard(self):
+        sample = self._mutate(COMPOSE_REL, self.PROXY_PORT_LINE,
+                              self.PROXY_PORT_LINE + self.PROXY_PORT_LINE)
         problems = self._compose_problems(sample)
         self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
 
     def test_a_numeric_published_port_fails_the_ports_guard(self):
-        sample = self._mutate(
-            COMPOSE_REL,
-            '      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:${BREAKER_SYNC_API_PORT:?BREAKER_SYNC_API_PORT is required}:${BREAKER_SYNC_API_PORT:?BREAKER_SYNC_API_PORT is required}\n',
-            '      - [8080]\n')
+        sample = self._mutate(COMPOSE_REL, self.PROXY_PORT_LINE, '      - [8080]\n')
         problems = self._compose_problems(sample)
         self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
 
-    def test_each_service_a_bare_published_port_fails_the_ports_guard(self):
-        for service, port in (('sync-api', 'BREAKER_SYNC_API_PORT'),
-                              ('whisper-server', 'BREAKER_WHISPER_PORT'),
-                              ('web-fe', 'BREAKER_WEB_FE_PORT')):
-            old = ('      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:'
-                   '${%s:?%s is required}:${%s:?%s is required}\n'
-                   % (port, port, port, port))
-            sample = self._mutate(COMPOSE_REL, old, '      - 8080:8080\n')
-            problems = self._compose_problems(sample)
-            self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
+    def test_a_bare_published_port_fails_the_ports_guard(self):
+        sample = self._mutate(COMPOSE_REL, self.PROXY_PORT_LINE, '      - 8080:8080\n')
+        problems = self._compose_problems(sample)
+        self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
 
-    def test_each_service_a_wildcard_published_port_fails_the_ports_guard(self):
-        for service, port in (('sync-api', 'BREAKER_SYNC_API_PORT'),
-                              ('whisper-server', 'BREAKER_WHISPER_PORT'),
-                              ('web-fe', 'BREAKER_WEB_FE_PORT')):
-            old = ('      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:'
-                   '${%s:?%s is required}:${%s:?%s is required}\n'
-                   % (port, port, port, port))
-            sample = self._mutate(COMPOSE_REL, old, '      - 0.0.0.0:8080:8080\n')
-            problems = self._compose_problems(sample)
-            self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
+    def test_a_wildcard_published_port_fails_the_ports_guard(self):
+        sample = self._mutate(COMPOSE_REL, self.PROXY_PORT_LINE,
+                              '      - 0.0.0.0:8080:8080\n')
+        problems = self._compose_problems(sample)
+        self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
 
-    def test_each_service_an_empty_bind_published_port_fails_the_ports_guard(self):
-        for service, port in (('sync-api', 'BREAKER_SYNC_API_PORT'),
-                              ('whisper-server', 'BREAKER_WHISPER_PORT'),
-                              ('web-fe', 'BREAKER_WEB_FE_PORT')):
-            old = ('      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:'
-                   '${%s:?%s is required}:${%s:?%s is required}\n'
-                   % (port, port, port, port))
-            sample = self._mutate(COMPOSE_REL, old, '      - :8080:8080\n')
-            problems = self._compose_problems(sample)
-            self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
+    def test_an_empty_bind_published_port_fails_the_ports_guard(self):
+        sample = self._mutate(COMPOSE_REL, self.PROXY_PORT_LINE, '      - :8080:8080\n')
+        problems = self._compose_problems(sample)
+        self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
 
     def test_a_wrong_container_port_fails_the_ports_guard(self):
         sample = self._mutate(
-            COMPOSE_REL,
-            '      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:${BREAKER_SYNC_API_PORT:?BREAKER_SYNC_API_PORT is required}:${BREAKER_SYNC_API_PORT:?BREAKER_SYNC_API_PORT is required}',
-            '      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:8080:8080')
+            COMPOSE_REL, self.PROXY_PORT_LINE,
+            '      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:8080:8080\n')
         problems = self._compose_problems(sample)
         self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
 
-    def test_a_training_port_fails_the_ports_guard(self):
+    def test_each_proxied_service_a_published_port_fails_the_ports_guard(self):
+        for service, port in (('sync-api', 'BREAKER_SYNC_API_PORT'),
+                              ('whisper-server', 'BREAKER_WHISPER_PORT'),
+                              ('web-fe', 'BREAKER_WEB_FE_PORT')):
+            old = '    image: breaker/%s:${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}\n' % service
+            new = old + ('    ports:\n      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:'
+                         '${%s:?%s is required}:${%s:?%s is required}\n'
+                         % (port, port, port, port))
+            sample = self._mutate(COMPOSE_REL, old, new)
+            problems = self._compose_problems(sample)
+            self.assertIn(_ports_problem(parse_compose_text(sample)), problems,
+                          '%s: a published port must fail the guard' % service)
+
+    def test_an_internal_port_upstream_fails_the_proxy_upstream_guard(self):
         sample = self._mutate(
-            COMPOSE_REL, '    profiles:\n      - training\n',
-            '    profiles:\n      - training\n'
-            '    ports:\n      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:8080:8080\n')
+            COMPOSE_REL,
+            'BREAKER_PROXY_SYNC_API_UPSTREAM: ${BREAKER_SYNC_API_ADDRESS:?BREAKER_SYNC_API_ADDRESS is required}:${BREAKER_SYNC_API_PORT:?BREAKER_SYNC_API_PORT is required}',
+            'BREAKER_PROXY_SYNC_API_UPSTREAM: ${BREAKER_SYNC_API_ADDRESS:?BREAKER_SYNC_API_ADDRESS is required}:${BREAKER_SYNC_API_INTERNAL_PORT:?BREAKER_SYNC_API_INTERNAL_PORT is required}')
         problems = self._compose_problems(sample)
-        self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
+        message = _proxy_upstream_problem(parse_compose_text(sample))
+        self.assertIn(message, problems)
+        self.assertIn('internal port', message)
+
+    def test_a_swapped_upstream_fails_the_proxy_upstream_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            'BREAKER_PROXY_WHISPER_UPSTREAM: ${BREAKER_WHISPER_ADDRESS:?BREAKER_WHISPER_ADDRESS is required}',
+            'BREAKER_PROXY_WHISPER_UPSTREAM: ${BREAKER_SYNC_API_ADDRESS:?BREAKER_SYNC_API_ADDRESS is required}')
+        problems = self._compose_problems(sample)
+        self.assertIn(_proxy_upstream_problem(parse_compose_text(sample)), problems)
+
+    def test_a_dropped_upstream_fails_the_proxy_upstream_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            '      BREAKER_PROXY_WEB_FE_UPSTREAM: ${BREAKER_WEB_FE_ADDRESS:?BREAKER_WEB_FE_ADDRESS is required}:${BREAKER_WEB_FE_PORT:?BREAKER_WEB_FE_PORT is required}\n', '')
+        problems = self._compose_problems(sample)
+        self.assertIn(_proxy_upstream_problem(parse_compose_text(sample)), problems)
+
+    def test_a_dropped_depends_on_fails_the_proxy_upstream_guard(self):
+        sample = self._mutate(COMPOSE_REL, '      - whisper-server\n      - web-fe\n', '')
+        problems = self._compose_problems(sample)
+        self.assertIn(_proxy_upstream_problem(parse_compose_text(sample)), problems)
+
+    def test_a_dropped_trusted_proxy_fails_the_trusted_proxies_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            '      BREAKER_TRUSTED_PROXIES: ${BREAKER_PROXY_ADDRESS:?BREAKER_PROXY_ADDRESS is required}\n', '')
+        problems = self._compose_problems(sample)
+        self.assertIn(_trusted_proxies_problem(parse_compose_text(sample)), problems)
+
+    def test_a_wrong_trusted_proxy_fails_the_trusted_proxies_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            'BREAKER_TRUSTED_PROXIES: ${BREAKER_PROXY_ADDRESS:?BREAKER_PROXY_ADDRESS is required}',
+            'BREAKER_TRUSTED_PROXIES: ${BREAKER_WEB_FE_ADDRESS:?BREAKER_WEB_FE_ADDRESS is required}')
+        problems = self._compose_problems(sample)
+        self.assertIn(_trusted_proxies_problem(parse_compose_text(sample)), problems)
+
+    def test_a_dropped_git_tag_fails_the_git_tag_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            '      BREAKER_SYNC_API_GIT_TAG: ${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}\n', '')
+        message = _git_tag_problem(parse_compose_text(sample))
+        self.assertIn('BREAKER_SYNC_API_GIT_TAG must be the image tag', message)
+        self.assertIn(message, self._compose_problems(sample))
+
+    def test_another_git_tag_fails_the_git_tag_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            'BREAKER_SYNC_API_GIT_TAG: ${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}',
+            'BREAKER_SYNC_API_GIT_TAG: v0.0.0')
+        message = _git_tag_problem(parse_compose_text(sample))
+        self.assertIn('BREAKER_SYNC_API_GIT_TAG must be the image tag', message)
+        self.assertIn(message, self._compose_problems(sample))
+
+    def test_the_optional_settings_parse_as_null(self):
+        env = _spec(load_compose(), 'whisper-server')['environment']
+        for name in WHISPER_OPTIONAL_VARS:
+            self.assertIn(name, env)
+            self.assertIsNone(env[name], name)
+
+    def test_an_empty_default_fails_the_optional_settings_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL, '      BREAKER_WHISPER_RESULT_TTL_S:\n',
+            '      BREAKER_WHISPER_RESULT_TTL_S: ${BREAKER_WHISPER_RESULT_TTL_S:-}\n')
+        message = _optional_settings_problem(parse_compose_text(sample))
+        self.assertIn('BREAKER_WHISPER_RESULT_TTL_S must be written bare', message)
+        self.assertIn(message, self._compose_problems(sample))
+
+    def test_a_value_fails_the_optional_settings_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL, '      BREAKER_WHISPER_WORD_TIMESTAMPS:\n',
+            '      BREAKER_WHISPER_WORD_TIMESTAMPS: "false"\n')
+        message = _optional_settings_problem(parse_compose_text(sample))
+        self.assertIn('BREAKER_WHISPER_WORD_TIMESTAMPS must be written bare', message)
+        self.assertIn(message, self._compose_problems(sample))
+
+    def test_a_dropped_optional_setting_fails_the_optional_settings_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL, '      BREAKER_WHISPER_USER_RATE_LIMIT_PER_MIN:\n', '')
+        message = _optional_settings_problem(parse_compose_text(sample))
+        self.assertIn('BREAKER_WHISPER_USER_RATE_LIMIT_PER_MIN must be listed', message)
+        self.assertIn(message, self._compose_problems(sample))
+
+    def test_a_bare_entry_elsewhere_fails_the_optional_settings_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            '      BREAKER_WEB_FE_PORT: ${BREAKER_WEB_FE_PORT:?BREAKER_WEB_FE_PORT is required}\n',
+            '      BREAKER_WEB_FE_PORT: ${BREAKER_WEB_FE_PORT:?BREAKER_WEB_FE_PORT is required}\n'
+            '      BREAKER_WEB_FE_EXTRA:\n')
+        message = _optional_settings_problem(parse_compose_text(sample))
+        self.assertIn('web-fe: BREAKER_WEB_FE_EXTRA has no value', message)
+        self.assertIn(message, self._compose_problems(sample))
+
+    def test_a_dropped_proxy_healthcheck_fails_the_healthcheck_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            '        - http://${BREAKER_PROXY_ADDRESS:?BREAKER_PROXY_ADDRESS is required}:${BREAKER_PROXY_PORT:?BREAKER_PROXY_PORT is required}/health',
+            '        - http://${BREAKER_PROXY_ADDRESS:?BREAKER_PROXY_ADDRESS is required}:${BREAKER_WEB_FE_PORT:?BREAKER_WEB_FE_PORT is required}/health')
+        problems = self._compose_problems(sample)
+        self.assertIn(_healthcheck_problem(parse_compose_text(sample)), problems)
 
     def test_a_baked_in_secret_value_fails_the_secret_form_guard(self):
         sample = self._mutate(
             COMPOSE_REL,
-            'BREAKER_WHISPER_SYNC_API_SERVICE_KEY: ${BREAKER_WHISPER_SYNC_API_SERVICE_KEY:?BREAKER_WHISPER_SYNC_API_SERVICE_KEY is required}',
-            'BREAKER_WHISPER_SYNC_API_SERVICE_KEY: change-me')
+            'BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE: /run/breaker/keys/sync-api-service-key',
+            'BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE: change-me')
         problems = self._compose_problems(sample)
         self.assertIn(_secret_form_problem(parse_compose_text(sample)), problems)
 
     def test_a_defaulted_secret_value_fails_the_secret_form_guard(self):
         sample = self._mutate(
             COMPOSE_REL,
-            'BREAKER_WHISPER_SYNC_API_SERVICE_KEY: ${BREAKER_WHISPER_SYNC_API_SERVICE_KEY:?BREAKER_WHISPER_SYNC_API_SERVICE_KEY is required}',
-            'BREAKER_WHISPER_SYNC_API_SERVICE_KEY: ${BREAKER_WHISPER_SYNC_API_SERVICE_KEY:-change-me}')
+            'BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE: /run/breaker/keys/sync-api-service-key',
+            'BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE: ${BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE:-change-me}')
         problems = self._compose_problems(sample)
         self.assertIn(_secret_form_problem(parse_compose_text(sample)), problems)
 
@@ -977,10 +1201,10 @@ class FiringControls(unittest.TestCase):
         problems = self._compose_problems(sample)
         self.assertIn(_volumes_problem(parse_compose_text(sample)), problems)
 
-    def test_a_training_volume_fails_the_volumes_guard(self):
+    def test_a_proxy_volume_fails_the_volumes_guard(self):
         sample = self._mutate(
-            COMPOSE_REL, '  training:\n',
-            '  training:\n    volumes:\n      - /etc/localtime:/etc/localtime:ro\n')
+            COMPOSE_REL, '  proxy:\n',
+            '  proxy:\n    volumes:\n      - breaker_releases:/srv/breaker/releases:ro\n')
         problems = self._compose_problems(sample)
         self.assertIn(_volumes_problem(parse_compose_text(sample)), problems)
 
@@ -1026,8 +1250,9 @@ class FiringControls(unittest.TestCase):
             '      - breaker_releases:/srv/breaker/releases:bogus\n')
         problems = self._compose_problems(sample)
         message = _bind_mount_problem(parse_compose_text(sample))
-        self.assertEqual(message, 'exactly one host bind mount is allowed '
-                         '(the service key file); found 2')
+        self.assertEqual(message, 'the only host bind mounts are the service key '
+                         'file, once in sync-api and once in whisper-server; found '
+                         'sync-api, whisper-server, web-fe')
         self.assertIn(message, problems)
 
     def test_an_undeclared_name_in_a_three_part_entry_counts_as_a_bind(self):
@@ -1036,9 +1261,54 @@ class FiringControls(unittest.TestCase):
             '      - breaker_other:/srv/breaker/releases:ro\n')
         problems = self._compose_problems(sample)
         message = _bind_mount_problem(parse_compose_text(sample))
-        self.assertEqual(message, 'exactly one host bind mount is allowed '
-                         '(the service key file); found 2')
+        self.assertEqual(message, 'the only host bind mounts are the service key '
+                         'file, once in sync-api and once in whisper-server; found '
+                         'sync-api, whisper-server, web-fe')
         self.assertIn(message, problems)
+
+    WHISPER_KEY_FILE_LINE = (
+        '      BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE: /run/breaker/keys/sync-api-service-key\n')
+    WHISPER_KEY_MOUNT_LINE = (
+        '      - breaker_whisper_data:/var/lib/breaker/whisper-server\n'
+        '      # The host file\'s rules are in .env.example above BREAKER_SYNC_API_SERVICE_KEY_HOST.\n'
+        '      - ${BREAKER_SYNC_API_SERVICE_KEY_HOST:?BREAKER_SYNC_API_SERVICE_KEY_HOST is required}'
+        ':/run/breaker/keys/sync-api-service-key:ro\n')
+
+    def test_a_whisper_key_value_fails_the_bind_mount_guard(self):
+        # whisper-server refuses both the value and the file: never both.
+        sample = self._mutate(
+            COMPOSE_REL, self.WHISPER_KEY_FILE_LINE,
+            self.WHISPER_KEY_FILE_LINE
+            + '      BREAKER_WHISPER_SYNC_API_SERVICE_KEY: '
+              '${BREAKER_WHISPER_SYNC_API_SERVICE_KEY:?BREAKER_WHISPER_SYNC_API_SERVICE_KEY is required}\n')
+        problems = self._compose_problems(sample)
+        message = _bind_mount_problem(parse_compose_text(sample))
+        self.assertIn(message, problems)
+        self.assertIn('refuses both', message)
+
+    def test_a_dropped_whisper_key_mount_fails_the_bind_mount_guard(self):
+        sample = self._mutate(COMPOSE_REL, self.WHISPER_KEY_MOUNT_LINE,
+                              '      - breaker_whisper_data:/var/lib/breaker/whisper-server\n')
+        problems = self._compose_problems(sample)
+        self.assertIn(_bind_mount_problem(parse_compose_text(sample)), problems)
+
+    def test_a_writable_whisper_key_mount_fails_the_bind_mount_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL, self.WHISPER_KEY_MOUNT_LINE,
+            self.WHISPER_KEY_MOUNT_LINE.replace('sync-api-service-key:ro', 'sync-api-service-key'))
+        problems = self._compose_problems(sample)
+        message = _bind_mount_problem(parse_compose_text(sample))
+        self.assertIn(message, problems)
+        self.assertIn('whisper-server', message)
+
+    def test_a_whisper_key_file_elsewhere_fails_the_bind_mount_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL, self.WHISPER_KEY_FILE_LINE,
+            '      BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE: /run/breaker/keys/other\n')
+        problems = self._compose_problems(sample)
+        message = _bind_mount_problem(parse_compose_text(sample))
+        self.assertIn(message, problems)
+        self.assertIn('whisper-server', message)
 
     def test_a_writable_bind_mount_fails_the_bind_mount_guard(self):
         sample = self._mutate(
@@ -1072,6 +1342,16 @@ class FiringControls(unittest.TestCase):
                               'BREAKER_IMAGE_TAG=\nBREAKER_UNREFERENCED=value\n')
         problems = self._env_problems(sample)
         self.assertIn(_env_example_problem(sample, read_text(COMPOSE_REL)), problems)
+
+    def test_a_script_only_name_in_compose_fails_the_env_example_guard(self):
+        compose = self._mutate(
+            COMPOSE_REL,
+            '      BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE: /run/breaker/keys/sync-api-service-key\n',
+            '      BREAKER_WHISPER_SYNC_API_SERVICE_KEY: '
+            '${BREAKER_WHISPER_SYNC_API_SERVICE_KEY:?BREAKER_WHISPER_SYNC_API_SERVICE_KEY is required}\n')
+        message = _env_example_problem(read_text(ENV_EXAMPLE_REL), compose)
+        self.assertIsNotNone(message)
+        self.assertIn('deploy scripts only', message)
 
     def test_an_angle_bracket_token_fails_the_env_example_guard(self):
         sample = self._mutate(ENV_EXAMPLE_REL, 'BREAKER_WHISPER_FORWARDER_URL=\n',

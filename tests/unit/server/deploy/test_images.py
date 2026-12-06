@@ -6,8 +6,9 @@ changed, and requires the guard's own message. The guards cover: pinned base
 tag, COPY only inside the service's own trees, non-root USER set after every
 root-requiring step, no secret-looking ENV/ARG default, no EXPOSE line in any
 recipe, exec-form ENTRYPOINT on the service launcher, the single-layer apt
-install, the data directory owned before the volume, the web-fe nginx package
-and foreground runtime, and the allowlist shape/coverage/width/equality of
+install, the data directory owned before the volume, the nginx package and
+foreground runtime of web-fe and the proxy (ADR-055), the copied assets made
+readable for the non-root account, and the allowlist shape/coverage/width/equality of
 Dockerfile.dockerignore (deny-first, allow-only, allow tree, no secret-looking
 allow, no whole-tree wildcard, the allow lines equal the COPY-derived set, and
 every COPY source reachable through the allow lines).
@@ -23,14 +24,19 @@ ROOT = os.path.normpath(os.path.join(
     '..', '..', '..', '..',
 ))
 
-SERVICES = ('sync-api', 'whisper-server', 'web-fe')
+SERVICES = ('sync-api', 'whisper-server', 'web-fe', 'proxy')
 JVM_SERVICES = ('sync-api', 'whisper-server')
+# The two nginx images: web-fe serves the site, the proxy is the one published
+# port (ADR-055). The proxy also needs curl for its compose health check.
+NGINX_SERVICES = ('web-fe', 'proxy')
+CURL_SERVICES = JVM_SERVICES + ('proxy',)
 
 # The module directory of each service, and the recipe assets that belong to it.
 MODULE_DIR = {
     'sync-api': 'server/modules/sync-api/',
     'whisper-server': 'server/modules/whisper-server/',
     'web-fe': 'server/modules/web-fe/',
+    'proxy': 'server/modules/deploy/images/proxy/',
 }
 OWNED_ROOTS = {
     'sync-api': ('server/modules/sync-api/',),
@@ -38,12 +44,14 @@ OWNED_ROOTS = {
     'web-fe': ('server/modules/web-fe/src/main/resources/web/',
                'server/modules/web-fe/build/web/js/vendor/',
                'server/modules/deploy/images/web-fe/'),
+    'proxy': ('server/modules/deploy/images/proxy/',),
 }
 
 BASE_TAG = {
     'sync-api': 'eclipse-temurin:25-jre',
     'whisper-server': 'eclipse-temurin:25-jre',
     'web-fe': 'debian:trixie-slim',
+    'proxy': 'debian:trixie-slim',
 }
 
 # The one named shared file web-fe serves, and the exact allow line that names
@@ -79,6 +87,23 @@ WEB_FE_READABLE_ASSETS = (
     '/etc/nginx/nginx.conf.template',
     '/usr/local/bin/docker-entrypoint.sh',
 )
+# The proxy keeps its three config assets in one folder the non-root account
+# must read, and its entrypoint it must run.
+PROXY_ASSET_DIR = '/etc/nginx/breaker'
+PROXY_ASSETS = (
+    'server/modules/deploy/images/proxy/nginx.conf.template',
+    'server/modules/deploy/images/proxy/training-on.conf.template',
+    'server/modules/deploy/images/proxy/training-off.conf',
+    'server/modules/deploy/images/proxy/docker-entrypoint.sh',
+)
+NGINX_TEMPLATE_SOURCE = {
+    'web-fe': 'server/modules/deploy/images/web-fe/nginx.conf.template',
+    'proxy': 'server/modules/deploy/images/proxy/nginx.conf.template',
+}
+NGINX_ENTRY_SOURCE = {
+    'web-fe': 'server/modules/deploy/images/web-fe/docker-entrypoint.sh',
+    'proxy': 'server/modules/deploy/images/proxy/docker-entrypoint.sh',
+}
 
 SECRET_NAME_RE = re.compile(r'(?i)(KEY|TOKEN|PASSWORD|SECRET)')
 SECRET_BASENAME_RE = re.compile(r'(?i)^(\.env|.*\.(key|jks|p12|pem|keystore))$')
@@ -215,14 +240,14 @@ def _entry_problem(service, text):
                     "launcher %s" % (service, target))
     else:
         if not (line.startswith('[') and '/docker-entrypoint.sh"' in line):
-            return ("web-fe: ENTRYPOINT must be exec form on "
-                    "/usr/local/bin/docker-entrypoint.sh")
+            return ("%s: ENTRYPOINT must be exec form on "
+                    "/usr/local/bin/docker-entrypoint.sh" % service)
     return None
 
 
 def _apt_curl_problem(service, text):
     """G7: curl installed and the apt lists removed in the same RUN layer."""
-    if service not in JVM_SERVICES:
+    if service not in CURL_SERVICES:
         return None
     ok = any(('apt-get install' in block and 'curl' in block
               and 'rm -rf /var/lib/apt/lists/*' in block)
@@ -248,41 +273,58 @@ def _data_dir_problem(service, text):
 
 
 def _nginx_package_problem(service, text):
-    """G9: web-fe installs nginx-light from the Debian archive, one layer."""
-    if service != 'web-fe':
+    """G9: web-fe and the proxy install nginx-light from the Debian archive, one layer."""
+    if service not in NGINX_SERVICES:
         return None
     ok = any(('apt-get install' in block and 'nginx-light' in block
               and 'rm -rf /var/lib/apt/lists/*' in block)
              for block in run_blocks(text))
     if not ok:
-        return ("web-fe: nginx-light must be installed from the Debian archive "
-                "in the same layer as the apt cleanup")
+        return ("%s: nginx-light must be installed from the Debian archive "
+                "in the same layer as the apt cleanup" % service)
     return None
 
 
 def _nginx_runtime_problem(service, text):
-    """G10: web-fe renders the config at start and runs nginx in the foreground."""
-    if service != 'web-fe':
+    """G10: web-fe and the proxy render the config at start and run nginx in
+    the foreground."""
+    if service not in NGINX_SERVICES:
         return None
     foreground = re.search(
         r'(?m)^CMD[ \t]+\["nginx",[ \t]*"-c",[ \t]*"/var/lib/nginx/nginx\.conf",'
         r'[ \t]*"-g",[ \t]*"daemon off;"\]$', text)
     if not foreground:
-        return ("web-fe: nginx must run in the foreground from the rendered "
-                "config, as the non-root user")
-    if ('server/modules/deploy/images/web-fe/nginx.conf.template'
-            not in copy_sources(text)):
-        return ("web-fe: the site config template must be copied into the image")
-    if ('server/modules/deploy/images/web-fe/docker-entrypoint.sh'
-            not in copy_sources(text)):
-        return ("web-fe: the entrypoint that renders the config must be copied "
-                "into the image")
+        return ("%s: nginx must run in the foreground from the rendered "
+                "config, as the non-root user" % service)
+    if NGINX_TEMPLATE_SOURCE[service] not in copy_sources(text):
+        return ("%s: the config template must be copied into the image" % service)
+    if NGINX_ENTRY_SOURCE[service] not in copy_sources(text):
+        return ("%s: the entrypoint that renders the config must be copied "
+                "into the image" % service)
+    if service == 'proxy':
+        for asset in PROXY_ASSETS:
+            if asset not in copy_sources(text):
+                return "proxy: %s must be copied into the image" % asset
     return None
 
 
 def _web_fe_readable_problem(service, text):
-    """G21: web-fe makes the copied trees world-readable, so a restrictive host
-    umask cannot bake 0600 modes into the image the non-root account runs."""
+    """G21: web-fe and the proxy make the copied trees world-readable, so a
+    restrictive host umask cannot bake 0600 modes into the image the non-root
+    account runs."""
+    if service == 'proxy':
+        blocks = run_blocks(text)
+        if not any('chmod' in block and '-R' in block and 'a+rX' in block
+                   and PROXY_ASSET_DIR in block for block in blocks):
+            return ("proxy: the asset folder %s must be made world-readable with "
+                    "'chmod -R a+rX' (a restrictive host umask must not bake 0600 "
+                    "modes into the image)" % PROXY_ASSET_DIR)
+        if not any('chmod' in block and 'a+rx' in block
+                   and '/usr/local/bin/docker-entrypoint.sh' in block
+                   for block in blocks):
+            return ("proxy: /usr/local/bin/docker-entrypoint.sh must be made "
+                    "world-readable/executable with 'chmod a+rx'")
+        return None
     if service != 'web-fe':
         return None
     blocks = run_blocks(text)
@@ -531,7 +573,7 @@ def _recipe_files(service):
 
 class ImageRecipesTest(unittest.TestCase):
 
-    def test_exactly_the_three_runnable_recipes_exist(self):
+    def test_exactly_the_four_runnable_recipes_exist(self):
         problems = []
         for service in SERVICES:
             for rel in _recipe_files(service):
@@ -575,6 +617,9 @@ class DockerfilePins(unittest.TestCase):
     def test_web_fe_recipe_is_pinned(self):
         self._assert_clean('web-fe')
 
+    def test_proxy_recipe_is_pinned(self):
+        self._assert_clean('proxy')
+
 
 class IgnorePins(unittest.TestCase):
 
@@ -592,6 +637,9 @@ class IgnorePins(unittest.TestCase):
 
     def test_web_fe_allowlist_is_an_allowlist(self):
         self._assert_clean('web-fe')
+
+    def test_proxy_allowlist_is_an_allowlist(self):
+        self._assert_clean('proxy')
 
 
 class TemplatePins(unittest.TestCase):
@@ -632,6 +680,40 @@ class FiringControls(unittest.TestCase):
             'FROM eclipse-temurin:25-jre', 'FROM eclipse-temurin:latest')
         problems = self._dockerfile_problems('sync-api', sample)
         self.assertIn(_from_problem('sync-api', sample), problems)
+
+    def test_a_proxy_without_curl_fails_the_apt_curl_guard(self):
+        sample = self._mutate(
+            dockerfile_rel('proxy'),
+            'install -y --no-install-recommends nginx-light gettext-base curl',
+            'install -y --no-install-recommends nginx-light gettext-base')
+        problems = self._dockerfile_problems('proxy', sample)
+        self.assertIn(_apt_curl_problem('proxy', sample), problems)
+
+    def test_a_proxy_without_nginx_fails_the_nginx_package_guard(self):
+        sample = self._mutate(
+            dockerfile_rel('proxy'),
+            'install -y --no-install-recommends nginx-light gettext-base curl',
+            'install -y --no-install-recommends nginx-full gettext-base curl')
+        problems = self._dockerfile_problems('proxy', sample)
+        self.assertIn(_nginx_package_problem('proxy', sample), problems)
+
+    def test_a_proxy_dropped_training_asset_fails_the_nginx_runtime_guard(self):
+        sample = self._mutate(
+            dockerfile_rel('proxy'),
+            'COPY server/modules/deploy/images/proxy/training-off.conf /etc/nginx/breaker/training-off.conf\n',
+            '')
+        problems = self._dockerfile_problems('proxy', sample)
+        self.assertIn(_nginx_runtime_problem('proxy', sample), problems)
+
+    def test_a_proxy_dropped_asset_chmod_fails_the_readable_guard(self):
+        sample = self._mutate(dockerfile_rel('proxy'), 'chmod -R a+rX', 'chmod -R u+rX')
+        problems = self._dockerfile_problems('proxy', sample)
+        self.assertIn(_web_fe_readable_problem('proxy', sample), problems)
+
+    def test_a_proxy_root_user_fails_the_user_guard(self):
+        sample = self._mutate(dockerfile_rel('proxy'), 'USER breaker', 'USER root')
+        problems = self._dockerfile_problems('proxy', sample)
+        self.assertIn(_user_problem('proxy', sample), problems)
 
     def test_a_latest_debian_tag_fails_the_from_guard(self):
         sample = self._mutate(

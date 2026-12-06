@@ -326,7 +326,7 @@ class InstallTest(unittest.TestCase):
 
     def write_listeners(self, addr):
         rows = ["LISTEN 0 128 %s:%s *:*" % (addr, port)
-                for port in ("8081", "8083", "8084")]
+                for port in ("8080",)]
         self.listeners.write_text("\n".join(rows) + "\n", encoding="utf-8")
 
     def write_mounts(self, pairs=None, names=None):
@@ -361,11 +361,12 @@ class InstallTest(unittest.TestCase):
             "BREAKER_SYNC_API_ADDRESS": "10.20.30.11",
             "BREAKER_WHISPER_ADDRESS": "10.20.30.12",
             "BREAKER_WEB_FE_ADDRESS": "10.20.30.13",
-            "BREAKER_TRAINING_ADDRESS": "10.20.30.14",
+            "BREAKER_PROXY_ADDRESS": "10.20.30.15",
             "BREAKER_SYNC_API_PORT": "8081",
             "BREAKER_SYNC_API_INTERNAL_PORT": "8082",
             "BREAKER_WHISPER_PORT": "8083",
             "BREAKER_WEB_FE_PORT": "8084",
+            "BREAKER_PROXY_PORT": "8080",
             "BREAKER_WHISPER_FORWARDER_URL": FORWARDER_URL,
         })
         if host is None:
@@ -693,9 +694,10 @@ class InstallTest(unittest.TestCase):
         self.assertNotIn(FORWARDER_URL, out)
         # ruling 2(d): the bind address, the ports and the three health URLs
         # built from them MAY print.
-        for url in ("http://%s:8081/health" % BIND,
-                    "http://%s:8083/health" % BIND,
-                    "http://%s:8084/health" % BIND):
+        for url in ("http://%s:8080/health" % BIND,
+                    "http://%s:8080/health/sync-api" % BIND,
+                    "http://%s:8080/health/whisper-server" % BIND,
+                    "http://%s:8080/health/web-fe" % BIND):
             self.assertIn(url, r.stdout)
 
     # -- preflight part 2 -----------------------------------------------------
@@ -1310,9 +1312,10 @@ class InstallTest(unittest.TestCase):
         self.write_listeners("[fd00::5]")
         r = self.run_default()
         self.assertEqual(r.returncode, 0, r.stderr)
-        for port in ("8081", "8083", "8084"):
-            self.assertIn("http://[fd00::5]:%s/health" % port, r.stdout)
-        self.assertNotIn("http://fd00::5:8081/health", r.stdout)
+        for path in ("/health", "/health/sync-api", "/health/whisper-server",
+                     "/health/web-fe"):
+            self.assertIn("http://[fd00::5]:8080%s" % path, r.stdout)
+        self.assertNotIn("http://fd00::5:8080/health", r.stdout)
 
     # -- failures -------------------------------------------------------------
 
@@ -1362,7 +1365,7 @@ class InstallTest(unittest.TestCase):
                 self.staging / "server" / "modules" / "deploy" / "docker-compose.yml")],
             log)
         self.assertNotIn("down", log)
-        self.assertTrue(any("8083" in line for line in r.stderr.splitlines()))
+        self.assertTrue(any("8080" in line for line in r.stderr.splitlines()))
 
 
 if __name__ == "__main__":

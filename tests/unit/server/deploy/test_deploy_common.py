@@ -151,11 +151,12 @@ BASE_VALUES = {
     "BREAKER_SYNC_API_ADDRESS": "10.20.30.11",
     "BREAKER_WHISPER_ADDRESS": "10.20.30.12",
     "BREAKER_WEB_FE_ADDRESS": "10.20.30.13",
-    "BREAKER_TRAINING_ADDRESS": "10.20.30.14",
+    "BREAKER_PROXY_ADDRESS": "10.20.30.15",
     "BREAKER_SYNC_API_PORT": "8081",
     "BREAKER_SYNC_API_INTERNAL_PORT": "8082",
     "BREAKER_WHISPER_PORT": "8083",
     "BREAKER_WEB_FE_PORT": "8084",
+    "BREAKER_PROXY_PORT": "8080",
     "BREAKER_WHISPER_FORWARDER_URL": "http://10.20.30.12:9000",
     "BREAKER_WHISPER_SYNC_API_SERVICE_KEY": PLACEHOLDER,
     "BREAKER_SYNC_API_SERVICE_KEY_HOST": "/etc/breaker/sync-api-service-key",
@@ -334,38 +335,36 @@ class DeployCommonTest(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout, result.stderr),
                          (0, "\n", ""))
 
-    def test_deploy_health_urls_prints_three_lines_for_an_ipv4_bind(self):
-        result = self.drive("deploy_health_urls", "10.8.0.5", "8081", "8083", "8084")
+    @staticmethod
+    def _four(host):
+        return ("http://%s:8080/health\n"
+                "http://%s:8080/health/sync-api\n"
+                "http://%s:8080/health/whisper-server\n"
+                "http://%s:8080/health/web-fe\n" % (host, host, host, host))
+
+    def test_deploy_health_urls_prints_four_proxy_lines_for_an_ipv4_bind(self):
+        # One published port (ADR-055): the proxy's own /health, then each
+        # service's /health as the proxy forwards it.
+        result = self.drive("deploy_health_urls", "10.8.0.5", "8080")
         self.assertEqual((result.returncode, result.stdout, result.stderr),
-                         (0,
-                          "http://10.8.0.5:8081/health\n"
-                          "http://10.8.0.5:8083/health\n"
-                          "http://10.8.0.5:8084/health\n",
-                          ""))
+                         (0, self._four("10.8.0.5"), ""))
 
     def test_deploy_health_urls_brackets_an_ipv6_bind(self):
-        result = self.drive("deploy_health_urls", "fd00::5", "8081", "8083", "8084")
+        result = self.drive("deploy_health_urls", "fd00::5", "8080")
         self.assertEqual((result.returncode, result.stdout, result.stderr),
-                         (0,
-                          "http://[fd00::5]:8081/health\n"
-                          "http://[fd00::5]:8083/health\n"
-                          "http://[fd00::5]:8084/health\n",
-                          ""))
+                         (0, self._four("[fd00::5]"), ""))
 
     def test_deploy_health_urls_brackets_a_wildcard_bind(self):
-        result = self.drive("deploy_health_urls", "*", "8081", "8083", "8084")
+        result = self.drive("deploy_health_urls", "*", "8080")
         self.assertEqual((result.returncode, result.stdout, result.stderr),
-                         (0,
-                          "http://[*]:8081/health\n"
-                          "http://[*]:8083/health\n"
-                          "http://[*]:8084/health\n",
-                          ""))
+                         (0, self._four("[*]"), ""))
 
-    def test_deploy_health_urls_requires_four_arguments(self):
-        result = self.drive("deploy_health_urls", "10.8.0.5", "8081", "8083")
-        self.assertEqual(result.returncode, 2)
-        self.assertEqual(result.stdout, "")
-        self.assertIn("deploy_health_urls", result.stderr)
+    def test_deploy_health_urls_requires_two_arguments(self):
+        for args in (("10.8.0.5",), ("10.8.0.5", "8081", "8083", "8084")):
+            result = self.drive("deploy_health_urls", *args)
+            self.assertEqual(result.returncode, 2, args)
+            self.assertEqual(result.stdout, "")
+            self.assertIn("deploy_health_urls", result.stderr)
 
     # -- deploy_env_mode_ok -------------------------------------------------
 

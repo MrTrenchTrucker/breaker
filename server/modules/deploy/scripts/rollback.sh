@@ -35,7 +35,7 @@
 # POSIX sh, no bashisms. One line per step on stdout; never a secret VALUE
 # (any NAME containing KEY/TOKEN/PASSWORD/SECRET, or the key file content)
 # and never BREAKER_WHISPER_FORWARDER_URL, in stdout, stderr, argv or a log;
-# only a NAME or a verdict word. The bind address, the ports and the three
+# only a NAME or a verdict word. The bind address, the proxy port and the four
 # health URLs built from them MAY print. ASCII only.
 
 set -eu
@@ -362,21 +362,20 @@ fi
 
 # ---- 8. health ----------------------------------------------------------
 echo "rollback: health check"
-SYNC_PORT=$(deploy_env_value BREAKER_SYNC_API_PORT)
-WHISPER_PORT=$(deploy_env_value BREAKER_WHISPER_PORT)
-WEB_PORT=$(deploy_env_value BREAKER_WEB_FE_PORT)
+# One published port, the proxy's (ADR-055); every health URL goes through it.
+PROXY_PORT=$(deploy_env_value BREAKER_PROXY_PORT)
 BIND_ADDR=$(deploy_env_value BREAKER_BIND_ADDR)
-# The shared builder brackets an IPv6 or wildcard bind; its three lines are
+# The shared builder brackets an IPv6 or wildcard bind; its four lines are
 # the only URLs the health check sees. A URL is a caller-supplied literal with
 # no spaces, so the word split is exact.
 # shellcheck disable=SC2046
-if ! deploy_check_health $(deploy_health_urls "$BIND_ADDR" "$SYNC_PORT" "$WHISPER_PORT" "$WEB_PORT"); then
+if ! deploy_check_health $(deploy_health_urls "$BIND_ADDR" "$PROXY_PORT"); then
     deploy_fail "health check failed; the previous tag is left running" || exit 1
 fi
 
 # ---- 9. vpn-bind (fail closed) ------------------------------------------
 echo "rollback: verify the bind"
-PORTS="$SYNC_PORT,$WHISPER_PORT,$WEB_PORT"
+PORTS="$PROXY_PORT"
 if VPN_OUT=$("$DEPLOY_SCRIPTS_DIR/vpn-bind.sh" --vpn-addr "$BIND_ADDR" --ports "$PORTS"); then
     VPN_RC=0
 else
