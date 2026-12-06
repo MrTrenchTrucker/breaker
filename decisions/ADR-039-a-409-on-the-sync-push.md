@@ -3,6 +3,7 @@
 **Status:** accepted by the manager
 **Date:** 2026-11-07
 **Approved by:** the manager decided option 4; the project owner has not seen it
+**Update 2026-12-06:** proposed (see "Update: the trigger has fired" below); not accepted
 
 ## Context
 
@@ -74,6 +75,32 @@ context above shows it was wrong.
 No code changes. ADR-038's remaining-gap text, the sync card and the sync README say that a 409
 cannot occur today and point here. The queue behaviour for a 409 is unchanged and untested by
 design. The day a client calls the keys route, this ADR is revisited before that client ships.
+
+## Update: the trigger has fired (2026-12-06, status: proposed)
+
+The revisit trigger above has fired: the phone's password sign-in now uploads the account keys
+(`android/modules/auth-client` `AccountKeyFlow.settle`, which calls `/v1/auth/keys` on a keyless login;
+the app wires it through `wiring/AccountKeyPortsWiring.kt`). An account is at key_version 1 after its
+first phone sign-in. A debug build that pushed at key_version 0 was then answered 409 for every new
+row (the server's `respondLowerRefused`) and, with the 409 mapped to `FAILED`, stopped at the head row
+on every drain.
+
+Proposed change, built in the same pull request (issue #19):
+
+1. The app wires the `RecordKeys` port (the crypto module's `RecordKeysImpl`) whenever sync is on, so
+   every push is sealed at the account's key version and a lower-version 409 no longer happens in the
+   normal flow. A port with no keys stops the drain and sends nothing.
+2. The app's uploader reports a push's 409 as `PermanentRefusalException(409, "conflict")` instead of
+   `FAILED`. The sync module already treats a non-400/413 refusal as one failure that stops the drain
+   at its row, and with a port it remembers the refused key version (`RefusedKeyVersion`) so later
+   drains stop at once until the port reports another version. No row is parked, dropped or skipped
+   for a 409; options 1 and 2 stay unchosen. A delete answered 409 is still `FAILED`.
+3. Option 3 (re-encrypt) is built in the sync module as the own-record migration (`RecordMigration`):
+   rows stored below the current key version are re-sealed through the port and replaced at the same
+   client id. The port holds one key set, so a row at an older key version than the current one is
+   counted unconvertible and stays on the server.
+
+This update is proposed for the project owner; it does not change the accepted decision text above.
 
 ## Options
 

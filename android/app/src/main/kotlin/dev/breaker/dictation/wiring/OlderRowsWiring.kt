@@ -2,6 +2,7 @@ package dev.breaker.dictation.wiring
 
 import dev.breaker.dictation.auth.client.AddressedSession
 import dev.breaker.dictation.core.port.OlderHistory
+import dev.breaker.dictation.core.port.RecordKeys
 import dev.breaker.dictation.core.port.SyncService
 import dev.breaker.dictation.http.CallLimits
 import dev.breaker.dictation.http.HttpTransport
@@ -25,6 +26,9 @@ import dev.breaker.dictation.sync.OlderPullTransport
  * older read and no button). [offered] is true only when an addressed session exists, so available() is true exactly
  * when sync is allowed and a session exists.
  *
+ * [recordKeys] opens a row stored at key_version 1 or higher; with none such a row is left out and
+ * counted. The app hands the same port the sync queue gets (null unless sync is on).
+ *
  * [deleteRow] enqueues a delete through [syncService] and asks [worker] to drain; it answers true
  * only when both ran, false on any exception or missing service/worker.
  */
@@ -35,6 +39,7 @@ internal fun olderRowsTransport(
     syncService: SyncService,
     worker: dev.breaker.dictation.wiring.SyncWorker,
     transport: HttpTransport? = null,
+    recordKeys: RecordKeys? = null,
 ): OlderHistory? =
     if (!syncOn) null else OlderHistorySyncAdapter(
         transport = OlderRowsTransport(
@@ -42,6 +47,7 @@ internal fun olderRowsTransport(
             limits = CallLimits(10_000, 30_000, 5_242_880L),
             addressedSession = addressedSession,
         ),
+        recordKeys = recordKeys,
         deleteRow = { id ->
             syncService.enqueueDelete(id)
             worker.onSave()

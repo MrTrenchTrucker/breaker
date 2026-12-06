@@ -4,11 +4,11 @@
 
 Offline-first sync queue, idempotent push (F13, N12). Offline-first sync queue (F13). Every transcription syncs to the server when reachable - even local-only mode - with no data loss on offline dictation.
 
-**Build phase:** Phase 11, development only. Every push is built at `key_version` 0: the body is the R1 JSON object, base64 encoded, with no cryptography. The `key_version` 1 form, the `key_version` replace, the re-key and the pending-sealed fetch are not built. Needs first: `core` (on main) and the server's `sync-api`.
+**Build phase:** Phase 11 (development only), with the Phase 19 and 20 parts built: with the `RecordKeys` port every push is sealed at the account's key version (`key_version` 1 or higher), a pulled or older sealed row is opened through the port, the own-record migration re-seals rows below the current key version, and the pending-sealed fetch converts agent results. The app wires the port (the crypto module's `RecordKeysImpl` over the app's credential vault, `wiring/RecordKeysWiring.kt`) and the pending transport (`wiring/PendingSealedWiring.kt`) whenever sync is on, so a debug build syncs sealed rows only; built and unit-tested, not tried on a phone. Without a port (only in tests) a push is the R1 JSON object, base64 encoded, at `key_version` 0. Sync stays off in release builds (see Invariants). Needs first: `core` (on main) and the server's `sync-api`.
 
 ## Owns
 
-The offline-first sync queue on the phone, and the idempotent push (F13, N12) of its rows at `key_version` 0.
+The offline-first sync queue on the phone, and the idempotent push (F13, N12) of its rows, sealed through the `RecordKeys` port at the account's key version (`key_version` 0 only when no port is given).
 
 ## Public Interface
 
@@ -27,7 +27,7 @@ The offline-first sync queue on the phone, and the idempotent push (F13, N12) of
 **Queue:**
 - `enqueue` stores one row: the transcription id as `client_id`, the text, the source as its wire text (`local` or `server`), the model, the duration and `created_at` (epoch milliseconds, when the transcription was made). Audio is never queued.
 - `pushPending` asks the `ConnectivityProbe` first. When the server is reachable it sends the rows that were queued when the drain started, oldest first, by `seq`, and returns a `SyncReport`. A row queued during the drain waits for the next drain. Only one drain runs at a time.
-- Every push is `SyncBodyCodec.plainPush(clientId, body)` at `key_version` 0.
+- With no port every push is `SyncBodyCodec.plainPush(clientId, body)` at `key_version` 0; with the port (the app always gives one when sync is on) every push is sealed through it (see Public Interface).
 - Schema 5 + pending-save markers (C-F1): `SyncQueueSql.SCHEMA_VERSION` is `5` (was `4`); the `v4->v5` migration (`MIGRATE_V4_TO_V5`) is `CREATE TABLE IF NOT EXISTS pending_save`, so it cannot touch a queue row. The `pending_save` table is id-only: `client_id TEXT NOT NULL PRIMARY KEY`, `created_at INTEGER NOT NULL` (information only, the wall-clock when the marker was written) and `run_token INTEGER NOT NULL` (compared by equality by the walk, never text). `markPendingSave(clientId, runToken)` inserts if absent with `created_at = System.currentTimeMillis()` and returns true when added; `clearPendingSave(clientId)` removes the marker and returns true when removed; `pendingSaveIds(limit, after)` pages oldest first by client id, each marker carrying its run token, reads no text and changes nothing. All built and unit-tested, not tried on a phone.
 
 **Uploader:** the app supplies it. A class that implements `SyncUploader` also needs api-contracts on its own classpath (the app declares it when it wires). It sends the `SyncPush` to `POST /v1/sync` with the user's token and answers `CONFIRMED`, `UNREACHABLE` or `FAILED`, or throws `PermanentRefusalException` for a 400 or 413. This module has no HTTP client.
@@ -112,9 +112,9 @@ agents, not required: an outside contributor may write the code themselves
 
 ## Known Gotchas
 - The queue file holds the text in clear on the device. The manifest sets `android:allowBackup="false"` and the backup rules exclude every domain, so a backup does not restore the queue (ADR-028).
-- At `key_version` 0 the body is not encrypted, so the server can read the text. This is the development form. It is replaced when the `key_version` 1 form is built.
+- At `key_version` 0 the body is not encrypted, so the server can read the text. The app no longer sends it: it always wires the `RecordKeys` port when sync is on, and a port with no keys stops the drain rather than sending plain text. Rows that an earlier debug build pushed at 0 are re-sealed by the own-record migration after the next sign-in. The port holds one key set only, so a row stored at an older key version than the current one (after a future re-key) cannot be opened or re-sealed on the phone: it is counted unconvertible and stays on the server.
 - A row the drain skips repeats in `SyncReport.failed` on every drain that reaches it.
-- A 409 is not covered by ADR-038: it is `FAILED` and stops the drain at its row. It cannot occur today (no client calls the keys route, so no account is above key_version 0); ADR-039 holds the options for the day it can.
+- A 409 is not covered by ADR-038 and never parks a row. The phone login uploads the account keys (`auth-client` `AccountKeyFlow`), so an account is at key_version 1 after its first password sign-in and a push at another version is answered 409. The app's uploader reports the push's 409 as `PermanentRefusalException(409, "conflict")`, so with the port the drain stops and remembers the refused key version (`RefusedKeyVersion`) until the port reports another; without a port it is one failure that stops the drain at its row. A delete answered 409 is still `FAILED`. See ADR-039's update (proposed).
 - A parked row is not retried and does not go away by itself. A delete removes it (`remove` is not filtered); a retry action is a later feature.
 - The client id must be a lowercase canonical UUID. The app's id source (`UuidIdSource`) mints one. A transcription with any other id is skipped on every drain.
 - The Android SQLite adapter, `SqliteSyncQueueDatabase`, cannot run on a JVM. Its tests read its source text and check it against `SyncQueueSql`.
@@ -144,4 +144,5 @@ The walk result `SaveBackfillWalk` (`reQueued`, `markerFailures`, `deferred`, `c
 Sign-out clears the markers: sign-out calls `syncService.clearAll()`, which clears the queue and every `pending_save` row, plus `history.clearAllTombstones()`, so markers do not survive sign-out, built and unit-tested, not tried on a phone.
 
 ## Not Built Yet
-- Everything at `key_version` 1 or higher: the real port adapter in the app, the app's pending transport and the wiring flip (ADR-018, Phases 19 and 20). The own-record migration and re-key pass and the sync half of the pending-sealed conversion are built (see Public Interface).
+- Turning sync on in release builds: the Phase 19 gate (`docs/04-build-order.md`, "Gates and releases") is not passed and is the project owner's to sign off.
+- Keeping the previous key set on the phone, so rows at an older key version can still be opened or re-sealed after a re-key (a `CredentialVault` change).

@@ -38,6 +38,7 @@ import dev.breaker.dictation.wiring.DictationComponent
 import dev.breaker.dictation.wiring.FileSessionVault
 import dev.breaker.dictation.wiring.HandoffReturnFlow
 import dev.breaker.dictation.wiring.InlineBackground
+import dev.breaker.dictation.wiring.sealedSyncParts
 import dev.breaker.dictation.wiring.KeysClearingSessionVault
 import dev.breaker.dictation.wiring.LazyHistoryStore
 import dev.breaker.dictation.wiring.LevelSink
@@ -200,6 +201,9 @@ class BreakerCompositionRoot(
     private val credentialVault: CredentialVault by lazy {
         CredentialFileVault(credentialsFile(filesDir), AesSessionSeal(CREDENTIAL_VAULT_PURPOSE, keySupplier))
     }
+
+    /** Sealed sync (issue #19): the record keys port over [credentialVault] and the pending fetch; null parts unless [syncOn]. */
+    internal fun sealedSync(syncOn: Boolean) = sealedSyncParts(syncOn, { credentialVault }, serverUrl, addressedSession)
 
     /** The one session vault: the sealed session file, and a clear that also wipes the account keys. */
     private val sessionVault: SessionVault by lazy {
