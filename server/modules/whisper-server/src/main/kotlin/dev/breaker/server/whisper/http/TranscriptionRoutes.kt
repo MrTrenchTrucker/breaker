@@ -83,6 +83,7 @@ internal fun Route.transcriptionRoutes(
         }
         var readAudio: ByteArray? = null
         var tooLarge = false
+        var rawLanguage: String? = null
 
         try {
             val multipart = call.readMultipart()
@@ -96,7 +97,8 @@ internal fun Route.transcriptionRoutes(
                         // accept and ignore: the configured downstream model serves every job
                     }
                     part is PartData.FormItem && part.name == "language" -> {
-                        // accept and ignore (not stored yet)
+                        // The first language part counts; it is checked once the upload is read.
+                        if (rawLanguage == null) rawLanguage = part.value
                     }
                 }
                 part.release()
@@ -111,6 +113,7 @@ internal fun Route.transcriptionRoutes(
         // Read the collected fields once: the lambda above writes these vars, so they cannot be
         // smart-cast to non-null afterwards; the vals below can.
         val audio = readAudio
+        val language = parseLanguage(rawLanguage)
 
         when {
             tooLarge -> {
@@ -119,8 +122,12 @@ internal fun Route.transcriptionRoutes(
             audio == null || audio.isEmpty() -> {
                 respondError(call, HttpStatusCode.BadRequest, "the file part is required")
             }
+            language is LanguageChoice.Unusable -> {
+                respondError(call, HttpStatusCode.BadRequest, "the language is not usable")
+            }
             else -> {
-                val jobId = store.enqueue(account.accountId, audio)
+                val code = (language as? LanguageChoice.Code)?.code
+                val jobId = store.enqueue(account.accountId, audio, code)
                 wakeWorker()
                 call.respondText(
                     "{\"job_id\":\"$jobId\",\"status\":\"queued\"}",

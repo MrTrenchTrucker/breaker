@@ -240,7 +240,7 @@ internal class SqliteDatabaseTest : TempDatabaseTest() {
         val walPath: Path = first.file.resolveSibling(first.file.fileName.toString() + "-wal")
         assertFalse("whisper-server: precondition, a closed database leaves no -wal file", Files.exists(walPath))
 
-        val broken = Migration(2, listOf("THIS IS NOT SQL"))
+        val broken = Migration(Migrations.ALL.size + 1, listOf("THIS IS NOT SQL"))
         TestDatabases.expectFailure<MigrationException>("open with a failing step") {
             SqliteDatabase.open(first.file.toString(), Migrations.ALL + broken)
         }
@@ -249,6 +249,6 @@ internal class SqliteDatabaseTest : TempDatabaseTest() {
 
         val again = reopen(first)
         val version = inTransaction(again) { connection -> TestDatabases.userVersion(connection) }
-        assertEquals("whisper-server: the file must open again with the good steps", 1, version)
+        assertEquals("whisper-server: the file must open again with the good steps", Migrations.ALL.last().version, version)
     }
 }

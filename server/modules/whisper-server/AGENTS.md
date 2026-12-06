@@ -12,7 +12,7 @@ itself; it queues, shapes the contract, and proxies.
 
 **API (contract in `shared/api-contracts`):**
 - `POST /v1/audio/transcriptions` — multipart `file` (audio bytes; this module checks no format, the downstream service decides), optional `model` (ignored),
-  `language` → `202 { job_id, status: "queued" }`
+  optional `language` (forwarded; see HTTP front) → `202 { job_id, status: "queued" }`
 - `GET /v1/jobs/{job_id}?format=json|srt|vtt` → `{ status: queued|processing|done|failed, result:
   { text, segments[], language } | null }`, plus a `words[]` member in the result when word
   timestamps are on and the reply carried any. `format=srt` or `format=vtt` on a done job answers a
@@ -242,18 +242,33 @@ agents, not required: an outside contributor may write the code themselves
   `http/TranscriptionApi.kt` (`TranscriptionApi(store, wakeWorker).install(app)`), the module's
   public entry point. The runnable entry point ships here; the engine is CIO, and tests use
   `embeddedServer`.
-- `POST /v1/audio/transcriptions` takes a multipart `file` part (required); optional `model` and
-  `language` parts are accepted and ignored. It enqueues a job and answers
+- `POST /v1/audio/transcriptions` takes a multipart `file` part (required); an optional `model` part
+  is accepted and ignored, and an optional `language` part is checked and forwarded. It enqueues a job and answers
   `202 { job_id, status: "queued" }` (`job_id` a JSON string), then wakes the worker.
 - The upload cap is 25 MiB (`MAX_AUDIO_BYTES`), the OpenAI audio-transcriptions limit this
   OpenAI-shaped front follows. It is enforced while the part is read (a counted read plus Ktor's
   form-field limit), never by reading the whole body first; over the cap is `413`.
 - A missing or empty `file` part is `400`; a missing or blank `model` part is accepted and ignored.
+- **Language (built).** `http/LanguageField.kt` reads the first `language` part, trimmed: absent,
+  blank or `auto` (any case) means "let the service detect it"; a tag of 2 or 3 ASCII letters,
+  optionally followed by one subtag of 1 to 8 letters or digits (`en`, `yue`, `en-US`, `zh-Hant`), is
+  kept as its primary subtag in lower case (`en`, `yue`, `en`, `zh`); anything else answers `400`
+  `{"error":"the language is not usable"}` and enqueues nothing (checked after the `file` part, so a
+  missing file is still the first refusal). The code is stored with the job in `job_languages`
+  (schema version 2, `db/SchemaV2.kt`): a table of its own so the `jobs` columns keep their storage
+  order with the audio last, one row per job, 2 or 3 lower-case letters by a CHECK, removed with its
+  job by the foreign key and removed by the store as soon as the job is done or failed (it is only
+  needed for the forward, like the audio). The claim carries it (`ClaimedJob.language`), the worker
+  passes it on every attempt (`ForwardRequest.language`), and `HttpTranscriptionForwarder` adds a
+  `language` multipart part only when there is one; a request whose language is not 2 or 3 lower-case
+  letters is refused before any call, so no value can forge another part. A version 1 database is
+  upgraded in place; its queued jobs have no language. Tests: `TranscriptionLanguageRouteTest`,
+  `JobStoreLanguageTest`, `SchemaV2Test`, `QueueWorkerLanguageTest`, `LanguageMultipartTest`.
 - `GET /v1/jobs/{job_id}` answers `{ status, result }` for a known id and `404` for an unknown one;
   a `failed` job also carries the stored `error`. Results stay fetchable for the result window
   (see Result retention above).
 - **Honest limits of this slice:** the `model` part is optional and ignored (the forwarder sends the
-  configured downstream model for every job); the `language` part is not stored; the account of a job is the one the
+  configured downstream model for every job); the account of a job is the one the
   token check names (the owner constant `OWNER_ACCOUNT_ID` in `http/TranscriptionRoutes.kt` is declared but not used by the route logic); no audio-format check is done (the downstream service decides).
 - `json/Json.kt` holds the one shared `escapeJsonString`, used by both the forwarder and the HTTP
   layer so the two cannot disagree about escaping.
