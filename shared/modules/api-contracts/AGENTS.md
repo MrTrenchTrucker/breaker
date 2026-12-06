@@ -6,7 +6,7 @@ The OpenAPI 3 spec for the endpoint groups that exist today (jobs, auth, sync, a
 request/response types (ADR-017): the single contract both the Android client (`stt-server`) and the server
 (`whisper-server`) implement.
 
-**Build phase:** in parts, each before the phase that needs it. First the transcription-job contract (`POST /v1/audio/transcriptions`, `GET /v1/jobs/{job_id}`, `GET /health`), needed by `whisper-server` (Phase 4) and `stt-server` (Phase 5); auth and sync before Phase 11 (`auth-client`, `sync`, `sync-api`); updates with its phase (the manifest path is in the spec and served by sync-api) and training with its phase; the encryption fields with Phase 19, and the key_version 0 sync body codec with its test vectors now (ADR-006, amended 2026-10-21). **Shipped so far:** the job group (part 1), the auth group (part 2: register, salt, login, logout, keys, change-password, complete-reset and the sign-in hand-off), the sync group and the admin group (the transcription-service and test-service operations are still planned); the updates group has shipped since (the manifest path), and the remaining group, training, is a later part. Needs first: `shared`.
+**Build phase:** in parts, each before the phase that needs it. First the transcription-job contract (`POST /v1/audio/transcriptions`, `GET /v1/jobs/{job_id}`, `GET /health`), needed by `whisper-server` (Phase 4) and `stt-server` (Phase 5); auth and sync before Phase 11 (`auth-client`, `sync`, `sync-api`); updates with its phase (the manifest path is in the spec and served by sync-api) and training with its phase; the encryption fields with Phase 19, and the key_version 0 sync body codec with its test vectors now (ADR-006, amended 2026-10-21). **Shipped so far:** the job group (part 1), the auth group (part 2: register, salt, login, logout, keys, change-password, complete-reset and the sign-in hand-off), the sync group and the admin group (the transcription-service and test-service operations are still planned); the updates group has shipped since (the manifest path), and the training group is specified with its Kotlin types and tests (no server and no client call it yet). Needs first: `shared`.
 
 **Endpoints:**
 - `POST /v1/audio/transcriptions` — multipart form: `file`, `model`, `language`
@@ -368,6 +368,7 @@ code.
 
 ## Known Gotchas
 - Client and server use hand-written Kotlin types, not generated ones; `test_conformance.py` keeps them in line with this spec.
+- The servers do not use these types yet (ADR-017 says they compile against them): `sync-api` and `whisper-server` name the Gradle edge, but no file in their `src/main` imports `dev.breaker.shared.api`; they write their JSON by hand, so `test_conformance.py` does not cover the server side and the route tests are what keep it in line with this spec.
 - The Gradle boundary edge is LIVE: this module applies the Kotlin/JVM
   plugin and the artifact exists, and stt-server already names the edge —
   `implementation(project(":shared:modules:api-contracts"))` in
