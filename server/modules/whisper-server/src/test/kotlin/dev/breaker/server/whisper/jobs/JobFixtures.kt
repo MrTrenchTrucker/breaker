@@ -77,6 +77,15 @@ internal object JobFixtures {
         return claim
     }
 
+    /** Enqueues a job with [language] and claims it. Nothing may be processing when this is called. */
+    suspend fun claimedWithLanguage(store: JobStore, language: String, owner: Long = 1L): ClaimedJob {
+        val id = store.enqueue(owner, audio(owner.toInt()), language)
+        val claim: ClaimedJob? = store.claimNext()
+        assertNotNull("whisper-server: the fixture could not claim the job it just enqueued", claim)
+        assertEquals("whisper-server: the fixture claimed a different job than the one it enqueued", id, claim!!.job.id)
+        return claim
+    }
+
     /** Enqueues, claims and completes one job; returns its id. */
     suspend fun doneJob(store: JobStore, owner: Long = 1L, result: String = "result-text"): Long {
         val claim = claimed(store, owner)

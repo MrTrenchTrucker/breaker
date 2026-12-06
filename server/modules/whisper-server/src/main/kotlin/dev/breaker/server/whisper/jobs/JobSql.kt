@@ -10,6 +10,16 @@ internal object JobSql {
     const val INSERT =
         "INSERT INTO jobs (owner_account_id, status, attempts, created_at_ms, audio) VALUES (?, ?, 0, ?, ?)"
 
+    const val INSERT_LANGUAGE = "INSERT INTO job_languages (job_id, language) VALUES (?, ?)"
+
+    const val SELECT_LANGUAGE = "SELECT language FROM job_languages WHERE job_id = ?"
+
+    const val DELETE_LANGUAGE = "DELETE FROM job_languages WHERE job_id = ?"
+
+    // After a recovery failed the exhausted jobs: their languages are no longer needed.
+    const val DELETE_LANGUAGES_OF_FINISHED =
+        "DELETE FROM job_languages WHERE job_id IN (SELECT id FROM jobs WHERE status IN (?, ?))"
+
     const val SELECT_ANY_WITH_STATUS = "SELECT 1 FROM jobs WHERE status = ? LIMIT 1"
 
     const val SELECT_OLDEST_ID_WITH_STATUS = "SELECT id FROM jobs WHERE status = ? ORDER BY id LIMIT 1"

@@ -14,7 +14,8 @@ internal class SchemaV1Test : TempDatabaseTest() {
 
     @Before
     fun openDatabase() {
-        temp = openTemp()
+        // Only the version 1 step: this test pins that schema; SchemaV2Test pins the step after it.
+        temp = openTemp(listOf(SchemaV1.MIGRATION))
     }
 
     private fun insert(row: Map<String, Any?>) {
