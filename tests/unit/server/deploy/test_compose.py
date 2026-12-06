@@ -90,10 +90,6 @@ KEY_HOST_VAR = 'BREAKER_SYNC_API_SERVICE_KEY_HOST'
 WHISPER_KEY_FILE_VAR = 'BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE'
 WHISPER_KEY_VALUE_VAR = 'BREAKER_WHISPER_SYNC_API_SERVICE_KEY'
 KEY_MOUNT_SERVICES = ('sync-api', 'whisper-server')
-# A name the env example carries for the deploy scripts only: install writes the
-# key there and update/rollback compare the key file with it. The compose file
-# no longer interpolates it (no container receives the key as a value). It
-# leaves the example together with those script checks.
 # whisper-server's optional settings: written bare (a null value), so compose
 # passes each one only when the env file sets it.
 WHISPER_OPTIONAL_VARS = (
@@ -102,7 +98,6 @@ WHISPER_OPTIONAL_VARS = (
     'BREAKER_WHISPER_RESULT_TTL_S',
     'BREAKER_WHISPER_WORD_TIMESTAMPS',
 )
-SCRIPT_ONLY_ENV_NAMES = frozenset([WHISPER_KEY_VALUE_VAR])
 
 SECRET_NAME_RE = re.compile(r'(?i)(KEY|TOKEN|PASSWORD|SECRET)')
 INTERPOLATED_RE = re.compile(r'\$\{([A-Z][A-Z0-9_]*)(:[^}]*)?\}')
@@ -559,13 +554,9 @@ def _env_example_problem(text, compose_text):
             return ("the env example has no line for %s, which the compose file "
                     "interpolates" % name)
     for name in sorted(values):
-        if name not in referenced and name not in SCRIPT_ONLY_ENV_NAMES:
+        if name not in referenced:
             return ("the env example names %s, which the compose file never "
                     "interpolates" % name)
-    for name in sorted(SCRIPT_ONLY_ENV_NAMES):
-        if name in referenced:
-            return ("%s is for the deploy scripts only; the compose file must not "
-                    "interpolate it (no container receives the key as a value)" % name)
     for line in text.splitlines():
         stripped = line.strip()
         if stripped and not stripped.startswith('#') and ('<' in stripped or '>' in stripped):
@@ -1343,15 +1334,15 @@ class FiringControls(unittest.TestCase):
         problems = self._env_problems(sample)
         self.assertIn(_env_example_problem(sample, read_text(COMPOSE_REL)), problems)
 
-    def test_a_script_only_name_in_compose_fails_the_env_example_guard(self):
-        compose = self._mutate(
-            COMPOSE_REL,
-            '      BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE: /run/breaker/keys/sync-api-service-key\n',
-            '      BREAKER_WHISPER_SYNC_API_SERVICE_KEY: '
-            '${BREAKER_WHISPER_SYNC_API_SERVICE_KEY:?BREAKER_WHISPER_SYNC_API_SERVICE_KEY is required}\n')
-        message = _env_example_problem(read_text(ENV_EXAMPLE_REL), compose)
+    def test_a_whisper_key_value_line_fails_the_env_example_guard(self):
+        # The key lives only in the host file; the deploy scripts remove a
+        # leftover value line (deploy_whisper_key_line), so the example has none.
+        sample = self._mutate(ENV_EXAMPLE_REL, 'BREAKER_IMAGE_TAG=\n',
+                              'BREAKER_IMAGE_TAG=\n%s=\n' % WHISPER_KEY_VALUE_VAR)
+        message = _env_example_problem(sample, read_text(COMPOSE_REL))
         self.assertIsNotNone(message)
-        self.assertIn('deploy scripts only', message)
+        self.assertIn('names %s, which the compose file never interpolates'
+                      % WHISPER_KEY_VALUE_VAR, message)
 
     def test_an_angle_bracket_token_fails_the_env_example_guard(self):
         sample = self._mutate(ENV_EXAMPLE_REL, 'BREAKER_WHISPER_FORWARDER_URL=\n',
@@ -1360,10 +1351,12 @@ class FiringControls(unittest.TestCase):
         self.assertIn(_env_example_problem(sample, read_text(COMPOSE_REL)), problems)
 
     def test_a_secret_literal_in_the_env_example_fails_the_env_example_guard(self):
-        sample = self._mutate(ENV_EXAMPLE_REL, 'BREAKER_WHISPER_SYNC_API_SERVICE_KEY=\n',
-                              'BREAKER_WHISPER_SYNC_API_SERVICE_KEY=change-me\n')
+        sample = self._mutate(ENV_EXAMPLE_REL, 'BREAKER_SYNC_API_SERVICE_KEY_HOST=\n',
+                              'BREAKER_SYNC_API_SERVICE_KEY_HOST=change-me\n')
         problems = self._env_problems(sample)
-        self.assertIn(_env_example_problem(sample, read_text(COMPOSE_REL)), problems)
+        message = _env_example_problem(sample, read_text(COMPOSE_REL))
+        self.assertIn(message, problems)
+        self.assertIn('secret-looking name', message)
 
     def test_a_real_looking_address_fails_the_env_example_guard(self):
         sample = self._mutate(ENV_EXAMPLE_REL, 'BREAKER_SYNC_API_ADDRESS=10.20.30.11',

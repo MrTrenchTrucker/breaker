@@ -245,7 +245,6 @@ BASE_VALUES = {
     "BREAKER_WEB_FE_PORT": "8084",
     "BREAKER_PROXY_PORT": "8080",
     "BREAKER_WHISPER_FORWARDER_URL": FORWARDER_URL,
-    "BREAKER_WHISPER_SYNC_API_SERVICE_KEY": KEY,
 }
 
 
@@ -347,7 +346,10 @@ class RollbackTest(unittest.TestCase):
         self.key_file.write_text(content + "\n", encoding="utf-8")
         os.chmod(str(self.key_file), mode)
 
-    def write_env(self, overrides=None, mode=0o600):
+    def write_env(self, overrides=None, mode=0o600, whisper=None):
+        """The env file from the real example's names. The whisper key value
+        line, which the real example no longer lists, is added only when
+        `whisper` is passed (an older install's env file)."""
         values = dict(BASE_VALUES)
         values["BREAKER_SYNC_API_SERVICE_KEY_HOST"] = str(self.key_file)
         values.update(overrides or {})
@@ -360,6 +362,8 @@ class RollbackTest(unittest.TestCase):
         for name in ("BREAKER_SYNC_API_DB", "BREAKER_WHISPER_DB"):
             if name in values:
                 lines.append("%s=%s" % (name, values[name]))
+        if whisper is not None:
+            lines.append("BREAKER_WHISPER_SYNC_API_SERVICE_KEY=%s" % whisper)
         self.env_file.write_text("".join(line + "\n" for line in lines),
                                  encoding="utf-8")
         os.chmod(str(self.env_file), mode)
@@ -602,9 +606,13 @@ class RollbackTest(unittest.TestCase):
         self.assertNotIn("up -d", self.log_text())
 
     def test_a_key_file_that_does_not_match_the_env_value_exits_one_and_is_unchanged(self):
+        # An older release reads the key from the env file: a key file that
+        # differs from that line is refused.
+        self._use_env_layout()
+        self.write_env(whisper=KEY)
         self.write_key(content="a-different-key-value")
         before = self.key_file.read_bytes()
-        r = self.run_ok()
+        r = self.run_ok(use_compose=False)
         self.assertEqual(r.returncode, 1, r.stderr)
         self.assertIn("BREAKER_WHISPER_SYNC_API_SERVICE_KEY", r.stderr)
         self.assertEqual(self.key_file.read_bytes(), before)
@@ -1123,14 +1131,16 @@ class RollbackTest(unittest.TestCase):
     WHISPER = "BREAKER_WHISPER_SYNC_API_SERVICE_KEY"
 
     def _use_file_layout(self):
-        """Make the pulled release one whose whisper-server reads the key
-        FILE: its compose file and example no longer name the whisper key."""
-        for name, keep in (("default-compose.yml", lambda l: "${%s:?" % self.WHISPER not in l),
-                           ("default-env-example", lambda l: not l.startswith(self.WHISPER + "="))):
-            path = self.bin / name
-            text = "".join(line for line in path.read_text(encoding="utf-8").splitlines(True)
-                           if keep(line))
-            path.write_text(text, encoding="utf-8")
+        """The pulled release reads the key FILE. That is the real compose
+        file and example, which setUp already copies; this checks it."""
+        example = (self.bin / "default-env-example").read_text(encoding="utf-8")
+        self.assertNotIn(self.WHISPER + "=", example)
+
+    def _use_env_layout(self):
+        """Make the pulled release an older one that reads the whisper key
+        from the env file: its example lists the value line again."""
+        with (self.bin / "default-env-example").open("a", encoding="utf-8") as handle:
+            handle.write("%s=\n" % self.WHISPER)
 
     def _append_env(self, *pairs):
         with self.env_file.open("a", encoding="utf-8") as handle:
@@ -1164,6 +1174,7 @@ class RollbackTest(unittest.TestCase):
 
     def test_a_release_that_reads_the_key_file_removes_the_key_from_the_env_file(self):
         self._use_file_layout()
+        self.write_env(whisper=KEY)
         r = self.run_ok(use_compose=False)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn(self.WHISPER + "=", self._env_text())
@@ -1173,7 +1184,7 @@ class RollbackTest(unittest.TestCase):
 
     def test_a_stale_key_line_never_blocks_a_release_that_reads_the_key_file(self):
         self._use_file_layout()
-        self.write_env(overrides={self.WHISPER: "B" * 43})
+        self.write_env(whisper="B" * 43)
         r = self.run_ok(use_compose=False)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn(self.WHISPER + "=", self._env_text())
@@ -1181,7 +1192,8 @@ class RollbackTest(unittest.TestCase):
     def test_a_release_that_reads_the_env_file_gets_an_empty_line_filled(self):
         # Moving back to an older release (its compose file still names the
         # whisper key) after the line was removed: it is filled from the file.
-        self.write_env(overrides={self.WHISPER: ""})
+        self._use_env_layout()
+        self.write_env(whisper="")
         r = self.run_ok(use_compose=False)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("%s=%s\n" % (self.WHISPER, KEY), self._env_text())
@@ -1189,7 +1201,8 @@ class RollbackTest(unittest.TestCase):
         self.assertNotIn(KEY, r.stdout + r.stderr)
 
     def test_a_differing_key_line_still_refuses_for_a_release_that_reads_it(self):
-        self.write_env(overrides={self.WHISPER: "B" * 43})
+        self._use_env_layout()
+        self.write_env(whisper="B" * 43)
         before = self._env_text()
         r = self.run_ok(use_compose=False)
         self.assertEqual(r.returncode, 1)

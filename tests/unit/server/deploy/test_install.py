@@ -302,7 +302,7 @@ class InstallTest(unittest.TestCase):
         self.key_file.parent.mkdir(parents=True, exist_ok=True)
         self.key_file.write_text(FAKE_KEY + "\n", encoding="utf-8")
         os.chmod(str(self.key_file), 0o600)
-        self.write_env(whisper=FAKE_KEY)
+        self.write_env()
 
         self.env = dict(os.environ)
         self.env.update({
@@ -351,8 +351,11 @@ class InstallTest(unittest.TestCase):
         return env_value(path, name)
 
     def write_env(self, path=None, overrides=None, mode=0o600, host=None, whisper=None):
-        """Write an env file; the two secret lines keep their current values
-        unless they are passed explicitly (pass "" to blank one)."""
+        """Write an env file from the real example's names. The key host line
+        keeps its current value unless passed (pass "" to blank it). The whisper
+        key value line, which the real example no longer lists, is written only
+        when the current file has it or `whisper` is passed (an older release's
+        env file; see _use_env_layout)."""
         path = self.env_file if path is None else path
         values = {name: PLACEHOLDER for name in env_example_names()}
         values.update({
@@ -373,14 +376,18 @@ class InstallTest(unittest.TestCase):
         if host is None:
             host = self._current_value(path, "BREAKER_SYNC_API_SERVICE_KEY_HOST",
                                        str(self.key_file))
-        if whisper is None:
-            whisper = self._current_value(path, "BREAKER_WHISPER_SYNC_API_SERVICE_KEY",
-                                          FAKE_KEY)
+        whisper_name = "BREAKER_WHISPER_SYNC_API_SERVICE_KEY"
+        if whisper is None and path.exists() and any(
+                line.startswith(whisper_name + "=")
+                for line in path.read_text(encoding="utf-8").splitlines()):
+            whisper = env_value(path, whisper_name)
         values["BREAKER_SYNC_API_SERVICE_KEY_HOST"] = host
-        values["BREAKER_WHISPER_SYNC_API_SERVICE_KEY"] = whisper
         values.update(overrides or {})
-        path.write_text("".join("%s=%s\n" % (name, values.get(name, PLACEHOLDER))
-                                for name in env_example_names()), encoding="utf-8")
+        lines = ["%s=%s\n" % (name, values.get(name, PLACEHOLDER))
+                 for name in env_example_names()]
+        if whisper is not None:
+            lines.append("%s=%s\n" % (whisper_name, whisper))
+        path.write_text("".join(lines), encoding="utf-8")
         os.chmod(str(path), mode)
 
     def run_install(self, args=None, extra=None):
@@ -671,8 +678,9 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(created, example)
         self.assertEqual(env_value(self.env_file, "BREAKER_SYNC_API_SERVICE_KEY_HOST"),
                          str(self.default_key))
-        self.assertEqual(env_value(self.env_file, "BREAKER_WHISPER_SYNC_API_SERVICE_KEY"),
-                         FAKE_KEY)
+        # the real release reads the key file: no whisper key value line
+        self.assertNotIn("BREAKER_WHISPER_SYNC_API_SERVICE_KEY=",
+                         self.env_file.read_text(encoding="utf-8"))
 
     def test_env_present_but_not_0600_exits_1(self):
         os.chmod(str(self.env_file), 0o644)
@@ -822,6 +830,7 @@ class InstallTest(unittest.TestCase):
     # -- the service key ------------------------------------------------------
 
     def test_key_absent_is_created_and_written_to_the_whisper_line(self):
+        self._use_env_layout()
         self.key_file.unlink()
         self.write_env(whisper="")
         r = self.run_default()
@@ -867,6 +876,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.env_file.read_text(encoding="utf-8"), before_env)
 
     def test_key_mismatch_changes_nothing(self):
+        self._use_env_layout()
         self.write_env(whisper="B" * 43)
         before_key = self.key_file.read_text(encoding="utf-8")
         before_env = self.env_file.read_text(encoding="utf-8")
@@ -938,6 +948,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self._key_temp_files(), [])
 
     def test_empty_env_whisper_line_is_filled_from_the_key_file(self):
+        self._use_env_layout()
         self.write_env(whisper="")
         r = self.run_default()
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -945,6 +956,7 @@ class InstallTest(unittest.TestCase):
                          FAKE_KEY)
 
     def test_a_differing_non_empty_env_whisper_still_refuses(self):
+        self._use_env_layout()
         self.write_env(whisper="B" * 43)
         before_env = self.env_file.read_text(encoding="utf-8")
         r = self.run_default()
@@ -953,6 +965,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.env_file.read_text(encoding="utf-8"), before_env)
 
     def test_non_root_chown_failure_writes_the_env_line_before_exiting(self):
+        self._use_env_layout()
         self.key_file.unlink()
         self.write_env(whisper="")
         first = self.run_default(extra={"STUB_CHOWN_RC": "1"})
@@ -1377,15 +1390,17 @@ class InstallTest(unittest.TestCase):
         return self.fixture / "server" / "modules" / "deploy"
 
     def _use_file_layout(self):
-        """Make the pulled release one whose whisper-server reads the key
-        FILE: its compose file and example no longer name the whisper key."""
-        deploy = self._fixture_deploy()
-        for name, keep in (("docker-compose.yml", lambda l: "${%s:?" % self.WHISPER not in l),
-                           (".env.example", lambda l: not l.startswith(self.WHISPER + "="))):
-            path = deploy / name
-            text = "".join(line for line in path.read_text(encoding="utf-8").splitlines(True)
-                           if keep(line))
-            path.write_text(text, encoding="utf-8")
+        """The pulled release reads the key FILE. That is the real compose
+        file and example, which the fixture already copies; this checks it."""
+        example = (self._fixture_deploy() / ".env.example").read_text(encoding="utf-8")
+        self.assertNotIn(self.WHISPER + "=", example)
+
+    def _use_env_layout(self):
+        """Make the pulled release an older one that reads the whisper key
+        from the env file: its example lists the value line again."""
+        path = self._fixture_deploy() / ".env.example"
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write("%s=\n" % self.WHISPER)
 
     def _append_env(self, *pairs):
         with self.env_file.open("a", encoding="utf-8") as handle:
@@ -1426,6 +1441,7 @@ class InstallTest(unittest.TestCase):
 
     def test_a_release_that_reads_the_key_file_removes_the_key_from_the_env_file(self):
         self._use_file_layout()
+        self.write_env(whisper=FAKE_KEY)
         r = self.run_default()
         self.assertEqual(r.returncode, 0, r.stderr)
         text = self.env_file.read_text(encoding="utf-8")

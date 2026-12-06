@@ -158,7 +158,6 @@ BASE_VALUES = {
     "BREAKER_WEB_FE_PORT": "8084",
     "BREAKER_PROXY_PORT": "8080",
     "BREAKER_WHISPER_FORWARDER_URL": "http://10.20.30.12:9000",
-    "BREAKER_WHISPER_SYNC_API_SERVICE_KEY": PLACEHOLDER,
     "BREAKER_SYNC_API_SERVICE_KEY_HOST": "/etc/breaker/sync-api-service-key",
 }
 
@@ -1144,13 +1143,23 @@ class DeployCommonTest(unittest.TestCase):
         return key
 
     def _file_layout_compose(self):
-        """The real compose file and example without the whisper key name:
-        the layout whose whisper-server reads the key file."""
-        compose = [line for line in COMPOSE.read_text(encoding="utf-8").splitlines(True)
-                   if "${%s:?" % self.WHISPER not in line]
-        example = [line for line in ENV_EXAMPLE.read_text(encoding="utf-8").splitlines(True)
-                   if not line.startswith(self.WHISPER + "=")]
-        return self._module("".join(compose), "".join(example))
+        """The real compose file and example: whisper-server reads the key
+        file, and neither file names the whisper key value."""
+        return self._module(COMPOSE.read_text(encoding="utf-8"),
+                            ENV_EXAMPLE.read_text(encoding="utf-8"))
+
+    def _env_layout_compose(self):
+        """An older release: its env example still lists the whisper key
+        value line, so the release reads the key from the env file."""
+        example = ENV_EXAMPLE.read_text(encoding="utf-8") + "%s=\n" % self.WHISPER
+        return self._module(COMPOSE.read_text(encoding="utf-8"), example)
+
+    def _write_env_with_key(self, value, mode=0o600):
+        """The env file from the real example, plus the whisper key value line."""
+        self.write_env(self.env_file, mode=mode)
+        with open(self.env_file, "a", encoding="utf-8") as handle:
+            handle.write("%s=%s\n" % (self.WHISPER, value))
+        os.chmod(str(self.env_file), mode)
 
     def _key_line(self, *args, compose=None):
         extra = {"COMPOSE_FILE": str(compose)} if compose is not None else None
@@ -1159,10 +1168,17 @@ class DeployCommonTest(unittest.TestCase):
     def _env_text(self):
         return self.env_file.read_text(encoding="utf-8")
 
+    def test_the_real_release_reads_the_key_file(self):
+        # The control for every env-layout test below: the real example no
+        # longer lists the value line, so the default compose is the file layout.
+        self.assertNotIn(self.WHISPER + "=", ENV_EXAMPLE.read_text(encoding="utf-8"))
+        self.assertIn(self.WHISPER + "=", self._env_layout_compose().parent.joinpath(
+            ".env.example").read_text(encoding="utf-8"))
+
     def test_key_line_is_filled_for_a_release_that_reads_the_env_file(self):
         key = self._key_file()
-        self.write_env(self.env_file, overrides={self.WHISPER: ""})
-        result = self._key_line(str(key))
+        self._write_env_with_key("")
+        result = self._key_line(str(key), compose=self._env_layout_compose())
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("%s=%s\n" % (self.WHISPER, self.KEY_VALUE), self._env_text())
         self.assertEqual(self._env_text().count(self.WHISPER + "="), 1)
@@ -1173,45 +1189,42 @@ class DeployCommonTest(unittest.TestCase):
     def test_key_line_is_appended_when_the_line_is_missing(self):
         key = self._key_file()
         self.write_env(self.env_file)
-        text = "".join(line for line in self._env_text().splitlines(True)
-                       if not line.startswith(self.WHISPER + "="))
-        self.env_file.write_text(text, encoding="utf-8")
-        result = self._key_line(str(key))
+        self.assertNotIn(self.WHISPER + "=", self._env_text())
+        result = self._key_line(str(key), compose=self._env_layout_compose())
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(self._env_text().endswith("%s=%s\n" % (self.WHISPER, self.KEY_VALUE)))
 
     def test_key_line_equal_to_the_file_is_left_alone(self):
         key = self._key_file()
-        self.write_env(self.env_file, overrides={self.WHISPER: self.KEY_VALUE})
+        self._write_env_with_key(self.KEY_VALUE)
         before = self._env_text()
-        result = self._key_line(str(key))
+        result = self._key_line(str(key), compose=self._env_layout_compose())
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
         self.assertEqual(self._env_text(), before)
 
     def test_key_line_that_differs_from_the_file_is_refused(self):
         key = self._key_file()
-        self.write_env(self.env_file, overrides={self.WHISPER: "B" * 43})
+        self._write_env_with_key("B" * 43)
         before = self._env_text()
-        result = self._key_line(str(key))
+        result = self._key_line(str(key), compose=self._env_layout_compose())
         self.assertEqual(result.returncode, 1)
         self.assertIn("does not match %s" % self.WHISPER, result.stderr)
         self.assertNotIn(self.KEY_VALUE, result.stderr)
         self.assertEqual(self._env_text(), before)
 
     def test_key_line_fill_needs_the_key_file(self):
-        self.write_env(self.env_file, overrides={self.WHISPER: ""})
+        self._write_env_with_key("")
         before = self._env_text()
-        result = self._key_line(str(self.tmp / "absent-key"))
+        result = self._key_line(str(self.tmp / "absent-key"), compose=self._env_layout_compose())
         self.assertEqual(result.returncode, 1)
         self.assertIn("BREAKER_SYNC_API_SERVICE_KEY_HOST is missing", result.stderr)
         self.assertEqual(self._env_text(), before)
 
     def test_key_line_is_removed_for_a_release_that_reads_the_key_file(self):
         key = self._key_file()
-        compose = self._file_layout_compose()
-        self.write_env(self.env_file, overrides={self.WHISPER: self.KEY_VALUE})
+        self._write_env_with_key(self.KEY_VALUE)
         before = self._env_text().splitlines(True)
-        result = self._key_line(str(key), compose=compose)
+        result = self._key_line(str(key))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn(self.WHISPER + "=", self._env_text())
         self.assertNotIn(self.KEY_VALUE, self._env_text())
@@ -1224,28 +1237,25 @@ class DeployCommonTest(unittest.TestCase):
     def test_key_line_removal_ignores_a_differing_value(self):
         # A stale value is removed, not refused: the release never reads it.
         key = self._key_file()
-        compose = self._file_layout_compose()
-        self.write_env(self.env_file, overrides={self.WHISPER: "B" * 43})
-        result = self._key_line(str(key), compose=compose)
+        self._write_env_with_key("B" * 43)
+        result = self._key_line(str(key), compose=self._file_layout_compose())
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn(self.WHISPER + "=", self._env_text())
 
     def test_key_line_absent_in_the_file_layout_changes_nothing(self):
         key = self._key_file()
-        compose = self._file_layout_compose()
         self.write_env(self.env_file)
-        text = "".join(line for line in self._env_text().splitlines(True)
-                       if not line.startswith(self.WHISPER + "="))
-        self.env_file.write_text(text, encoding="utf-8")
-        result = self._key_line(str(key), compose=compose)
+        text = self._env_text()
+        self.assertNotIn(self.WHISPER + "=", text)
+        result = self._key_line(str(key))
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
         self.assertEqual(self._env_text(), text)
 
     def test_key_line_leaves_an_env_file_that_is_not_0600_to_preflight(self):
         key = self._key_file()
-        self.write_env(self.env_file, overrides={self.WHISPER: ""}, mode=0o644)
+        self._write_env_with_key("", mode=0o644)
         before = self._env_text()
-        result = self._key_line(str(key))
+        result = self._key_line(str(key), compose=self._env_layout_compose())
         self.assertEqual((result.returncode, result.stdout), (0, ""))
         self.assertEqual(self._env_text(), before)
 
