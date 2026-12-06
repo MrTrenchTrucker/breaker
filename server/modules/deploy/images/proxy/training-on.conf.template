@@ -1,0 +1,8 @@
+# /v1/training/ when the training overlay runs: forwarded to training. Rendered
+# by docker-entrypoint.sh from BREAKER_PROXY_TRAINING_UPSTREAM (an IPv4 address
+# and a port). A training container that is down answers 503 in JSON, the same
+# as when the overlay is off.
+# Training samples are audio clips; the service enforces its own limit.
+client_max_body_size 26m;
+proxy_pass http://${BREAKER_PROXY_TRAINING_UPSTREAM};
+error_page 502 504 = @training_down;

@@ -24,6 +24,7 @@ SCRIPTS = REPO_ROOT / "server" / "modules" / "deploy" / "scripts"
 INSTALL = Path(os.environ.get("INSTALL_SRC", str(SCRIPTS / "install.sh")))
 COMPOSE = REPO_ROOT / "server" / "modules" / "deploy" / "docker-compose.yml"
 ENV_EXAMPLE = REPO_ROOT / "server" / "modules" / "deploy" / ".env.example"
+OVERLAY = REPO_ROOT / "server" / "modules" / "deploy" / "docker-compose.training.yml"
 # A file the web-fe image COPYs out of the checkout (Dockerfile:
 # `COPY server/modules/deploy/images/web-fe/nginx.conf.template ...`), used by
 # the D5 umask-scope test.
@@ -301,7 +302,7 @@ class InstallTest(unittest.TestCase):
         self.key_file.parent.mkdir(parents=True, exist_ok=True)
         self.key_file.write_text(FAKE_KEY + "\n", encoding="utf-8")
         os.chmod(str(self.key_file), 0o600)
-        self.write_env(whisper=FAKE_KEY)
+        self.write_env()
 
         self.env = dict(os.environ)
         self.env.update({
@@ -326,7 +327,7 @@ class InstallTest(unittest.TestCase):
 
     def write_listeners(self, addr):
         rows = ["LISTEN 0 128 %s:%s *:*" % (addr, port)
-                for port in ("8081", "8083", "8084")]
+                for port in ("8080",)]
         self.listeners.write_text("\n".join(rows) + "\n", encoding="utf-8")
 
     def write_mounts(self, pairs=None, names=None):
@@ -350,8 +351,11 @@ class InstallTest(unittest.TestCase):
         return env_value(path, name)
 
     def write_env(self, path=None, overrides=None, mode=0o600, host=None, whisper=None):
-        """Write an env file; the two secret lines keep their current values
-        unless they are passed explicitly (pass "" to blank one)."""
+        """Write an env file from the real example's names. The key host line
+        keeps its current value unless passed (pass "" to blank it). The whisper
+        key value line, which the real example no longer lists, is written only
+        when the current file has it or `whisper` is passed (an older release's
+        env file; see _use_env_layout)."""
         path = self.env_file if path is None else path
         values = {name: PLACEHOLDER for name in env_example_names()}
         values.update({
@@ -361,24 +365,29 @@ class InstallTest(unittest.TestCase):
             "BREAKER_SYNC_API_ADDRESS": "10.20.30.11",
             "BREAKER_WHISPER_ADDRESS": "10.20.30.12",
             "BREAKER_WEB_FE_ADDRESS": "10.20.30.13",
-            "BREAKER_TRAINING_ADDRESS": "10.20.30.14",
+            "BREAKER_PROXY_ADDRESS": "10.20.30.15",
             "BREAKER_SYNC_API_PORT": "8081",
             "BREAKER_SYNC_API_INTERNAL_PORT": "8082",
             "BREAKER_WHISPER_PORT": "8083",
             "BREAKER_WEB_FE_PORT": "8084",
+            "BREAKER_PROXY_PORT": "8080",
             "BREAKER_WHISPER_FORWARDER_URL": FORWARDER_URL,
         })
         if host is None:
             host = self._current_value(path, "BREAKER_SYNC_API_SERVICE_KEY_HOST",
                                        str(self.key_file))
-        if whisper is None:
-            whisper = self._current_value(path, "BREAKER_WHISPER_SYNC_API_SERVICE_KEY",
-                                          FAKE_KEY)
+        whisper_name = "BREAKER_WHISPER_SYNC_API_SERVICE_KEY"
+        if whisper is None and path.exists() and any(
+                line.startswith(whisper_name + "=")
+                for line in path.read_text(encoding="utf-8").splitlines()):
+            whisper = env_value(path, whisper_name)
         values["BREAKER_SYNC_API_SERVICE_KEY_HOST"] = host
-        values["BREAKER_WHISPER_SYNC_API_SERVICE_KEY"] = whisper
         values.update(overrides or {})
-        path.write_text("".join("%s=%s\n" % (name, values.get(name, PLACEHOLDER))
-                                for name in env_example_names()), encoding="utf-8")
+        lines = ["%s=%s\n" % (name, values.get(name, PLACEHOLDER))
+                 for name in env_example_names()]
+        if whisper is not None:
+            lines.append("%s=%s\n" % (whisper_name, whisper))
+        path.write_text("".join(lines), encoding="utf-8")
         os.chmod(str(path), mode)
 
     def run_install(self, args=None, extra=None):
@@ -669,8 +678,9 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(created, example)
         self.assertEqual(env_value(self.env_file, "BREAKER_SYNC_API_SERVICE_KEY_HOST"),
                          str(self.default_key))
-        self.assertEqual(env_value(self.env_file, "BREAKER_WHISPER_SYNC_API_SERVICE_KEY"),
-                         FAKE_KEY)
+        # the real release reads the key file: no whisper key value line
+        self.assertNotIn("BREAKER_WHISPER_SYNC_API_SERVICE_KEY=",
+                         self.env_file.read_text(encoding="utf-8"))
 
     def test_env_present_but_not_0600_exits_1(self):
         os.chmod(str(self.env_file), 0o644)
@@ -693,9 +703,10 @@ class InstallTest(unittest.TestCase):
         self.assertNotIn(FORWARDER_URL, out)
         # ruling 2(d): the bind address, the ports and the three health URLs
         # built from them MAY print.
-        for url in ("http://%s:8081/health" % BIND,
-                    "http://%s:8083/health" % BIND,
-                    "http://%s:8084/health" % BIND):
+        for url in ("http://%s:8080/health" % BIND,
+                    "http://%s:8080/health/sync-api" % BIND,
+                    "http://%s:8080/health/whisper-server" % BIND,
+                    "http://%s:8080/health/web-fe" % BIND):
             self.assertIn(url, r.stdout)
 
     # -- preflight part 2 -----------------------------------------------------
@@ -819,6 +830,7 @@ class InstallTest(unittest.TestCase):
     # -- the service key ------------------------------------------------------
 
     def test_key_absent_is_created_and_written_to_the_whisper_line(self):
+        self._use_env_layout()
         self.key_file.unlink()
         self.write_env(whisper="")
         r = self.run_default()
@@ -864,6 +876,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.env_file.read_text(encoding="utf-8"), before_env)
 
     def test_key_mismatch_changes_nothing(self):
+        self._use_env_layout()
         self.write_env(whisper="B" * 43)
         before_key = self.key_file.read_text(encoding="utf-8")
         before_env = self.env_file.read_text(encoding="utf-8")
@@ -935,6 +948,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self._key_temp_files(), [])
 
     def test_empty_env_whisper_line_is_filled_from_the_key_file(self):
+        self._use_env_layout()
         self.write_env(whisper="")
         r = self.run_default()
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -942,6 +956,7 @@ class InstallTest(unittest.TestCase):
                          FAKE_KEY)
 
     def test_a_differing_non_empty_env_whisper_still_refuses(self):
+        self._use_env_layout()
         self.write_env(whisper="B" * 43)
         before_env = self.env_file.read_text(encoding="utf-8")
         r = self.run_default()
@@ -950,6 +965,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.env_file.read_text(encoding="utf-8"), before_env)
 
     def test_non_root_chown_failure_writes_the_env_line_before_exiting(self):
+        self._use_env_layout()
         self.key_file.unlink()
         self.write_env(whisper="")
         first = self.run_default(extra={"STUB_CHOWN_RC": "1"})
@@ -1310,9 +1326,10 @@ class InstallTest(unittest.TestCase):
         self.write_listeners("[fd00::5]")
         r = self.run_default()
         self.assertEqual(r.returncode, 0, r.stderr)
-        for port in ("8081", "8083", "8084"):
-            self.assertIn("http://[fd00::5]:%s/health" % port, r.stdout)
-        self.assertNotIn("http://fd00::5:8081/health", r.stdout)
+        for path in ("/health", "/health/sync-api", "/health/whisper-server",
+                     "/health/web-fe"):
+            self.assertIn("http://[fd00::5]:8080%s" % path, r.stdout)
+        self.assertNotIn("http://fd00::5:8080/health", r.stdout)
 
     # -- failures -------------------------------------------------------------
 
@@ -1362,8 +1379,87 @@ class InstallTest(unittest.TestCase):
                 self.staging / "server" / "modules" / "deploy" / "docker-compose.yml")],
             log)
         self.assertNotIn("down", log)
-        self.assertTrue(any("8083" in line for line in r.stderr.splitlines()))
+        self.assertTrue(any("8080" in line for line in r.stderr.splitlines()))
 
+
+    # -- the training switch and the whisper key line (BREAKER_TRAINING) -----
+
+    WHISPER = "BREAKER_WHISPER_SYNC_API_SERVICE_KEY"
+
+    def _fixture_deploy(self):
+        return self.fixture / "server" / "modules" / "deploy"
+
+    def _use_file_layout(self):
+        """The pulled release reads the key FILE. That is the real compose
+        file and example, which the fixture already copies; this checks it."""
+        example = (self._fixture_deploy() / ".env.example").read_text(encoding="utf-8")
+        self.assertNotIn(self.WHISPER + "=", example)
+
+    def _use_env_layout(self):
+        """Make the pulled release an older one that reads the whisper key
+        from the env file: its example lists the value line again."""
+        path = self._fixture_deploy() / ".env.example"
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write("%s=\n" % self.WHISPER)
+
+    def _append_env(self, *pairs):
+        with self.env_file.open("a", encoding="utf-8") as handle:
+            for name, value in pairs:
+                handle.write("%s=%s\n" % (name, value))
+
+    def test_training_on_adds_the_overlay_to_every_compose_call_and_the_build(self):
+        overlay = self.staging / "server" / "modules" / "deploy" / "docker-compose.training.yml"
+        shutil.copyfile(OVERLAY, self._fixture_deploy() / "docker-compose.training.yml")
+        self._append_env(("BREAKER_TRAINING", "on"), ("BREAKER_TRAINING_ADDRESS", "10.20.30.14"),
+                         ("BREAKER_TRAINING_PORT", "8090"))
+        r = self.run_default()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        compose_calls = [line for line in self.log_lines()
+                         if line.startswith("docker compose --env-file")]
+        self.assertTrue(compose_calls, self.log_text())
+        for line in compose_calls:
+            self.assertIn(" -f %s " % overlay, line)
+        builds = [line for line in self.log_lines() if line.startswith("gradlew ")]
+        self.assertEqual(len(builds), 1, self.log_text())
+        self.assertTrue(builds[0].endswith(" :server:modules:training:installDist"), builds)
+
+    def test_training_on_without_an_overlay_runs_the_base_stack_with_a_note(self):
+        self._append_env(("BREAKER_TRAINING", "on"))
+        r = self.run_default()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("NOTE BREAKER_TRAINING is on but this release has no", r.stdout)
+        self.assertNotIn("docker-compose.training.yml", self.log_text())
+        self.assertNotIn("training", " ".join(l for l in self.log_lines()
+                                              if l.startswith("gradlew ")))
+
+    def test_a_bad_training_switch_is_refused_before_the_build(self):
+        self._append_env(("BREAKER_TRAINING", "yes"))
+        r = self.run_default()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("BREAKER_TRAINING must be on or off", r.stderr)
+        self.assertEqual([l for l in self.log_lines() if l.startswith("gradlew ")], [])
+
+    def test_a_release_that_reads_the_key_file_removes_the_key_from_the_env_file(self):
+        self._use_file_layout()
+        self.write_env(whisper=FAKE_KEY)
+        r = self.run_default()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        text = self.env_file.read_text(encoding="utf-8")
+        self.assertNotIn(self.WHISPER + "=", text)
+        self.assertNotIn(FAKE_KEY, text)
+        self.assertIn("removed from the env file", r.stdout)
+        self.assertNotIn(FAKE_KEY, r.stdout + r.stderr + self.log_text())
+
+    def test_a_first_install_of_a_file_layout_release_never_writes_the_key_to_the_env(self):
+        self._use_file_layout()
+        self.key_file.unlink()
+        self.write_env(whisper="")
+        r = self.run_default()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.key_file.read_text(encoding="utf-8").strip(), FAKE_KEY)
+        text = self.env_file.read_text(encoding="utf-8")
+        self.assertNotIn(self.WHISPER + "=", text)
+        self.assertNotIn(FAKE_KEY, text)
 
 if __name__ == "__main__":
     unittest.main()

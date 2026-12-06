@@ -35,7 +35,7 @@
 # POSIX sh, no bashisms. One line per step on stdout; never a secret VALUE
 # (any NAME containing KEY/TOKEN/PASSWORD/SECRET, or the key file content)
 # and never BREAKER_WHISPER_FORWARDER_URL, in stdout, stderr, argv or a log;
-# only a NAME or a verdict word. The bind address, the ports and the three
+# only a NAME or a verdict word. The bind address, the proxy port and the four
 # health URLs built from them MAY print. ASCII only.
 
 set -eu
@@ -263,11 +263,16 @@ fi
 
 # ---- 3. preflight part 2 and the service key ----------------------------
 echo "rollback: preflight part 2"
+KEY_HOST=$(deploy_env_value BREAKER_SYNC_API_SERVICE_KEY_HOST)
+# Before preflight: an older release that reads the whisper key from the env
+# file needs that line filled from the key file first; a release that reads
+# the key file gets a leftover line removed (deploy_whisper_key_line).
+if ! deploy_whisper_key_line "$KEY_HOST"; then
+    exit 1
+fi
 if ! deploy_preflight; then
     exit 1
 fi
-KEY_HOST=$(deploy_env_value BREAKER_SYNC_API_SERVICE_KEY_HOST)
-KEY_ENV=$(deploy_env_value BREAKER_WHISPER_SYNC_API_SERVICE_KEY)
 if [ ! -f "$KEY_HOST" ]; then
     deploy_fail "BREAKER_SYNC_API_SERVICE_KEY_HOST is missing or not a regular file"
     exit 1
@@ -281,11 +286,6 @@ if [ "$KEY_OWNER" != "10001" ]; then
     deploy_fail "BREAKER_SYNC_API_SERVICE_KEY_HOST owner is not uid 10001: $KEY_HOST"
     exit 1
 fi
-KEY_DISK=$(cat "$KEY_HOST")
-if [ "$KEY_DISK" != "$KEY_ENV" ]; then
-    deploy_fail "the service key file does not match BREAKER_WHISPER_SYNC_API_SERVICE_KEY"
-    exit 1
-fi
 
 # ---- 4. host build, 5. image build --------------------------------------
 echo "rollback: host build"
@@ -294,11 +294,20 @@ echo "rollback: host build"
 if [ ! -x "$STAGING/gradlew" ]; then
     deploy_fail "gradlew is missing or not executable in the checkout: $STAGING/gradlew" || exit 1
 fi
-if ! (cd "$STAGING" && ./gradlew :server:modules:sync-api:installDist :server:modules:whisper-server:installDist :server:modules:web-fe:assemble); then
+# With training on and an overlay in this release, the training module is
+# built too (its image COPYs the installDist tree); otherwise the task is
+# empty and the argv is the three modules alone.
+training_task=$(deploy_training_build_task) || {
+    deploy_fail "BREAKER_TRAINING must be on or off" || true
+    exit 1
+}
+# The task is one word or nothing; an empty one must vanish from the argv.
+# shellcheck disable=SC2086
+if ! (cd "$STAGING" && ./gradlew :server:modules:sync-api:installDist :server:modules:whisper-server:installDist :server:modules:web-fe:assemble $training_task); then
     deploy_fail "host build failed" || exit 1
 fi
 echo "rollback: image build"
-if ! docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" build --no-cache; then
+if ! deploy_compose build --no-cache; then
     deploy_fail "image build failed" || exit 1
 fi
 
@@ -356,27 +365,26 @@ fi
 
 # ---- 7. swap ------------------------------------------------------------
 echo "rollback: swap in the previous tag"
-if ! docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" up -d; then
+if ! deploy_compose up -d; then
     deploy_fail "the swap failed" || exit 1
 fi
 
 # ---- 8. health ----------------------------------------------------------
 echo "rollback: health check"
-SYNC_PORT=$(deploy_env_value BREAKER_SYNC_API_PORT)
-WHISPER_PORT=$(deploy_env_value BREAKER_WHISPER_PORT)
-WEB_PORT=$(deploy_env_value BREAKER_WEB_FE_PORT)
+# One published port, the proxy's (ADR-055); every health URL goes through it.
+PROXY_PORT=$(deploy_env_value BREAKER_PROXY_PORT)
 BIND_ADDR=$(deploy_env_value BREAKER_BIND_ADDR)
-# The shared builder brackets an IPv6 or wildcard bind; its three lines are
+# The shared builder brackets an IPv6 or wildcard bind; its four lines are
 # the only URLs the health check sees. A URL is a caller-supplied literal with
 # no spaces, so the word split is exact.
 # shellcheck disable=SC2046
-if ! deploy_check_health $(deploy_health_urls "$BIND_ADDR" "$SYNC_PORT" "$WHISPER_PORT" "$WEB_PORT"); then
+if ! deploy_check_health $(deploy_health_urls "$BIND_ADDR" "$PROXY_PORT"); then
     deploy_fail "health check failed; the previous tag is left running" || exit 1
 fi
 
 # ---- 9. vpn-bind (fail closed) ------------------------------------------
 echo "rollback: verify the bind"
-PORTS="$SYNC_PORT,$WHISPER_PORT,$WEB_PORT"
+PORTS="$PROXY_PORT"
 if VPN_OUT=$("$DEPLOY_SCRIPTS_DIR/vpn-bind.sh" --vpn-addr "$BIND_ADDR" --ports "$PORTS"); then
     VPN_RC=0
 else
@@ -389,7 +397,7 @@ if [ "$VPN_RC" -ne 0 ]; then
     BAD_PORT=$(printf '%s\n' "$VPN_OUT" | awk '$2 == "exposed" { print $1; exit }')
     if [ -n "$BAD_PORT" ]; then
         deploy_fail "vpn-bind refused port $BAD_PORT" || true
-        docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" stop
+        deploy_compose stop
         exit 1
     fi
     deploy_fail "vpn-bind failed" || exit 1
