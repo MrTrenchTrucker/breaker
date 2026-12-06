@@ -115,6 +115,14 @@ class PinsCoverTest(unittest.TestCase):
         for module in sorted(used) + ["encoder_interface", "export-onnx-streaming"]:
             self.assertIn(f"zipformer/{module}.py", files, f"{module}.py is imported but not pinned")
 
+    def test_no_recipe_pin_is_a_link_text(self):
+        # Several icefall recipe files are links upstream; fetched raw, a link gives its target's
+        # path (a few dozen bytes), not the code. A pin of that size pins the wrong thing.
+        pinned = tomllib.loads((ts.TRAINER / "pins.toml").read_text())
+        for entry in pinned["icefall"]["files"]:
+            with self.subTest(path=entry["path"]):
+                self.assertGreater(entry["size"], 200, f"{entry['path']} looks like a link's text, not the file")
+
 
 class PhoneRulesCopyTest(unittest.TestCase):
     def test_file_names_and_phrase_tokens_match_the_service_check(self):
