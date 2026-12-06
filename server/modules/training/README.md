@@ -9,9 +9,10 @@ The per-user voice phrase training service. The phone uploads the user's recorde
 - the check every model archive passes before it is offered;
 - the Python trainer in `trainer/` (ADR-057, proposed): its input, pin, checkpoint and archive checks are unit-tested with fake training steps.
 
+**Image:** `server/modules/deploy/images/training/`. It is built and smoke-tested on the fleet VM: a job trained end to end in 12 s. It is not run on a real server.
+
 **Not built or not run:**
 - a training run on real recordings. The trainer has run once on synthetic clips (2 steps, 11 s); its model loads in onnxruntime but is not tried in sherpa-onnx or on a phone. Without `BREAKER_TRAINING_TRAINER`, a job with enough samples ends as `training_error`;
-- the container image;
 - the compose overlay.
 
 Full module card, including the configuration and how to run its tests: `AGENTS.md` in this folder.

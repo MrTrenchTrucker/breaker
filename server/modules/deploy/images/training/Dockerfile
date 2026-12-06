@@ -52,8 +52,11 @@ RUN chmod 0755 /opt/breaker/trainer/breaker-trainer \
 RUN mkdir -p /var/lib/breaker/training \
     && chown breaker:breaker /var/lib/breaker/training
 
-# Only the Gradle installDist tree of the service reaches /opt/breaker/training.
+# Only the Gradle installDist tree of the service reaches /opt/breaker/training. The launcher
+# is made executable here, so the image does not depend on the build host keeping file modes
+# (a context on a network share may not).
 COPY server/modules/training/build/install/training/ /opt/breaker/training/
+RUN chmod 0755 /opt/breaker/training/bin/training
 
 # The trainer's settings. The service passes only BREAKER_TRAINER_* (and a few basics) to
 # the trainer, never its own settings or the service key.

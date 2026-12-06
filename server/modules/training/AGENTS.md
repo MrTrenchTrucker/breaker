@@ -8,10 +8,11 @@ records, the server trains.
 **In:** sample audio + user token: `PUT /v1/training/samples/{kind}/{sample_id}` (one WAV, 1 to 131072 bytes), then `POST /v1/training/jobs`. The six operations are in `shared/modules/api-contracts/openapi.yaml` (ADR-051 C). Built and unit-tested, not run on a real server.
 **Out:** a small per-user KWS model archive for the phone to download, `GET /v1/training/jobs/{job_id}/model`, with `X-Model-Sha256`, `X-Model-Size-Bytes` and `X-Model-Samples-Used` (ADR-051 D). The route is built and unit-tested; a real model has not been trained yet: the trainer has only made a model from two steps on synthetic audio (ADR-057).
 
-**Status on main:** the service is built and unit-tested, not run on a real server and not in an image. That covers the six `/v1/training/*` operations (`TrainingApi`), the per-account sample and model store, the FIFO job worker, the archive check, the token check through sync-api, the rate limits and `GET /health`. Not built:
+**Status on main:** the service is built and unit-tested, not run on a real server. Its image is built and smoke-tested on the fleet VM only. That covers the six `/v1/training/*` operations (`TrainingApi`), the per-account sample and model store, the FIFO job worker, the archive check, the token check through sync-api, the rate limits and `GET /health`. Not built:
 - a real training run. The Python trainer (`trainer/`, ADR-057, proposed) is built: its checks are unit-tested with fake steps, and a tiny run on the fleet VM (20 one-second synthetic clips, 2 steps, 2 threads) went through fine-tune, export, int8 quantisation and the archive check in 11 s with at most 588 MB of memory and wrote a 5.2 MB archive whose three ONNX files load and run one streaming chunk in onnxruntime; not run on real recordings, not loaded in sherpa-onnx, not tried on a phone. Without `BREAKER_TRAINING_TRAINER`, every job with enough samples ends `failed` / `training_error`;
-- the container image (`server/modules/deploy/images/training/`);
 - the compose overlay and the proxy route.
+
+**Image** (`server/modules/deploy/images/training/`, guarded by `tests/unit/server/training/test_training_image.py`): `python:3.14-slim-trixie` with the JRE from `eclipse-temurin:25-jre`, both pinned by digest. The venv is installed from `trainer/requirements.txt` with hashes required. `trainer/fetch_assets.py` fetches the base model and the icefall files at build time and checks each against `trainer/pins.toml`, so a mismatch fails the build. The trainer, its venv and its files are root-owned and read-only to the service user. The image sets `BREAKER_TRAINING_TRAINER` and `BREAKER_TRAINER_*`, and sets `HOME` to the data folder, where onnxruntime and lhotse keep about 28 KB of tool caches. Smoke: built with rootless podman on the fleet VM (133 s, 1.56 GB); in the image the trainer ran with no network on tiny fixtures (17 s), and the service, run as uid 10001 with cap_drop ALL and no-new-privileges against a stand-in token check, took 20 uploads, trained a job to done in 12 s and served a model whose X-Model-Sha256 matched its bytes; not run on a real server.
 
 **Pipeline:**
 - **Store samples.** Samples are stored per account (N13) in one SQLite file, with `secure_delete` on. Built and unit-tested.
@@ -115,7 +116,7 @@ TrainingApi: the Ktor routes of the six training operations plus `GET /health`, 
 
 ## Test Locations
 - Unit (Kotlin): `server/modules/training/src/test/kotlin/`. Run: `./gradlew :server:modules:training:test`
-- Unit (Python, the trainer, standard library only): `tests/unit/server/training/`. Run: `python3 -m unittest discover -s tests/unit/server/training`
+- Unit (Python, the trainer, its asset fetch and the image recipe; standard library only): `tests/unit/server/training/`. Run: `python3 -m unittest discover -s tests/unit/server/training`
 - Contract: `tests/contract/test_training_contract.py`. Run: `python3 -m unittest discover -s tests/contract -t tests/contract -p test_training_contract.py`
 - Every run must report more than 0 tests. A mistyped path or pattern runs nothing and still prints OK.
 

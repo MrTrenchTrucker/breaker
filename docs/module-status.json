@@ -375,8 +375,8 @@
     },
     {
      "item": "the container image (server/modules/deploy/images/training)",
-     "status": "NOT_STARTED",
-     "evidence": "no image recipe yet"
+     "status": "DONE",
+     "evidence": "recipe guarded by tests/unit/server/training/test_training_image.py; built with rootless podman on the fleet VM (133 s, 1.56 GB); in the image the trainer ran with no network on tiny fixtures (17 s), and the service, run as uid 10001 with cap_drop ALL and no-new-privileges against a stand-in token check, took 20 uploads, trained a job to done in 12 s and served a model whose X-Model-Sha256 matched its bytes; not run on a real server"
     }
    ]
   },

@@ -50,6 +50,11 @@ class TrainingImageRecipeTest(unittest.TestCase):
         entry = [r for w, r in self.steps if w == "ENTRYPOINT"]
         self.assertEqual(['["/opt/breaker/training/bin/training"]'], entry)
 
+    def test_both_launchers_are_made_executable_in_the_image(self):
+        runs = " ".join(r for w, r in self.steps if w == "RUN")
+        self.assertIn("chmod 0755 /opt/breaker/training/bin/training", runs)
+        self.assertIn("chmod 0755 /opt/breaker/trainer/breaker-trainer", runs)
+
     def test_no_expose_and_no_secret_in_env_or_arg(self):
         words = [w for w, _ in self.steps]
         self.assertNotIn("EXPOSE", words)

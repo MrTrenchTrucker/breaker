@@ -29,7 +29,8 @@ The contract already exists in `shared/modules/api-contracts/openapi.yaml`: six 
    - The base model (gigaspeech KWS 3.3M zipformer, `icefall-kws-zipformer-gigaspeech-20240219`, linked from icefall's own `egs/gigaspeech/KWS/RESULTS.md`) and every icefall recipe file are pinned by size and SHA-256 in `trainer/pins.toml`, and checked before each run. The recipe files come from one pinned icefall commit. The trainer imports only those files and a small shim of six icefall helpers, not the icefall package and not the recipe's `train.py`.
    - The checkpoint is a pickle. The trainer scans its opcodes with the standard library and refuses any callable a tensor state dict does not need, then loads it only with `torch.load(weights_only=True)`. icefall's own loaders use `weights_only=False`; the trainer never calls them.
    - The base model has no published checksum (GitHub records no digest for the 2024 asset). Its pins come from the first download (2026-12-06), whose size matched the GitHub API's; it holds only a `model` state dict and loads with `weights_only=True`.
-7. **CPU only.** No GPU path and no Local Inference registration until a measurement shows one is needed and the owner approves it (ADR-051 J, section 13).
+7. **The image holds everything the trainer loads.** It is `python:3.14-slim-trixie` with the JRE from `eclipse-temurin:25-jre`, both official images pinned by digest. The base model and recipe files are fetched and checked against their pins at build time, not mounted, so a server needs no download and no model provisioning, and a mismatch fails the build rather than a job. The trainer checks every file again before each run.
+8. **CPU only.** No GPU path and no Local Inference registration until a measurement shows one is needed and the owner approves it (ADR-051 J, section 13).
 
 ## Reasons
 
