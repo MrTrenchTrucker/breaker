@@ -65,7 +65,7 @@ The offline-first sync queue on the phone, and the idempotent push (F13, N12) of
 - Decision (pending-sealed list): the list is refused whole only for structural faults (not parseable, over the 8 MiB body cap, not the contract's array, nested too deep); a row that fails its own checks or is permanently refused is skipped, left untouched on the server, counted once and shown to the caller as a count and positions, never content, and is not retried until the key version changes or the process restarts.
 - A retry sends the same client id at the same key version, so the server dedupes the pair (N12, ADR-006).
 - No sync traffic except to Local Server (N2).
-- Sync is off in release builds until Phase 19 (encryption by default): no release build turns it on and no real user's data is synced before then (`docs/04-build-order.md`, "Gates and releases").
+- Sync is off in release builds until Phase 19 (encryption by default): no release build turns it on and no real user's data is synced before then (`docs/04-build-order.md`, "Gates and releases"). The one switch is `SYNC_RELEASE_GATE_PASSED` in the app's `wiring/SyncAllowed.kt`; it is `false`, a test pins it there, and setting it to `true` is the project owner's Phase 19 sign-off.
 - Marker invariant (C-F1): a pending-save marker is written before the save (sync-on only; a marker-write failure is swallowed and counted in `markerWriteFailures` on `SyncingHistoryStore`, numbers only, so the save never blocks), cleared only on enqueue success and sync-on only, and the start-up walk re-queues only old-token markers whose history row still exists while current-token markers are deferred and never touched, so a stuck save from a dead run is reconciled at the next start and a save of this run is never enqueued twice, built and unit-tested, not tried on a phone.
 
 ## Depends On
@@ -144,5 +144,5 @@ The walk result `SaveBackfillWalk` (`reQueued`, `markerFailures`, `deferred`, `c
 Sign-out clears the markers: sign-out calls `syncService.clearAll()`, which clears the queue and every `pending_save` row, plus `history.clearAllTombstones()`, so markers do not survive sign-out, built and unit-tested, not tried on a phone.
 
 ## Not Built Yet
-- Turning sync on in release builds: the Phase 19 gate (`docs/04-build-order.md`, "Gates and releases") is not passed and is the project owner's to sign off.
+- Turning sync on in release builds: the switch exists and is off (`SYNC_RELEASE_GATE_PASSED`). The Phase 19 gate (`docs/04-build-order.md`, "Gates and releases") is not passed and is the project owner's to sign off; that gate row lists what is still missing.
 - Keeping the previous key set on the phone, so rows at an older key version can still be opened or re-sealed after a re-key (a `CredentialVault` change).
