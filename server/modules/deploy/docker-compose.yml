@@ -10,9 +10,9 @@
 # The top-level name is fixed, so the named volumes and the containers keep
 # their names across releases. Every host binding goes through BREAKER_BIND_ADDR
 # and every container address is a fixed variable on one network (ADR-042
-# option A). The service key reaches sync-api as a read-only file and
-# whisper-server as an environment value; both names are required and neither
-# value is written in this repository.
+# option A). The service key reaches sync-api and whisper-server as the same
+# read-only file (both images run as uid 10001, which owns it); its host path is
+# required and the key is never written in this repository.
 name: breaker
 
 services:
@@ -69,9 +69,13 @@ services:
       BREAKER_WHISPER_DB: /var/lib/breaker/whisper-server/whisper-server.db
       BREAKER_WHISPER_FORWARDER_URL: ${BREAKER_WHISPER_FORWARDER_URL:?BREAKER_WHISPER_FORWARDER_URL is required}
       BREAKER_WHISPER_SYNC_API_URL: http://${BREAKER_SYNC_API_ADDRESS:?BREAKER_SYNC_API_ADDRESS is required}:${BREAKER_SYNC_API_INTERNAL_PORT:?BREAKER_SYNC_API_INTERNAL_PORT is required}/
-      BREAKER_WHISPER_SYNC_API_SERVICE_KEY: ${BREAKER_WHISPER_SYNC_API_SERVICE_KEY:?BREAKER_WHISPER_SYNC_API_SERVICE_KEY is required}
+      # The key file sync-api makes, read once at start (restart whisper-server
+      # after a key rotation). Never the key itself as a value.
+      BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE: /run/breaker/keys/sync-api-service-key
     volumes:
       - breaker_whisper_data:/var/lib/breaker/whisper-server
+      # The host file's rules are in .env.example above BREAKER_SYNC_API_SERVICE_KEY_HOST.
+      - ${BREAKER_SYNC_API_SERVICE_KEY_HOST:?BREAKER_SYNC_API_SERVICE_KEY_HOST is required}:/run/breaker/keys/sync-api-service-key:ro
     healthcheck:
       test:
         - CMD

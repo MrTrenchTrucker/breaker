@@ -85,6 +85,16 @@ SUBNET_VAR = 'BREAKER_NETWORK_SUBNET'
 KEY_FILE_VAR = 'BREAKER_SYNC_API_SERVICE_KEY_FILE'
 KEY_FILE_PATH = '/run/breaker/keys/sync-api-service-key'
 KEY_HOST_VAR = 'BREAKER_SYNC_API_SERVICE_KEY_HOST'
+# whisper-server reads the same key file sync-api makes, mounted read-only at
+# the same path (needs whisper-server's key-file support, PR #728).
+WHISPER_KEY_FILE_VAR = 'BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE'
+WHISPER_KEY_VALUE_VAR = 'BREAKER_WHISPER_SYNC_API_SERVICE_KEY'
+KEY_MOUNT_SERVICES = ('sync-api', 'whisper-server')
+# A name the env example carries for the deploy scripts only: install writes the
+# key there and update/rollback compare the key file with it. The compose file
+# no longer interpolates it (no container receives the key as a value). It
+# leaves the example together with those script checks.
+SCRIPT_ONLY_ENV_NAMES = frozenset([WHISPER_KEY_VALUE_VAR])
 
 SECRET_NAME_RE = re.compile(r'(?i)(KEY|TOKEN|PASSWORD|SECRET)')
 INTERPOLATED_RE = re.compile(r'\$\{([A-Z][A-Z0-9_]*)(:[^}]*)?\}')
@@ -352,8 +362,9 @@ def _trusted_proxies_problem(doc):
 
 def _secret_form_problem(doc):
     """G12: a secret-looking name enters a service only as ${NAME:?message}. The
-    one exception is the name that locates the mounted key FILE, which holds an
-    absolute container path (a location, not the key)."""
+    exception is a name that locates the mounted key FILE (sync-api's and
+    whisper-server's), which holds an absolute container path (a location, not
+    the key)."""
     for service in SERVICES:
         env = _spec(doc, service).get('environment') or {}
         for name, value in env.items():
@@ -361,11 +372,12 @@ def _secret_form_problem(doc):
                 continue
             if value == required(name):
                 continue
-            if name == KEY_FILE_VAR and isinstance(value, str) and value.startswith('/'):
+            if (name in (KEY_FILE_VAR, WHISPER_KEY_FILE_VAR) and isinstance(value, str)
+                    and value.startswith('/')):
                 continue
-            return ("%s: %s must enter the service as %s (the one exception is %s, "
-                    "which names the mounted key file and holds an absolute path)"
-                    % (service, name, required(name), KEY_FILE_VAR))
+            return ("%s: %s must enter the service as %s (the exceptions are %s and "
+                    "%s, which name the mounted key file and hold an absolute path)"
+                    % (service, name, required(name), KEY_FILE_VAR, WHISPER_KEY_FILE_VAR))
     return None
 
 
@@ -459,8 +471,10 @@ def _volumes_problem(doc):
 
 
 def _bind_mount_problem(doc):
-    """G17: exactly one host bind mount, read-only, sourcing the required host
-    variable and targeting the path the key-file variable names."""
+    """G17: the only host bind mount is the service key file: one read-only entry
+    in sync-api and the same one in whisper-server, sourcing the required host
+    variable and targeting the path each service's key-file variable names.
+    whisper-server takes the key from the file only, never as a value."""
     declared = set(doc.get('volumes') or {})
     binds = []
     for service in SERVICES:
@@ -472,19 +486,27 @@ def _bind_mount_problem(doc):
                     and (len(parts) == 2 or parts[2] in ('ro', 'rw'))):
                 continue
             binds.append((service, entry))
-    if len(binds) != 1:
-        return ("exactly one host bind mount is allowed (the service key file); "
-                "found %d" % len(binds))
-    _, entry = binds[0]
-    parts = split_volume(entry)
-    if len(parts) != 3 or parts[2] != 'ro':
-        return "the service key bind mount must be read-only (:ro)"
-    if parts[0] != required(KEY_HOST_VAR):
-        return ("the bind mount source must be the required variable %s"
-                % required(KEY_HOST_VAR))
-    env = _spec(doc, 'sync-api').get('environment') or {}
-    if parts[1] != env.get(KEY_FILE_VAR):
-        return ("the bind mount target must be the path %s names" % KEY_FILE_VAR)
+    if sorted(service for service, _ in binds) != sorted(KEY_MOUNT_SERVICES):
+        return ("the only host bind mounts are the service key file, once in "
+                "sync-api and once in whisper-server; found %s"
+                % (', '.join(service for service, _ in binds) or 'none'))
+    file_var = {'sync-api': KEY_FILE_VAR, 'whisper-server': WHISPER_KEY_FILE_VAR}
+    for service, entry in binds:
+        parts = split_volume(entry)
+        if len(parts) != 3 or parts[2] != 'ro':
+            return "%s: the service key bind mount must be read-only (:ro)" % service
+        if parts[0] != required(KEY_HOST_VAR):
+            return ("%s: the bind mount source must be the required variable %s"
+                    % (service, required(KEY_HOST_VAR)))
+        env = _spec(doc, service).get('environment') or {}
+        if parts[1] != env.get(file_var[service]):
+            return ("%s: the bind mount target must be the path %s names"
+                    % (service, file_var[service]))
+    env = _spec(doc, 'whisper-server').get('environment') or {}
+    if WHISPER_KEY_VALUE_VAR in env:
+        return ("whisper-server: %s must not be set; the key comes from the file "
+                "%s names (whisper-server refuses both)"
+                % (WHISPER_KEY_VALUE_VAR, WHISPER_KEY_FILE_VAR))
     return None
 
 
@@ -498,9 +520,13 @@ def _env_example_problem(text, compose_text):
             return ("the env example has no line for %s, which the compose file "
                     "interpolates" % name)
     for name in sorted(values):
-        if name not in referenced:
+        if name not in referenced and name not in SCRIPT_ONLY_ENV_NAMES:
             return ("the env example names %s, which the compose file never "
                     "interpolates" % name)
+    for name in sorted(SCRIPT_ONLY_ENV_NAMES):
+        if name in referenced:
+            return ("%s is for the deploy scripts only; the compose file must not "
+                    "interpolate it (no container receives the key as a value)" % name)
     for line in text.splitlines():
         stripped = line.strip()
         if stripped and not stripped.startswith('#') and ('<' in stripped or '>' in stripped):
@@ -951,16 +977,16 @@ class FiringControls(unittest.TestCase):
     def test_a_baked_in_secret_value_fails_the_secret_form_guard(self):
         sample = self._mutate(
             COMPOSE_REL,
-            'BREAKER_WHISPER_SYNC_API_SERVICE_KEY: ${BREAKER_WHISPER_SYNC_API_SERVICE_KEY:?BREAKER_WHISPER_SYNC_API_SERVICE_KEY is required}',
-            'BREAKER_WHISPER_SYNC_API_SERVICE_KEY: change-me')
+            'BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE: /run/breaker/keys/sync-api-service-key',
+            'BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE: change-me')
         problems = self._compose_problems(sample)
         self.assertIn(_secret_form_problem(parse_compose_text(sample)), problems)
 
     def test_a_defaulted_secret_value_fails_the_secret_form_guard(self):
         sample = self._mutate(
             COMPOSE_REL,
-            'BREAKER_WHISPER_SYNC_API_SERVICE_KEY: ${BREAKER_WHISPER_SYNC_API_SERVICE_KEY:?BREAKER_WHISPER_SYNC_API_SERVICE_KEY is required}',
-            'BREAKER_WHISPER_SYNC_API_SERVICE_KEY: ${BREAKER_WHISPER_SYNC_API_SERVICE_KEY:-change-me}')
+            'BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE: /run/breaker/keys/sync-api-service-key',
+            'BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE: ${BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE:-change-me}')
         problems = self._compose_problems(sample)
         self.assertIn(_secret_form_problem(parse_compose_text(sample)), problems)
 
@@ -1127,8 +1153,9 @@ class FiringControls(unittest.TestCase):
             '      - breaker_releases:/srv/breaker/releases:bogus\n')
         problems = self._compose_problems(sample)
         message = _bind_mount_problem(parse_compose_text(sample))
-        self.assertEqual(message, 'exactly one host bind mount is allowed '
-                         '(the service key file); found 2')
+        self.assertEqual(message, 'the only host bind mounts are the service key '
+                         'file, once in sync-api and once in whisper-server; found '
+                         'sync-api, whisper-server, web-fe')
         self.assertIn(message, problems)
 
     def test_an_undeclared_name_in_a_three_part_entry_counts_as_a_bind(self):
@@ -1137,9 +1164,54 @@ class FiringControls(unittest.TestCase):
             '      - breaker_other:/srv/breaker/releases:ro\n')
         problems = self._compose_problems(sample)
         message = _bind_mount_problem(parse_compose_text(sample))
-        self.assertEqual(message, 'exactly one host bind mount is allowed '
-                         '(the service key file); found 2')
+        self.assertEqual(message, 'the only host bind mounts are the service key '
+                         'file, once in sync-api and once in whisper-server; found '
+                         'sync-api, whisper-server, web-fe')
         self.assertIn(message, problems)
+
+    WHISPER_KEY_FILE_LINE = (
+        '      BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE: /run/breaker/keys/sync-api-service-key\n')
+    WHISPER_KEY_MOUNT_LINE = (
+        '      - breaker_whisper_data:/var/lib/breaker/whisper-server\n'
+        '      # The host file\'s rules are in .env.example above BREAKER_SYNC_API_SERVICE_KEY_HOST.\n'
+        '      - ${BREAKER_SYNC_API_SERVICE_KEY_HOST:?BREAKER_SYNC_API_SERVICE_KEY_HOST is required}'
+        ':/run/breaker/keys/sync-api-service-key:ro\n')
+
+    def test_a_whisper_key_value_fails_the_bind_mount_guard(self):
+        # whisper-server refuses both the value and the file: never both.
+        sample = self._mutate(
+            COMPOSE_REL, self.WHISPER_KEY_FILE_LINE,
+            self.WHISPER_KEY_FILE_LINE
+            + '      BREAKER_WHISPER_SYNC_API_SERVICE_KEY: '
+              '${BREAKER_WHISPER_SYNC_API_SERVICE_KEY:?BREAKER_WHISPER_SYNC_API_SERVICE_KEY is required}\n')
+        problems = self._compose_problems(sample)
+        message = _bind_mount_problem(parse_compose_text(sample))
+        self.assertIn(message, problems)
+        self.assertIn('refuses both', message)
+
+    def test_a_dropped_whisper_key_mount_fails_the_bind_mount_guard(self):
+        sample = self._mutate(COMPOSE_REL, self.WHISPER_KEY_MOUNT_LINE,
+                              '      - breaker_whisper_data:/var/lib/breaker/whisper-server\n')
+        problems = self._compose_problems(sample)
+        self.assertIn(_bind_mount_problem(parse_compose_text(sample)), problems)
+
+    def test_a_writable_whisper_key_mount_fails_the_bind_mount_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL, self.WHISPER_KEY_MOUNT_LINE,
+            self.WHISPER_KEY_MOUNT_LINE.replace('sync-api-service-key:ro', 'sync-api-service-key'))
+        problems = self._compose_problems(sample)
+        message = _bind_mount_problem(parse_compose_text(sample))
+        self.assertIn(message, problems)
+        self.assertIn('whisper-server', message)
+
+    def test_a_whisper_key_file_elsewhere_fails_the_bind_mount_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL, self.WHISPER_KEY_FILE_LINE,
+            '      BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE: /run/breaker/keys/other\n')
+        problems = self._compose_problems(sample)
+        message = _bind_mount_problem(parse_compose_text(sample))
+        self.assertIn(message, problems)
+        self.assertIn('whisper-server', message)
 
     def test_a_writable_bind_mount_fails_the_bind_mount_guard(self):
         sample = self._mutate(
@@ -1173,6 +1245,16 @@ class FiringControls(unittest.TestCase):
                               'BREAKER_IMAGE_TAG=\nBREAKER_UNREFERENCED=value\n')
         problems = self._env_problems(sample)
         self.assertIn(_env_example_problem(sample, read_text(COMPOSE_REL)), problems)
+
+    def test_a_script_only_name_in_compose_fails_the_env_example_guard(self):
+        compose = self._mutate(
+            COMPOSE_REL,
+            '      BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE: /run/breaker/keys/sync-api-service-key\n',
+            '      BREAKER_WHISPER_SYNC_API_SERVICE_KEY: '
+            '${BREAKER_WHISPER_SYNC_API_SERVICE_KEY:?BREAKER_WHISPER_SYNC_API_SERVICE_KEY is required}\n')
+        message = _env_example_problem(read_text(ENV_EXAMPLE_REL), compose)
+        self.assertIsNotNone(message)
+        self.assertIn('deploy scripts only', message)
 
     def test_an_angle_bracket_token_fails_the_env_example_guard(self):
         sample = self._mutate(ENV_EXAMPLE_REL, 'BREAKER_WHISPER_FORWARDER_URL=\n',
