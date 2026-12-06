@@ -11,6 +11,9 @@
 # k2-fsa wheel store on Hugging Face: its sha256 is the file's Hugging Face LFS id
 # (X-Linked-Etag), size 2999779.
 #
+# k2's wheel also declares graphviz, used only to draw graphs (k2.Fsa.draw); the trainer never
+# draws, k2 imports without it, and --no-deps keeps it out.
+#
 # Not installed: icefall's own requirements (kaldialign, pypinyin, sentencepiece, tensorboard,
 # ...). The trainer imports only the pinned recipe files (pins.toml) and its own shim.
 

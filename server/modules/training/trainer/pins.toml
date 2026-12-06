@@ -7,18 +7,19 @@
 # The base model the user model is fine-tuned from. The release is linked from icefall's own
 # egs/gigaspeech/KWS/RESULTS.md at the commit below. GitHub records no digest for this asset
 # (it predates GitHub's asset digests), and neither the release nor icefall publishes a
-# checksum: the size below is from the GitHub API, and the sha256 values will be taken from
-# the first download. The download waits on DeAndre's yes.
+# checksum: the size below is from the GitHub API, and the sha256 values were taken from the
+# first download (2026-12-06, after DeAndre's yes), whose size matched it. pretrained.pt holds
+# only {"model": state dict} and loads with torch.load(weights_only=True).
 [base_model]
 url = "https://github.com/pkufool/keyword-spotting-models/releases/download/v0.11/icefall-kws-zipformer-gigaspeech-20240219.tar.gz"
 asset_id = 152527235
 archive_size = 38867165 # read 2026-12-06 from https://api.github.com/repos/pkufool/keyword-spotting-models/releases/tags/v0.11
-archive_sha256 = "" # not pinned yet: from the first download
+archive_sha256 = "7663723bf85bfba9da8528f6504fe1969a9265032aa095fe7e25215e5003533b" # from the first download, 2026-12-06; its size matched the API
 # The two files the trainer reads, by their names in BREAKER_TRAINER_BASE_DIR, and where each
 # comes from inside the archive.
 files = [
-  { path = "pretrained.pt", from = "exp/pretrained.pt", sha256 = "", size = 0 },
-  { path = "tokens.txt", from = "data/lang_bpe_500/tokens.txt", sha256 = "", size = 0 },
+  { path = "pretrained.pt", from = "exp/pretrained.pt", sha256 = "b9915bc01e96f5b0bef0d6b88d3a0d8086017e4f50711bf3c2be6b1acfb80900", size = 14127130 },
+  { path = "tokens.txt", from = "data/lang_bpe_500/tokens.txt", sha256 = "fd2ded4050a55d2b1578870ba8697d02371980217806b7558bd0a5cc60f3ba53", size = 5006 },
 ]
 
 # The icefall recipe files the trainer imports. The gigaspeech KWS recipe links these from
