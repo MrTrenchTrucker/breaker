@@ -40,7 +40,7 @@
     {
      "item": "android_auth_client (its own code)",
      "status": "DONE",
-     "evidence": "19 code files, 58 test files"
+     "evidence": "21 code files, 75 test files (2026-12-06); the session vault port only, the Keystore-sealed file is in android/app"
     }
    ]
   },

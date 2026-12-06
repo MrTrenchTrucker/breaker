@@ -21,7 +21,7 @@
 | `history` | `android/modules/history/` | SQLite history + 30-day TTL + tombstones |
 | `settings` | `android/modules/settings/` | Settings persistence + model registry access |
 | `sync` | `android/modules/sync/` | Offline-first sync queue (idempotent push) |
-| `auth-client` | `android/modules/auth-client/` | Login/register, token storage, roles/scopes |
+| `auth-client` | `android/modules/auth-client/` | Login/register, the session vault port (the Keystore-sealed file is in the app), roles/scopes, the website sign-in hand-off finish |
 | `http` | `android/modules/http/` | The one HTTP client for server and update-host calls: GET and POST, no redirects, no cache, https for any host, plain http only for the configured server |
 | `training-client` | `android/modules/training-client/` | Record phrase samples, upload, download trained model |
 | `updater` | `android/modules/updater/` | Daily check + admin force-check, signed APK |

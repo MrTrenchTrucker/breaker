@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Login/register, token storage (the vault port is here, the Android Keystore sealed file is built in the app), roles/scopes. Login/register and token management (F14, F22). The user's token
+Login/register, the session vault port (the token is stored through it; the Android Keystore-sealed file behind it is `FileSessionVault` over `AesSessionSeal` and `KeystoreSessionKey`, built in `android/app` and not here), roles/scopes, and the website sign-in hand-off finish. Login/register and token management (F14, F22). The user's token
 authenticates sync, training, and transcription API calls.
 
 **Build phase:** Phase 11 (key bootstrap and re-key in Phase 19, reset in Phase 20). Needs first: `core` (on main) and the server's `sync-api`.
@@ -10,7 +10,7 @@ authenticates sync, training, and transcription API calls.
 
 
 ## Owns
-Login/register, token storage (the vault port is here, the Android Keystore sealed file is built in the app), roles/scopes. The HTTP port, the fixed-text failures, the account rules, the session vault port, the session record, the address match and the addressed session.
+Login/register, the session vault port (the token is stored through it; the Android Keystore-sealed file behind it is `FileSessionVault` over `AesSessionSeal` and `KeystoreSessionKey`, built in `android/app` and not here), roles/scopes, and the website sign-in hand-off finish. The HTTP port, the fixed-text failures, the account rules, the session record, the address match and the addressed session.
 
 ## Public Interface `core.AuthService` port, and `AddressedSession` (a session with the address it was read for), which `ServerAuthService.currentAddressedSession()` returns, and `DeviceRow` (one row of the device list), which `ServerAuthService.devices()` returns, and `AccountKeyPorts` (the three ports of the key flow, a nullable parameter of `ServerAuthService`).
 
@@ -42,9 +42,11 @@ Login/register, token storage (the vault port is here, the Android Keystore seal
   against them — a server cannot talk a client down. If the wrapped keys
   come back null, this module hands the fresh KEK to crypto to bootstrap
   them (`POST /v1/auth/keys`) (built behind `keyPorts`, one derivation, keys stored before the
-  session, nothing stored on failure; not wired in the app) — see crypto's card — and also triggers the
+  session, nothing stored on failure; the app passes the ports in its composition root through
+  `wiring/AccountKeyPortsWiring.kt`) — see crypto's card — and also triggers the
   plaintext-transcription migration (ADR-006, a `key_version` 0 → 1 replace)
-  for any account that synced data before it had a DEK. The app shows "this
+  for any account that synced data before it had a DEK (planned, not built: it needs crypto's record
+  keys and sync's sealed rows). The app shows "this
   account was reset on \<date\>" when `reset_at` is a timestamp this device
   has not shown before, and "keys last changed on \<date\>" when `rekeyed_at`
   is, each on its own, so a routine password change never re-announces an old
@@ -181,3 +183,17 @@ agents, not required: an outside contributor may write the code themselves
 - `core.KeyDerivation` (`deriveKeys`, implemented by the crypto module) is built: `KdfImpl` in the crypto module derives the keys. The five `core.CryptoService` operations
   are built (see the core card); the DEK/box-keypair calls are on `core.AccountKeyService` (built), and this module's flow over them is built and wired in the app in `wiring/AccountKeyPortsWiring.kt` (ADR-006, ADR-018) —
   this card's flow for those calls is still the target.
+- Left after issue #17 (checked against the code on 2026-12-06; each is planned, not built, and none is
+  in this module's Owns):
+  - Change password on the phone (`POST /v1/auth/change-password`): the server route is built
+    (`AuthChangePasswordRoute.kt` in sync-api); no request, flow or screen on the phone.
+  - Complete an admin reset on the phone (`POST /v1/auth/complete-reset`): the server route is built
+    (`AuthCompleteResetRoute.kt`); nothing on the phone.
+  - Finishing an unfinished re-key: the login decoder reads `prev_wrapped_dek` (`ResponseDecoder.kt`),
+    and nothing acts on it.
+  - The notices "this account was reset on \<date\>" and "keys last changed on \<date\>": the login
+    decoder reads `reset_at` and `rekeyed_at`, and nothing shows them.
+  - The plaintext-transcription migration (`key_version` 0 → 1): needs record keys in crypto and sealed
+    rows in sync (issues #18 and #19).
+  - The website half of the sign-in hand-off is built but switched off (ADR-036, web-fe); the phone and
+    server halves are built.
