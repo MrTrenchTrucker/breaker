@@ -263,7 +263,7 @@ card = "shared/modules/web-libs/libsodium/AGENTS.md"
 path = "server/modules/training"
 owns = "Per-user voice phrase model training (CPU; GPU via Local Inference)."
 does_not_own = "Sample recording (android/training-client); model hosting (web-fe)."
-depends_on = ["server"]
+depends_on = ["server", "shared_api_contracts"]
 public = "TrainingApi"
 card = "server/modules/training/AGENTS.md"
 

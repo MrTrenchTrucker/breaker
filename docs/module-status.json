@@ -364,9 +364,14 @@
    "path": "server/modules/training",
    "items": [
     {
-     "item": "server_training (its own code)",
+     "item": "the six /v1/training operations, per-account sample store, FIFO job worker, archive check, token check, rate limits, health",
+     "status": "DONE",
+     "evidence": "training card: built; tests in src/test"
+    },
+    {
+     "item": "the Python trainer (ADR-057) and the container image",
      "status": "NOT_STARTED",
-     "evidence": "0 code files, 0 test files"
+     "evidence": "no trainer folder and no image recipe yet"
     }
    ]
   },
@@ -517,8 +522,8 @@
  "summary": {
   "live": 36,
   "done": 27,
-  "partial": 7,
-  "not_started": 2,
+  "partial": 8,
+  "not_started": 1,
   "containers": 4,
   "retired": 1
  },
