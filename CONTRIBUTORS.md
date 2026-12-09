@@ -16,3 +16,4 @@ is the only file outside your module that your pull request may touch.
 ## The list
 
 - **MrTrenchTrucker** ([@MrTrenchTrucker](https://github.com/MrTrenchTrucker)) — architecture, main contributor, maintainer
+- **PrompDev** ([@PrompDev](https://github.com/PrompDev)) — code (server, phone app, website, deploy, training), tests, docs
