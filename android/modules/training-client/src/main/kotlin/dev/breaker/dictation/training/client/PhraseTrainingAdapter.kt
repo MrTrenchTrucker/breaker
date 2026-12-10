@@ -15,7 +15,7 @@ import dev.breaker.dictation.core.port.PhraseTraining
  *
  * Neither throwing call touches the store or the server.
  *
- * Status: written without a compiler, not built, not tried on a phone.
+ * Status: built and unit-tested, not tried on a phone.
  */
 class PhraseTrainingAdapter(private val client: TrainingClient) : PhraseTraining {
     override fun recordSample(kind: PhraseKind): PhraseSample =

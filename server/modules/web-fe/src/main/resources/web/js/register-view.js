@@ -7,6 +7,9 @@
 // cleared on every run, the install code only on success - a failure may be a typo the person has to
 // fix, and making them retype forty three characters is the wrong trade.
 // The flow arrives ready-made through the `register` option, so this file imports no flow module.
+// Each box sits under a visible label, built the way the Log In card builds its own: a "field" block holding a
+// <label> whose for names the box's id, then the box. The label is the box's accessible name, so the box carries
+// no aria-label repeating it. The ids are fixed and start with "register-": mount the view once per page.
 
 export const VIEW_TEXTS = Object.freeze({
   username_label: 'Username',
@@ -16,15 +19,32 @@ export const VIEW_TEXTS = Object.freeze({
   created: 'Your account is ready, and your keys are stored.',
 });
 
+const FIELD_IDS = Object.freeze({
+  username: 'register-username',
+  password: 'register-password',
+  install_code: 'register-install-code',
+});
+
+// One field block: the visible label, then the box it names.
+function labelled(box, id, text) {
+  box.id = id;
+  const label = document.createElement('label');
+  label.htmlFor = id;
+  label.textContent = text;
+  const block = document.createElement('div');
+  block.className = 'field';
+  block.appendChild(label);
+  block.appendChild(box);
+  return block;
+}
+
 export function mountRegister(root, { register, onRegistered, installCodeField = true }) {
   const username = document.createElement('input');
   username.type = 'text';
-  username.setAttribute('aria-label', VIEW_TEXTS.username_label);
   username.setAttribute('autocomplete', 'username');
 
   const password = document.createElement('input');
   password.type = 'password';
-  password.setAttribute('aria-label', VIEW_TEXTS.password_label);
   password.setAttribute('autocomplete', 'new-password');
 
   // Optional field: not required, and blank means "no code", which the flow sends as absent.
@@ -33,7 +53,6 @@ export function mountRegister(root, { register, onRegistered, installCodeField =
     installCode = document.createElement('input');
     installCode.type = 'text';
     installCode.required = false;
-    installCode.setAttribute('aria-label', VIEW_TEXTS.install_code_label);
     installCode.setAttribute('autocomplete', 'off');
   }
 
@@ -46,9 +65,11 @@ export function mountRegister(root, { register, onRegistered, installCodeField =
   message.setAttribute('aria-live', 'polite');
 
   const form = document.createElement('form');
-  form.appendChild(username);
-  form.appendChild(password);
-  if (installCode !== null) form.appendChild(installCode);
+  form.appendChild(labelled(username, FIELD_IDS.username, VIEW_TEXTS.username_label));
+  form.appendChild(labelled(password, FIELD_IDS.password, VIEW_TEXTS.password_label));
+  if (installCode !== null) {
+    form.appendChild(labelled(installCode, FIELD_IDS.install_code, VIEW_TEXTS.install_code_label));
+  }
   form.appendChild(submit);
 
   root.appendChild(form);

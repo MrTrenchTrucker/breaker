@@ -11,7 +11,7 @@ import dev.breaker.dictation.core.model.TrainedPhraseModel
  * context it runs in and the pace of polling. The ONLY call that uploads anything is [startTraining]:
  * building the client, polling, fetching and deleting never send a sample. Calls must not overlap.
  *
- * Status: written without a compiler, not built, not tried on a phone.
+ * Status: built and unit-tested, not tried on a phone.
  */
 class TrainingClient(private val store: SampleStore, private val server: TrainingServer) {
 

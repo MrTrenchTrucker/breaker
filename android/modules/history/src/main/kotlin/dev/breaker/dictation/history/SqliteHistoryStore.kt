@@ -35,9 +35,12 @@ import dev.breaker.dictation.core.port.PullSink
  *    the row: the user's new dictation is the undo of the user's own delete.
  *
  * Tombstones are written and kept. A save removes the tombstone its own id holds
- * when its reason is the local delete; no other shipped code in
- * this module or in the app reads or sweeps them yet: the sweep and the list of
- * tombstones waiting to travel are internal.
+ * when its reason is the local delete; a REMOTE or RETENTION tombstone is held
+ * across a re-save. Only USER tombstones travel: [pendingTombstoneIds] and
+ * [pendingTombstoneIdsAfter], which the app's start-up backfill reads, list USER
+ * ones only, so a held tombstone never queues a delete of a live row (#62; the
+ * rule by reason is in ADR-035's amendment of 2026-12-06). The app sweeps them
+ * by age through [sweepExpiredTombstones].
  *
  * The store is the rules; `HistoryDatabase` is the storage; time arrives
  * through [Clock] so the boundary is reproducible in a test instead of being
@@ -236,9 +239,12 @@ class SqliteHistoryStore internal constructor(
      *
      * Returns true when this device held a row to remove. A delete for text
      * this device never had is still recorded: the user deleted it somewhere,
-     * and the tombstone is how this device tells the others.
+     * and the tombstone stops a pulled row of that id from bringing it back
+     * here. It never travels: the server already holds the delete, so the
+     * start-up backfill reads USER tombstones only. It is held across a local
+     * re-save of the id.
      *
-     * Nothing outside the tests calls this yet.
+     * The sync module's PullApplier calls this for every pulled delete.
      */
     override fun applyRemoteDelete(id: String, deletedAt: Long): Boolean = database.transaction {
         val removed = database.deleteById(id)

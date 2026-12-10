@@ -312,6 +312,9 @@ agents, not required: an outside contributor may write the code themselves
 
 ## Known Gotchas
 - Search is client-side (ciphertext at rest) — never build server-side search.
+- The register view (`js/register-view.js`) puts each box under a visible `<label for>` in a `field`
+  block, with the fixed ids `register-username`, `register-password` and `register-install-code`:
+  mount it once per page, or the ids repeat.
 - The AES-GCM guards live inside one page load. The limit across page loads (2 to the power 32 random
   nonces per data key, ADR-006) is decided there and is NOT built here.
 - Wipe limit (sign-in page): the password bytes, the derived KEK and verifier, the DEK, the box private key, the package and the app key copy are Uint8Arrays that are zero-filled after use and on pagehide (`wipeAll`). This is a limit, not a guarantee: the JavaScript garbage collector and copies made inside libraries cannot be wiped by the page, so a secret may outlive the zero-fill in memory. Nothing is stored in localStorage, sessionStorage, IndexedDB, a cookie or the URL; the one-time code and the sealed package are not secrets and are not wiped.

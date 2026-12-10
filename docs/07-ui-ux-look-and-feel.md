@@ -47,6 +47,7 @@ The mic glyph + **level meter** show transmission state:
 | Armed | thin green ring pulses slowly | listening for "Breaker Breaker" — "on the air" |
 | Recording | **level meter lights** the mic's grille slots with audio level (digital Cobra-style segments) | transmitting |
 | Queued / transcribing | green dot blinks / mono `TX` tag | job in the FIFO queue |
+| Sending (floating tile) | grey ring (`text-muted`) pulses slowly | text on its way; never orange, so orange means only the fallback |
 | **Sent (copy)** | **GREEN** | transcription committed (pasted or copied) |
 | **Server failed → local fallback** | **ORANGE** | server path failed; local phone model succeeded |
 | **Complete failure** | **RED** | nothing committed |

@@ -94,7 +94,7 @@ The release tool that writes and signs the manifest is built (`write-manifest.sh
 
 ## Release runbook
 
-Built as scripts; the Gradle build step has not run on a real build (see Status on main). In order:
+Built as scripts; the Gradle build step has not run on a real build (see Status on main). The whole release, from the bump to the Phase 0 smoke test, is `docs/10-release-checklist.md`. In order:
 
 1. The operator makes a checkout of an app tag with plain git (a clone and a checkout of the tag `app-vA.B.C.D`). `git-pull.sh` accepts only plain release tags and so does not make one.
 2. `scripts/build-apk.sh --src DIR --out-dir OUT --update-keys FILE` (FILE is the owner's public update key list) - a heavy job: it needs the gate owner's BOX GO and is never run from 09:55 to 10:20Z.

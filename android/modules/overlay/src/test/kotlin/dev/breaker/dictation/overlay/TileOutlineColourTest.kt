@@ -44,10 +44,27 @@ class TileOutlineColourTest {
     fun `the recording outline is the primary colour in both themes`() =
         assertRing(TileState.RECORDING, 0xFF1E7A46.toInt(), 0xFF2E9E5B.toInt())
 
-    /** A failure means the sending outline is not the warning colour in both themes. */
+    /** A failure means the sending outline is not the muted text colour (grey) in both themes. */
     @Test
-    fun `the sending outline is the warning colour in both themes`() =
-        assertRing(TileState.SENDING, 0xFFA55713.toInt(), 0xFFF39C12.toInt())
+    fun `the sending outline is the muted text colour in both themes`() =
+        assertRing(TileState.SENDING, 0xFF5A6368.toInt(), 0xFF9AA5A0.toInt())
+
+    /**
+     * A failure means two of the sending, sent, local-sent and failed outlines share a colour in one theme, or a
+     * state other than SENT_LOCAL is orange: orange must mean only "the server failed and the phone did it"
+     * (ADR-012), and the sending ring must have a colour of its own (ADR-024 item 1, F39).
+     */
+    @Test
+    fun `sending sent local sent and failed are four different colours and only local sent is orange`() {
+        val states = listOf(TileState.SENDING, TileState.SENT, TileState.SENT_LOCAL, TileState.FAILED)
+        for (mode in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
+            val palette = TruckingTokens.palette(mode)
+            val rings = states.associateWith { ringColor(it, palette) }
+            assertEquals("overlay: $mode the sending, sent, local-sent and failed rings must all differ, got $rings", states.size, rings.values.toSet().size)
+            val orange = TileState.values().filter { ringColor(it, palette) == palette.warning.argb }
+            assertEquals("overlay: $mode only SENT_LOCAL may take the warning (orange) ring", listOf(TileState.SENT_LOCAL), orange)
+        }
+    }
 
     /** A failure means the local-sent outline is not the warning colour in both themes. */
     @Test

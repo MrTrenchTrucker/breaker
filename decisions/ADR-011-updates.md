@@ -1,6 +1,6 @@
 # ADR-011: Updates — daily check + signed APK + rollback
 
-**Status:** accepted, amended 2026-11-05 (the version order and the release bump)
+**Status:** accepted, amended 2026-11-05 (the version order and the release bump); amendment 2026-12-06 (the CI check build) proposed
 **Date:** 2026-09-29
 
 ## Context
@@ -73,3 +73,15 @@ The release tool that writes the file is built in the deploy module: `write-mani
 Server-side deploy rollback (`rollback.sh`, `git-pull.sh --previous`, the recovery in `update.sh`) is a different thing and stays as it is.
 
 **Built.** The held-rollback code in `android/modules/updater` (`RollbackOffer`, `HeldRollback`, `RollbackAwareCheck`, `RollbackReasons`, and the rollback path of `UpdateCheckerImpl`) and the core port's `rollback()` are removed, because the project owner dropped the phone rollback button. The check is the plain `UpdateCheck`: a re-offered older build under a higher version code is Available and "Install update" installs it. The force check stays admin-gated. The code now matches this decision.
+
+## Amendment 2026-12-06 (proposed): the release build is checked in CI, signing stays off CI
+**Status of this amendment:** proposed (issue #719). The project owner accepts or rejects it; until then the rest of this ADR stands as it is.
+
+**Context.** No app has been released. The nightly `build` assembles the release APK through the lifecycle, without an update key, and nothing looks at it; the deploy card records that no real Gradle release build has run through `build-apk.sh` and that its unsigned-APK path is unverified. Nothing checks a tag against the two version literals before `build-apk.sh` runs on the owner's builder.
+
+**Proposed decision.** A workflow, `.github/workflows/release-build.yml`, runs on an `app-vA.B.C.D` tag and by hand. It builds the UNSIGNED release APK (`:android:app:assembleRelease`), and `tools/release_check.py` checks the tag against the literals and the APK (package id, version, not debuggable, arm64-v8a only, the update-key asset, unsigned, aligned); the SDK's `zipalign -c 4` and `apksigner verify` check it again. The APK is kept as a workflow artifact named `...-unsigned-CHECK-ONLY`.
+- **No signing and no secret in CI.** The workflow has read-only permissions, names no secret, keystore or private key, and never runs a signer; `tests/unit/tools/test_release_workflow.py` pins this. Signing stays on the owner's machine with `sign-apk.sh` and `sign-manifest.sh`, as the deploy card's "Release keys" says.
+- **A throwaway update key.** A release asked for by name needs an update-key list (the app build fails without one). The workflow makes an Ed25519 key at run time, keeps only its public half for the build and deletes the private half at once. The CHECK-ONLY APK therefore refuses every real update and is never signed or shipped; the shippable APK is still the one `build-apk.sh` builds with the owner's real key list. Pinning the owner's real public keys from a public repository variable instead is the owner's option, not built.
+- **The release steps are written down** in `docs/10-release-checklist.md`, with the Phase 0 smoke test as a table of checks and an evidence row per release.
+
+**What it does not change.** The version rule, the tag form, the manifest, the scripts and the gates. Nothing is tagged or released by this; the bump commit and the tag stay the owner's.

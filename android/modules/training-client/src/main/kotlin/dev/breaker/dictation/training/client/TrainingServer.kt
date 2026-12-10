@@ -14,9 +14,10 @@ import dev.breaker.dictation.core.model.PhraseKind
  * no reply arrived (the server may still have acted), and
  * [TrainingResult.Unavailable] that the server cannot serve the call now.
  *
- * This is the shape the shared contract and the server are built to. No
- * implementation in this module talks to a network. Status: shape only, not
- * built into a running app.
+ * The training group of the shared contract (`shared/modules/api-contracts`,
+ * openapi.yaml) specifies these six operations; the server is not built. No
+ * implementation in this module talks to a network. Status: the port is built
+ * and unit-tested against the test fake, not built into a running app.
  */
 interface TrainingServer {
     /**

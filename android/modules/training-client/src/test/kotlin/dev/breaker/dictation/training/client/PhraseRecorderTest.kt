@@ -7,8 +7,7 @@ import org.junit.Test
 
 /**
  * What the recorder keeps and what it refuses: the length bounds, the loudness bound, the
- * order the checks run in, and the state after each outcome. Written by reading only: not
- * compiled, not run.
+ * order the checks run in, and the state after each outcome.
  */
 class PhraseRecorderTest {
 
@@ -202,6 +201,18 @@ class PhraseRecorderTest {
         recorder.start(PhraseKind.WAKE)
         source.deliverTo(0, FloatArray(20_000) { 0.9f })
         source.deliverTo(1, FloatArray(RecorderBounds.MIN_SAMPLES) { 0.1f })
+
+        val sample = accepted(recorder.finish())
+
+        assertEquals(RecorderBounds.MIN_SAMPLES, sample.pcm.size)
+        assertTrue(sample.pcm.all { it == 0.1f })
+    }
+
+    @Test
+    fun `a frame the source delivers while it stops never reaches the judged sample`() {
+        recorder.start(PhraseKind.WAKE)
+        source.deliverSamples(RecorderBounds.MIN_SAMPLES, value = 0.1f)
+        source.onStop = { source.deliverTo(0, FloatArray(1_000) { 0.9f }) }
 
         val sample = accepted(recorder.finish())
 
