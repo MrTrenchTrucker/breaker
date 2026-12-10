@@ -12,7 +12,8 @@ package dev.breaker.dictation.overlay
  * [RECORDING]: the microphone is open. The tile widens to show a cancel button, the microphone and a
  * send button. The level meter is the six grille slots of the microphone itself, lit from the left.
  *
- * [SENDING]: recording is over and the text is on its way. The tile ignores taps.
+ * [SENDING]: recording is over and the text is on its way. The ring is the palette's muted text colour
+ * (grey) and pulses slowly, so it is never mistaken for the orange of [SENT_LOCAL]. The tile ignores taps.
  *
  * [FAILED]: the last try did not work. The ring turns to the failure colour, and a tap on the
  * microphone is passed to the app like a tap in [IDLE].
@@ -30,7 +31,7 @@ enum class TileState {
     /** The text was committed, and the ring is the palette's sent colour (green). */
     SENT,
 
-    /** The text was committed on the phone after the server path failed, and the ring is the palette's warning colour (orange). */
+    /** The phone model produced the text because the server path failed (the app decides that), and the ring is the palette's warning colour (orange); no other state is orange. */
     SENT_LOCAL,
 
     /** The microphone is not available. The app decides when to show it. The tile shows a mic glyph with a red circle and diagonal slash (danger colour), pulsing slowly. No text. A tap reports like IDLE. */
