@@ -61,7 +61,8 @@ private const val SPEECH_NOT_CONVERTED = "The speech could not be converted."
  * returns the server's failure, which is the root cause. An interrupted thread
  * gets no phone attempt: an interrupt means stop. [SttMode.SERVER] never falls
  * back: a user who asked for the server does not silently get a phone attempt.
- * The move only ever goes from the server to the phone, never the other way.
+ * The move only ever goes from the server to the phone, never the other way. A phone attempt is also
+ * refused when its cap (`remainingPhoneMs`) has no time left, and then the server's failure is returned.
  *
  * ### Formatting
  *
@@ -94,7 +95,21 @@ class DictateUseCase(
     private val clock: Clock,
     private val ids: IdSource,
     private val localFormatter: Formatter,
+    private val remainingPhoneMs: () -> Long?,
 ) {
+    /** For callers with no cap: tests and rigs; the app builds the primary constructor. */
+    constructor(
+        settings: SettingsStore,
+        probe: ConnectivityProbe,
+        localEngine: SttEngine,
+        serverEngine: SttEngine,
+        serverFormatter: Formatter,
+        wavEncoder: WavEncoder,
+        clock: Clock,
+        ids: IdSource,
+        localFormatter: Formatter,
+    ) : this(settings, probe, localEngine, serverEngine, serverFormatter, wavEncoder, clock, ids, localFormatter, { null })
+
     /**
      * The audio a capture collects, as a queue of frames. The capture thread
      * appends; the draining thread takes the lot out in one go. Unbounded, so an
@@ -233,7 +248,7 @@ class DictateUseCase(
         val first = attempt(route.engine, request)
         // AUTO chose the server and the server failed: the phone takes over with the
         // same audio, once (ADR-053). Not after an interrupt, which means stop.
-        val (taken, result) = if (first is SttResult.Failure && route.mayFallBack && !Thread.currentThread().isInterrupted) {
+        val (taken, result) = if (first is SttResult.Failure && route.mayFallBack && !Thread.currentThread().isInterrupted && phoneCapHasTimeLeft()) {
             val phone = attempt(localEngine, request)
             if (phone is SttResult.Success) phoneAfterServerFailed to phone else route to first
         } else {
@@ -256,6 +271,15 @@ class DictateUseCase(
                 DictationResult.Success(transcribing.withTranscription(transcription), transcription)
             }
         }
+    }
+
+    /**
+     * Whether the phone attempt may run under its cap: a null cap is no cap; a cap with no time left
+     * refuses the attempt, so the server's failure is returned. Read only on the AUTO fallback branch.
+     */
+    private fun phoneCapHasTimeLeft(): Boolean {
+        val left = remainingPhoneMs() ?: return true
+        return left > 0L
     }
 
     /**

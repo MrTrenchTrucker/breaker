@@ -218,7 +218,7 @@ class CardMatchesCodeTest {
         val source = File("src/main/kotlin/dev/breaker/dictation/core/usecase/DictateUseCase.kt").readText()
         val header = source.substringAfter("class DictateUseCase(").substringBefore("\n) {")
         val parameters = Regex("""private val (\w+):""").findAll(header).map { it.groupValues[1] }.toList()
-        assertTrue("expected nine constructor parameters, found $parameters", parameters.size == 9)
+        assertTrue("expected ten constructor parameters, found $parameters", parameters.size == 10)
 
         val entry = bullets(useCasesSection(cardText())).firstOrNull { it.startsWith("- `DictateUseCase`") }
         assertTrue("the use cases section has no DictateUseCase entry", entry != null)
