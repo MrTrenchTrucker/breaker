@@ -12,8 +12,9 @@ package dev.breaker.dictation.overlay
  * [RECORDING]: the microphone is open. The tile widens to show a cancel button, the microphone and a
  * send button. The level meter is the six grille slots of the microphone itself, lit from the left.
  *
- * [SENDING]: recording is over and the text is on its way. The ring is the palette's muted text colour
- * (grey) and pulses slowly, so it is never mistaken for the orange of [SENT_LOCAL]. The tile ignores taps.
+ * [SENDING]: recording is over and the text is on its way. The ring is the palette's primary green
+ * (the same as armed and recording) and pulses slowly, so it is never mistaken for the orange of [SENT_LOCAL].
+ * The tile ignores taps.
  *
  * [FAILED]: the last try did not work. The ring turns to the failure colour, and a tap on the
  * microphone is passed to the app like a tap in [IDLE].

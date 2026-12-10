@@ -92,7 +92,7 @@ The app now drives `setLevel` while recording: it works out the level from the m
 factors in `ArtFactors`): the body is dark in both themes. Its shapes, the grille well and the faces on the body are the
 body colour (`bodyColor(look)`: the text colour in the light theme, the surface colour in the dark theme). The frame and
 ledge faces shade the trim colour. The BREAKER letters are primary, the outline is trim (idle), primary (armed, recording),
-the muted text colour `textMuted` (sending, grey), danger (failed), the palette's `sent` field (SENT) or its `warning` field (SENT_LOCAL), the lit grille
+the primary colour (sending, green, pulsing slowly), danger (failed), the palette's `sent` field (SENT) or its `warning` field (SENT_LOCAL), the lit grille
 slots are primary and the unlit ones the page background colour (bg). The notice text is drawn over a halo of the surface
 colour (`look.background`). The X and the check are filled shapes with a trim outline (`look.glyphOutline`) and have no halo. The window draws no fill, so no surface is drawn behind the mic.
 No colour value is written in this module's sources.
@@ -122,11 +122,11 @@ get darker and are flat, and white in the dark theme. They sit on the dark body.
   colour and unlit in the page background colour. Outside `RECORDING` all six slots show the lit colour, because the
   slots are the mic's grille and not only a meter. The audio-level feed itself is the app's: it pushes the level with `setLevel`.
 - State colors: the outline around the microphone is the trim colour when idle, the primary colour when armed or
-  recording, the muted text colour (`textMuted`, grey) while sending, and the danger colour after a failure (all palette fields). **SENT = green** (the palette's `sent` field:
+  recording or sending (sending pulses slowly), and the danger colour after a failure (all palette fields). **SENT = green** (the palette's `sent` field:
   copy confirmed) and **SENT_LOCAL = orange** (the palette's `warning` field: committed by the phone model after the
   server path failed) are built as states and colours; the tile only shows what the app pushes. The armed outline pulses
   while the tile is ARMED (see Invariants), and is steady when animations are off. While sending, the tile shows
-  the grey outline and pulses slowly (the busy pulse, same as MIC_BUSY): a colour of its own (ADR-024 item 1, F39), so
+  the green outline (the primary colour, the same green as armed and recording) and pulses slowly (the busy pulse, same as MIC_BUSY), so
   orange means only SENT_LOCAL (ADR-012). Issue #87 (art, armed pulse, sent and fallback colours) is built: art in PRs
   #147/#167/#221, the armed pulse in #94, SENT/SENT_LOCAL in #90, the sending colour of its own here. The animated
   texture of ADR-024 item 4 is not built.
@@ -151,9 +151,11 @@ get darker and are flat, and white in the dark theme. They sit on the dark body.
 - Faces and glow take their colours only from `TileLook` fields: `shade()` with the named factors in `ArtFactors` (the body colour from `bodyColor(look)`), and the glow through `glowDrawColor` with the outline colour and the pulse alpha. The glow is three stroke layers. `GlowKind.TILE` draws the tile's three glow strokes, their outer half width from `GlowSpec.TILE`'s reaches; `GlowKind.SCREEN` draws the Home mic's halo and then those same strokes.
   Tested by: `TileArtFacesTest`, `TileArtRulesTest` (the three glow layer alphas), `GlowDrawColorTest` (the `glowDrawColor` arithmetic).
 - State colors: a failure turns the outline to the danger colour (F36). SENT is green (the palette's `sent` field) and
-  SENT_LOCAL is orange (the palette's `warning` field). SENDING is grey (the palette's `textMuted` field), so it has a
-  colour of its own (ADR-024 item 1, F39). SENDING, SENT, SENT_LOCAL and FAILED are four different colours in both
-  themes, and SENT_LOCAL is the only orange state (ADR-012).
+  SENT_LOCAL is orange (the palette's `warning` field). SENDING is green (the palette's `primary` field, the same
+  green as armed and recording), and it pulses slowly. In the shipped palettes SENT is the same green (its `sent` field
+  equals `primary`), so SENDING and SENT differ by the pulse: SENDING pulses busy, SENT is steady. SENDING, SENT,
+  SENT_LOCAL and FAILED are four different (ring colour, busy pulse) pairs in both themes, and SENT_LOCAL is the only
+  orange state (ADR-012).
   Tested by: `TileOutlineColourTest`.
 - The tile never chooses SENT or SENT_LOCAL: only the app pushes them.
 - No clocks and no threads in the module: no long press, no timeouts, no background work.
@@ -241,7 +243,7 @@ FloatingTile (via create), FloatingTile.setImeProbe, ShowResult, TileState, Scre
   - `IDLE`: dictation is off or not ready. The microphone with a plain outline. A tap on the microphone calls `onTap`.
   - `ARMED`: dictation is on and ready. The outline pulses (the armed ring pulse, see Invariants) and is steady when animations are off. A tap on the microphone calls `onBegin`.
   - `RECORDING`: the microphone is open. The window is three 48 dp touch zones wide and one tile high: the X, the microphone with the six grille slots lit as the level meter, and the check.
-  - `SENDING`: recording is over and the text is on its way. The tile shows the grey outline (`textMuted`)
+  - `SENDING`: recording is over and the text is on its way. The tile shows the green outline (`primary`)
     and pulses slowly (the busy pulse, same as MIC_BUSY). Taps do nothing.
   - `FAILED`: the last try did not work. The outline is in the danger colour. A tap on the microphone calls `onTap`.
   - `SENT`: the text is committed (copy confirmed). The outline is in the `sent` colour (green). A tap on the microphone
@@ -409,7 +411,7 @@ checked only as text: no test draws the view or sends it a touch.
 - Whether `setFilterTouchesWhenObscured` behaves as intended.
 - The armed ring pulse on a phone: that the animator really runs and stops with the hooks above; that the screen-off and window-visibility callbacks fire as the documentation describes; that a system animation scale change while the pulse runs applies at the next start; how the outline looks.
 - The battery cost of the armed ring pulse (see Known Gotchas).
-- How the grey (SENDING), green (SENT) and orange (SENT_LOCAL) outlines read in sunlight, in light and dark.
+- How the green (SENDING, pulsing; SENT, steady) and orange (SENT_LOCAL) outlines read in sunlight, in light and dark.
 - The expanded tile, the meter and the notice: see "Known Gotchas" below.
 - System detach: the proposed fix adds a race (a late `onDetached` from a removed view), so it stays a device check.
 
@@ -462,7 +464,8 @@ agents, not required: an outside contributor may write the code themselves
 - The module never changes the state, so `onSend` is called for every tap on the check or the microphone while the state is still `RECORDING`. A double tap on a tile that has just opened lands on the microphone and ends an empty recording. The app must tolerate a repeated `onSend` and an empty recording, and push `SENDING` to stop it. The module has no clock to wait out a second tap.
 - Pushing the state the tile already has changes nothing, so it does not clear a notice; only a different state or `clearNotice()` does.
 - A level pushed outside `RECORDING` is stored but not lit, and the meter starts empty when `RECORDING` is entered.
-- While `SENDING` the tile shows the grey outline (`textMuted`) and pulses slowly (the busy pulse, same as MIC_BUSY); the app's description is the only cue. Grey is close to the idle trim outline in the dark theme (white); they are told apart by the pulse. Its look on a phone is not checked.
+- While `SENDING` the tile shows the green outline (`primary`) and pulses slowly (the busy pulse, same as MIC_BUSY). SENDING is the same green as armed and recording and is told apart from them by the slow busy pulse (period 3200 ms, slower than the armed pulse's 1600 ms); with animations off they are not told apart at all (see the owner decision below); SENT is the same green in the shipped palettes and is steady, so the pulse tells SENDING from SENT too. From the busy face (MIC_BUSY, red) it is told apart by colour. Its look on a phone is not checked.
+- Owner decision (2026-12-10, the project owner: "Not approved. Leave it. The idea is green=good"): SENDING and SENT are the same green (the sent colour equals primary in both themes) and differ only by the busy pulse, deliberately. With Android animations off there is no pulse, so the tile shows the same green for both and that is accepted. No arc ring, palette change or tile shape was added for it. This settles F39 / ADR-024 item 1 (the sending ring needing a colour of its own): it does not need one.
 - The MIC_BUSY circle-and-slash is the art's own geometry, drawn from its numbers: a red ring 92 art units wide (mid radius 394, centre 512, 500 in the 1024 box), and a 45-degree slash 92 units wide through the centre. Under them a dark outline 124 units wide (92 plus 16 on each side), in the danger colour shaded toward black, not pulsing. The ring and the slash pulse with the busy pulse. Its look on a device is not checked.
 - No text is drawn on the tile in any MIC_BUSY state. The accessibility label is the only content description.
 - A tap on a MIC_BUSY tile reports a tap exactly like IDLE. The app decides what to do.

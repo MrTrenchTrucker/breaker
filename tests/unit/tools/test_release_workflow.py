@@ -25,6 +25,29 @@ BUILD_APK = os.path.join(ROOT, "server", "modules", "deploy", "scripts", "build-
 # the same one, so a CI run is evidence for the script's path.
 UNSIGNED_GLOB = "android/app/build/outputs/apk/release/*-unsigned.apk"
 
+# The on: block, line for line (blank and comment lines aside). These are the
+# only triggers the workflow may have: a tag push on app-v* and a manual run.
+# Any other line in the block is a second trigger (a pull_request, a schedule,
+# a branches filter under push, an extra tag pattern) and fails the rule.
+EXPECTED_ON = ["  push:", '    tags: ["app-v*"]', "  workflow_dispatch:"]
+TRIGGER_SENTENCE = "has a trigger other than push on app-v* tags and workflow_dispatch"
+
+
+def on_block(text):
+    found = re.search(r"^on:\n((?:[ \t]+.*\n|\n)*)", text, re.MULTILINE)
+    return None if found is None else found.group(1)
+
+
+def trigger_problem(text):
+    block = on_block(text)
+    if block is None:
+        return "has no on: block"
+    lines = [line.rstrip() for line in block.split("\n")
+             if line.strip() and not line.strip().startswith("#")]
+    if lines != EXPECTED_ON:
+        return TRIGGER_SENTENCE
+    return None
+
 
 def read(path):
     with open(path, encoding="utf-8") as fh:
@@ -62,6 +85,9 @@ def problems(text):
     for line in re.findall(r"^\s*(?:-\s*)?uses:\s*(\S+)", text, re.MULTILINE):
         if not re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", line):
             found.append("an action is not pinned to a commit: %s" % line)
+    problem = trigger_problem(text)
+    if problem:
+        found.append(problem)
     return found
 
 
@@ -134,6 +160,32 @@ class ReleaseWorkflowTest(unittest.TestCase):
     def test_rule_fires_on_an_unpinned_action(self):
         self.assertFires("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
                          "actions/upload-artifact@v7", "an action is not pinned to a commit")
+
+    def test_rule_fires_on_an_added_pull_request_trigger(self):
+        self.assertFires("  workflow_dispatch:\n",
+                         "  pull_request:\n    branches: [main]\n  workflow_dispatch:\n",
+                         TRIGGER_SENTENCE)
+
+    def test_rule_fires_on_an_added_pull_request_target_trigger(self):
+        self.assertFires("  workflow_dispatch:\n",
+                         "  pull_request_target:\n    branches: [main]\n  workflow_dispatch:\n",
+                         TRIGGER_SENTENCE)
+
+    def test_rule_fires_on_an_added_schedule_trigger(self):
+        self.assertFires("  workflow_dispatch:\n",
+                         '  schedule:\n    - cron: "0 3 * * *"\n  workflow_dispatch:\n',
+                         TRIGGER_SENTENCE)
+
+    def test_rule_fires_on_a_branches_filter_under_push(self):
+        self.assertFires('    tags: ["app-v*"]\n',
+                         '    branches: [main]\n    tags: ["app-v*"]\n',
+                         TRIGGER_SENTENCE)
+
+    def test_rule_fires_on_an_extra_tag_pattern(self):
+        self.assertFires('tags: ["app-v*"]', 'tags: ["app-v*", "v*"]', TRIGGER_SENTENCE)
+
+    def test_rule_fires_on_a_missing_on_block(self):
+        self.assertFires("on:\n", "in:\n", "has no on: block")
 
 
 CHECKLIST = os.path.join(ROOT, "docs", "10-release-checklist.md")

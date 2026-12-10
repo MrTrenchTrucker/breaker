@@ -155,7 +155,7 @@ code.
   Holding is safe because only USER tombstones travel: `pendingTombstoneIds` and `pendingTombstoneIdsAfter` list
   USER ones only, so a held REMOTE or RETENTION tombstone never queues a delete of a live row
   (StoreHeldTombstonesNeverTravelTest). The rule by reason is written down in ADR-035's amendment of 2026-12-06
-  (proposed; it settles #62). Left for later there: the phone never sends the push's `resave` mark, so a save of an
+  (accepted 2026-12-10; it settles #62). Left for later there: the phone never sends the push's `resave` mark, so a save of an
   id whose USER delete already reached the server stays on this phone only, and the next full-list prune
   (`retainOnly`) removes it with no tombstone.
 

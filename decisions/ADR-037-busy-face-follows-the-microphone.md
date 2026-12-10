@@ -1,6 +1,6 @@
 # ADR-037: The busy face follows the microphone and clears when it is free
 
-**Status:** accepted; built and proven on the JVM against fakes; the platform reading is not yet tried on a phone. Amended 2026-12-06 (proposed): decision 8 wording matches the built free test
+**Status:** accepted; built and proven on the JVM against fakes; the platform reading is not yet tried on a phone. Amended 2026-12-06 (accepted 2026-12-10): decision 8 wording matches the built free test
 **Date:** 2026-11-02
 
 Related: ARCHITECTURE F37 (the microphone yields to every other app), ADR-022 (text insert, wake listening), ADR-024 (the tile's faces), ADR-026 (the Home mic is the tile's mic).
@@ -81,7 +81,9 @@ The watcher, the app wiring and the tests are built. The audio module holds the 
 
 Not yet tried on a phone: the platform adapter itself (the callback registration, the one read at the start, and the exclusion of our own recording by its session id). A device check is still owed for another recording app, an incoming call and an outgoing call. The tap clear is unchanged.
 
-## Amended 2026-12-06 (proposed)
+## Amended 2026-12-06 (accepted 2026-12-10)
+
+**Status of this amendment:** accepted 2026-12-10, approved by the project owner on 2026-12-10.
 
 Decision 8 said "a list that throws, or comes back empty, keeps the face". That contradicts decision 3, the next acceptance bullet ("clears the face when nobody else is recording") and the built code: `micIsFree` reads an empty list outside a call as free, and `MicReleaseFreeTest` pins it ("no recordings and no call is free"). Only a reading that cannot be made (the list, the mode or the own session id throws) keeps the face, through `freeReading` returning null. The bullet now says that. The decision itself does not change.
 

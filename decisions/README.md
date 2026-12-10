@@ -61,7 +61,7 @@ existing ADR can then change: amended in place, or superseded by a new one.
 | [ADR-008](ADR-008-configurable-service.md) | Admin-configurable transcription service | accepted |
 | [ADR-009](ADR-009-roles-tokens.md) | Roles + agent tokens (first-account-is-admin) | accepted, amended 2026-11-01 |
 | [ADR-010](ADR-010-retention.md) | Retention policy — 3-month TTL, audio deletes on completion | accepted |
-| [ADR-011](ADR-011-updates.md) | Updates — daily check + signed APK + rollback | accepted, amended 2026-11-05, 2026-11-09, 2026-11-10, 2026-11-18 (signature scheme Ed25519 and the release tool, as built; 2026-11-18 also: no rollback on the phone, the held-rollback code removed) |
+| [ADR-011](ADR-011-updates.md) | Updates — daily check + signed APK + rollback | accepted, amended 2026-11-05, 2026-11-09, 2026-11-10, 2026-11-18 (signature scheme Ed25519 and the release tool, as built; 2026-11-18 also: no rollback on the phone, the held-rollback code removed); amendment 2026-12-06 (the CI check build) accepted 2026-12-10 |
 | [ADR-012](ADR-012-trucking-ui.md) | Trucking UI + CB mic motif (supersedes CB Radio palette) | accepted |
 | [ADR-013](ADR-013-model-hosting.md) | Model hosting in the Breaker container + checksum verification | accepted |
 | [ADR-014](ADR-014-multi-user-isolation.md) | Multi-user isolation, server-enforced | accepted |
@@ -85,7 +85,7 @@ existing ADR can then change: amended in place, or superseded by a new one.
 | [ADR-032](ADR-032-server-certificate-and-pairing.md) | The server makes its own certificate, and the one-time sign-in pairs the phone with it | accepted in principle, details to be designed; superseded by ADR-034 |
 | [ADR-033](ADR-033-signed-out-is-a-quiet-notice-on-home.md) | Signed out is a quiet notice on Home, and nothing is forced | accepted |
 | [ADR-034](ADR-034-plain-http-and-the-admins-choice-of-tls.md) | Breaker serves plain HTTP; TLS is the admin's choice | accepted |
-| [ADR-035](ADR-035-several-devices-server-is-source-of-truth.md) | Several devices per account; the server is the source of truth | accepted; the points under To be designed are open; amendment 2026-12-06 (#62) proposed |
+| [ADR-035](ADR-035-several-devices-server-is-source-of-truth.md) | Several devices per account; the server is the source of truth | accepted; the points under To be designed are open; amendment 2026-12-06 (#62) accepted 2026-12-10 |
 | [ADR-036](ADR-036-sign-in-from-the-website.md) | Sign-in from the website hands the login to the app | accepted, amended 2026-11-02; the points under To be designed are open |
 | [ADR-037](ADR-037-busy-face-follows-the-microphone.md) | The busy face follows the microphone and clears when it is free | accepted; built, not yet tried on a phone |
 | [ADR-038](ADR-038-permanent-refusal-parks-the-row.md) | Permanent refusal parks the row | accepted by the manager; built; 409 is decided in ADR-039 |
