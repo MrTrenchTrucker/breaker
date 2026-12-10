@@ -176,7 +176,7 @@ jobs:
           fetch-depth: 0
       - name: Install gitleaks (checksum pinned)
         run: |
-          curl -sSL -o gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSL -o gitleaks.tgz --retry 5 --retry-delay 5 --retry-all-errors "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           echo "${GITLEAKS_SHA256}  gitleaks.tgz" | sha256sum -c -
           tar xzf gitleaks.tgz gitleaks
       - name: Scan every commit
@@ -197,7 +197,7 @@ jobs:
           java-version: "25"
       - name: Download openapi-generator-cli (checksum pinned)
         run: |
-          curl -fSL -o openapi-generator-cli.jar "https://repo1.maven.org/maven2/org/openapitools/openapi-generator-cli/${OPENAPI_GENERATOR_VERSION}/openapi-generator-cli-${OPENAPI_GENERATOR_VERSION}.jar"
+          curl -fSL -o openapi-generator-cli.jar --retry 5 --retry-delay 5 --retry-all-errors "https://repo1.maven.org/maven2/org/openapitools/openapi-generator-cli/${OPENAPI_GENERATOR_VERSION}/openapi-generator-cli-${OPENAPI_GENERATOR_VERSION}.jar"
           echo "${OPENAPI_GENERATOR_SHA256}  openapi-generator-cli.jar" | sha256sum -c -
       - name: Validate OpenAPI spec
         run: java -jar openapi-generator-cli.jar validate -i shared/modules/api-contracts/openapi.yaml

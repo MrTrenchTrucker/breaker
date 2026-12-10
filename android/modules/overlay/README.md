@@ -19,7 +19,7 @@ a tap.
 | `IDLE` | the microphone with a plain outline | `onTap` |
 | `ARMED` | the microphone with a pulsing outline | `onBegin` |
 | `RECORDING` | the expanded tile, below | `onSend` |
-| `SENDING` | the outline turns grey and pulses slowly; taps do nothing | nothing |
+| `SENDING` | the outline turns green and pulses slowly; taps do nothing | nothing |
 | `FAILED` | the outline turns to the failure colour | `onTap` |
 | `SENT` | the outline turns green: the text is committed | `onTap` |
 | `SENT_LOCAL` | the outline turns orange: the phone model made the text because the server failed; no other state is orange | `onTap` |

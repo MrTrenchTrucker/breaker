@@ -2,7 +2,7 @@
 
 > How one app release is cut, from the version bump to the Phase 0 smoke test, in order.
 > The decisions behind it: ADR-011 (tagged releases, the version order, the signed manifest, and the
-> proposed amendment of 2026-12-06 on the CI check build). The scripts and their exact options are in
+> amendment of 2026-12-06, accepted 2026-12-10, on the CI check build). The scripts and their exact options are in
 > `server/modules/deploy/AGENTS.md`, "Release runbook" and "Release keys". Issue #719.
 >
 > **Nothing is released until the gates are signed off** (`docs/04-build-order.md`, "Gates and

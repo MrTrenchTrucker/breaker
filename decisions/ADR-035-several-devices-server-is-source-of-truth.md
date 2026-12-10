@@ -6,7 +6,7 @@ merge pieces are built and wired: PullRun (#441), PullSink (#442), applyRemoteRo
 the clear-store write is built too (#449). The pull is wired (#521): when sync is on, the app runs a pull
 after each push drain; release builds have sync off, so no pull runs there. The
 phone's side of the sign-in hand-off is built; the purge is built on the server; the points still open are
-under To be designed; amendment 2026-12-06 (the tombstone rule by reason, #62) proposed
+under To be designed; amendment 2026-12-06 (the tombstone rule by reason, #62) accepted 2026-12-10
 **Date:** 2026-11-01
 **Confirmed by:** the project owner, 2026-11-01, in his own words below
 
@@ -147,7 +147,7 @@ on the server. The word "feed" means the answer of `GET /v1/transcriptions` when
 - **The delete record.** A delete record holds the client id, its change number, `deleted` true and the stored time of the delete. It has no key version and no body. A delete is sent by `DELETE /v1/transcriptions/{client_id}`. That route answers 204 for an applied delete, a repeat and an unknown id, so a queued delete is never refused for good. An applied delete takes a NEW change number, so every other device sees it after its last pull. The tombstone in point 4 is the phone's local mark of a delete, and the call that carries it to the server is this route. Built on server.
 - **The purge.** The purge runs inside the pull and nowhere else. A delete record leaves only by the floor rule: the floor is the lowest pulled number over the account's live session rows, and a record at or below the floor goes, because every live device has seen it. A session that never sent `since` has no pulled number and holds the purge until it ends (30 days idle, sign-out or revoke). The website page must send `since` set to `next` on every call after its first list, so it stops holding the purge. A pull stores the smaller of `since` and the head as the session's number, never a number above the head. Reason: a bad cursor can then never let the purge pass records a device did not receive.
 - **Who makes delete records.** Two writes make delete records: a clear-store write, and the server's scheduled TTL expiry job. The job turns each live row older than the TTL (by `stored_at_ms`, the time of the row's last write) into a delete record: a new change number, body cleared, deleted set. It runs on a daily schedule and not inside a pull, selects live rows only, and never raises `purged_through`: only the floor purge does. (amended 2026-11-10: An account with no live session keeps its delete records until a session exists and pulls; growth is bounded by that account's own expired rows, one delete record per expired row. The job starts one hour after each server start and then every 24 hours; a server restarted more often than hourly never runs it; deploys are rare.) Reason for delete records and not a silent drop: a device that pulls with `since` would keep a silently dropped row and could push it back with a fresh `stored_at`, which would renew the TTL, while a delete record rides the rule that a push of an already deleted id is answered 204 with no write. A reset of the account drops the rows outright and revokes every session, so no cursor survives it and no delete record is needed. After a full list (no `since`), the phone removes the local rows that are not in the answer and are not waiting in its own push queue. Reason: a phone that was revoked and signed in again would otherwise keep rows the server dropped. Decided; the phone prune is built (`retainOnly`, `PullApplier.kt:79-83`, `SqliteHistoryStore.kt:284-290`).
-- **A push of a deleted id.** A push of a client id that is already deleted is answered 204 with no write and no change number. The one exception is the optional boolean `resave` on the push body. The phone is to set it only on the first push of an id that the phone itself deleted and then saved again, and never on a retry. Not built on the phone: every push the phone sends today leaves `resave` out (see the amendment of 2026-12-06, proposed). Reason: the real stale case is a lost 204 that is retried after another device deleted the row, and bringing the row back would break point 4, which says a row deleted anywhere does not come back from another device. The mark keeps the other rule, that a local save after a local delete makes the row live again. Built on server.
+- **A push of a deleted id.** A push of a client id that is already deleted is answered 204 with no write and no change number. The one exception is the optional boolean `resave` on the push body. The phone is to set it only on the first push of an id that the phone itself deleted and then saved again, and never on a retry. Not built on the phone: every push the phone sends today leaves `resave` out (see the amendment of 2026-12-06; the phone-side resave is tracked in issue #763). Reason: the real stale case is a lost 204 that is retried after another device deleted the row, and bringing the row back would break point 4, which says a row deleted anywhere does not come back from another device. The mark keeps the other rule, that a local save after a local delete makes the row live again. Built on server.
 
 ## Decided details of the phone pull (sync 1C)
 
@@ -282,9 +282,9 @@ Decided by the manager inside the opaque-cursor rule; the project owner has not 
 
 - **No question is left open.** Q1 to Q6 are decided above.
 
-## Amendment 2026-12-06 (proposed): the tombstone rule by reason (#62)
+## Amendment 2026-12-06 (accepted 2026-12-10): the tombstone rule by reason (#62)
 
-**Status:** proposed, for the project owner to accept or reject. It records rules that are already built and
+**Status:** accepted 2026-12-10, approved by the project owner on 2026-12-10 (issue #62). It records rules that are already built and
 tested; it changes no behaviour.
 
 Issue #62 found that a tombstone could outlive a re-save of its id: a row deleted and then saved again under the
@@ -326,7 +326,7 @@ reached the server, the save of that id is answered 204 with no write, the row l
 the next full-list prune (`retainOnly`) removes it with no tombstone. The history screen's Undo does not
 reach this case, because it holds back the delete until its window ends. A real re-save of the same id does,
 such as a re-run send. Building the mark crosses history (`save` would have to report that it cleared a USER
-tombstone), the app's `SyncingHistoryStore` and the sync queue. It is left as its own piece of work.
+tombstone), the app's `SyncingHistoryStore` and the sync queue. It is left as its own piece of work, tracked in issue #763.
 
 What is built and what is not is listed in Built so far, and what is not, above.
 

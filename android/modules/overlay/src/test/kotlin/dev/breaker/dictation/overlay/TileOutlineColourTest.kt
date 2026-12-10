@@ -1,5 +1,6 @@
 package dev.breaker.dictation.overlay
 
+import dev.breaker.dictation.core.model.AppSettings
 import dev.breaker.shared.tokens.ThemeMode
 import dev.breaker.shared.tokens.TokenColor
 import dev.breaker.shared.tokens.TruckingTokens
@@ -44,26 +45,96 @@ class TileOutlineColourTest {
     fun `the recording outline is the primary colour in both themes`() =
         assertRing(TileState.RECORDING, 0xFF1E7A46.toInt(), 0xFF2E9E5B.toInt())
 
-    /** A failure means the sending outline is not the muted text colour (grey) in both themes. */
+    /** A failure means the sending outline is not the primary green in both themes: the same green as armed and recording, pulsing slowly. */
     @Test
-    fun `the sending outline is the muted text colour in both themes`() =
-        assertRing(TileState.SENDING, 0xFF5A6368.toInt(), 0xFF9AA5A0.toInt())
+    fun `the sending outline is the primary colour in both themes`() =
+        assertRing(TileState.SENDING, 0xFF1E7A46.toInt(), 0xFF2E9E5B.toInt())
 
     /**
-     * A failure means two of the sending, sent, local-sent and failed outlines share a colour in one theme, or a
-     * state other than SENT_LOCAL is orange: orange must mean only "the server failed and the phone did it"
-     * (ADR-012), and the sending ring must have a colour of its own (ADR-024 item 1, F39).
+     * The busy pulse a state asks the window for, read through a controller the way MicBusyPulseTest's rig reads it:
+     * the tile is shown on IDLE, then moved to [state], and the last setBusyPulse call is the answer.
+     */
+    private fun busyPulseOf(state: TileState): Boolean {
+        val window = FakeTileWindow()
+        val controller = TileController(
+            window,
+            FakeSettingsStore(AppSettings()),
+            onTap = {},
+            theme = ThemeMode.LIGHT,
+            slopPx = TestData.SLOP_PX,
+            onBegin = {},
+            onCancel = {},
+            onSend = {},
+        )
+        check(controller.show() == ShowResult.SHOWN) { "overlay: control: show should report SHOWN" }
+        controller.setState(state)
+        return window.busyPulseOn == true
+    }
+
+    /**
+     * A failure means two of the sending, sent, local-sent and failed outcomes share a (ring colour, busy pulse) pair in
+     * one theme, or the sending ring is not the primary, or a state other than SENT_LOCAL is orange: orange must mean only
+     * "the server failed and the phone did it" (ADR-012). SENDING and SENT share the primary green in both real palettes
+     * (the sent field equals primary), so they are told apart by the pulse: SENDING pulses busy, SENT is steady.
      */
     @Test
     fun `sending sent local sent and failed are four different colours and only local sent is orange`() {
         val states = listOf(TileState.SENDING, TileState.SENT, TileState.SENT_LOCAL, TileState.FAILED)
         for (mode in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
             val palette = TruckingTokens.palette(mode)
-            val rings = states.associateWith { ringColor(it, palette) }
-            assertEquals("overlay: $mode the sending, sent, local-sent and failed rings must all differ, got $rings", states.size, rings.values.toSet().size)
+            val pairs = states.associateWith { ringColor(it, palette) to busyPulseOf(it) }
+            assertEquals("overlay: $mode the sending, sent, local-sent and failed (ring, busy pulse) pairs must all differ, got $pairs", states.size, pairs.values.toSet().size)
+            assertEquals("overlay: $mode the sending ring expected the primary colour", palette.primary.argb, ringColor(TileState.SENDING, palette))
+            assertNotEquals("overlay: $mode the sending ring expected to differ from the local-sent ring", ringColor(TileState.SENT_LOCAL, palette), ringColor(TileState.SENDING, palette))
+            assertNotEquals("overlay: $mode the sending ring expected to differ from the failed ring", ringColor(TileState.FAILED, palette), ringColor(TileState.SENDING, palette))
+            assertNotEquals("overlay: $mode the sending ring expected to differ from the busy ring", ringColor(TileState.MIC_BUSY, palette), ringColor(TileState.SENDING, palette))
+            assertEquals(
+                "overlay: $mode only SENDING may pulse busy among sending, sent, local-sent and failed",
+                listOf(true, false, false, false),
+                states.map { busyPulseOf(it) },
+            )
             val orange = TileState.values().filter { ringColor(it, palette) == palette.warning.argb }
             assertEquals("overlay: $mode only SENT_LOCAL may take the warning (orange) ring", listOf(TileState.SENT_LOCAL), orange)
         }
+    }
+
+    /**
+     * A failure means the sending ring is not the primary green, or it is the busy colour. SENDING and MIC_BUSY share the
+     * busy pulse, so the colour is the only thing that tells them apart. The check runs on the real palettes and on a test
+     * palette per theme whose primary, sent, danger and muted text colours all differ, so it cannot pass by coincidence.
+     */
+    @Test
+    fun `the sending ring is the primary green and differs from the busy face by colour`() {
+        val distinctLight = TruckingTokens.LIGHT.copy(
+            primary = TokenColor(0xFF000005.toInt()),
+            sent = TokenColor(0xFF00000A.toInt()),
+            danger = TokenColor(0xFF000008.toInt()),
+            textMuted = TokenColor(0xFF000004.toInt()),
+        )
+        val distinctDark = TruckingTokens.DARK.copy(
+            primary = TokenColor(0xFF000005.toInt()),
+            sent = TokenColor(0xFF00000A.toInt()),
+            danger = TokenColor(0xFF000008.toInt()),
+            textMuted = TokenColor(0xFF000004.toInt()),
+        )
+        val palettes = listOf("light" to TruckingTokens.LIGHT, "dark" to TruckingTokens.DARK, "test light" to distinctLight, "test dark" to distinctDark)
+        for ((name, palette) in palettes) {
+            assertEquals("overlay: $name the sending ring expected the primary colour", palette.primary.argb, ringColor(TileState.SENDING, palette))
+            assertNotEquals("overlay: $name the sending ring expected to differ from the busy ring", ringColor(TileState.MIC_BUSY, palette), ringColor(TileState.SENDING, palette))
+        }
+        assertEquals("overlay: the sending face expected the busy pulse", true, busyPulseOf(TileState.SENDING))
+        assertEquals("overlay: the busy face expected the busy pulse", true, busyPulseOf(TileState.MIC_BUSY))
+    }
+
+    /** A failure means the sending ring does not follow the palette's primary field, or the sent ring follows primary instead of sent. */
+    @Test
+    fun `the sending ring follows the primary field and not the sent field`() {
+        val palette = TruckingTokens.LIGHT.copy(primary = TokenColor(0xFF0A0B0C.toInt()))
+        assertNotEquals("overlay: the test palette expected primary to differ from sent", palette.primary.argb, palette.sent.argb)
+        assertNotEquals("overlay: the test palette expected the changed primary to differ from the shipped primary", TruckingTokens.LIGHT.primary.argb, palette.primary.argb)
+        assertEquals("overlay: the sending ring expected the primary field", palette.primary.argb, ringColor(TileState.SENDING, palette))
+        assertEquals("overlay: the sending look ring expected the primary field", palette.primary.argb, TileStyle.look(TileState.SENDING, palette).ring)
+        assertEquals("overlay: the sent ring expected the sent field and not the primary", palette.sent.argb, ringColor(TileState.SENT, palette))
     }
 
     /** A failure means the local-sent outline is not the warning colour in both themes. */
