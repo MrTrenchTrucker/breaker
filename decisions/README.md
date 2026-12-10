@@ -102,5 +102,6 @@ existing ADR can then change: amended in place, or superseded by a new one.
 | [ADR-049](ADR-049-no-paste-fallback-for-accessibility-insert.md) | No ACTION_PASTE fallback for the accessibility insert | accepted |
 | [ADR-050](ADR-050-two-speech-models-user-chooses.md) | Two speech models (Good and Better), the user chooses between them, and each model is pinned by our own sha256; decided, not built | accepted |
 | [ADR-051](ADR-051-per-user-phrase-training.md) | Per-user voice phrase training: the phone records, the server trains, the phone checks and installs the model; decided, not built | accepted |
+| [ADR-053](ADR-053-auto-falls-back-to-the-phone-when-the-server-fails.md) | In Auto mode the phone takes over, once, with the same audio when the server attempt fails | proposed |
 
 Next free number: **ADR-052**.
