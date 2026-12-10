@@ -220,6 +220,36 @@ class JdkHttpOpenerLoopbackTest {
     }
 
     @Test
+    fun `the real opener sends Range and If-Range and hands back Content-Range, ETag and Last-Modified`() {
+        val claim = "resume headers"
+        val done = exchange(claim, { _, socket, _ ->
+            val head = statusHead(
+                "HTTP/1.1 206 Partial Content",
+                "Content-Length: 4",
+                "Content-Range: bytes 6-9/10",
+                "ETag: \"v1\"",
+                "Last-Modified: Tue, 01 Dec 2026 10:00:00 GMT",
+            )
+            send(socket, head, "rest".toByteArray())
+        }) { base ->
+            val headers = BINARY_HEADERS + mapOf("Range" to "bytes=6-", "If-Range" to "\"v1\"")
+            JdkHttpOpener().open("$base/model.bin", headers, CLIENT_NET_MILLIS, CLIENT_NET_MILLIS).use {
+                listOf(it.status.toString(), it.contentRange, it.etag, it.lastModified, String(it.body.readBytes()))
+            }
+        }
+
+        assertNull("$claim: ${done.serverProblem}", done.serverProblem)
+        assertEquals(
+            "$claim: status, Content-Range, ETag, Last-Modified and body",
+            listOf("206", "bytes 6-9/10", "\"v1\"", "Tue, 01 Dec 2026 10:00:00 GMT", "rest"),
+            done.result,
+        )
+        val head = done.heads[0]
+        assertTrue("$claim: the Range header was sent: $head", head.contains("Range: bytes=6-"))
+        assertTrue("$claim: the If-Range header was sent: $head", head.contains("If-Range: \"v1\""))
+    }
+
+    @Test
     fun `a body closed by the server early surfaces as an IOException or a short count, not a clean full read`() {
         val claim = "early close"
         val declared = 1000
