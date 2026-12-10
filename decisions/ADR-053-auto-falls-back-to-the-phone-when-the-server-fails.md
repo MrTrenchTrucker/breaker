@@ -1,7 +1,8 @@
 # ADR-053: In Auto mode the phone takes over when the server attempt fails
 
-**Status:** proposed
+**Status:** accepted
 **Date:** 2026-12-06
+**Approved by:** project owner (typed, 2026-12-09)
 
 ## Context
 
@@ -33,4 +34,4 @@ The constructor and the ports do not change.
 
 Rules in: one phone attempt after any failed server attempt in Auto mode, recorded as a fallback (orange). The core card's "fallback decision belongs to the probe, made once" now holds only for which engine goes first.
 
-Rules out: retrying the server, re-probing in the middle of a take, and any phone-to-server move. A server failure in Server mode stays a failure. The driver may still wait the full server budget before the phone starts. A shorter wait, or marking the probe stale after a failed attempt, is left to the stt-server and transport modules.
+Rules out: retrying the server, re-probing in the middle of a take, and any phone-to-server move. A server failure in Server mode stays a failure. The driver may still wait the server budget before the phone starts. That budget is the server wait setting (default 10 s, 3 to 60 s allowed). The phone decode may use what is left of that wait plus 60 s, counted from the start of the failed server attempt, and no phone attempt starts once that time is gone. A user cancel interrupts the take, and an interrupted take gets no phone attempt. Marking the probe stale after a failed attempt is still left to the stt-server and transport modules.

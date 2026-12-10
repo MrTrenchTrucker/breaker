@@ -101,8 +101,8 @@ existing ADR can then change: amended in place, or superseded by a new one.
 | [ADR-048](ADR-048-t4-remember-the-window-at-take-start.md) | T4 window ownership: remember the window at take start, compare at commit | accepted; build planned |
 | [ADR-049](ADR-049-no-paste-fallback-for-accessibility-insert.md) | No ACTION_PASTE fallback for the accessibility insert | accepted |
 | [ADR-050](ADR-050-two-speech-models-user-chooses.md) | Two speech models (Good and Better), the user chooses between them, and each model is pinned by our own sha256; decided, not built | accepted |
-| [ADR-051](ADR-051-per-user-phrase-training.md) | Per-user voice phrase training: the phone records, the server trains, the phone checks and installs the model; decided, not built | accepted |
-| [ADR-053](ADR-053-auto-falls-back-to-the-phone-when-the-server-fails.md) | In Auto mode the phone takes over, once, with the same audio when the server attempt fails | proposed |
-| [ADR-057](ADR-057-training-service-runs-a-python-trainer.md) | The training service is Kotlin/Ktor, and a separate trainer-runner container runs the Python trainer; samples kept until the user deletes them | proposed; the service is built, the trainer is not |
+| [ADR-051](ADR-051-per-user-phrase-training.md) | Per-user voice phrase training: the phone records, the server trains, the phone checks and installs the model; decided; phone client, contract and server container landed, phone install and training screen not built | accepted |
+| [ADR-053](ADR-053-auto-falls-back-to-the-phone-when-the-server-fails.md) | In Auto mode the phone takes over, once, with the same audio when the server attempt fails | accepted |
+| [ADR-057](ADR-057-training-service-runs-a-python-trainer.md) | The training service is Kotlin/Ktor, and a separate trainer-runner container runs the Python trainer; samples kept until the user deletes them | proposed; the service, the runner and the trainer are on main (see the ADR for the trainer's open items) |
 
 Next free number: **ADR-052**.

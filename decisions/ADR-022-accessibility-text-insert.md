@@ -97,8 +97,11 @@ service in the background too, so it can live in the same service.
 Amended 2026-10-09 (project owner approved): wake listening and microphone
 sharing. While Breaker is armed, the microphone may stay open for the word
 stream only, so the wake phrase can be heard; nothing is stored or sent until
-the wake phrase starts a normal recording, and a Settings switch turns wake
-listening off. The battery-optimization exemption that keeps it alive while
+the wake phrase starts a normal recording, and the Voice control switch
+(Settings, off by default) turns the wake phrase and the send phrase on or off
+together. Off, neither phrase is heard and touch is the only way. Built: the send
+phrase during a take. Not built yet: the wake phrase while idle and the idle
+microphone listening it needs. The battery-optimization exemption that keeps it alive while
 the phone sleeps is explained at first start and can be revoked any time in
 Settings. Breaker never competes for the microphone: when any other app or a
 phone call wants it, Breaker releases it at once, with no prompt and no retry
