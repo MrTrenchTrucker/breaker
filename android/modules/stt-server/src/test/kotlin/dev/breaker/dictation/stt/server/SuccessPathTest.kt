@@ -42,6 +42,24 @@ class SuccessPathTest {
     }
 
     @Test
+    fun `a job that waits in line with a queue_position keeps polling and ends in its text`() {
+        val ft = FakeTiming()
+        val http = ScriptedHttp(
+            listOf(
+                reply(202, accepted()),
+                reply(200, "{\"status\":\"queued\",\"result\":null,\"queue_position\":2}"),
+                reply(200, "{\"status\":\"queued\",\"result\":null,\"queue_position\":1}"),
+                reply(200, "{\"status\":\"processing\",\"result\":null}"),
+                reply(200, done()),
+            ),
+            ft.clock,
+        )
+        val result = engineFor(http, ft.timing).transcribe(request())
+        assertTrue("a queued reply with queue_position must not end the call: $result", result is SttResult.Success)
+        assertEquals("every poll was made", 5, http.requests.size)
+    }
+
+    @Test
     fun `a done job with empty text is a success with empty text and no segments`() {
         val ft = FakeTiming()
         val body = "{\"status\":\"done\",\"result\":{\"text\":\"\",\"language\":\"en\",\"segments\":[]}}"
