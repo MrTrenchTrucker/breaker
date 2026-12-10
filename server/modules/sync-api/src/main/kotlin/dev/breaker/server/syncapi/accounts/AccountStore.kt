@@ -436,8 +436,9 @@ internal class AccountStore(
     }
 
     /**
-     * Deletes the wrong-password row of [username]. The admin reset and the password change call
-     * it when they are built. A malformed name touches nothing. A database error is not swallowed,
+     * Deletes the wrong-password row of [username], in a transaction of its own, for a caller that
+     * has none. The admin reset, the completion of a reset and the password change clear the row
+     * inside their own transaction through [SigninAttemptStore.clearOn]. A malformed name touches nothing. A database error is not swallowed,
      * so a reset never pretends it worked. It touches no token: a signed-in session is not affected.
      */
     suspend fun clearAttempts(username: String) {
