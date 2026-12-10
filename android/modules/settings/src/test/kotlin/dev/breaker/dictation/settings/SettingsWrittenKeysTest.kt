@@ -55,6 +55,7 @@ class SettingsWrittenKeysTest : SettingsFileStoreTestBase() {
         "theme_mode",
         "microphone_asked",
         "wake_listening",
+        "server_wait_seconds",
     )
 
     /**

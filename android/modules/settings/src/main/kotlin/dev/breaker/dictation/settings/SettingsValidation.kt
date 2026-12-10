@@ -83,6 +83,17 @@ internal object SettingsValidation {
         }
 
     /**
+     * [raw] as a whole number within [min]..[max], or [fallback] when it is absent,
+     * unparsable or outside the range. An out-of-range value is ignored, not clamped.
+     */
+    fun intInRangeOrFallback(raw: String?, fallback: Int, min: Int, max: Int): Int {
+        val trimmed = raw?.trim()
+        if (trimmed.isNullOrEmpty()) return fallback
+        val parsed = trimmed.toIntOrNull() ?: return fallback
+        return if (parsed in min..max) parsed else fallback
+    }
+
+    /**
      * [raw] as a float, or [fallback] when it is absent or unparsable.
      *
      * Always [String.toFloatOrNull] and [Float.toString]: both are locale-

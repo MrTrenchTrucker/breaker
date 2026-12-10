@@ -1,5 +1,10 @@
 package dev.breaker.dictation.core.model
 
+/** The server wait of Auto mode, in seconds: the default, and the bounds it is checked against. */
+const val DEFAULT_SERVER_WAIT_SECONDS: Int = 10
+const val MIN_SERVER_WAIT_SECONDS: Int = 3
+const val MAX_SERVER_WAIT_SECONDS: Int = 60
+
 /**
  * How a dictation picks an engine.
  *
@@ -53,10 +58,10 @@ data class TilePosition(val x: Float, val y: Float) {
  * once. It is bookkeeping for the set-up walk-through, not a user setting: the
  * Settings screen never shows it, and no Settings control changes it.
  *
- * [wakeListening] is the Settings switch for waking by voice while Breaker is armed and idle (F10, ARCHITECTURE
- * section 8): on, the microphone may stay open for the keyword stream only, so "Breaker Breaker" can be heard. It
- * is off by default on a fresh install and in a file written before it existed. The send phrase does not read
- * it. Nothing reads it yet: idle wake listening is not wired (issue #16).
+ * [wakeListening] is the Voice control switch: on, the wake phrase and the send phrase ("and I'm gone") are heard
+ * during a take; off, neither phrase is heard and touch is the only way (F10, ARCHITECTURE section 8). It is off by
+ * default on a fresh install and in a file written before it existed. The app reads it at each take. Waking by voice
+ * while Breaker is idle is not wired yet (issue #16).
  *
  * Defaults match the documented behaviour: server-primary routing, the small
  * on-device model, the model preloaded so a wake phrase can start a dictation
@@ -91,14 +96,19 @@ data class AppSettings(
     val serverAddresses: List<String> = listOf(),
     /** The address that answered last, or blank when none has. */
     val serverLastGood: String = "",
-    /** Waking by voice while armed and idle; off by default. */
+    /** Voice control: the wake and send phrases are heard only when on; off by default. */
     val wakeListening: Boolean = false,
+    /** Seconds Auto mode waits on the server before the phone takes over; 3..60, default 10. */
+    val serverWaitSeconds: Int = DEFAULT_SERVER_WAIT_SECONDS,
 ) {
     init {
         require(modelSize.isNotBlank()) { "modelSize cannot be blank" }
         require(language.isNotBlank()) { "language cannot be blank" }
         require(serverAddresses.isEmpty() || serverAddresses.first() == serverUrl) {
             "serverUrl must be the first entry of serverAddresses"
+        }
+        require(serverWaitSeconds in MIN_SERVER_WAIT_SECONDS..MAX_SERVER_WAIT_SECONDS) {
+            "serverWaitSeconds must be between $MIN_SERVER_WAIT_SECONDS and $MAX_SERVER_WAIT_SECONDS"
         }
     }
 

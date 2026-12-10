@@ -238,7 +238,7 @@ class BreakerCompositionRoot(
      * provider is called once for each request and nothing is kept. It is a lambda: nothing is built at
      * construction.
      */
-    private val serverTarget: () -> ServerTarget = { serverTargetOf(addressedSession, serverUrl) }
+    private val serverTarget: () -> ServerTarget = { serverTargetOf(addressedSession, serverUrl, { settingsStore.load().serverWaitSeconds }) }
 
     /** Called when a take ends by itself (the microphone stopped). Set by the tile host. */
     var onTakeEnded: (() -> Unit)? = null

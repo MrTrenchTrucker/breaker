@@ -33,6 +33,7 @@ wake_gesture_mode (the older wake_gesture_enabled key is still read, never writt
 tile_position, language, preload_model,
 formatting_enabled, theme_mode, microphone_asked, wake_listening (off when missing or
 damaged; issue #16; tested by `SettingsWakeListeningTest`).
+server_wait_seconds (the server wait of Auto mode, 3..60, default 10; out of range or unparsable reads as the default; file-only, there is no Settings screen row; tested by `SettingsServerWaitTest`).
 
 **Model registry:** `ModelCatalog` reads `shared/model-registry` (model list,
 sizes, URLs, SHA-256 pins); `stt-ondevice` reads the same registry for download
@@ -82,7 +83,7 @@ one module at a time. The owner does not write the module's code. The owner:
   tests;
 - coordinates and orchestrates those sub-agents, checks every piece of their
   work, and sends back anything that is wrong until it is right;
-- convenes a small council of sub-agents to advise on design, risks and tests
+- convenes a small panel of sub-agents to advise on design, risks and tests
   before and during the build;
 - hands the finished, checked module directly to the reviewer as a single pull
   request.
@@ -117,7 +118,7 @@ agents, not required: an outside contributor may write the code themselves
   unit tests prove is narrower: that the store routes the reference through the
   `Keystore` port and never writes it to the settings file. A fake port lives in the
   same process, so it cannot prove survival across process death; only a run on a device can.
-- The settings file holds **fourteen** keys. `api_key` is deliberately
+- The settings file holds **sixteen** keys. `api_key` is deliberately
   absent: the credential reference travels through the `Keystore` port, never through
   `java.util.Properties`. A reader counting keys will find one short and that is
   correct.

@@ -174,6 +174,7 @@ internal class SettingsScreen {
         return when (key) {
             SettingsIds.KEY_PRELOAD -> { settings -> settings.copy(preloadModel = asked) }
             SettingsIds.KEY_FORMATTING -> { settings -> settings.copy(formattingEnabled = asked) }
+            SettingsIds.KEY_VOICE_CONTROL -> { settings -> settings.copy(wakeListening = asked) }
             else -> null
         }
     }

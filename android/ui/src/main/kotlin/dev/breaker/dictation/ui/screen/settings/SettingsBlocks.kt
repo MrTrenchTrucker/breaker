@@ -62,8 +62,10 @@ internal object SettingsIds {
     const val SWITCHES_HEADING = "settings.switches.heading"
     const val SWITCH_PRELOAD = "settings.preloadModel"
     const val SWITCH_FORMATTING = "settings.formattingEnabled"
+    const val SWITCH_VOICE = "settings.voiceControl"
     const val HAIRLINE_PRELOAD = "settings.hairline.preload"
     const val HAIRLINE_WAKE = "settings.hairline.wake"
+    const val HAIRLINE_VOICE = "settings.hairline.voice"
 
     const val WAKE_BLOCK = "settings.wakeGesture"
     const val WAKE_CELLS = "settings.wakeGesture.cells"
@@ -103,10 +105,13 @@ internal object SettingsIds {
     /** The gap spacer before the signed-out block. */
     const val GAP_SIGNED_OUT = "settings.gap.signedout"
 
-    /** The stored keys the two switches write; the screen reads them back when it edits. */
+    /** The stored keys the switches write; the screen reads them back when it edits. */
     const val KEY_PRELOAD = "preloadModel"
     const val KEY_WAKE_GESTURE_MODE = "wake_gesture_mode"
     const val KEY_FORMATTING = "formattingEnabled"
+
+    /** The key of the Voice control switch: the stored key of the wake listening field, which the switch keeps. */
+    const val KEY_VOICE_CONTROL = "wake_listening"
 }
 
 /**
@@ -146,7 +151,7 @@ internal fun routingBlock(held: AppSettings): Box = Box(
     ),
 )
 
-/** The dictation block: a heading and the three switches, with a hairline between each two rows. */
+/** The dictation block: a heading and the switches, with a hairline between each two rows. */
 internal fun switchesBlock(held: AppSettings): Box = Box(
     id = SettingsIds.SWITCHES_BLOCK,
     background = PaletteSlot.BACKGROUND,
@@ -169,6 +174,14 @@ internal fun switchesBlock(held: AppSettings): Box = Box(
             SettingsTexts.FORMATTING_HELP,
             SettingsIds.KEY_FORMATTING,
             held.formattingEnabled,
+        ),
+        TrimStripe(SettingsIds.HAIRLINE_VOICE),
+        switchRow(
+            SettingsIds.SWITCH_VOICE,
+            SettingsTexts.VOICE_LABEL,
+            SettingsTexts.VOICE_HELP,
+            SettingsIds.KEY_VOICE_CONTROL,
+            held.wakeListening,
         ),
     ),
 )

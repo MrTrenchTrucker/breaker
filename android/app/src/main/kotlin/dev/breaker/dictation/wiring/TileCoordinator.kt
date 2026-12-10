@@ -35,7 +35,7 @@ class TileCoordinator(
     private val delayed: DelayedPost = NoDelayedPost,
 ) {
     private var armed: Boolean = false
-    private var sendPushed: Boolean = false
+    private var sendPushed: Boolean = false; private var cancelledDuringBegin: Boolean = false
     private var lastFailed: Boolean = false
     private var lastCommit: CommitOutcome? = null
     private var lastLocalFallback: Boolean = false
@@ -95,7 +95,7 @@ class TileCoordinator(
             guarded { tile.showNotice(ModelSentences.NO_MODEL) }
             return
         }
-        beginPending = true
+        beginPending = true; cancelledDuringBegin = false
         reevaluation.flush()
         val epoch: Int = generation
         val queued: Boolean = portCalls.submit {
@@ -122,12 +122,12 @@ class TileCoordinator(
         if (!armed || yield.yieldRunning()) return
         micTakeHold.clear()
         lastFailed = false
-        sendPushed = false
+        sendPushed = false; cancelledDuringBegin = beginPending
         lastCommit = null; lastLocalFallback = false
         guarded { tile.clearNotice() }
         // The runner is still recording until the cancel below has run, so the session is given here.
         push(DictationState.IDLE)
-        portCalls.submit { guarded { take.cancel() } }
+        portCalls.interruptThenSubmit { guarded { take.cancel() } }
     }
     /** The user ended the take: finish, transcribe and send it. A repeat before the tile shows sending is ignored. */
     fun onSend() {
@@ -251,7 +251,7 @@ class TileCoordinator(
         armed = false
         sendPushed = false
         lastFailed = false
-        beginPending = false
+        beginPending = false; cancelledDuringBegin = false
         tileShown = false
         heldHide.clearOnSwitchOff(); keyboardTile.releaseRaised()
         reevaluation.cancel()
@@ -260,12 +260,12 @@ class TileCoordinator(
         micTakeHold.clear()
         yield.disarmCleared()
         deviceFailure.clear()
-        portCalls.submit { guarded { take.cancel() } }
+        portCalls.interruptThenSubmit { guarded { take.cancel() } }
         guarded { tile.hide() }
     }
 
     private fun beginSettled(result: BeginResult) {
-        beginPending = false
+        beginPending = false; if (cancelledDuringBegin) { cancelledDuringBegin = false; return }
         when (result) {
             is BeginResult.Recording -> { yield.onBeginAccepted(); push(); micTakeHold.replayIfHeld() }
             is BeginResult.Taken -> { micTakeHold.clear(); yield.beginRefusedAsTaken() }

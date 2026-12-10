@@ -63,10 +63,12 @@ class SttServerEngine internal constructor(
 
     private suspend fun attempt(request: SttRequest): SttResult {
         val startNanos = timing.clock.nowNanos()
-        val budgetMs = limits.budgetFor(request.durationMs)
+        // The target is read once per attempt; the server wait it carries, when there is one, caps the whole attempt.
+        val read = target()
+        val waitMs = read.waitSeconds?.let { it * MS_PER_SECOND }
+        val budgetMs = minOf(limits.budgetFor(request.durationMs), waitMs ?: Long.MAX_VALUE)
         fun remainingMs(): Long = budgetMs - (timing.clock.nowNanos() - startNanos) / NANOS_PER_MS
 
-        val read = target()
         val base = read.base
         ServerEndpoint.addressProblem(base)?.let { return SttResult.failure(SttError.OTHER, it) }
         val key = read.key
@@ -212,5 +214,6 @@ class SttServerEngine internal constructor(
 
     private companion object {
         const val NANOS_PER_MS = 1_000_000L
+        const val MS_PER_SECOND = 1_000L
     }
 }

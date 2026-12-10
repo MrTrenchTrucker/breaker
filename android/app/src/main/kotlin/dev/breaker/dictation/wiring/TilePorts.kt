@@ -51,6 +51,9 @@ interface MainPost {
 /** Runs blocks one at a time, in the order they were submitted, off the main thread. */
 interface Background {
     fun submit(block: () -> Unit)
+
+    /** Stops the block running now; never throws; the default does nothing. */
+    fun interruptRunning() {}
 }
 
 /** One dictation as the coordinator drives it. The runner is the real implementation. */

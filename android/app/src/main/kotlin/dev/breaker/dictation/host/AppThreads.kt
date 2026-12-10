@@ -10,7 +10,10 @@ import dev.breaker.dictation.wiring.PostHandle
 import dev.breaker.dictation.wiring.ScheduledSyncScheduler
 import dev.breaker.dictation.wiring.SyncScheduler
 import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
 import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * The only file in the app that names a handler, a looper, an executor or a thread. Everything
@@ -50,20 +53,54 @@ internal class MainLooperPost : MainPost, DelayedPost {
  * thread called [threadName]. The thread is created by the first submit and lives as long as the
  * process. A block that throws is dropped and the next block still runs.
  */
-internal class SerialBackground(threadName: String) : Background {
+internal class SerialBackground(
+    threadName: String,
+    /** Test seam: called on the worker right after the block is published and before it runs. Production never sets it; it exists for the test suite. */
+    private val afterPublish: () -> Unit = {},
+) : Background {
 
     private val executor = Executors.newSingleThreadExecutor { work ->
         Thread(work, threadName).apply { isDaemon = true }
     }
 
+    /** One submitted block, private to this worker: its FutureTask and whether its callable has been entered. */
+    private class Holder(val task: FutureTask<Unit>, val started: AtomicBoolean)
+
+    /** The block the worker holds now, or null. [interruptRunning] cancels exactly this block, and only once it has started. */
+    private val running = AtomicReference<Holder?>(null)
+
     override fun submit(block: () -> Unit) {
-        executor.execute {
+        val failure = AtomicReference<Throwable?>(null)
+        val started = AtomicBoolean(false)
+        val task = FutureTask<Unit> {
+            started.set(true)
             try {
                 block()
             } catch (e: Exception) {
                 // The caller's own guard reports a failure; the worker must stay alive for the next block.
+            } catch (e: Throwable) {
+                // Not an Exception: it is handed back to the worker so it escapes as it did before, never swallowed.
+                failure.set(e)
             }
         }
+        val holder = Holder(task, started)
+        executor.execute {
+            running.set(holder)
+            try {
+                afterPublish()
+                task.run()
+            } finally {
+                started.set(false)
+                running.compareAndSet(holder, null)
+            }
+            failure.get()?.let { throw it }
+        }
+    }
+
+    /** Cancels the block that has started, interrupting its thread. A block that has not started yet is not cancelled and runs normally; a block queued behind it is not touched. */
+    override fun interruptRunning() {
+        val holder = running.get() ?: return
+        if (holder.started.get()) holder.task.cancel(true)
     }
 }
 

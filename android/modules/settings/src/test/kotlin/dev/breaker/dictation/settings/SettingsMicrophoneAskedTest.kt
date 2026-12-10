@@ -91,11 +91,11 @@ class SettingsMicrophoneAskedTest : SettingsFileStoreTestBase() {
     }
 
     @Test
-    fun `the codec lists the new key among the keys it writes and writes fifteen`() {
+    fun `the codec lists the new key among the keys it writes and writes sixteen`() {
         val written = SettingsPropertiesCodec.writtenKeys()
 
         assertTrue("microphone_asked is not among the written keys: $written", written.contains("microphone_asked"))
-        assertEquals("the number of written keys (fifteen since wake_listening)", 15, written.size)
+        assertEquals("the number of written keys (sixteen since server_wait_seconds)", 16, written.size)
     }
 
     @Test

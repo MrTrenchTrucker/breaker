@@ -31,6 +31,7 @@ screen, the settings screen and the history screen, the manifest, and the Gradle
   connectivity probe of the transport module and the dictation use cases of the
   core module. `DictationRunner` drives one dictation at a time: begin, finish,
   send, cancel.
+- **Server wait.** Auto mode waits on the server for `serverWaitSeconds` (3 to 60 seconds, default 10, set in the settings file only; there is no Settings screen row) before the phone takes over. The root reads it on every request and the attempt ends at the shorter of that wait and its budget.
 - **First run.** A phone with no speech model sees a first-run view (a welcome, the permission pages and a download page with a bar) in place of the home screen and the settings column. The app keeps a small done marker in its files folder, written when the model is on the phone at the end of the first run, so the first run does not come back.
 - **Speech engine and model.** The on-device speech engine reads its models from
   a model store in the app's files folder. Its download button sits in the settings view, in the settings column that the Settings item on Home opens.

@@ -35,6 +35,7 @@ internal const val KEY_FORMATTING = "formatting_enabled"
 internal const val KEY_THEME_MODE = "theme_mode"
 internal const val KEY_MICROPHONE_ASKED = "microphone_asked"
 internal const val KEY_WAKE_LISTENING = "wake_listening"
+internal const val KEY_SERVER_WAIT_SECONDS = "server_wait_seconds"
 
 /**
  * Every key a saved settings file carries: the eleven settings keys, the three
@@ -56,6 +57,7 @@ internal val THE_WRITTEN_KEYS: Set<String> = setOf(
     KEY_THEME_MODE,
     KEY_MICROPHONE_ASKED,
     KEY_WAKE_LISTENING,
+    KEY_SERVER_WAIT_SECONDS,
 )
 
 /**

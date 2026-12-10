@@ -36,4 +36,10 @@ internal class TilePortCalls(
             false
         }
 
+    /** Stops the block running now, then hands [block] over exactly as [submit] does; the answer is submit's. */
+    fun interruptThenSubmit(block: () -> Unit): Boolean {
+        background.interruptRunning()
+        return submit(block)
+    }
+
 }

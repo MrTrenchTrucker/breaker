@@ -1,6 +1,8 @@
 package dev.breaker.dictation.settings
 
 import dev.breaker.dictation.core.model.AppSettings
+import dev.breaker.dictation.core.model.MAX_SERVER_WAIT_SECONDS
+import dev.breaker.dictation.core.model.MIN_SERVER_WAIT_SECONDS
 import dev.breaker.dictation.core.model.SttMode
 import dev.breaker.dictation.core.model.ThemeMode
 import dev.breaker.dictation.core.model.TilePosition
@@ -56,6 +58,7 @@ internal object SettingsPropertiesCodec {
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_MICROPHONE_ASKED = "microphone_asked"
     private const val KEY_WAKE_LISTENING = "wake_listening"
+    private const val KEY_SERVER_WAIT_SECONDS = "server_wait_seconds"
 
     /** The keys this module writes, in no particular order on disk. */
     private val WRITTEN_KEYS = arrayOf(
@@ -74,6 +77,7 @@ internal object SettingsPropertiesCodec {
         KEY_THEME_MODE,
         KEY_MICROPHONE_ASKED,
         KEY_WAKE_LISTENING,
+        KEY_SERVER_WAIT_SECONDS,
     )
 
     /** Every key this codec writes; used by tests to prove nothing extra is written. */
@@ -105,6 +109,7 @@ internal object SettingsPropertiesCodec {
         properties[KEY_THEME_MODE] = settings.themeMode.name
         properties[KEY_MICROPHONE_ASKED] = settings.microphoneAsked.toString()
         properties[KEY_WAKE_LISTENING] = settings.wakeListening.toString()
+        properties[KEY_SERVER_WAIT_SECONDS] = settings.serverWaitSeconds.toString()
         return properties
     }
 
@@ -171,6 +176,10 @@ internal object SettingsPropertiesCodec {
             ),
             wakeListening = SettingsValidation.booleanOrFallback(
                 properties.getProperty(KEY_WAKE_LISTENING), defaults.wakeListening,
+            ),
+            serverWaitSeconds = SettingsValidation.intInRangeOrFallback(
+                properties.getProperty(KEY_SERVER_WAIT_SECONDS), defaults.serverWaitSeconds,
+                MIN_SERVER_WAIT_SECONDS, MAX_SERVER_WAIT_SECONDS,
             ),
         )
     }

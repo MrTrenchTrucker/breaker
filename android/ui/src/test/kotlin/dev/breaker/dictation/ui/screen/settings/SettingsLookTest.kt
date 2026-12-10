@@ -85,6 +85,7 @@ class SettingsLookTest {
             listOf(
                 "settings.switches.heading", "settings.preloadModel", "settings.hairline.preload",
                 "settings.wakeGesture", "settings.hairline.wake", "settings.formattingEnabled",
+                "settings.hairline.voice", "settings.voiceControl",
             ),
             childIds(s, "settings.switches"),
         )
