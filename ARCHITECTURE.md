@@ -448,8 +448,11 @@ ends it.
   → stop + **trim audio at phrase onset** (F9) + dispatch (F5).
 - **Wake listening:** while Breaker is armed, the microphone stays open for the
   word stream only, so the wake phrase can be heard; nothing is stored or sent
-  until the wake phrase starts a normal recording. A Settings switch turns wake
-  listening off (the send phrase is unaffected). Android shows its microphone
+  until the wake phrase starts a normal recording. The Voice control switch
+  (Settings, off by default) turns the wake phrase and the send phrase on or off
+  together: off, neither is heard and touch is the only way. Built: the send phrase
+  during a take. Not built yet: the wake phrase while idle, and the idle microphone
+  listening it needs. Android shows its microphone
   indicator the whole time (ADR-022, amended 2026-10-09).
 - **Microphone sharing (F37):** Breaker never competes for the microphone. When
   any other app or a phone call wants it, Breaker releases it at once, with no
@@ -779,7 +782,7 @@ confirm the model size in Phase 13. If GPU training is required, the training
 container registers with the local inference engine and uses **Local Inference**
 (FIFO multi-agent, Fast Lane priority) for GPU job management.
 
-**Decision (ADR-051, accepted, decided not built):** this section is accepted as the design for
+**Decision (ADR-051, accepted, partly built):** this section is accepted as the design for
 training option A. ADR-051 adds the phone install and fallback (a verified user model is installed as
 its own keyword model; any failure uses the default keyword model), the delete action, and the build
 order: the phone side first, then the shared API contract, then the server container. Nothing here is

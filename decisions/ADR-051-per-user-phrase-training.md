@@ -1,6 +1,6 @@
 # ADR-051: Per-user voice phrase training: the phone records, the server trains, the phone checks and installs the model
 
-**Status:** accepted (decided, not built)
+**Status:** accepted (decided; the phone client, the API contract and the server container have landed; the phone install of a trained model and the training screen have not)
 **Date:** 2026-11-19
 **Approved by:** project owner (typed, 2026-11-18 and 2026-11-19)
 
@@ -20,7 +20,7 @@ On 2026-11-19 the owner asked where training runs, typed: "What does the archite
 
 ## Decision
 
-Section 13 is accepted as the design for training option A. This ADR is decided, not built. No line of code for it exists yet.
+Section 13 is accepted as the design for training option A. This ADR is decided. Steps 1 to 3 of section I have landed on main in that order: the phone client, the API contract, then the server container. Nothing on the phone downloads or installs a trained model yet (E): the keyword source would use an installed user model that passes its check, but no step puts one there. The training screen is not built (H).
 
 A. **Scope.** Section 13 is accepted as the design. The two modules already registered in `modules.toml` take the work: `android_training_client` (the phone side) and `server_training` (the training container). The API is new. It lives in `shared/modules/api-contracts`, and the spec `openapi.yaml` has no training operation today.
 
@@ -43,6 +43,7 @@ I. **Build order.** The owner's priority is app first, then shared, then the con
    2. `shared/modules/api-contracts`: the training operations in the spec and their Kotlin types.
    3. `server_training`: the container, last.
    The training screen waits for the owner's approval of its words (H).
+   On 2026-12-09 the project owner said the contributor had been asked to take the server side first, because the server was the largest gap. That was a priority for one contribution. It does not change the order above, which main followed.
 
 J. **Not decided here.** These are left open:
    - the exact sample count (10 to 20 per phrase; the build fixes it);
