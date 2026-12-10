@@ -1,9 +1,9 @@
 // Admin users flow: set an account's admin role and reset an account. Everything
 // is injected: getToken() -> token string or null; net is the admin-user calls
 // object ({ setRole, resetAccount }); render is { showMessage(text),
-// showRole(role), showResetCode(code) }. No DOM access, no browser storage. The
-// token is never kept beyond the one call it is used for, and the reset code is
-// handed to the view once and never kept here.
+// showRole(role), showResetCode(code), showSignedOut() }. No DOM access, no
+// browser storage. The token is never kept beyond the one call it is used for,
+// and the reset code is handed to the view once and never kept here.
 
 export const ADMIN_USERS_TEXTS = Object.freeze({
   role_ok: 'The admin role was updated.',
@@ -69,7 +69,9 @@ export function createAdminUsers({ getToken, net, render }) {
       return;
     }
     if (status === 400) { render.showMessage(ADMIN_USERS_TEXTS.role_bad_request); return; }
-    if (status === 401) { render.showMessage(ADMIN_USERS_TEXTS.role_unauthorized); return; }
+    // a 401 is a dead session: sign out, show no sentence, and
+    // return the outcome (the tokens pattern, admin-tokens.js).
+    if (status === 401) { render.showSignedOut(); return 'signed_out'; }
     if (status === 403) { render.showMessage(ADMIN_USERS_TEXTS.role_forbidden); return; }
     if (status === 404) { render.showMessage(ADMIN_USERS_TEXTS.role_not_found); return; }
     if (status === 409) { render.showMessage(ADMIN_USERS_TEXTS.role_conflict); return; }
@@ -97,7 +99,8 @@ export function createAdminUsers({ getToken, net, render }) {
       return;
     }
     if (status === 400) { render.showMessage(ADMIN_USERS_TEXTS.reset_bad_request); return; }
-    if (status === 401) { render.showMessage(ADMIN_USERS_TEXTS.reset_unauthorized); return; }
+    // a 401 is a dead session: sign out, show no sentence.
+    if (status === 401) { render.showSignedOut(); return 'signed_out'; }
     if (status === 403) { render.showMessage(ADMIN_USERS_TEXTS.reset_forbidden); return; }
     if (status === 404) { render.showMessage(ADMIN_USERS_TEXTS.reset_not_found); return; }
     if (status === 413) { render.showMessage(ADMIN_USERS_TEXTS.reset_too_large); return; }

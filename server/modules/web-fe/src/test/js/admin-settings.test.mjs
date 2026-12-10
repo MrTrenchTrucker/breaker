@@ -25,11 +25,13 @@ function netOf(answers = {}) {
 function renderOf() {
   const states = [];
   const messages = [];
+  const signedOut = [];
   const render = {
     showStates: (value) => { states.push(value); },
     showMessage: (text) => { messages.push(text); },
+    showSignedOut: () => { signedOut.push(true); },
   };
-  return { render, states, messages };
+  return { render, states, messages, signedOut };
 }
 
 function flowOf(net, render, getToken = () => 'tok-abc') {
@@ -58,13 +60,15 @@ test('load passes the token to every call', async () => {
   assert.deepEqual(net.calls.map((call) => call.token), ['tok-xyz', 'tok-xyz', 'tok-xyz']);
 });
 
-test('load 401 shows the unauthorized sentence for that setting', async () => {
+test('load 401 is a dead session: it signs out and shows no sentence', async () => {
+  // spec: F726-3 - a 401 means the session is dead, so load signs out instead of
+  // showing the unauthorized sentence (the tokens pattern, admin-tokens.js:89).
   const net = netOf({ getWrongPwLimit: { status: 401, body: null } });
-  const { render, messages } = renderOf();
+  const { render, messages, signedOut } = renderOf();
   const outcome = await flowOf(net, render).load();
-  assert.equal(outcome, '401');
-  assert.equal(messages.length, 1);
-  assert.equal(messages[0], ADMIN_SETTINGS_TEXTS.wrong_pw_limit_unauthorized);
+  assert.equal(outcome, 'signed_out');
+  assert.equal(messages.length, 0);
+  assert.equal(signedOut.length, 1);
 });
 
 test('load 403 shows the forbidden sentence for that setting', async () => {
@@ -162,12 +166,14 @@ test('setWrongPwLimit 400 shows the bad request sentence', async () => {
   assert.equal(states.length, 0, 'a failed set draws no state');
 });
 
-test('setWrongPwLimit 401 shows the unauthorized sentence', async () => {
+test('setWrongPwLimit 401 is a dead session: it signs out and shows no sentence', async () => {
+  // spec: F726-3 - a 401 on a set is a dead session: sign out, show no sentence.
   const net = netOf({ setWrongPwLimit: { status: 401, body: null } });
-  const { render, messages } = renderOf();
+  const { render, messages, signedOut } = renderOf();
   const outcome = await flowOf(net, render).setWrongPwLimit(true);
-  assert.equal(outcome, '401');
-  assert.equal(messages[0], ADMIN_SETTINGS_TEXTS.wrong_pw_limit_unauthorized);
+  assert.equal(outcome, 'signed_out');
+  assert.equal(messages.length, 0);
+  assert.equal(signedOut.length, 1);
 });
 
 test('setWrongPwLimit 403 shows the forbidden sentence', async () => {
@@ -242,8 +248,15 @@ test('no message contains the token, for every status', async () => {
   const token = 'tok-99-c068-secret-value';
   for (const status of [400, 401, 403, 418, 503]) {
     const net = netOf({ setWrongPwLimit: { status, body: null } });
-    const { render, messages } = renderOf();
+    const { render, messages, signedOut } = renderOf();
     await flowOf(net, render, () => token).setWrongPwLimit(true);
+    // spec: F726-3 - a 401 is a dead session: it signs out and shows no message,
+    // so there is no sentence here that could leak the token.
+    if (status === 401) {
+      assert.equal(messages.length, 0, 'status 401 shows no message');
+      assert.equal(signedOut.length, 1, 'status 401 signs out');
+      continue;
+    }
     assert.equal(messages.length, 1);
     assert.equal(messages[0].includes(token), false, 'status ' + status + ' wrote the token: ' + messages[0]);
     assert.equal(messages[0].includes('99-c068'), false, 'status ' + status + ' wrote part of the token: ' + messages[0]);

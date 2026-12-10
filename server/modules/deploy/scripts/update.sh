@@ -131,6 +131,9 @@ update_report() {
 }
 
 # ---- 1. args --------------------------------------------------------------
+ALLOW_UNSIGNED_WEB=0
+ALLOW_WEB_KEY_CHANGE=0
+
 while [ $# -gt 0 ]; do
     case "$1" in
         --remote)
@@ -177,6 +180,14 @@ while [ $# -gt 0 ]; do
             [ $# -ge 2 ] || update_usage_error "--timeout requires a value"
             TIMEOUT=$2
             shift 2
+            ;;
+        --allow-unsigned-web)
+            ALLOW_UNSIGNED_WEB=1
+            shift
+            ;;
+        --allow-web-key-change)
+            ALLOW_WEB_KEY_CHANGE=1
+            shift
             ;;
         --*)
             update_usage_error "unknown option $1"
@@ -312,6 +323,51 @@ if ! docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" build -
     exit 1
 fi
 
+# ---- 6b. website manifest verification ------------------------------------
+# The image is READ, never run: verify-web-manifest.sh creates a container,
+# copies the served root out into a private temp dir and removes that container
+# on every exit path by the exact id docker create printed. The signature is
+# verified BEFORE any manifest line is trusted, then the whole served set is
+# compared. A refusal stops the update BEFORE the swap, so the version already
+# running keeps running.
+#
+# The trust anchor is what was INSTALLED, never this checkout: the incoming
+# checkout is exactly what an attacker would control. A state file that exists
+# but cannot be read REFUSES rather than falling back. With no state file and no
+# explicit key-change flag this REFUSES and prints the incoming key file sha256
+# so the owner can compare it with the fingerprint he published.
+echo "update: verify website manifest"
+WEB_STATE_FILE=${BREAKER_WEB_STATE_FILE:-/etc/breaker/web-update-state}
+WEB_KEYS="$STAGING/server/modules/deploy/web-update-keys.txt"
+WEB_MANIFEST="$STAGING/server/modules/deploy/web-manifest.txt"
+WEB_SIGNATURE="$STAGING/server/modules/deploy/web-manifest.sig"
+WEB_INSTALLED_VER=''
+WEB_INSTALLED_SHA=''
+if [ -e "$WEB_STATE_FILE" ]; then
+    if ! _web_state=$(deploy_web_state_read "$WEB_STATE_FILE"); then
+        update_fail "the installed web state file cannot be read; the swap is refused"
+        exit 1
+    fi
+    WEB_INSTALLED_VER=$(printf '%s\n' "$_web_state" | sed -n '1p')
+    WEB_INSTALLED_SHA=$(printf '%s\n' "$_web_state" | sed -n '2p')
+elif [ "$ALLOW_WEB_KEY_CHANGE" = 1 ]; then
+    echo "update: web update state absent; key-change flag given, the anchor is written after this verified swap"
+else
+    # No installed anchor and no explicit flag: REFUSE, and print the incoming
+    # key file sha256 so the owner can compare it with the fingerprint he
+    # published. Never fall back to the incoming key file silently.
+    _incoming_key_sha=$(sha256sum "$WEB_KEYS" 2>/dev/null | cut -d' ' -f1)
+    update_fail "no installed web state file; refusing. The incoming key file sha256 is ${_incoming_key_sha:-unreadable}. Pass --allow-web-key-change only after comparing it with the fingerprint you published."
+    exit 1
+fi
+if ! deploy_verify_web "breaker/web-fe:$(deploy_env_value BREAKER_IMAGE_TAG)" \
+        "$WEB_MANIFEST" "$WEB_SIGNATURE" "$WEB_KEYS" \
+        "$WEB_INSTALLED_VER" "$WEB_INSTALLED_SHA" \
+        "$ALLOW_UNSIGNED_WEB" "$ALLOW_WEB_KEY_CHANGE"; then
+    update_fail "the website manifest did not verify; the swap is refused and the running version is unchanged"
+    exit 1
+fi
+
 # ---- 7/8. backup and schema record ---------------------------------------
 # The host paths come from deploy_db_paths, which resolves each named volume
 # through COMPOSE_FILE and ENV_FILE. Its two arms are honest and distinct:
@@ -418,6 +474,16 @@ elif [ -n "$RECORDED_READ" ] && [ "$RECORDED_READ" != unknown ]; then
 fi
 if ! docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" up -d; then
     update_fail "swap failed"
+    exit 1
+fi
+
+# The anchor is written ONLY after a verified swap, so a release that did not
+# verify never becomes the installed trust anchor. It lives outside the git
+# checkout, so a pull cannot change it.
+WEB_MANIFEST_VERSION=$(sed -n '1p' "$WEB_MANIFEST")
+if ! deploy_web_state_write "$WEB_STATE_FILE" "$WEB_MANIFEST_VERSION" \
+        "$(sha256sum "$WEB_KEYS" | cut -d' ' -f1)"; then
+    update_fail "the swap succeeded but the web update state file could not be written"
     exit 1
 fi
 

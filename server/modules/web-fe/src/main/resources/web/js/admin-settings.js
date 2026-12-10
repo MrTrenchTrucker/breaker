@@ -2,9 +2,9 @@
 // injected: getToken() -> token string or null; net is the settings-calls object
 // ({ getWrongPwLimit, setWrongPwLimit, getRateLimits, setRateLimits,
 // getRegistrationOpen, setRegistrationOpen }); render is { showStates(states),
-// showMessage(text) }. No DOM access, no browser storage. The token is never kept
-// beyond the one call it is used for, and a rejected fetch becomes the network
-// sentence instead of a throw into the view.
+// showMessage(text), showSignedOut() }. No DOM access, no browser storage. The
+// token is never kept beyond the one call it is used for, and a rejected fetch
+// becomes the network sentence instead of a throw into the view.
 
 export const ADMIN_SETTINGS_TEXTS = Object.freeze({
   // Shared sentences: a status this module does not know, a rejected fetch, and
@@ -83,7 +83,8 @@ export function createAdminSettings({ getToken, net, render }) {
     if (wrote && status === 400) {
       return ADMIN_SETTINGS_TEXTS[prefix + '_bad_request'];
     }
-    if (status === 401) return ADMIN_SETTINGS_TEXTS[prefix + '_unauthorized'];
+    // a 401 is handled by load/setOne as a dead session (sign out,
+    // no sentence), so textFor never sees 401 and this branch is gone.
     if (status === 403) return ADMIN_SETTINGS_TEXTS[prefix + '_forbidden'];
     if (status === 503) return ADMIN_SETTINGS_TEXTS[prefix + '_unavailable'];
     if (status === 0) return ADMIN_SETTINGS_TEXTS.network_failed;
@@ -109,6 +110,11 @@ export function createAdminSettings({ getToken, net, render }) {
         } else {
           states[setting.key] = value;
         }
+      } else if (status === 401) {
+        // a 401 is a dead session: sign out, show no sentence, and
+        // stop; the session is gone so the remaining settings are moot.
+        render.showSignedOut();
+        return 'signed_out';
       } else {
         render.showMessage(textFor(setting.prefix, status, false));
         outcome = status === 0 ? 'network' : String(status);
@@ -137,6 +143,11 @@ export function createAdminSettings({ getToken, net, render }) {
       render.showStates({ [setting.key]: value });
       render.showMessage(ADMIN_SETTINGS_TEXTS[setting.prefix + '_set_ok']);
       return 'ok';
+    }
+    if (status === 401) {
+      // a 401 is a dead session: sign out, show no sentence.
+      render.showSignedOut();
+      return 'signed_out';
     }
     render.showMessage(textFor(setting.prefix, status, true));
     return status === 0 ? 'network' : String(status);

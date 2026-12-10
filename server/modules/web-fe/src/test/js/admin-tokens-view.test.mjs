@@ -100,6 +100,11 @@ const secretValueOf = (root) => secretPanelOf(root).children[1];
 const dismissButtonOf = (root) => secretPanelOf(root).children[2];
 const revokeButtonOf = (row) => row.children[row.children.length - 1];
 const cellOf = (row, index) => row.children[index];
+// root.children[8] is the revoke confirm control.
+const confirmOf = (root) => root.children[8];
+const confirmWordsOf = (root) => confirmOf(root).children[0];
+const confirmButtonOf = (root) => confirmOf(root).children[1];
+const cancelButtonOf = (root) => confirmOf(root).children[2];
 
 function allNodes(root) {
   const out = [];
@@ -283,6 +288,9 @@ test('R3: after revoke the list is re-read from the server', async () => {
   assert.equal(listOf(root).children.length, 2);
   revokeButtonOf(listOf(root).children[1]).click();
   await flush();
+  assert.equal(net.calls.filter((call) => call.op === 'revoke').length, 0, 'the confirm gates the revoke');
+  confirmButtonOf(root).click();
+  await flush();
   assert.equal(listCalls, 2, 'the list must be re-read after a revoke');
   const names = listOf(root).children.map((row) => cellOf(row, 0).textContent);
   assert.deepEqual(names, ['Keep'], 'the list is the server answer, with no optimistic removal');
@@ -339,17 +347,38 @@ test('an empty name click sends nothing and shows the bad-request sentence', asy
   }
 });
 
-test('revoke sends with no confirm step', async () => {
+test('the revoke confirm names the token and nothing is sent before it', async () => {
   const { root, net } = mount({
     net: netOf({ list: { status: 200, body: [{ id: 6, name: 'Drop', owner_username: 'b@example.com', scope: 'admin', expires_at: null }] } }),
   });
   await flush();
   revokeButtonOf(listOf(root).children[0]).click();
   await flush();
+  assert.equal(confirmOf(root).hidden, false);
+  assert.equal(confirmWordsOf(root).textContent.includes('Drop'), true, 'the confirm text names the token: ' + confirmWordsOf(root).textContent);
+  assert.equal(net.calls.filter((call) => call.op === 'revoke').length, 0, 'nothing is sent before the confirm control is used');
+  confirmButtonOf(root).click();
+  await flush();
   const revokes = net.calls.filter((call) => call.op === 'revoke');
-  assert.equal(revokes.length, 1, 'one revoke call, with no confirm control');
-  assert.equal(revokes[0].id, 6);
-  assert.equal(net.calls.filter((call) => call.op === 'confirm').length, 0);
+  assert.equal(revokes.length, 1, 'exactly one revoke call after the confirm control is used');
+  assert.equal(revokes[0].id, 6, 'the confirm revokes the token it named');
+});
+
+test('cancel hides the revoke confirm, clears the pending token and sends nothing', async () => {
+  const { root, net } = mount({
+    net: netOf({ list: { status: 200, body: [{ id: 6, name: 'Drop', owner_username: 'b@example.com', scope: 'admin', expires_at: null }] } }),
+  });
+  await flush();
+  revokeButtonOf(listOf(root).children[0]).click();
+  await flush();
+  assert.equal(confirmOf(root).hidden, false);
+  cancelButtonOf(root).click();
+  await flush();
+  assert.equal(confirmOf(root).hidden, true);
+  assert.equal(net.calls.filter((call) => call.op === 'revoke').length, 0);
+  confirmButtonOf(root).click();
+  await flush();
+  assert.equal(net.calls.filter((call) => call.op === 'revoke').length, 0, 'a cancel clears the pending token');
 });
 
 test('the create click with no token signs out and sends nothing', async () => {
@@ -396,19 +425,21 @@ test('403 on list shows the forbidden sentence and keeps the view mounted', asyn
   await flush();
   assert.equal(signedOut.length, 0);
   assert.equal(messageOf(root).textContent, ADMIN_TOKENS_TEXTS.list_403);
-  assert.equal(root.children.length, 8, 'the view is still mounted');
+  assert.equal(root.children.length, 9, 'the view is still mounted (the revoke confirm is the ninth child)');
 });
 
-test('a double click on revoke sends one call', async () => {
+test('a double click on the revoke confirm button sends one call', async () => {
   const { root, net } = mount({
     net: netOf({ list: { status: 200, body: [{ id: 6, name: 'Drop', owner_username: 'b@example.com', scope: 'admin', expires_at: null }] } }),
   });
   await flush();
-  const button = revokeButtonOf(listOf(root).children[0]);
+  revokeButtonOf(listOf(root).children[0]).click();
+  await flush();
+  const button = confirmButtonOf(root);
   button.click();
   button.click();
   await flush();
-  assert.equal(net.calls.filter((call) => call.op === 'revoke').length, 1);
+  assert.equal(net.calls.filter((call) => call.op === 'revoke').length, 1, 'the second click while the first is pending must not send');
 });
 
 test('the three source files contain no markup or storage tokens', () => {

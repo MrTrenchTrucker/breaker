@@ -435,6 +435,85 @@ exec %s "$@"
         self.assertEqual(stat.S_IMODE(os.stat(SCRIPT).st_mode), 0o755)
         self.assertEqual(run(['sh', '-n', SCRIPT]).returncode, 0)
 
+    # ---- (9) the website manifest mode: --message-file ----
+    # The website manifest is signed as ONE message over its whole text, so the
+    # version line inside it is covered and an older list cannot be presented as
+    # a newer release. Mode 1 above is unchanged by this.
+    def test_message_file_signs_the_files_exact_bytes(self):
+        data = b'0.0.0.1\njs/a.js ' + b'ab' * 32 + b'\njs/b.js ' + b'cd' * 32 + b'\n'
+        msg = self.write('webmsg', data)
+        r = self.sign(args=['--key-file', self.key, '--message-file', msg])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        sig = base64.b64decode(r.stdout.strip())
+        self.assertEqual(len(sig), 64)
+        pub = self.pub_of(self.key)
+        self.assertTrue(self.verifies(pub, data, sig))
+        self.assertFalse(self.verifies(pub, data + b'\n', sig))
+        self.assertFalse(self.verifies(pub, data[:-1], sig))
+
+    def test_message_file_gets_no_prefix_and_not_the_update_message_shape(self):
+        data = b'0.0.0.1\njs/a.js ' + b'ab' * 32 + b'\n'
+        msg = self.write('webmsg2', data)
+        r = self.sign(args=['--key-file', self.key, '--message-file', msg])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        sig = base64.b64decode(r.stdout.strip())
+        pub = self.pub_of(self.key)
+        # the update manifest's message must not verify over the website manifest
+        self.assertFalse(self.verifies(pub, message(VERSION, SHA), sig))
+        self.assertFalse(self.verifies(pub, b'breaker-web-v1\n' + data, sig))
+        self.assertFalse(self.verifies(pub, data.replace(b'0.0.0.1', b'0.0.0.2'), sig))
+
+    def test_message_file_with_the_rfc_key_matches_the_known_answer(self):
+        key = self.rfc_key()
+        msg = self.write('webmsg3', RFC_MSG)
+        r = self.sign(args=['--key-file', key, '--message-file', msg])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(base64.b64decode(r.stdout.strip()), RFC_SIG)
+
+    def test_a_missing_message_file_is_refused(self):
+        self.assert_refused(self.sign(args=['--key-file', self.key,
+                                            '--message-file', self.path('nope')]),
+                            'regular file')
+
+    def test_an_empty_message_file_is_refused(self):
+        msg = self.write('webmsg4', b'')
+        self.assert_refused(self.sign(args=['--key-file', self.key,
+                                            '--message-file', msg]), 'empty')
+
+    def test_a_directory_as_message_file_is_refused(self):
+        d = self.path('mdir')
+        os.mkdir(d)
+        self.assert_refused(self.sign(args=['--key-file', self.key,
+                                            '--message-file', d]), 'regular file')
+
+    def test_combining_message_file_with_version_or_sha_is_a_usage_error(self):
+        msg = self.write('webmsg5', b'0.0.0.1\n')
+        for extra in (['--version', VERSION], ['--sha256', SHA],
+                      ['--version', VERSION, '--sha256', SHA]):
+            r = self.sign(args=['--key-file', self.key, '--message-file', msg] + extra)
+            self.assertEqual(r.returncode, 2, r.stderr)
+            self.assertEqual(r.stdout, b'')
+            self.assertTrue(r.stderr.startswith(b'sign-manifest.sh: '), r.stderr)
+            self.assertNotIn(b'refused', r.stderr)
+
+    def test_message_file_takes_the_key_from_the_environment_variable(self):
+        data = b'0.0.0.1\njs/a.js ' + b'ab' * 32 + b'\n'
+        msg = self.write('webmsg6', data)
+        r = self.sign(args=['--message-file', msg],
+                      env=self.env(BREAKER_MANIFEST_KEY_FILE=self.key))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        sig = base64.b64decode(r.stdout.strip())
+        self.assertTrue(self.verifies(self.pub_of(self.key), data, sig))
+
+    def test_message_file_mode_wipes_the_temp_dir_on_success_and_refusal(self):
+        msg = self.write('webmsg7', b'0.0.0.1\njs/a.js ' + b'ab' * 32 + b'\n')
+        self.assertEqual(self.sign(args=['--key-file', self.key,
+                                         '--message-file', msg]).returncode, 0)
+        self.assert_tmp_empty()
+        self.assert_refused(self.sign(args=['--key-file', self.key,
+                                            '--message-file', self.path('nope2')]))
+        self.assert_tmp_empty()
+
 
 if __name__ == '__main__':
     unittest.main()

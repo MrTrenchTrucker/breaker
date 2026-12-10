@@ -3,14 +3,23 @@
 # Ed25519 key and print the signature.
 #
 # Usage: sign-manifest.sh --key-file PATH --version V --sha256 HEX
+#        sign-manifest.sh --key-file PATH --message-file FILE
+#
+# Two modes, never both. The first signs the update manifest's (version, sha256)
+# pair. The second signs the EXACT BYTES of FILE, which is how the website manifest
+# is signed: its whole text is one signed message, so the version line inside it is
+# covered and an older signed list cannot be presented as a newer release.
 #
 # The key path may instead come from the environment variable
 # BREAKER_MANIFEST_KEY_FILE when --key-file is absent (the option wins). Only a
 # PATH is ever read, never a key value from argv or the environment.
 # The key file is a PKCS#8 PEM Ed25519 private key, mode exactly 600.
 #
-# Signed message (the same bytes the app's SignatureCheck builds):
+# Signed message, mode 1 (the same bytes the app's SignatureCheck builds):
 #   "breaker-update-v1\n" + V + "\n" + lowercase(HEX) + "\n"
+# Signed message, mode 2: the bytes of FILE, unchanged, no prefix and no newline
+# added. The file is copied into the private temp directory so the signed bytes are
+# exactly the bytes on disk.
 # stdout: ONLY the 88-character canonical base64 of the 64-byte signature and a
 # newline. Nothing about the key, the seed or the message is ever printed.
 #
@@ -47,6 +56,8 @@ version=""
 have_version=0
 sha=""
 have_sha=0
+message_file=""
+have_message=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -77,6 +88,15 @@ while [ $# -gt 0 ]; do
             have_sha=1
             shift 2
             ;;
+        --message-file)
+            if [ $# -lt 2 ]; then
+                echo "$me: --message-file requires a value" >&2
+                exit 2
+            fi
+            message_file="$2"
+            have_message=1
+            shift 2
+            ;;
         --*)
             echo "$me: unknown option $1" >&2
             exit 2
@@ -96,32 +116,39 @@ if [ "$have_key" = 0 ]; then
     echo "$me: --key-file (or BREAKER_MANIFEST_KEY_FILE) is required" >&2
     exit 2
 fi
-if [ "$have_version" = 0 ] || [ "$have_sha" = 0 ]; then
-    echo "$me: --version and --sha256 are required" >&2
-    exit 2
-fi
+if [ "$have_message" = 1 ]; then
+    if [ "$have_version" = 1 ] || [ "$have_sha" = 1 ]; then
+        echo "$me: --message-file cannot be combined with --version or --sha256" >&2
+        exit 2
+    fi
+else
+    if [ "$have_version" = 0 ] || [ "$have_sha" = 0 ]; then
+        echo "$me: --version and --sha256 are required" >&2
+        exit 2
+    fi
 
-# ---- validate the version (SignatureCheck: not blank, no control char) ----
-if [ -z "$(printf '%s' "$version" | LC_ALL=C tr -d ' ')" ]; then
-    refuse "the version is blank"
-fi
-v_a=$(printf '%s' "$version"; printf x)
-v_b=$(printf '%s' "$version" | LC_ALL=C tr -d '\000-\037\177'; printf x)
-if [ "$v_a" != "$v_b" ]; then
-    refuse "the version holds a control character"
-fi
-if printf '%s' "$version" | LC_ALL=C grep -a -q "$(printf '\302[\200-\237]')"; then
-    refuse "the version holds a control character"
-fi
+    # ---- validate the version (SignatureCheck: not blank, no control char) ----
+    if [ -z "$(printf '%s' "$version" | LC_ALL=C tr -d ' ')" ]; then
+        refuse "the version is blank"
+    fi
+    v_a=$(printf '%s' "$version"; printf x)
+    v_b=$(printf '%s' "$version" | LC_ALL=C tr -d '\000-\037\177'; printf x)
+    if [ "$v_a" != "$v_b" ]; then
+        refuse "the version holds a control character"
+    fi
+    if printf '%s' "$version" | LC_ALL=C grep -a -q "$(printf '\302[\200-\237]')"; then
+        refuse "the version holds a control character"
+    fi
 
-# ---- validate the digest: exactly 64 hex digits, any case -----------------
-case "$sha" in
-    *[!0123456789abcdefABCDEF]*) refuse "the sha256 is not 64 hex digits" ;;
-esac
-if [ "${#sha}" != 64 ]; then
-    refuse "the sha256 is not 64 hex digits"
+    # ---- validate the digest: exactly 64 hex digits, any case -------------
+    case "$sha" in
+        *[!0123456789abcdefABCDEF]*) refuse "the sha256 is not 64 hex digits" ;;
+    esac
+    if [ "${#sha}" != 64 ]; then
+        refuse "the sha256 is not 64 hex digits"
+    fi
+    sha=$(printf '%s' "$sha" | LC_ALL=C tr 'A-F' 'a-f')
 fi
-sha=$(printf '%s' "$sha" | LC_ALL=C tr 'A-F' 'a-f')
 
 # ---- validate the key file -------------------------------------------------
 if [ ! -f "$key_file" ]; then
@@ -151,7 +178,21 @@ fi
 rm -f "$tmpd/txt"
 
 # ---- sign, derive the public key, verify, encode --------------------------
-printf 'breaker-update-v1\n%s\n%s\n' "$version" "$sha" >"$tmpd/msg"
+# ---- the message: the file's exact bytes, or the update pair --------------
+if [ "$have_message" = 1 ]; then
+    if [ ! -f "$message_file" ]; then
+        refuse "the message file is missing or not a regular file"
+    fi
+    if [ ! -s "$message_file" ]; then
+        refuse "the message file is empty"
+    fi
+    if ! cp -- "$message_file" "$tmpd/msg" 2>/dev/null; then
+        refuse "cannot read the message file"
+    fi
+    chmod 600 "$tmpd/msg"
+else
+    printf 'breaker-update-v1\n%s\n%s\n' "$version" "$sha" >"$tmpd/msg"
+fi
 if ! openssl pkeyutl -sign -rawin -inkey "$tmpd/key.pem" -in "$tmpd/msg" -out "$tmpd/sig" >/dev/null 2>&1 </dev/null; then
     refuse "signing failed"
 fi

@@ -1,0 +1,201 @@
+// Website session: signs a person in to the website itself (not the app hand-off of signin.js) and holds the
+// session token and the data key in memory only, for the pages that list and decrypt transcriptions. Every network
+// and crypto step is injected; the checks and the stored-key unwrap come from login-steps.js. Nothing is written to
+// any browser storage, a cookie or the URL, so a reload or a new tab means signing in again.
+import {
+  field, isBytes, readLoginAnswer, readSaltAnswer, sameBytes, unwrapKeys, OUTPUT_BYTES, WRAPPED_BYTES,
+} from './login-steps.js';
+import { decodeBase64Padded, encodeBase64Padded, passwordToBytes, wipeBytes } from './signin-link.js';
+
+// One plain sentence per result code.
+export const MESSAGES = Object.freeze({
+  bad_credentials: 'The username or the password is not right.',
+  locked: 'The account is locked after too many wrong tries, so try again later.',
+  bad_salt: 'The account salt could not be read.',
+  kdf_refused: 'The account key settings are outside the allowed range.',
+  derive_refused: 'The password could not be checked.',
+  keys_refused: 'The account keys could not be opened.',
+  upload_refused: 'The account keys could not be stored, so sign-in stopped.',
+  box_key_mismatch: 'The stored account key does not match, so sign-in stopped.',
+  rekey_pending: 'A password change on this account is not finished. Sign in on the app to finish it, then come back.',
+  busy: 'A sign-in is already running.',
+  network: 'The connection failed, so try again later.',
+});
+
+class Stop {
+  constructor(code) { this.code = code; }
+}
+function stop(code) { throw new Stop(code); }
+function failure(code) { return { ok: false, code, message: MESSAGES[code] }; }
+
+function keep(run, value) {
+  if (value instanceof Uint8Array) run.secrets.push(value);
+  return value;
+}
+
+// deps: getSalt, derive, login, logout, boxPublicKey, bootstrap, postKeys, convert. convert(token, keys) runs the
+// pending-sealed conversion and answers its counts; a throw there never stops the sign-in.
+export function createWebSession(deps) {
+  let session = null;
+  let gen = 0;
+  let running = null;
+
+  function checkOpen(run) {
+    if (run.gen !== gen) stop('network');
+  }
+
+  function logoutQuietly(token) {
+    try {
+      Promise.resolve(deps.logout(token)).catch(() => {});
+    } catch {
+      // Best effort: a failed logout never changes the result.
+    }
+  }
+
+  async function stretch(run, username, typedText) {
+    const salted = readSaltAnswer(await deps.getSalt(username));
+    checkOpen(run);
+    if (salted.code !== undefined) stop(salted.code);
+    const password = keep(run, passwordToBytes(typedText));
+    const out = await deps.derive(password, salted.salt, salted.kdf);
+    const kek = keep(run, field(out, 'kek'));
+    const verifier = keep(run, field(out, 'verifier'));
+    checkOpen(run);
+    if (!isBytes(kek, OUTPUT_BYTES) || !isBytes(verifier, OUTPUT_BYTES)) stop('derive_refused');
+    return { kek, verifier };
+  }
+
+  async function bootstrapKeys(run, kek) {
+    let made;
+    try {
+      made = await deps.bootstrap(kek);
+    } catch {
+      return stop('keys_refused');
+    }
+    checkOpen(run);
+    const dek = keep(run, field(made, 'dek'));
+    const boxKey = keep(run, field(made, 'boxPrivkey'));
+    const boxPub = keep(run, field(made, 'boxPubkey'));
+    const wrappedDek = field(made, 'wrappedDek');
+    const wrappedBox = field(made, 'wrappedBoxPrivkey');
+    if (!isBytes(dek, OUTPUT_BYTES) || !isBytes(boxKey, OUTPUT_BYTES) || !isBytes(boxPub, OUTPUT_BYTES)
+      || !isBytes(wrappedDek, WRAPPED_BYTES) || !isBytes(wrappedBox, WRAPPED_BYTES)) stop('keys_refused');
+    const uploaded = await deps.postKeys(run.token, { wrappedDek, wrappedBoxPrivkey: wrappedBox, boxPubkey: boxPub });
+    checkOpen(run);
+    const keyVersion = field(uploaded, 'keyVersion');
+    if (field(uploaded, 'ok') !== true || !Number.isInteger(keyVersion) || keyVersion < 1) stop('upload_refused');
+    return { dek, boxKey, boxPubText: encodeBase64Padded(boxPub), keyVersion };
+  }
+
+  async function checkBoxKey(run, boxKey, boxPubText) {
+    const boxPub = keep(run, decodeBase64Padded(boxPubText, 32));
+    if (boxPub === null) stop('keys_refused');
+    const computed = keep(run, await deps.boxPublicKey(boxKey));
+    checkOpen(run);
+    if (!isBytes(computed, 32)) stop('keys_refused');
+    if (!sameBytes(boxPub, computed)) stop('box_key_mismatch');
+  }
+
+  async function convertPending(run, keys) {
+    try {
+      const counts = await deps.convert(run.token, keys);
+      return {
+        converted: field(counts, 'converted') || 0, skipped: field(counts, 'skipped') || 0, failed: field(counts, 'failed') || 0,
+      };
+    } catch {
+      return { converted: 0, skipped: 0, failed: 1 };
+    }
+  }
+
+  async function flow(run, username, typedText) {
+    const { kek, verifier } = await stretch(run, username, typedText);
+    const read = readLoginAnswer(await deps.login(username, encodeBase64Padded(verifier)));
+    if (read.token !== null) run.token = read.token;
+    checkOpen(run);
+    if (read.code !== null) stop(read.code);
+    if (read.rekeyPending) stop('rekey_pending');
+    let keys;
+    if (read.keyless) {
+      keys = await bootstrapKeys(run, kek);
+    } else {
+      keep(run, read.wrappedDek);
+      keep(run, read.wrappedBox);
+      const opened = unwrapKeys(kek, read.wrappedDek, read.wrappedBox);
+      if (opened === null) stop('keys_refused');
+      keys = { dek: keep(run, opened.dek), boxKey: keep(run, opened.boxKey), boxPubText: read.boxPubText, keyVersion: read.keyVersion };
+    }
+    await checkBoxKey(run, keys.boxKey, keys.boxPubText);
+    const conversion = await convertPending(run, keys);
+    checkOpen(run);
+    return {
+      token: run.token,
+      dek: new Uint8Array(keys.dek),
+      keyVersion: keys.keyVersion,
+      role: read.role,
+      username,
+      resetAt: read.resetAt,
+      rekeyedAt: read.rekeyedAt,
+      conversion,
+    };
+  }
+
+  // Signs in, replacing any earlier session (which is logged out first). Answers { ok, info } or a failure.
+  async function signIn(username, typedText) {
+    if (running !== null) return failure('busy');
+    end();
+    const run = { gen, secrets: [], token: null };
+    running = run;
+    try {
+      const made = await flow(run, String(username), typedText);
+      session = made;
+      run.token = null;
+      return {
+        ok: true,
+        info: {
+          username: made.username, role: made.role, resetAt: made.resetAt, rekeyedAt: made.rekeyedAt, conversion: made.conversion,
+        },
+      };
+    } catch (error) {
+      if (run.token !== null) logoutQuietly(run.token);
+      return failure(error instanceof Stop ? error.code : 'network');
+    } finally {
+      for (const bytes of run.secrets) wipeBytes(bytes);
+      if (running === run) running = null;
+    }
+  }
+
+  // Ends the session: the server session is logged out (fire and forget) and the data key is zero-filled.
+  // Also stops a sign-in in flight. Safe to call at any time and more than once.
+  function end() {
+    gen += 1;
+    if (running !== null) {
+      for (const bytes of running.secrets) wipeBytes(bytes);
+      if (running.token !== null) logoutQuietly(running.token);
+      running.token = null;
+    }
+    if (session === null) return;
+    const old = session;
+    session = null;
+    wipeBytes(old.dek);
+    logoutQuietly(old.token);
+  }
+
+  // Drops the session without a logout call, for a 401 the server already gave: the token is dead there.
+  function drop() {
+    if (session === null) return;
+    wipeBytes(session.dek);
+    session = null;
+  }
+
+  return {
+    signIn,
+    end,
+    drop,
+    signedIn: () => session !== null,
+    getToken: () => (session === null ? null : session.token),
+    dek: () => (session === null ? null : session.dek),
+    keyVersion: () => (session === null ? null : session.keyVersion),
+    isAdmin: () => session !== null && session.role === 'admin',
+    username: () => (session === null ? null : session.username),
+  };
+}

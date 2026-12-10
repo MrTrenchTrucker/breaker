@@ -112,13 +112,45 @@ test('R2: the confirm sends the name it named, even after the box changes', asyn
   inputOf(root).value = 'alice';
   resetButtonOf(root).click();
   await flush();
-  assert.equal(confirmWordsOf(root).textContent, 'Reset the account alice?');
+  assert.equal(confirmWordsOf(root).textContent, 'Reset the account alice? This deletes the keys, the password check, the sessions, the agent tokens and all stored transcriptions.');
   inputOf(root).value = 'bob';
   confirmButtonOf(root).click();
   await flush();
   const resets = net.calls.filter((call) => call.op === 'reset');
   assert.equal(resets.length, 1);
   assert.equal(resets[0].username, 'alice', 'the confirm sends the name it named, not the edited box');
+});
+
+test('the grant-admin confirm names the target and nothing is sent before it', async () => {
+  const { root, net } = mount();
+  inputOf(root).value = 'alice@example.com';
+  makeAdminOf(root).click();
+  await flush();
+  assert.equal(confirmOf(root).hidden, false);
+  assert.equal(confirmWordsOf(root).textContent.includes('alice@example.com'), true, 'the confirm text names the target: ' + confirmWordsOf(root).textContent);
+  assert.equal(net.calls.filter((call) => call.op === 'role').length, 0, 'nothing is sent before the confirm control is used');
+  confirmButtonOf(root).click();
+  await flush();
+  const roles = net.calls.filter((call) => call.op === 'role');
+  assert.equal(roles.length, 1, 'exactly one role call after the confirm control is used');
+  assert.equal(roles[0].username, 'alice@example.com');
+  assert.equal(roles[0].admin, true, 'grant admin sends admin true');
+});
+
+test('the remove-admin confirm names the target and nothing is sent before it', async () => {
+  const { root, net } = mount();
+  inputOf(root).value = 'alice@example.com';
+  removeAdminOf(root).click();
+  await flush();
+  assert.equal(confirmOf(root).hidden, false);
+  assert.equal(confirmWordsOf(root).textContent.includes('alice@example.com'), true, 'the confirm text names the target: ' + confirmWordsOf(root).textContent);
+  assert.equal(net.calls.filter((call) => call.op === 'role').length, 0, 'nothing is sent before the confirm control is used');
+  confirmButtonOf(root).click();
+  await flush();
+  const roles = net.calls.filter((call) => call.op === 'role');
+  assert.equal(roles.length, 1, 'exactly one role call after the confirm control is used');
+  assert.equal(roles[0].username, 'alice@example.com');
+  assert.equal(roles[0].admin, false, 'remove admin sends admin false');
 });
 
 test('an empty name shows the fixed sentence, sends nothing and opens no confirm', async () => {
@@ -147,6 +179,9 @@ test('R3: a role change shows the role the server answered, not the value that w
   inputOf(root).value = 'alice';
   makeAdminOf(root).click();
   await flush();
+  assert.equal(net.calls.filter((call) => call.op === 'role').length, 0, 'the confirm gates the role call');
+  confirmButtonOf(root).click();
+  await flush();
   assert.equal(roleLineOf(root).textContent, 'user', 'the view shows the server answer');
   assert.equal(messageOf(root).textContent, ADMIN_USERS_TEXTS.role_ok);
   assert.equal(net.calls.filter((call) => call.op === 'role').length, 1);
@@ -156,6 +191,9 @@ test('the remove-admin control sends admin false and shows the server answer', a
   const { root, net } = mount({ net: netOf({ role: { status: 200, body: { username: 'alice', role: 'user' } } }) });
   inputOf(root).value = 'alice';
   removeAdminOf(root).click();
+  await flush();
+  assert.equal(net.calls.filter((call) => call.op === 'role').length, 0, 'the confirm gates the role call');
+  confirmButtonOf(root).click();
   await flush();
   assert.equal(net.calls[0].admin, false);
   assert.equal(roleLineOf(root).textContent, 'user');
@@ -214,7 +252,7 @@ test('a hostile user name in the confirm text is literal text', async () => {
   inputOf(root).value = HOSTILE;
   resetButtonOf(root).click();
   await flush();
-  assert.equal(confirmWordsOf(root).textContent, 'Reset the account ' + HOSTILE + '?');
+  assert.equal(confirmWordsOf(root).textContent, 'Reset the account ' + HOSTILE + '? This deletes the keys, the password check, the sessions, the agent tokens and all stored transcriptions.');
 });
 
 test('the status sentences are the fixed table sentences', async () => {
@@ -232,6 +270,8 @@ test('the status sentences are the fixed table sentences', async () => {
     inputOf(root).value = 'alice';
     if (op === 'role') {
       makeAdminOf(root).click();
+      await flush();
+      confirmButtonOf(root).click();
     } else {
       resetButtonOf(root).click();
       await flush();
@@ -251,6 +291,8 @@ test('a rejecting net shows the network sentence and the view does not throw', a
   inputOf(root).value = 'alice';
   makeAdminOf(root).click();
   await flush();
+  confirmButtonOf(root).click();
+  await flush();
   assert.equal(messageOf(root).textContent, ADMIN_USERS_TEXTS.network_failed);
   resetButtonOf(root).click();
   await flush();
@@ -264,6 +306,8 @@ test('an unknown status shows the unknown sentence', async () => {
   inputOf(root).value = 'alice';
   makeAdminOf(root).click();
   await flush();
+  confirmButtonOf(root).click();
+  await flush();
   assert.equal(messageOf(root).textContent, ADMIN_USERS_TEXTS.unknown_status);
 });
 
@@ -271,6 +315,8 @@ test('no message contains the token or the reset code', async () => {
   const { root } = mount();
   inputOf(root).value = 'alice';
   makeAdminOf(root).click();
+  await flush();
+  confirmButtonOf(root).click();
   await flush();
   resetButtonOf(root).click();
   await flush();

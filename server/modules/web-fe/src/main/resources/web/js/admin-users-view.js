@@ -5,7 +5,7 @@
 // The view uses the browser's document.createElement to build its own elements.
 import { createAdminUsers, ADMIN_USERS_TEXTS } from './admin-users.js';
 
-export function mountAdminUsers(root, { getToken, net }) {
+export function mountAdminUsers(root, { getToken, onSignedOut, net }) {
   const username = document.createElement('input');
   username.type = 'text';
 
@@ -21,9 +21,10 @@ export function mountAdminUsers(root, { getToken, net }) {
   resetButton.type = 'button';
   resetButton.textContent = 'Reset account';
 
-  // The confirm control: shown only after a click on "Reset account". Nothing
-  // is sent before the confirm button is clicked, and the confirm text names
-  // the account it will reset.
+  // The confirm control: shown only after a click on one of the three action
+  // buttons (make admin, remove admin, reset). Nothing is sent before the
+  // confirm button is clicked, and the confirm text names the account and the
+  // action it will perform.
   const confirm = document.createElement('div');
   confirm.hidden = true;
   const confirmWords = document.createElement('span');
@@ -82,25 +83,43 @@ export function mountAdminUsers(root, { getToken, net }) {
     codeBox.hidden = false;
   }
 
-  const render = { showMessage, showRole, showResetCode };
+  function showSignedOut() {
+    message.textContent = '';
+    roleLine.textContent = '';
+    codeBox.hidden = true;
+    codeText.textContent = '';
+    onSignedOut();
+  }
+
+  const render = { showMessage, showRole, showResetCode, showSignedOut };
   const users = createAdminUsers({ getToken, net, render });
 
-  // The account the confirm named, remembered at the first reset click so the
-  // confirm always names the account that will be sent.
+  // The account and action the confirm named, remembered when an action button
+  // is clicked so the confirm always acts on the account it named. action is
+  // 'grant', 'remove' or 'reset'.
   let pending = null;
 
-  function setRole(admin) {
+  // Make/remove admin now opens the confirm instead of sending the role change
+  // directly: the role call waits for the confirm button, like reset.
+  function askRole(admin) {
     const target = name();
     if (isBlank(target)) {
+      pending = null;
+      confirm.hidden = true;
       render.showMessage(ADMIN_USERS_TEXTS.name_required);
       return;
     }
-    users.setRole(target, admin);
+    pending = { username: target, action: admin ? 'grant' : 'remove' };
+    confirmWords.textContent = admin
+      ? 'Make ' + target + ' an admin?'
+      : 'Remove the admin role from ' + target + '?';
+    confirmButton.textContent = admin ? 'Make admin' : 'Remove admin';
+    confirm.hidden = false;
   }
 
-  makeAdminButton.addEventListener('click', () => setRole(true));
+  makeAdminButton.addEventListener('click', () => askRole(true));
 
-  removeAdminButton.addEventListener('click', () => setRole(false));
+  removeAdminButton.addEventListener('click', () => askRole(false));
 
   resetButton.addEventListener('click', () => {
     const target = name();
@@ -110,24 +129,32 @@ export function mountAdminUsers(root, { getToken, net }) {
       render.showMessage(ADMIN_USERS_TEXTS.name_required);
       return;
     }
-    pending = { username: target };
-    confirmWords.textContent = 'Reset the account ' + target + '?';
+    pending = { username: target, action: 'reset' };
+    confirmWords.textContent = 'Reset the account ' + target + '? This deletes the keys, the password check, the sessions, the agent tokens and all stored transcriptions.';
+    confirmButton.textContent = 'Reset this account';
     confirm.hidden = false;
   });
 
-  let resetBusy = false;
+  let confirmBusy = false;
   confirmButton.addEventListener('click', async () => {
     confirm.hidden = true;
     if (pending === null) return;
     const target = pending.username;
+    const action = pending.action;
     pending = null;
-    if (resetBusy) return;
-    resetBusy = true;
+    if (confirmBusy) return;
+    confirmBusy = true;
     confirmButton.disabled = true;
     try {
-      await users.resetAccount(target);
+      if (action === 'reset') {
+        await users.resetAccount(target);
+      } else if (action === 'grant') {
+        await users.setRole(target, true);
+      } else if (action === 'remove') {
+        await users.setRole(target, false);
+      }
     } finally {
-      resetBusy = false;
+      confirmBusy = false;
       confirmButton.disabled = false;
     }
   });

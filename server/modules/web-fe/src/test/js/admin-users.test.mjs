@@ -6,12 +6,13 @@ const TOKEN = 'session-token-7';
 const CODE = 'Reset-Code-0123456789-abcdefghijklmnopqrstuvwxyz-ABCD';
 
 function renderOf() {
-  const calls = { messages: [], roles: [], codes: [] };
+  const calls = { messages: [], roles: [], codes: [], signedOut: [] };
   return {
     calls,
     showMessage: (text) => { calls.messages.push(text); },
     showRole: (role) => { calls.roles.push(role); },
     showResetCode: (code) => { calls.codes.push(code); },
+    showSignedOut: () => { calls.signedOut.push(true); },
   };
 }
 
@@ -75,7 +76,9 @@ test('setRole answers one fixed sentence for each roles status', async () => {
   const table = ADMIN_USERS_TEXTS;
   const cases = [
     [400, table.role_bad_request],
-    [401, table.role_unauthorized],
+    // spec: F726-3 - a 401 is a dead session: setRole signs out and shows no
+    // sentence, so 401 carries no sentence and is asserted as a sign-out below.
+    [401, null],
     [403, table.role_forbidden],
     [404, table.role_not_found],
     [409, table.role_conflict],
@@ -87,6 +90,12 @@ test('setRole answers one fixed sentence for each roles status', async () => {
     const net = netOf({ role: { status, body: null } });
     const users = createAdminUsers({ getToken: () => TOKEN, net, render });
     await users.setRole('alice', true);
+    if (status === 401) {
+      // spec: F726-3 - 401 signs out and shows no sentence.
+      assert.deepEqual(render.calls.signedOut, [true], 'status 401 signs out');
+      assert.deepEqual(render.calls.messages, [], 'status 401 shows no message');
+      continue;
+    }
     assert.deepEqual(render.calls.messages, [sentence], 'status ' + status);
   }
 });
@@ -132,7 +141,9 @@ test('resetAccount answers one fixed sentence for each reset status', async () =
   const table = ADMIN_USERS_TEXTS;
   const cases = [
     [400, table.reset_bad_request],
-    [401, table.reset_unauthorized],
+    // spec: F726-3 - a 401 is a dead session: resetAccount signs out and shows no
+    // sentence, so 401 carries no sentence and is asserted as a sign-out below.
+    [401, null],
     [403, table.reset_forbidden],
     [404, table.reset_not_found],
     [413, table.reset_too_large],
@@ -143,6 +154,13 @@ test('resetAccount answers one fixed sentence for each reset status', async () =
     const net = netOf({ reset: { status, body: null } });
     const users = createAdminUsers({ getToken: () => TOKEN, net, render });
     await users.resetAccount('alice');
+    if (status === 401) {
+      // spec: F726-3 - 401 signs out and shows no sentence and no code.
+      assert.deepEqual(render.calls.signedOut, [true], 'status 401 signs out');
+      assert.deepEqual(render.calls.messages, [], 'status 401 shows no message');
+      assert.deepEqual(render.calls.codes, [], 'status 401 shows no code');
+      continue;
+    }
     assert.deepEqual(render.calls.messages, [sentence], 'status ' + status);
     assert.deepEqual(render.calls.codes, [], 'status ' + status + ' shows no code');
   }

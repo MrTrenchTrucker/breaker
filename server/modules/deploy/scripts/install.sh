@@ -55,6 +55,8 @@ STAGING=""
 BACKUP_OUT=/var/backups/breaker
 NO_BACKUP=0
 KEEP=5
+ALLOW_UNSIGNED_WEB=0
+ALLOW_WEB_KEY_CHANGE=0
 TIMEOUT=5
 KEY_HOST_DEFAULT=${BREAKER_KEY_HOST_DEFAULT:-/etc/breaker/sync-api-service-key}
 
@@ -217,6 +219,14 @@ while [ $# -gt 0 ]; do
             [ $# -ge 2 ] || usage_error "--timeout requires a value"
             TIMEOUT=$2
             shift 2
+            ;;
+        --allow-unsigned-web)
+            ALLOW_UNSIGNED_WEB=1
+            shift
+            ;;
+        --allow-web-key-change)
+            ALLOW_WEB_KEY_CHANGE=1
+            shift
             ;;
         --*)
             usage_error "unknown option $1"
@@ -528,6 +538,44 @@ if ! docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" build -
     exit 1
 fi
 
+# ---- 7b. website manifest verification ------------------------------------
+# The image is READ, never run: verify-web-manifest.sh creates a container,
+# copies the served root out into a private temp dir and removes that container
+# on every exit path by the exact id docker create printed. The signature is
+# verified BEFORE any manifest line is trusted, then the whole served set is
+# compared, so a file the manifest does not list, a listed file that is absent
+# and a single changed byte all refuse. A refusal stops the install BEFORE the
+# swap, so the version already running keeps running.
+#
+# The trust anchor is what was INSTALLED, never this checkout. With no state
+# file there is nothing installed to anchor to, so this release's own key file
+# bootstraps the record ONE time and that fact is logged by name; the state
+# file is written only after a verified swap.
+printf 'install: verify website manifest\n'
+WEB_STATE_FILE=${BREAKER_WEB_STATE_FILE:-/etc/breaker/web-update-state}
+WEB_KEYS="$STAGING/server/modules/deploy/web-update-keys.txt"
+WEB_MANIFEST="$STAGING/server/modules/deploy/web-manifest.txt"
+WEB_SIGNATURE="$STAGING/server/modules/deploy/web-manifest.sig"
+WEB_INSTALLED_VER=''
+WEB_INSTALLED_SHA=''
+if [ -e "$WEB_STATE_FILE" ]; then
+    if ! _web_state=$(deploy_web_state_read "$WEB_STATE_FILE"); then
+        install_fail "the installed web state file cannot be read; the swap is refused"
+        exit 1
+    fi
+    WEB_INSTALLED_VER=$(printf '%s\n' "$_web_state" | sed -n '1p')
+    WEB_INSTALLED_SHA=$(printf '%s\n' "$_web_state" | sed -n '2p')
+else
+    printf 'install: web update state absent; first run, this release key file bootstraps the anchor one time\n'
+fi
+if ! deploy_verify_web "breaker/web-fe:$(deploy_env_value BREAKER_IMAGE_TAG)" \
+        "$WEB_MANIFEST" "$WEB_SIGNATURE" "$WEB_KEYS" \
+        "$WEB_INSTALLED_VER" "$WEB_INSTALLED_SHA" \
+        "$ALLOW_UNSIGNED_WEB" "$ALLOW_WEB_KEY_CHANGE"; then
+    install_fail "the website manifest did not verify; the swap is refused and the running version is unchanged"
+    exit 1
+fi
+
 # ---- 8. backup and schema record -------------------------------------------
 # Only a reinstall over existing data takes a backup. The host paths come
 # from deploy_db_paths: a volume NOT listed there is ABSENT (first install,
@@ -619,6 +667,16 @@ fi
 printf 'install: swap\n'
 if ! docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" up -d; then
     install_fail "swap failed"
+    exit 1
+fi
+
+# The anchor is written ONLY after a verified swap, so a release that did not
+# verify never becomes the installed trust anchor. It lives outside the git
+# checkout, so a pull cannot change it.
+WEB_MANIFEST_VERSION=$(sed -n '1p' "$WEB_MANIFEST")
+if ! deploy_web_state_write "$WEB_STATE_FILE" "$WEB_MANIFEST_VERSION" \
+        "$(sha256sum "$WEB_KEYS" | cut -d' ' -f1)"; then
+    install_fail "the swap succeeded but the web update state file could not be written"
     exit 1
 fi
 

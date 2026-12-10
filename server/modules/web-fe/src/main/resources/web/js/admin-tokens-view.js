@@ -3,6 +3,8 @@
 // Every piece of text goes in with textContent, so a hostile token name or owner
 // name ends up as literal text and never as markup. A created token value is
 // written once into one element; the dismiss control clears that element.
+// Revoking a token is destructive, so it sits behind an in-view confirm that
+// names the token; nothing is sent before the confirm button is clicked.
 import { createAdminTokens, ADMIN_TOKENS_TEXTS } from './admin-tokens.js';
 
 const NAME_LABEL = 'Unnamed token';
@@ -51,6 +53,27 @@ export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
   root.appendChild(expiresField);
   root.appendChild(createButton);
 
+  // The confirm control: shown only after a click on a row's revoke button.
+  // Nothing is sent before the confirm button is clicked, and the confirm text
+  // names the token it will revoke.
+  const confirm = document.createElement('div');
+  confirm.hidden = true;
+  const confirmWords = document.createElement('span');
+  const confirmButton = document.createElement('button');
+  confirmButton.type = 'button';
+  confirmButton.textContent = 'Revoke this token';
+  const cancelButton = document.createElement('button');
+  cancelButton.type = 'button';
+  cancelButton.textContent = 'Cancel';
+  confirm.appendChild(confirmWords);
+  confirm.appendChild(confirmButton);
+  confirm.appendChild(cancelButton);
+  root.appendChild(confirm);
+
+  // The token the confirm named, remembered when a revoke button is clicked so
+  // the confirm always revokes the token it named.
+  let pending = null;
+
   function clearList() {
     while (list.firstChild !== null) {
       list.removeChild(list.firstChild);
@@ -90,24 +113,20 @@ export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
       const revokeButton = document.createElement('button');
       revokeButton.type = 'button';
       revokeButton.textContent = 'Revoke';
-      let busy = false;
-      revokeButton.addEventListener('click', async () => {
-        if (busy) return;
-        busy = true;
-        revokeButton.disabled = true;
-        try {
-          // No token means there is nothing to send: sign the view out without a call.
-          const token = getToken();
-          if (token === null || token === '') {
-            showSignedOut();
-            return;
-          }
-          // The id travels in its own closure; the button never reads it back.
-          await flow.revoke(row.id);
-        } finally {
-          busy = false;
-          revokeButton.disabled = false;
+      revokeButton.addEventListener('click', () => {
+        // No token means there is nothing to confirm: sign the view out without
+        // a call and without opening the confirm.
+        const token = getToken();
+        if (token === null || token === '') {
+          showSignedOut();
+          return;
         }
+        // The id travels in pending; the button never reads it back. The confirm
+        // names the token, and nothing is sent until the confirm button is used.
+        const label = typeof row.name === 'string' && row.name !== '' ? row.name : NAME_LABEL;
+        pending = { id: row.id };
+        confirmWords.textContent = 'Revoke the agent token ' + label + '? It stops working at once.';
+        confirm.hidden = false;
       });
       rowEl.appendChild(revokeButton);
 
@@ -162,6 +181,28 @@ export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
 
   const render = { showTokens, showMessage, showSecret, showSignedOut };
   const flow = createAdminTokens({ getToken, net, format, render });
+
+  let confirmBusy = false;
+  confirmButton.addEventListener('click', async () => {
+    confirm.hidden = true;
+    if (pending === null) return;
+    const id = pending.id;
+    pending = null;
+    if (confirmBusy) return;
+    confirmBusy = true;
+    confirmButton.disabled = true;
+    try {
+      await flow.revoke(id);
+    } finally {
+      confirmBusy = false;
+      confirmButton.disabled = false;
+    }
+  });
+
+  cancelButton.addEventListener('click', () => {
+    confirm.hidden = true;
+    pending = null;
+  });
 
   flow.load();
 

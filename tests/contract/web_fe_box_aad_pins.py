@@ -18,7 +18,9 @@ import contract_support
 WEB = os.path.join("server", "modules", "web-fe", "src", "main", "resources", "web", "js")
 VECTORS = os.path.join("shared", "modules", "api-contracts", "examples", "crypto_vectors.json")
 AESGCM = "aesgcm.js"
-SIGNIN = "signin.js"
+# The stored-key unwrap and its purpose constant live in login-steps.js, shared by the app hand-off
+# (signin.js) and the website session (web-session.js), so there is one unwrap site for both.
+SIGNIN = "login-steps.js"
 BOOTSTRAP_CRYPTO = "bootstrap-crypto.js"
 KEY_AESGCM = "aesgcm"
 KEY_SIGNIN = "signin"
@@ -161,7 +163,7 @@ def callers(web):
     return found
 
 
-# The wrap sites are pinned to signin.js (the unwrap of a stored account) and bootstrap-crypto.js
+# The wrap sites are pinned to login-steps.js (the unwrap of a stored account) and bootstrap-crypto.js
 # (the one wrap of a fresh account), two sites each, so a new call site anywhere else is reported.
 WRAP_CALL_SITES = [BOOTSTRAP_CRYPTO, BOOTSTRAP_CRYPTO, SIGNIN, SIGNIN]
 

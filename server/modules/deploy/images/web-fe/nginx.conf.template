@@ -23,6 +23,14 @@ http {
         root /usr/share/nginx/html;
         index index.html;
 
+        # Anti-framing response headers. frame-ancestors is ignored inside a meta
+        # CSP, so it must ride the response; `always` covers error pages too.
+        # Server level on purpose: a location that sets its own add_header would
+        # silently drop this inherited pair -- pinned in
+        # tests/contract/web_fe_anti_framing_pins.py.
+        add_header Content-Security-Policy "frame-ancestors 'none'" always;
+        add_header X-Frame-Options DENY always;
+
         # Release files, read-only: the apk and its manifest, by the per-release
         # path the manifest's apk_url names. GET and HEAD only, no listing.
         location ^~ /releases/ {

@@ -14,7 +14,7 @@ const ROWS = [
   { key: 'registrationOpen', label: 'registration_open_label', set: 'setRegistrationOpen' },
 ];
 
-export function mountAdminSettings(root, { getToken, net }) {
+export function mountAdminSettings(root, { getToken, onSignedOut, net }) {
   const message = document.createElement('div');
   const rows = {};
 
@@ -67,7 +67,12 @@ export function mountAdminSettings(root, { getToken, net }) {
     message.textContent = text;
   }
 
-  const render = { showStates, showMessage };
+  function showSignedOut() {
+    message.textContent = '';
+    onSignedOut();
+  }
+
+  const render = { showStates, showMessage, showSignedOut };
   const settings = createAdminSettings({ getToken, net, render });
 
   settings.load();
