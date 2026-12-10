@@ -113,7 +113,9 @@ test('the view texts are fixed sentences', () => {
 test('the view builds a form and a live status line inside the given root, in order', () => {
   const { root, form, username, password, installCode, submit, message } = mount();
   assert.deepEqual(root.children, [form, message]);
-  assert.deepEqual(form.children, [username, password, installCode, submit]);
+  assert.equal(form.children.length, 4);
+  assert.deepEqual(form.children.map((field) => field.children[1]).slice(0, 3), [username, password, installCode]);
+  assert.equal(form.children[3], submit);
   assert.equal(form.tag, 'form');
   assert.equal(username.tag, 'input');
   assert.equal(password.tag, 'input');
@@ -125,11 +127,42 @@ test('the view builds a form and a live status line inside the given root, in or
   assert.equal(message.labels['aria-live'], 'polite');
 });
 
-test('every field carries its label, an autocomplete hint and the install code field is not required', () => {
+// A visible label sits above each box, the way the Log In card shows its labels: a field block holding a <label>
+// whose for names the box's id, then the box. The label is the box's accessible name, so no aria-label repeats it.
+test('every box has a visible label above it, tied to the box by for and id', () => {
+  const view = mount();
+  const fields = [
+    [view.username, VIEW_TEXTS.username_label],
+    [view.password, VIEW_TEXTS.password_label],
+    [view.installCode, VIEW_TEXTS.install_code_label],
+  ];
+  const ids = new Set();
+  for (const [box, text] of fields) {
+    const block = box.parent;
+    assert.equal(block.tag, 'div');
+    assert.equal(block.className, 'field');
+    assert.equal(block.parent, view.form);
+    const [label, second] = block.children;
+    assert.equal(second, box);
+    assert.equal(label.tag, 'label');
+    assert.equal(label.text, text);
+    assert.equal(typeof box.id, 'string');
+    assert.notEqual(box.id, '');
+    assert.equal(label.htmlFor, box.id);
+    assert.equal(box.labels['aria-label'], undefined);
+    ids.add(box.id);
+  }
+  assert.equal(ids.size, 3);
+});
+
+test('with the install code field left out, its label is left out too', () => {
+  const { form } = mount({ installCodeField: false });
+  const texts = form.children.filter((child) => child.tag === 'div').map((field) => field.children[0].text);
+  assert.deepEqual(texts, [VIEW_TEXTS.username_label, VIEW_TEXTS.password_label]);
+});
+
+test('every field carries an autocomplete hint and the install code field is not required', () => {
   const { username, password, installCode } = mount();
-  assert.equal(username.labels['aria-label'], VIEW_TEXTS.username_label);
-  assert.equal(password.labels['aria-label'], VIEW_TEXTS.password_label);
-  assert.equal(installCode.labels['aria-label'], VIEW_TEXTS.install_code_label);
   assert.equal(installCode.required, false);
   assert.equal(username.labels['autocomplete'], 'username');
   assert.equal(password.labels['autocomplete'], 'new-password');

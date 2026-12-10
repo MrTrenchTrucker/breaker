@@ -66,7 +66,9 @@ NODE_MIN_MINOR = 19
 # reads as before; the hole {"text":"x"} and 19 refused plaintext shapes become the fixed
 # unreadable row) + 2 (transcriptions-view: a delete re-applies the typed term, and a delete that
 # signs out does not).
-PASSED_COUNT = 1000
+# 1002 = 1000 + 2 (register-view: each box has a visible label tied by for and id; a left-out
+# install code field leaves out its label too).
+PASSED_COUNT = 1002
 
 
 def _run(args, env=None):
