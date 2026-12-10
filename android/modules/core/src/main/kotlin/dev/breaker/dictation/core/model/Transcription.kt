@@ -27,7 +27,8 @@ enum class TranscriptionSource { LOCAL, SERVER }
  * into the domain.
  *
  * [serverPathFailed] is transient: true only when the auto routing fell back to
- * the phone model because the probe found no server. It is never persisted in
+ * the phone model, because the probe found no server or because the server
+ * attempt failed after the probe found it (ADR-053). It is never persisted in
  * history and never carried in the sync body; both drop it at their mapping.
  */
 data class Transcription(

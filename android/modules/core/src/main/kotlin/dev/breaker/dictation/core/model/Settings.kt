@@ -53,6 +53,11 @@ data class TilePosition(val x: Float, val y: Float) {
  * once. It is bookkeeping for the set-up walk-through, not a user setting: the
  * Settings screen never shows it, and no Settings control changes it.
  *
+ * [wakeListening] is the Settings switch for waking by voice while Breaker is armed and idle (F10, ARCHITECTURE
+ * section 8): on, the microphone may stay open for the keyword stream only, so "Breaker Breaker" can be heard. It
+ * is off by default on a fresh install and in a file written before it existed. The send phrase does not read
+ * it. Nothing reads it yet: idle wake listening is not wired (issue #16).
+ *
  * Defaults match the documented behaviour: server-primary routing, the small
  * on-device model, the model preloaded so a wake phrase can start a dictation
  * within a second, formatting on, the theme following the phone
@@ -86,6 +91,8 @@ data class AppSettings(
     val serverAddresses: List<String> = listOf(),
     /** The address that answered last, or blank when none has. */
     val serverLastGood: String = "",
+    /** Waking by voice while armed and idle; off by default. */
+    val wakeListening: Boolean = false,
 ) {
     init {
         require(modelSize.isNotBlank()) { "modelSize cannot be blank" }

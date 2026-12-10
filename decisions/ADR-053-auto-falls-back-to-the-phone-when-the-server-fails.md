@@ -1,0 +1,36 @@
+# ADR-053: In Auto mode the phone takes over when the server attempt fails
+
+**Status:** proposed
+**Date:** 2026-12-06
+
+## Context
+
+In Auto mode `DictateUseCase` chooses the engine once, before the attempt, from the connection probe (a TCP connect, cached for 30 s). The core card and the use case's own documentation say: "the fallback decision belongs to the probe, made once, before the attempt". So when the probe finds the server but the server attempt then fails, the take ends as a failure and the recording is lost. That happens when the server cannot be reached after all, is busy (429, 5xx), runs out of time, the driver is not signed in ("The server key is not set."), the key is refused, or the job fails. The phone still holds the same audio.
+
+The requirements already ask for more. F3 says "Dictation never stops". F36, ARCHITECTURE section 11 and docs/07 section 4 say orange means "server path failed; local phone model succeeded". Today the orange state (`TileState.SENT_LOCAL`, fed by `Transcription.serverPathFailed`) appears only when the probe found no server. Issue #721.
+
+The stt-server engine reports several of these failures with the same kind, `SttError.OTHER`: a missing key, a refused key, a 413, a bad answer and a failed job. The kind alone cannot pick out the ones worth a phone attempt.
+
+## Decision
+
+In Auto mode only, when the probe chose the server and the server attempt fails, `DictateUseCase` hands the same request (the same audio) to the on-device engine once. This covers a `SttResult.Failure` of any kind and a server engine that throws a `RuntimeException`. A checked exception or an interrupt still ends the take as a failure, as before.
+
+- If the phone succeeds, the transcript is recorded with source LOCAL and `serverPathFailed = true`. The app already shows that as SENT_LOCAL (orange). Formatting follows the route actually taken: the phone formatter only, never the server formatter (`LocalModeEgress`).
+- If the phone fails too, the result is the server's failure (its error and its sentence). That is the root cause, and its sentence tells the driver what to do. The app may add a "no phone model" hint to that line, decided on the app side from model readiness.
+- If the thread is interrupted after the server attempt, there is no phone attempt. The real server engine answers an interrupt with a failure and re-arms the flag, and an interrupt means stop.
+- Server mode is unchanged: a server failure is shown and never retried on the phone. Local mode is unchanged: it never reaches the server, and `LOCAL_MODEL_MISSING` is reported as before.
+
+The constructor and the ports do not change.
+
+## Reasons
+
+- Auto mode means "the server when it can, the phone otherwise". A server that fails after the probe is the "otherwise" case, so losing the take is a gap and not a choice.
+- The move goes only from server to phone. Audio and text never leave the phone because of it, so the no-fallthrough rule [1] still holds.
+- Falling back on every failure kind keeps the rule simple and needs no change to the stt-server error kinds.
+- Showing the server's reason when both fail keeps the actionable sentence (sign in, server busy) in front of the driver.
+
+## Consequences
+
+Rules in: one phone attempt after any failed server attempt in Auto mode, recorded as a fallback (orange). The core card's "fallback decision belongs to the probe, made once" now holds only for which engine goes first.
+
+Rules out: retrying the server, re-probing in the middle of a take, and any phone-to-server move. A server failure in Server mode stays a failure. The driver may still wait the full server budget before the phone starts. A shorter wait, or marking the probe stale after a failed attempt, is left to the stt-server and transport modules.

@@ -4,6 +4,7 @@ import dev.breaker.dictation.core.model.AppSettings
 import dev.breaker.dictation.core.model.AudioFormat
 import dev.breaker.dictation.core.model.DictationResult
 import dev.breaker.dictation.core.model.DictationSession
+import dev.breaker.dictation.core.model.SttError
 import dev.breaker.dictation.core.model.SttMode
 import dev.breaker.dictation.core.model.Transcription
 import dev.breaker.dictation.core.model.TranscriptionSource
@@ -21,10 +22,11 @@ import org.junit.Test
 
 /**
  * The transient `serverPathFailed` fact: true only when the auto routing fell
- * back to the phone model because the probe found no server. User-chosen local
- * and server, and an auto call that reached the server, all leave it false. The
+ * back to the phone model, because the probe found no server or because the
+ * server attempt failed after the probe found it (ADR-053). User-chosen local
+ * and server, and an auto call that the server answered, all leave it false. The
  * field never leaves the in-memory value the tile reads: the default is false
- * and only the one auto probe-down sets it.
+ * and only the two auto fallbacks set it.
  */
 class ServerPathFailedFlagTest {
     private val clock = FixedClock()
@@ -35,6 +37,7 @@ class ServerPathFailedFlagTest {
     private fun useCase(
         mode: SttMode,
         reachable: Boolean = true,
+        server: RecordingSttEngine = this.server,
     ): DictateUseCase {
         val probe = ScriptedConnectivityProbe(reachable)
         return DictateUseCase(
@@ -72,6 +75,14 @@ class ServerPathFailedFlagTest {
         val t = transcribe(useCase(SttMode.AUTO, reachable = true))
         assertEquals("core: a reached server must record a server source", TranscriptionSource.SERVER, t.source)
         assertFalse("core: a reached server must not set the flag", t.serverPathFailed)
+    }
+
+    @Test
+    fun `auto with a failed server attempt sets the flag and records local`() {
+        val failing = RecordingSttEngine.failing(SttError.SERVER_UNREACHABLE, "no answer")
+        val t = transcribe(useCase(SttMode.AUTO, reachable = true, server = failing))
+        assertEquals("core: a failed server attempt must record a local source", TranscriptionSource.LOCAL, t.source)
+        assertTrue("core: a failed server attempt must set the flag", t.serverPathFailed)
     }
 
     @Test

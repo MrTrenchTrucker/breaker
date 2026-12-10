@@ -104,6 +104,6 @@ class SpeechModelEntryParametersTest {
     @Test
     fun `the first-run entry passes the download id and the models provider to the handler and the controller by name`() {
         assertHas("the first-run handler", firstRunEntry, "SetupScreen(), settings, onDownloadModelId = downloadIdFn, models = models)")
-        assertHas("the first-run controller", firstRunEntry, "onFinished, onDownloadModelId = downloadIdFn, models = models)")
+        assertHas("the first-run controller", firstRunEntry, "onFinished, onDownloadModelId = downloadIdFn, models = models, onLater = onLater)")
     }
 }

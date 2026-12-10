@@ -5,7 +5,10 @@ import java.io.Closeable
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URISyntaxException
 import java.net.URL
 
 /**
@@ -31,6 +34,8 @@ internal fun interface HttpOpener {
 
 /**
  * One reply to a GET. [contentLength] is -1 when the length is unknown.
+ * [contentRange], [etag] and [lastModified] are the raw header values, or null
+ * when the reply had none; the fetcher uses them to resume a broken download.
  *
  * Closing the reply closes the body, and with it the connection behind it.
  */
@@ -40,6 +45,9 @@ internal class HttpReply(
     val contentType: String?,
     val contentLength: Long,
     val body: InputStream,
+    val contentRange: String? = null,
+    val etag: String? = null,
+    val lastModified: String? = null,
 ) : Closeable {
     override fun close() {
         body.close()
@@ -83,6 +91,9 @@ internal class JdkHttpOpener : HttpOpener {
                 contentType = connection.contentType,
                 contentLength = connection.contentLengthLong,
                 body = ConnectionBody(source, connection),
+                contentRange = connection.getHeaderField("Content-Range"),
+                etag = connection.getHeaderField("ETag"),
+                lastModified = connection.getHeaderField("Last-Modified"),
             )
         } catch (e: IOException) {
             connection.disconnect()
@@ -113,5 +124,47 @@ private class ConnectionBody(
         } finally {
             connection.disconnect()
         }
+    }
+}
+
+/** [address] as a URI, or null when it does not parse. */
+internal fun parseAddress(address: String): URI? {
+    try {
+        return URI(address)
+    } catch (e: URISyntaxException) {
+        return null
+    }
+}
+
+/** [location] resolved against [base], or null when it does not resolve. */
+internal fun resolveAddress(base: URI, location: String): URI? {
+    try {
+        return base.resolve(location)
+    } catch (e: IllegalArgumentException) {
+        return null
+    }
+}
+
+/** The short reason for a refused address: the host alone, never a path or query. */
+internal fun refusedReason(address: URI, hop: Int): String {
+    val host = address.host
+    val label = if (host == null) "none" else host.lowercase()
+    if (hop == 0) return "address refused: " + label
+    return "redirect refused: " + label
+}
+
+internal fun closeQuietly(reply: HttpReply) {
+    try {
+        reply.close()
+    } catch (e: IOException) {
+        // A failed close cannot change what was already read.
+    }
+}
+
+internal fun closeQuietly(output: OutputStream) {
+    try {
+        output.close()
+    } catch (e: IOException) {
+        // Closing again after a finished or failed write adds nothing.
     }
 }
