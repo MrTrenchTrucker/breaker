@@ -5,8 +5,10 @@ package dev.breaker.dictation.history
  *
  * Deleting a row from the phone's own database is not the same as the row being
  * gone. The Local Server has its own copy and the user's other devices have
- * theirs. A tombstone is what carries the delete to them: sync is to push it,
- * and each device is to remove the row. The record itself goes once it has aged
+ * theirs. A USER tombstone is what carries the delete to them: sync pushes it,
+ * and each device removes the row. A REMOTE or RETENTION tombstone never travels
+ * (the server already has that delete, or keeps its own retention); it only stops
+ * a pulled row of that id from coming back. The record itself goes once it has aged
  * out of the tombstone window. Age is all the module goes by: it cannot know
  * whether sync has carried a tombstone.
  *
@@ -32,7 +34,7 @@ internal data class Tombstone(
         /** The row aged out of the retention window (F28). */
         RETENTION("retention"),
 
-        /** The delete arrived from the web front end, already made elsewhere. */
+        /** The delete arrived through the server, already made elsewhere: the web front end or another device. */
         REMOTE("remote"),
         ;
 
