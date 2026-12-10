@@ -1,41 +1,56 @@
 # Api Contracts — README
 
-OpenAPI 3 spec for the transcription-job contract (slice 1) — the single contract
-both the Android client (`stt-server`) and the server (`whisper-server`) implement.
+OpenAPI 3 spec (`openapi.yaml`) and its Kotlin request and response types: the one contract the
+phone, the website and the server services (`sync-api`, `whisper-server`) share (ADR-017).
 
-**Status:** the transcription-job and auth contracts, plus the sync group, the agent-token endpoints, and the admin group:
-- `POST /v1/audio/transcriptions` — enqueue a transcription job
-- `GET /v1/jobs/{job_id}` — poll job status and result
-- `GET /health` — service health check
-- `POST /v1/sync` — push a transcription (idempotent on the client_id /
-  key_version pair; at key_version 0 the encrypted text is the base64 of the R1 body, see AGENTS.md)
-- the optional boolean `resave` member of the `POST /v1/sync` body marks a re-save of an id the phone itself deleted
-- `GET /v1/transcriptions` — pull the account's transcriptions in pages (`since` cursor, at most 100 records or 4 MiB a page, delete records included)
-- `DELETE /v1/transcriptions/{client_id}` - delete a transcription (204 also for a repeat or unknown id)
-- `GET /v1/sync/pending-sealed` — the owner's still-sealed agent-token results
-- the four auth endpoints the Status line already names but never lists:
+**Status:** 45 operations on 39 paths. 36 are built on the server; 9 are specified only (marked
+below). `tests/unit/shared/api-contracts/test_route_spec_drift.py` checks that every server route is
+in the spec and every spec operation has a route, except the 9 it allows with a cite.
+
+- **jobs** (whisper-server)
+  - `POST /v1/audio/transcriptions` — enqueue a transcription job
+  - `GET /v1/jobs/{job_id}` — poll job status and result (`?format=json|srt|vtt`)
+  - `GET /health` — service health check (sync-api answers it too)
+- **auth**
   - `POST /v1/auth/register` — register an account (never a password, never a DEK — the client derives the KEK and sends the verifier; first account = admin)
   - `POST /v1/auth/salt` — returns the salt and KDF parameters for an account (no decoy: an unknown username gets an honest "no such account")
   - `POST /v1/auth/login` — log in with username and auth_verifier; returns a session token and the account's wrapped keys (null together for a keyless account)
   - `POST /v1/auth/logout` — revoke the presented session token
-- the sign-in hand-off, from the website to the app:
+  - `POST /v1/auth/keys` — store the account's wrapped keys, once, while it has none
+  - `POST /v1/auth/change-password` — change the password; every call re-keys
+  - `POST /v1/auth/complete-reset` — finish an admin reset with the one-time reset code
+  - `GET /v1/auth/devices` — list the caller's signed-in devices
+  - `DELETE /v1/auth/devices/{id}` — sign out one of the caller's devices
+  - `POST /v1/auth/devices/sign-out-all` — sign out every device of the caller
   - `POST /v1/auth/handoff/start` - the website, with a user session token, creates a one-time sign-in code (valid 5 minutes, usable once) and stores the sealed key package; an agent token is refused
   - `POST /v1/auth/handoff/exchange` - the app trades the code and its secret for its own session token and the sealed package (no token sent; one 401 refusal for every failure)
-- the two new agent-token endpoints:
+- **sync** (user session token only)
+  - `POST /v1/sync` — push a transcription (idempotent on the client_id /
+    key_version pair; at key_version 0 the encrypted text is the base64 of the R1 body, see AGENTS.md); the optional boolean `resave` marks a re-save of an id the phone itself deleted
+  - `GET /v1/transcriptions` — pull the account's transcriptions in pages (`since` cursor, at most 100 records or 4 MiB a page, delete records included)
+  - `GET /v1/transcriptions/older` — page back through older transcriptions (`older_than`)
+  - `DELETE /v1/transcriptions/{client_id}` - delete a transcription (204 also for a repeat or unknown id)
+  - `GET /v1/sync/pending-sealed` — the owner's still-sealed agent-token results
+- **admin**
   - `POST /v1/admin/agent-tokens` — create an agent token (the token value is returned only here)
-  - `GET /v1/admin/agent-tokens` — list the account's agent tokens (ids, names, owners, scopes, expiries - never the token values)
-- the admin group:
+  - `GET /v1/admin/agent-tokens` — list agent tokens (ids, names, owners, scopes, expiries - never the token values)
+  - `DELETE /v1/admin/agent-tokens/{id}` — revoke an agent token
+  - `DELETE /v1/admin/sessions/{id}` — end a user session
   - `POST /v1/admin/roles` — grant or revoke an account's admin role
   - `GET /v1/admin/health` — the server's health and the released GIT tag (admin only)
-  - `GET /v1/admin/transcription-service` / `PUT /v1/admin/transcription-service` — read or reconfigure the transcription service (the API key is never echoed; PUT is last-write-wins and the key is optional/write-only)
-  - `POST /v1/admin/test-service` — probe the configured transcription service's connectivity (admin only)
   - `POST /v1/admin/reset-account` — reset an account: the server deletes its keys, transcriptions, unfetched pending-sealed rows and revokes its tokens, and issues a one-time reset code
   - `POST /v1/admin/clear-store` — clear the transcription store for one user or all users (confirm required)
-  - `GET /v1/admin/wrong-pw-limit` - read whether sign-in is locked after five wrong passwords (admin only; built on the server)
-  - `PUT /v1/admin/wrong-pw-limit` - turn the wrong-password limit on or off (admin only; built on the server)
-  - `GET /v1/admin/rate-limits` - read whether the rate limits on register and salt are on (admin only; built on the server)
-  - `PUT /v1/admin/rate-limits` - turn those limits on or off (admin only; built on the server)
-  - `GET /v1/status` - which services are up, names and up/down only (any signed-in user; built on the server)
+  - `GET` / `PUT /v1/admin/wrong-pw-limit` - read or set whether sign-in is locked after five wrong passwords
+  - `GET` / `PUT /v1/admin/rate-limits` - read or set whether the rate limits on register and salt are on
+  - `GET` / `PUT /v1/admin/registration-open` - read or set whether new accounts may register
+  - specified only: `GET` / `PUT /v1/admin/transcription-service` (read or reconfigure the transcription service) and `POST /v1/admin/test-service` (probe it)
+- **status and updates**
+  - `GET /v1/status` - which services are up, names and up/down only (any signed-in user)
+  - `GET /v1/updates/latest.json` — the update manifest (served by sync-api from a release manifest file)
+- **training** (specified only, ADR-051; no server and no client call it yet)
+  - `PUT /v1/training/samples/{kind}/{sample_id}`, `DELETE /v1/training/samples`
+  - `POST /v1/training/jobs`, `GET /v1/training/jobs/{job_id}`, `GET /v1/training/jobs/{job_id}/model`
+  - `DELETE /v1/training/model`
 
 Kotlin helper for the sync body in package `dev.breaker.shared.api.sync`: `RecordFrame` joins and splits
 the `encrypted` text of a record at key_version 1 or higher and builds its associated data (no

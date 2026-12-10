@@ -82,24 +82,59 @@ def _collect_spec_routes() -> set[tuple[str, str]]:
     return found
 
 
-# Allow list: short, explicit, one reason per line. Every entry carries a kind and a
+# Allow list: short, explicit, one reason per entry. Every entry carries a kind and a
 # cite. A stale entry fails the test both ways:
 #  - a code route now exists for it -> stale (nothing left to allow)
 #  - the spec path no longer exists -> stale (nothing left to allow)
-# UNBUILT = the sync-api card says "Planned, not built" for it (card line cited).
-# DRIFT = spec and code disagree and the card does not say planned
-#   (reason "drift found 11-10, fix pending"; entry in DRIFT.md).
-ALLOW_LIST: dict[tuple[str, str], str] = {
-    ("POST", "/v1/admin/test-service"): "UNBUILT: sync-api AGENTS.md:291-293 'POST /v1/admin/test-service ... Planned, not built: no such route is installed.'",
-    ("GET", "/v1/admin/transcription-service"): "UNBUILT: sync-api AGENTS.md:289-290 'GET/PUT /v1/admin/transcription-service ... Planned, not built: no such route is installed.'",
-    ("PUT", "/v1/admin/transcription-service"): "UNBUILT: sync-api AGENTS.md:289-290 (see GET entry above).",
-    ("PUT", "/v1/training/samples/{x}/{x}"): "UNBUILT: shared/modules/api-contracts AGENTS.md:247-249 training group 'no server and no client call it yet'.",
-    ("DELETE", "/v1/training/samples"): "UNBUILT: shared/modules/api-contracts AGENTS.md:247-249 (see PUT entry above).",
-    ("POST", "/v1/training/jobs"): "UNBUILT: shared/modules/api-contracts AGENTS.md:247-249 (see PUT entry above).",
-    ("GET", "/v1/training/jobs/{x}"): "UNBUILT: shared/modules/api-contracts AGENTS.md:247-249 (see PUT entry above).",
-    ("GET", "/v1/training/jobs/{x}/model"): "UNBUILT: shared/modules/api-contracts AGENTS.md:247-249 (see PUT entry above).",
-    ("DELETE", "/v1/training/model"): "UNBUILT: shared/modules/api-contracts AGENTS.md:247-249 (see PUT entry above).",
+# UNBUILT = the cited card says the operation is planned, not built.
+# The cite is (card file, anchor, marker): the card bullet that starts at `anchor` must
+# still contain `marker`. test_allow_list_cites_are_true checks it, so a cite cannot go
+# stale the way a line number does.
+SYNC_API_CARD = "server/modules/sync-api/AGENTS.md"
+API_CONTRACTS_CARD = "shared/modules/api-contracts/AGENTS.md"
+_SYNC_UNBUILT = "Planned, not built: no such route is installed."
+_TRAINING_ANCHOR = "- **training** — six operations under `/v1/training/`"
+_TRAINING_UNBUILT = "no server and no client call it yet"
+ALLOW_LIST: dict[tuple[str, str], tuple[str, str, str, str]] = {
+    ("POST", "/v1/admin/test-service"): ("UNBUILT", SYNC_API_CARD, "- `POST /v1/admin/test-service`", _SYNC_UNBUILT),
+    ("GET", "/v1/admin/transcription-service"): ("UNBUILT", SYNC_API_CARD, "- `GET/PUT /v1/admin/transcription-service`", _SYNC_UNBUILT),
+    ("PUT", "/v1/admin/transcription-service"): ("UNBUILT", SYNC_API_CARD, "- `GET/PUT /v1/admin/transcription-service`", _SYNC_UNBUILT),
+    ("PUT", "/v1/training/samples/{x}/{x}"): ("UNBUILT", API_CONTRACTS_CARD, _TRAINING_ANCHOR, _TRAINING_UNBUILT),
+    ("DELETE", "/v1/training/samples"): ("UNBUILT", API_CONTRACTS_CARD, _TRAINING_ANCHOR, _TRAINING_UNBUILT),
+    ("POST", "/v1/training/jobs"): ("UNBUILT", API_CONTRACTS_CARD, _TRAINING_ANCHOR, _TRAINING_UNBUILT),
+    ("GET", "/v1/training/jobs/{x}"): ("UNBUILT", API_CONTRACTS_CARD, _TRAINING_ANCHOR, _TRAINING_UNBUILT),
+    ("GET", "/v1/training/jobs/{x}/model"): ("UNBUILT", API_CONTRACTS_CARD, _TRAINING_ANCHOR, _TRAINING_UNBUILT),
+    ("DELETE", "/v1/training/model"): ("UNBUILT", API_CONTRACTS_CARD, _TRAINING_ANCHOR, _TRAINING_UNBUILT),
 }
+
+
+def _card_bullet(card_text: str, anchor: str) -> str | None:
+    """The card bullet that starts at `anchor`, up to the next top-level bullet or heading."""
+    start = card_text.find("\n" + anchor)
+    if start < 0:
+        return None
+    start += 1
+    ends = [e for e in (card_text.find("\n- ", start + 1), card_text.find("\n#", start + 1)) if e >= 0]
+    return card_text[start:min(ends)] if ends else card_text[start:]
+
+
+def _cite_problems(allow_list, read_card) -> list[str]:
+    """One line per allow-list entry whose cite is not true in its card."""
+    problems = []
+    for (method, path), (kind, card, anchor, marker) in sorted(allow_list.items()):
+        if kind != "UNBUILT":
+            problems.append(f"{method} {path}: unknown kind {kind!r}")
+            continue
+        bullet = _card_bullet(read_card(card), anchor)
+        if bullet is None:
+            problems.append(f"{method} {path}: {card} has no bullet starting {anchor!r}")
+        elif marker not in bullet:
+            problems.append(f"{method} {path}: {card} bullet {anchor!r} no longer says {marker!r}")
+    return problems
+
+
+def _read_card(rel: str) -> str:
+    return (ROOT / rel).read_text(encoding="utf-8")
 
 
 class RouteSpecDriftTest(unittest.TestCase):
@@ -112,7 +147,8 @@ class RouteSpecDriftTest(unittest.TestCase):
     def test_vacuity_guard_scanner_finds_known_routes(self):
         """The scanner must not pass by matching nothing.
 
-        On this base it finds 30 literal registrations including POST /v1/auth/login,
+        On this base it finds 36 distinct method+path registrations (GET /health counted
+        once, though both servers serve it) including POST /v1/auth/login,
         GET /health and GET /v1/jobs/{job_id}.
         """
         self.assertGreaterEqual(len(self.code), 27, "scanner found no routes — broken regex")
@@ -151,6 +187,31 @@ class RouteSpecDriftTest(unittest.TestCase):
             + ", ".join(f"{m} {p}" for m, p in stale_spec),
         )
 
+    def test_allow_list_cites_are_true(self):
+        """Each allow-list entry's card bullet still says the operation is not built."""
+        problems = _cite_problems(ALLOW_LIST, _read_card)
+        self.assertFalse(problems, "allow-list cites that are not true: " + "; ".join(problems))
+
+    def test_cite_check_catches_a_false_cite(self):
+        """The cite check is not vacuous: on a made-up card, a bullet that lost its marker,
+        a bullet that is gone and an unknown kind are each reported; a true cite is not."""
+        # /b ends at the next bullet and /e at the next heading; a bullet that ran on past its
+        # end would wrongly find the marker that follows it.
+        card = ("# Card\n- `GET /b` read b.\n- `GET /a` read a.\n  Not built.\n"
+                "- `GET /e` read e.\n## Next\n  Not built.\n")
+        entries = {
+            ("GET", "/a"): ("UNBUILT", "card.md", "- `GET /a`", "Not built."),
+            ("GET", "/b"): ("UNBUILT", "card.md", "- `GET /b`", "Not built."),
+            ("GET", "/c"): ("UNBUILT", "card.md", "- `GET /c`", "Not built."),
+            ("GET", "/d"): ("OTHER", "card.md", "- `GET /a`", "Not built."),
+            ("GET", "/e"): ("UNBUILT", "card.md", "- `GET /e`", "Not built."),
+        }
+        problems = _cite_problems(entries, lambda _: card)
+        self.assertEqual([p.split(":")[0] for p in problems], ["GET /b", "GET /c", "GET /d", "GET /e"], problems)
+        self.assertIn("no longer says", problems[0])
+        self.assertIn("has no bullet", problems[1])
+        self.assertIn("unknown kind", problems[2])
+        self.assertIn("no longer says", problems[3])
 
 if __name__ == "__main__":
     unittest.main()

@@ -407,9 +407,9 @@
      "evidence": "api-contracts card: shipped groups; spec and Kotlin types with tests"
     },
     {
-     "item": "training paths and types (Owns names training; none exists in the spec)",
-     "status": "NOT_STARTED",
-     "evidence": "api-contracts card 234-235: planned, not built; no training path in openapi.yaml"
+     "item": "training paths and types (the contract only; the training server and the phone client are other modules)",
+     "status": "DONE",
+     "evidence": "openapi.yaml: six /v1/training/ operations; Kotlin types in src/main/kotlin/dev/breaker/shared/api/training/ with TrainingContractTest; tests/unit/shared/api-contracts/test_training_*.py"
     }
    ]
   },
@@ -516,8 +516,8 @@
  ],
  "summary": {
   "live": 36,
-  "done": 27,
-  "partial": 7,
+  "done": 28,
+  "partial": 6,
   "not_started": 2,
   "containers": 4,
   "retired": 1
