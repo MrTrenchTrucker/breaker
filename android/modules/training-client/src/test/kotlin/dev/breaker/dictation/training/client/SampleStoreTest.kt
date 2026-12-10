@@ -14,7 +14,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** Behaviour of the sample files: put, list, read, delete, id and path checks. Written without a compiler, not run. */
+/** Behaviour of the sample files: put, list, read, delete, id and path checks. */
 class SampleStoreTest {
     @get:Rule
     val tmp = TemporaryFolder()
@@ -136,7 +136,7 @@ class SampleStoreTest {
     fun `put reports a failed write and leaves no sample`() {
         val root = tmp.newFolder("root")
         val blocker = File(root, "wake/s1.wav.tmp")
-        File(blocker, "inner").also { it.parentFile.mkdirs() }.writeText("x")
+        File(blocker, "inner").also { it.parentFile!!.mkdirs() }.writeText("x")
         val store = storeOn(root, "s1")
         assertEquals(StoreResult.IoFailed, store.put(PhraseKind.WAKE, floatArrayOf(0.1f)))
         assertFalse(File(root, "wake/s1.wav").exists())

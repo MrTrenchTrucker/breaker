@@ -12,7 +12,7 @@ import java.util.TreeSet
 /**
  * Names and checks shared by the sample store and its ledger.
  *
- * Status: written without a compiler, not built, not tried on a phone.
+ * Status: built and unit-tested, not tried on a phone.
  */
 internal object StoreRules {
     const val MAX_ID_LENGTH = 64
@@ -90,7 +90,7 @@ private const val PENDING_LINE = "server-delete-pending"
  * causes a safe re-upload. If the file cannot be read at all, a change returns
  * [StoreResult.IoFailed] and writes nothing, so an unreadable ledger is never overwritten blind.
  *
- * Status: written without a compiler, not built, not tried on a phone.
+ * Status: built and unit-tested, not tried on a phone.
  */
 internal class SampleLedger(root: File) {
     private val file = File(root, StoreRules.LEDGER_NAME)

@@ -6,7 +6,7 @@ import java.security.MessageDigest
  * The pure checks on a downloaded model, run in a fixed order. A model is content that arrives from
  * elsewhere, so nothing is trusted until every check has passed.
  *
- * Status: written without a compiler, not built, not tried on a phone.
+ * Status: built and unit-tested, not tried on a phone.
  */
 internal object ModelVerifier {
     const val DIGEST_HEX_LENGTH: Int = 64

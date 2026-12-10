@@ -4,7 +4,7 @@ package dev.breaker.dictation.training.client
  * Why a call on the training server did not work, as a code. One value for each failed case of
  * [TrainingResult]; no sentence is carried, so the caller decides what to show.
  *
- * Status: written without a compiler, not built, not tried on a phone.
+ * Status: built and unit-tested, not tried on a phone.
  */
 enum class TrainingFailure { NOT_SIGNED_IN, NO_SERVER, REFUSED, TOO_LARGE, NETWORK, UNAVAILABLE }
 

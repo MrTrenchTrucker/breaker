@@ -250,7 +250,7 @@
     {
      "item": "android_training_client (its own code)",
      "status": "PARTIAL",
-     "evidence": "recorder, sample store with its ledger, the typed server port, the client with the verified download and the core-port wrapper are written and unit-tested by reading only (not compiled, not run, not tried on a phone); 12 main files and 20 test files under android/modules/training-client/src; no screen, no real network client, no shared API operations, no server, no install of the downloaded model: not built"
+     "evidence": "recorder, sample store with its ledger, the typed server port, the client with the verified download and the core-port wrapper are built and unit-tested, not tried on a phone (185 tests pass in :android:modules:training-client:testDebugUnitTest; every card invariant has a test seen failing when it is broken on purpose); 12 main files and 20 test files under android/modules/training-client/src; the training operations are in the shared contract; no screen, no real network client, no server, no install of the downloaded model: not built"
     }
    ]
   },

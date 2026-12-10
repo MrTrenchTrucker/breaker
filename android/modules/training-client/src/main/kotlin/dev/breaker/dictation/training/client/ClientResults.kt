@@ -6,7 +6,7 @@ import dev.breaker.dictation.core.model.TrainedPhraseModel
 /**
  * What [TrainingClient.startTraining] answered. Every case is a value: no expected outcome throws.
  *
- * Status: written without a compiler, not built, not tried on a phone.
+ * Status: built and unit-tested, not tried on a phone.
  */
 sealed interface StartResult {
     /** The job was started and its id saved. [uploadedCount] is the samples uploaded by THIS call (not those confirmed earlier). */
