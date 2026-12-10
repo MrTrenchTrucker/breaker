@@ -1,0 +1,551 @@
+[
+  {
+    "name": "phone layout passes",
+    "refused_by_phone": false,
+    "phone_reason": null,
+    "expected_reason": null,
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"}
+      ]
+    }
+  },
+  {
+    "name": "leading ./ is accepted",
+    "why": "EntryRules.kt line 68 drops one leading ./ before any other check, so the phone accepts it; the server refused it before, which would turn away a model the phone takes.",
+    "refused_by_phone": false,
+    "phone_reason": null,
+    "expected_reason": null,
+    "spec": {
+      "entries": [
+        {"path": "./user-kws/", "type": "dir"},
+        {"path": "./user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "./user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "./user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "./user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"}
+      ]
+    }
+  },
+  {
+    "name": "extra files in the same top folder pass",
+    "refused_by_phone": false,
+    "phone_reason": null,
+    "expected_reason": null,
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"},
+        {"path": "user-kws/notes.txt", "type": "file", "content": "n"},
+        {"path": "user-kws/readme.md", "type": "file", "content": "r"}
+      ]
+    }
+  },
+  {
+    "name": "names that differ by more than case pass",
+    "refused_by_phone": false,
+    "phone_reason": null,
+    "expected_reason": null,
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"},
+        {"path": "user-kws/tokens2.txt", "type": "file", "content": "t"}
+      ]
+    }
+  },
+  {
+    "name": "absolute name is refused",
+    "why": "EntryRules.kt line 67 refuses absolute names; the server already did, and this pins the same reason.",
+    "refused_by_phone": true,
+    "phone_reason": "ABSOLUTE_PATH",
+    "expected_reason": "ABSOLUTE_PATH",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"},
+        {"path": "/etc/evil", "type": "file", "content": "x"}
+      ]
+    }
+  },
+  {
+    "name": "parent segment is refused",
+    "why": "EntryRules.kt line 71 refuses a .. segment so an entry cannot leave its folder; the server already did.",
+    "refused_by_phone": true,
+    "phone_reason": "PARENT_SEGMENT",
+    "expected_reason": "PARENT_SEGMENT",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"},
+        {"path": "user-kws/../evil", "type": "file", "content": "x"}
+      ]
+    }
+  },
+  {
+    "name": "control character in a name is refused",
+    "why": "EntryRules.kt line 72 takes only printable ASCII in names; the server checked only the backslash, so a name with a control character could be published that the phone refuses.",
+    "refused_by_phone": true,
+    "phone_reason": "BAD_NAME",
+    "expected_reason": "BAD_NAME",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"},
+        {"path": "user-kws/bad\u0001name", "type": "file", "content": "x"}
+      ]
+    }
+  },
+  {
+    "name": "backslash in a name is refused",
+    "why": "EntryRules.kt line 72 refuses a backslash; the server already did.",
+    "refused_by_phone": true,
+    "phone_reason": "BAD_NAME",
+    "expected_reason": "BAD_NAME",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"},
+        {"path": "user-kws\\evil", "type": "file", "content": "x"}
+      ]
+    }
+  },
+  {
+    "name": "empty segment in a name is refused",
+    "why": "EntryRules.kt line 75 refuses empty and dot segments; the server already did.",
+    "refused_by_phone": true,
+    "phone_reason": "BAD_NAME",
+    "expected_reason": "BAD_NAME",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"},
+        {"path": "user-kws//evil", "type": "file", "content": "x"}
+      ]
+    }
+  },
+  {
+    "name": "name longer than 128 characters is refused",
+    "why": "EntryRules.kt line 76 refuses names over 128 characters; the server already did for files.",
+    "refused_by_phone": true,
+    "phone_reason": "PATH_TOO_LONG",
+    "expected_reason": "PATH_TOO_LONG",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"},
+        {"path": "user-kws/", "path_pad": 120, "type": "file", "content": "x"}
+      ]
+    }
+  },
+  {
+    "name": "folder name with its trailing slash over 128 characters is refused",
+    "why": "EntryRules.kt line 76 counts the header name with its trailing slash; the server used to leave the slash out, so a 128-character folder passed the server and failed the phone.",
+    "refused_by_phone": true,
+    "phone_reason": "PATH_TOO_LONG",
+    "expected_reason": "PATH_TOO_LONG",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"},
+        {"path": "user-kws/", "path_pad": 119, "path_suffix": "/", "type": "dir"}
+      ]
+    }
+  },
+  {
+    "name": "more than four segments deep is refused",
+    "why": "EntryRules.kt line 77 refuses names more than four segments deep; the server already did.",
+    "refused_by_phone": true,
+    "phone_reason": "TOO_DEEP",
+    "expected_reason": "TOO_DEEP",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"},
+        {"path": "user-kws/a/b/c/d", "type": "file", "content": "x"}
+      ]
+    }
+  },
+  {
+    "name": "symbolic link is refused",
+    "why": "EntryRules.kt line 82 refuses symbolic links; the server already did.",
+    "refused_by_phone": true,
+    "phone_reason": "SYMLINK",
+    "expected_reason": "SYMLINK",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"},
+        {"path": "user-kws/link", "type": "symlink", "link": "/etc/passwd"}
+      ]
+    }
+  },
+  {
+    "name": "hard link is refused",
+    "why": "EntryRules.kt line 83 refuses hard links; the server already did.",
+    "refused_by_phone": true,
+    "phone_reason": "HARDLINK",
+    "expected_reason": "HARDLINK",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"},
+        {"path": "user-kws/hard", "type": "hardlink", "link": "user-kws/tokens.txt"}
+      ]
+    }
+  },
+  {
+    "name": "character device entry is refused",
+    "why": "EntryRules.kt line 85 accepts only plain file and folder type flags; the server trusted the library's file flag, so a device entry could pass as a file.",
+    "refused_by_phone": true,
+    "phone_reason": "NOT_REGULAR",
+    "expected_reason": "NOT_REGULAR",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"},
+        {"path": "user-kws/dev", "type": "other", "typeflag": "3"}
+      ]
+    }
+  },
+  {
+    "name": "sparse type flag is refused",
+    "why": "EntryRules.kt line 85 refuses the GNU sparse type flag; the server used to accept it as a file.",
+    "refused_by_phone": true,
+    "phone_reason": "NOT_REGULAR",
+    "expected_reason": "NOT_REGULAR",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"},
+        {"path": "user-kws/sparse", "type": "other", "typeflag": "S"}
+      ]
+    }
+  },
+  {
+    "name": "folder with data is refused",
+    "why": "EntryRules.kt line 87 refuses a folder that declares data; the server did not check this.",
+    "refused_by_phone": true,
+    "phone_reason": "NOT_REGULAR",
+    "expected_reason": "NOT_REGULAR",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"},
+        {"path": "user-kws/sub/", "type": "dir", "size_bytes": 10}
+      ]
+    }
+  },
+  {
+    "name": "entry over 16 MiB is refused",
+    "why": "EntryRules.kt line 62 refuses an entry over 16 MiB; the server already did.",
+    "refused_by_phone": true,
+    "phone_reason": "ENTRY_TOO_LARGE",
+    "expected_reason": "ENTRY_TOO_LARGE",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"},
+        {"path": "user-kws/big", "type": "file", "size_bytes": 16777217}
+      ]
+    }
+  },
+  {
+    "name": "damaged header checksum is refused",
+    "refused_by_phone": true,
+    "phone_reason": "STREAM_ERROR",
+    "expected_reason": "STREAM_ERROR",
+    "spec": {
+      "corrupt_checksum": true,
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"}
+      ]
+    }
+  },
+  {
+    "name": "file directly in the archive root is refused",
+    "refused_by_phone": true,
+    "phone_reason": "OUTSIDE_TOP",
+    "expected_reason": "OUTSIDE_TOP",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"},
+        {"path": "README.txt", "type": "file", "content": "r"}
+      ]
+    }
+  },
+  {
+    "name": "second top folder is refused",
+    "refused_by_phone": true,
+    "phone_reason": "OUTSIDE_TOP",
+    "expected_reason": "OUTSIDE_TOP",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"},
+        {"path": "other/", "type": "dir"}
+      ]
+    }
+  },
+  {
+    "name": "same name in another case is refused",
+    "refused_by_phone": true,
+    "phone_reason": "DUPLICATE_NAME",
+    "expected_reason": "DUPLICATE_NAME",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"},
+        {"path": "user-kws/TOKENS.txt", "type": "file", "content": "x"}
+      ]
+    }
+  },
+  {
+    "name": "folder listed twice is refused",
+    "refused_by_phone": true,
+    "phone_reason": "DUPLICATE_NAME",
+    "expected_reason": "DUPLICATE_NAME",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"},
+        {"path": "user-kws", "type": "dir"}
+      ]
+    }
+  },
+  {
+    "name": "model file listed twice is refused",
+    "why": "ModelExtractor.kt line 128 reports a repeated model file as a duplicate name; the server used to report BAD_NAME, so the reason now matches the phone.",
+    "refused_by_phone": true,
+    "phone_reason": "DUPLICATE_NAME",
+    "expected_reason": "DUPLICATE_NAME",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc2"}
+      ]
+    }
+  },
+  {
+    "name": "more than 32 entries is refused",
+    "why": "ModelExtractor.kt line 118 refuses more than 32 entries; the server already did.",
+    "refused_by_phone": true,
+    "phone_reason": "TOO_MANY_ENTRIES",
+    "expected_reason": "TOO_MANY_ENTRIES",
+    "spec": {
+      "extra_files": 33,
+      "entries": [
+        {"path": "user-kws/", "type": "dir"}
+      ]
+    }
+  },
+  {
+    "name": "model files over 8 MiB together are refused",
+    "why": "ModelExtractor.kt line 175 stops writing past 8 MiB in all; the server already summed the model files against the same bound.",
+    "refused_by_phone": true,
+    "phone_reason": "WRITTEN_TOO_LARGE",
+    "expected_reason": "WRITTEN_TOO_LARGE",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "size_bytes": 8388608},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"}
+      ]
+    }
+  },
+  {
+    "name": "missing joiner is refused",
+    "why": "ModelExtractor.kt line 143 needs every model file with content; the server already did.",
+    "refused_by_phone": true,
+    "phone_reason": "MISSING_FILE",
+    "expected_reason": "MISSING_FILE",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"}
+      ]
+    }
+  },
+  {
+    "name": "empty decoder is refused",
+    "why": "ModelExtractor.kt line 143 counts an empty model file as missing; the server already did.",
+    "refused_by_phone": true,
+    "phone_reason": "MISSING_FILE",
+    "expected_reason": "MISSING_FILE",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": ""},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"}
+      ]
+    }
+  },
+  {
+    "name": "more than 32 MiB decompressed is refused",
+    "why": "ExtractionProfiles.kt line 16 says the 32 MiB stream bound counts skipped entries; the server used to count only bytes it read, so skipped data could pass the bound.",
+    "refused_by_phone": true,
+    "phone_reason": "STREAM_TOO_LARGE",
+    "expected_reason": "STREAM_TOO_LARGE",
+    "spec": {
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/a", "type": "file", "size_bytes": 16777216},
+        {"path": "user-kws/b", "type": "file", "size_bytes": 16777216}
+      ]
+    }
+  },
+  {
+    "name": "junk bytes after the compressed stream are refused",
+    "refused_by_phone": true,
+    "phone_reason": "STREAM_ERROR",
+    "expected_reason": "STREAM_ERROR",
+    "spec": {
+      "trailing": "junk_bytes",
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"}
+      ]
+    }
+  },
+  {
+    "name": "second compressed stream is refused",
+    "refused_by_phone": true,
+    "phone_reason": "STREAM_ERROR",
+    "expected_reason": "STREAM_ERROR",
+    "spec": {
+      "trailing": "second_stream",
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"}
+      ]
+    }
+  },
+  {
+    "name": "cut archive is refused",
+    "why": "ModelExtractor.kt line 223 reports a stream that ends early as truncated. Signal (b) fires here: the input runs out before the compressed stream's end marker, so the server answers TRUNCATED. Signal (a) fires only if the library raises an end-of-file error, which I did not check.",
+    "refused_by_phone": true,
+    "phone_reason": "TRUNCATED",
+    "expected_reason": "TRUNCATED",
+    "spec": {
+      "truncate_bytes": 8,
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"}
+      ]
+    }
+  },
+  {
+    "name": "cut in the middle of a block is refused",
+    "why": "ModelExtractor.kt line 223 reports a stream that ends early as truncated. Signal (b) fires here: the cut takes away half of the only compressed block, so the input runs out while the block is still being read; the server answers TRUNCATED. Signal (a) fires only if the library raises an end-of-file error, which I did not check.",
+    "refused_by_phone": true,
+    "phone_reason": "TRUNCATED",
+    "expected_reason": "TRUNCATED",
+    "spec": {
+      "truncate_bytes": 155,
+      "entries": [
+        {"path": "user-kws/", "type": "dir"},
+        {"path": "user-kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "enc"},
+        {"path": "user-kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "type": "file", "content": "dec"},
+        {"path": "user-kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "type": "file", "content": "joi"},
+        {"path": "user-kws/tokens.txt", "type": "file", "content": "@phrase_tokens"}
+      ]
+    }
+  },
+  {
+    "name": "bytes that are not a compressed archive are refused",
+    "why": "ModelExtractor.kt line 226 reports input that is not a bzip2 archive as a stream error; the server already refused it.",
+    "refused_by_phone": true,
+    "phone_reason": "STREAM_ERROR",
+    "expected_reason": "STREAM_ERROR",
+    "spec": {
+      "raw": "not an archive"
+    }
+  }
+]

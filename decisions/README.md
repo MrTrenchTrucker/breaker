@@ -103,5 +103,6 @@ existing ADR can then change: amended in place, or superseded by a new one.
 | [ADR-050](ADR-050-two-speech-models-user-chooses.md) | Two speech models (Good and Better), the user chooses between them, and each model is pinned by our own sha256; decided, not built | accepted |
 | [ADR-051](ADR-051-per-user-phrase-training.md) | Per-user voice phrase training: the phone records, the server trains, the phone checks and installs the model; decided, not built | accepted |
 | [ADR-053](ADR-053-auto-falls-back-to-the-phone-when-the-server-fails.md) | In Auto mode the phone takes over, once, with the same audio when the server attempt fails | proposed |
+| [ADR-057](ADR-057-training-service-runs-a-python-trainer.md) | The training service is Kotlin/Ktor, and a separate trainer-runner container runs the Python trainer; samples kept until the user deletes them | proposed; the service is built, the trainer is not |
 
 Next free number: **ADR-052**.

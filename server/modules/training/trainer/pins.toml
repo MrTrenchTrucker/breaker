@@ -1,0 +1,46 @@
+# The trainer's pinned outside files (ADR-057, proposed). breaker_trainer.pins reads this
+# file and checks every file below by byte size and SHA-256 before the trainer uses it.
+# An empty sha256 is a refusal: the trainer will not start until every pin is filled.
+#
+# Python packages are pinned separately, with hashes, in requirements.txt.
+
+# The base model the user model is fine-tuned from. The release is linked from icefall's own
+# egs/gigaspeech/KWS/RESULTS.md at the commit below. GitHub records no digest for this asset
+# (it predates GitHub's asset digests), and neither the release nor icefall publishes a
+# checksum: the size below is from the GitHub API, and the sha256 values were taken from the
+# first download (2026-12-06, after DeAndre's yes), whose size matched it. pretrained.pt holds
+# only {"model": state dict} and loads with torch.load(weights_only=True).
+[base_model]
+url = "https://github.com/pkufool/keyword-spotting-models/releases/download/v0.11/icefall-kws-zipformer-gigaspeech-20240219.tar.gz"
+asset_id = 152527235
+archive_size = 38867165 # read 2026-12-06 from https://api.github.com/repos/pkufool/keyword-spotting-models/releases/tags/v0.11
+archive_sha256 = "7663723bf85bfba9da8528f6504fe1969a9265032aa095fe7e25215e5003533b" # from the first download, 2026-12-06; its size matched the API
+# The two files the trainer reads, by their names in BREAKER_TRAINER_BASE_DIR, and where each
+# comes from inside the archive.
+files = [
+  { path = "pretrained.pt", from = "exp/pretrained.pt", sha256 = "b9915bc01e96f5b0bef0d6b88d3a0d8086017e4f50711bf3c2be6b1acfb80900", size = 14127130 },
+  { path = "tokens.txt", from = "data/lang_bpe_500/tokens.txt", sha256 = "fd2ded4050a55d2b1578870ba8697d02371980217806b7558bd0a5cc60f3ba53", size = 5006 },
+]
+
+# The icefall recipe files the trainer imports. The gigaspeech KWS recipe links these from
+# egs/librispeech/ASR/zipformer, so they are fetched from there, at this commit, each into
+# BREAKER_TRAINER_RECIPE_DIR/zipformer/. The trainer imports nothing else from icefall
+# (not the icefall package, not the recipe's train.py or finetune.py).
+[icefall]
+repository = "https://github.com/k2-fsa/icefall"
+commit = "094d213e512b4893e0f8f3b83e9eeee6f56b129a" # master, read 2026-12-06 from https://api.github.com/repos/k2-fsa/icefall/commits/master
+upstream_folder = "egs/librispeech/ASR/zipformer"
+# sha256 and size read 2026-12-06 from https://raw.githubusercontent.com/k2-fsa/icefall/<commit>/<upstream_folder>/<name>
+files = [
+  { path = "zipformer/decoder.py", sha256 = "b6f3f1b05c84cd1eeccdc5fd391c7971417a7dfcf71e0ff4fa65bbfef8fc153a", size = 9732 },
+  # encoder_interface.py is a link upstream; this is the file it points to, at the same commit.
+  { path = "zipformer/encoder_interface.py", from = "egs/librispeech/ASR/transducer_stateless/encoder_interface.py", sha256 = "fc70f530c33e2489435ff2cb4bb0dad8b9d6f58a248c425cbd6100c62f628569", size = 1652 },
+  { path = "zipformer/export-onnx-streaming.py", sha256 = "50ac9d518211bc8b14e6907859f11059876da9a19577b9476f7877f8765efcbd", size = 39801 },
+  { path = "zipformer/joiner.py", sha256 = "2d924a5a00f7a2bb2340c1a991f8a71037bcfbc7e98cbabe26527ffa7d4030d4", size = 2213 },
+  { path = "zipformer/model.py", sha256 = "dd97c82d8f494cc23b7fd04188edd5e352f084a99a8aac7b87826ebfe010a26c", size = 19771 },
+  { path = "zipformer/optim.py", sha256 = "7282cd6db1d234e086110feb1f39f076a76095a6b026b939cebc81f2ed0f5d45", size = 50335 },
+  { path = "zipformer/scaling.py", sha256 = "ec2318efaf9497e993c1701592493704fcdfd41332d204a151e4c915273bf5cc", size = 71423 },
+  { path = "zipformer/scaling_converter.py", sha256 = "579bff775ef5162f8340fa0be4b886b4ac34e3b1670d773914e1c25b1c9ed7b6", size = 5445 },
+  { path = "zipformer/subsampling.py", sha256 = "9ecb5c2f495cc5b50908ab3324509ee3724be9ce2fe10b090f8695bb68dec4d0", size = 13607 },
+  { path = "zipformer/zipformer.py", sha256 = "4d5365ed19dee07f5a51fcaaa26e18310f7fafbdf2a391e24a7cc01d1b2e8cfe", size = 93875 },
+]

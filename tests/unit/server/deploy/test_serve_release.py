@@ -636,7 +636,14 @@ class ComposePins(unittest.TestCase):
                         self.assertTrue(mount.endswith(':ro'), mount)
         self.assertEqual([m for m in self.doc['services']['whisper-server']['volumes']
                           if 'releases' in m], [])
-        self.assertNotIn('volumes', self.doc['services']['training'])
+        # spec: training mounts the two spool volumes and its own data volume, and the trainer runner exactly the two spool volumes, with
+        # the input read-only (round 3). The old check forbade any training volume, which the approved design no longer does.
+        self.assertEqual(self.doc['services']['training']['volumes'],
+                         ['breaker_trainer_in:/var/lib/breaker/spool/in',
+                          'breaker_trainer_out:/var/lib/breaker/spool/out',
+                          'breaker_training_data:/var/lib/breaker/training'])
+        self.assertEqual(self.doc['services']['trainer-runner']['volumes'],
+                         ['breaker_trainer_in:/spool/in:ro', 'breaker_trainer_out:/spool/out'])
 
     def test_the_hardening_stays(self):
         for name in ('sync-api', 'web-fe'):

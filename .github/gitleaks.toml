@@ -1,11 +1,9 @@
 # Secret-scan settings for the CI "Secret scan" job (gitleaks).
-# Uses gitleaks' default rules. Three allowlist entries, each matching exact
-# values only, so any other key, in those files or anywhere else, is still
-# reported: the three published NIST CAVP AES-256-GCM known-answer keys in
-# core's CipherTextTest, and the two sync body test vectors that are the
-# base64 of the published api-contracts example body, and the published
-# sha256 of the pinned openapi-generator-cli jar in checks.yml. Public test
-# vectors and a public checksum, not secrets.
+# Uses gitleaks' default rules. Each allowlist entry below is described by its
+# own `description`; every one matches a fixed value or one exact vendored
+# path, so any other key, in those files or anywhere else, is still reported.
+# The entries are public test vectors, public checksums, public algorithm and
+# function names, and one placeholder token, not secrets.
 
 [extend]
 useDefault = true
@@ -42,3 +40,8 @@ regexes = ['''KEY_WRAP_TRANSFORMATION = "AES/GCM/NoPadding"''']
 description = "Record frame AAD refusal test vectors (key version 0 and -1): a test label and a made-up client id, not secrets"
 regexTarget = "match"
 regexes = ['''key-version-(0|minus-1)", "3f2a9c1e-7b4d-4e86-a1c5-9d0e2b7f6a48''']
+
+[[allowlists]]
+description = "Training end-to-end script: the literal placeholder token 'wrong-token' it sends to prove the service refuses an unknown user token, not a secret"
+regexTarget = "match"
+regexes = ['''Authorization: Bearer wrong-token''']

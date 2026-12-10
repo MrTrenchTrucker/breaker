@@ -1,0 +1,9 @@
+# Allowlist for the trainer runner build context (the repository root).
+#
+# The first non-comment line is '*': everything is denied unless a later '!' line allows
+# it. The recipe COPYs the trainer folder and the runner folder; those two trees are the
+# only paths re-included. Python caches are denied again after them.
+*
+!server/modules/training/trainer/**
+!server/modules/training/runner/**
+**/__pycache__
