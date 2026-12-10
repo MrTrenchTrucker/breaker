@@ -198,19 +198,44 @@ class LocalModelStore(
     }
 
     /**
-     * Delete the model directory for [modelId] recursively.
+     * Delete the model directory for [modelId] recursively, and the staging partials of
+     * [modelId] with it: the download partial `<id>.download` and the unpack work directory
+     * `<id>.extracting`. The backup `<id>.backup` survives a delete - see [backupFile]; it is
+     * cleared by [removeStaleBackup] at the next install of the same id, not here.
      *
      * An unsafe id answers false rather than throwing - there is nothing
      * to delete for a name that can never have been a directory.
      *
      * @return true if the directory existed and was deleted, false if it
-     *   did not exist or could not be removed.
+     *   did not exist or could not be removed. The staging cleanup is best-effort
+     *   and does not change this answer.
      */
     fun delete(modelId: String): Boolean {
         if (!isSafeName(modelId)) return false
+        clearStagingForDelete(modelId)
         val dir = directoryFor(modelId)
         if (!dir.exists()) return false
         return remove(dir)
+    }
+
+    /**
+     * Removes the staging partials of [modelId] so a delete leaves nothing behind: the
+     * download partial `<id>.download` (a file) and the unpack work directory
+     * `<id>.extracting` (a directory). Best-effort - a partial that cannot be removed does
+     * not change what [delete] reports about the model directory. The backup `<id>.backup`
+     * is deliberately not touched here; see [backupFile].
+     */
+    private fun clearStagingForDelete(modelId: String) {
+        val partial = File(stagingDirectory(), modelId + DOWNLOAD_SUFFIX)
+        if (partial.isFile) discardFailedDownload(partial)
+        val work = extractionWorkDirectory(modelId)
+        if (work.isDirectory) {
+            try {
+                remove(work)
+            } catch (e: Exception) {
+                // Best-effort: the model directory result is what delete reports.
+            }
+        }
     }
 
     /**

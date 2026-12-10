@@ -123,12 +123,20 @@ internal class FirstRunController(
         }
     }
 
-    /** Ends the first run without the model, once, on the download page; a download that runs is left running. */
+    /**
+     * Ends the first run without the model, once, on the download page; a download that runs is left
+     * running. A leave that throws leaves the first run unfinished and sets no notice - none of the six
+     * notice texts is truthful for it - so a second tap tries again.
+     */
     fun later() {
         val leave: () -> Unit = onLater ?: return
         if (page != FirstRunPage.DOWNLOAD || finished) return
-        finished = true
-        leave()
+        try {
+            leave()
+            finished = true
+        } catch (failure: Exception) {
+            // Leaving failed. The first run is not finished and no notice is set, so a second tap tries again.
+        }
     }
 
     /** Shows a switch-on that the app refused as the notice of this page. The handler keeps it until a tap or a read that finds the switch on. */

@@ -53,6 +53,27 @@ class LocalModelStoreRemovalTest {
     }
 
     @Test
+    fun `delete clears the staging partials and keeps the backup`() {
+        val store = LocalModelStore(tmp.newFolder())
+        installModel(store, "tiny")
+        val staging = store.stagingDirectory()
+        staging.mkdirs()
+        val partial = File(staging, "tiny.download")
+        partial.writeBytes("partial bytes".toByteArray())
+        val work = store.extractionWorkDirectory("tiny")
+        work.mkdirs()
+        File(work, "layer.bin").writeBytes("unpacked bytes".toByteArray())
+        val backup = store.backupFile("tiny")
+        backup.writeBytes("backup bytes".toByteArray())
+
+        assertTrue("the model directory must be deleted", store.delete("tiny"))
+
+        assertFalse("the download partial must be gone", partial.exists())
+        assertFalse("the extracting work directory must be gone", work.exists())
+        assertTrue("the backup must survive the delete", backup.isFile)
+    }
+
+    @Test
     fun `discardFailedDownload returns false when the removal fails`() {
         val removal = FailingRemoval()
         val store = LocalModelStore(tmp.newFolder(), discard = removal)

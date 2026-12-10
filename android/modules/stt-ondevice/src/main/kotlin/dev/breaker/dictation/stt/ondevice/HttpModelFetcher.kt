@@ -22,7 +22,8 @@ import javax.net.ssl.SSLException
  * [ModelFetcher.Result.Failed] with a short reason that never carries an
  * address, path or query. Only a problem writing to the staging directory is
  * thrown, as an [IOException], after the partial file has been deleted. A failed
- * free-space check is thrown as a [NoSpaceException], which is an [IOException].
+ * free-space check is thrown as a [NoSpaceException], which is an [IOException], and it
+ * keeps the partial so a later fetch can resume it instead of losing what is already there.
  *
  * Resume: a download that breaks off on the network (a read error, a stall, a
  * timeout, a cancel, a body that ends early) keeps `<id>.download` and its sidecar
@@ -95,11 +96,15 @@ class HttpModelFetcher internal constructor(
 
         /** True when the fetch ended on a network break-off, the one case that keeps a resumable partial. */
         var brokeOff: Boolean = false
+
+        /** True when the free-space check refused the fetch; that path keeps the partial for a later resume. */
+        var spaceRefused: Boolean = false
     }
 
     /**
      * Fetch [startUrl] into the download's target. The partial file and its sidecar are
-     * deleted on every path except a complete download and a resumable network break-off.
+     * deleted on every path except a complete download, a resumable network break-off, and
+     * a refused free-space check (which keeps the partial for a later resume).
      */
     private fun fetchTo(
         startUrl: String,
@@ -131,7 +136,7 @@ class HttpModelFetcher internal constructor(
         } finally {
             if (completed) {
                 ResumeState.dropMeta(download.target)
-            } else if (!(download.brokeOff && download.resumable)) {
+            } else if (!(download.brokeOff && download.resumable) && !download.spaceRefused) {
                 ResumeState.discard(download.target)
             }
         }
@@ -199,7 +204,10 @@ class HttpModelFetcher internal constructor(
         val fullSize = if (plan != null && resuming) plan.meta.totalBytes else reply.contentLength
         if (fullSize > download.capBytes) return ModelFetcher.Result.Failed("too large")
         val needBytes = if (fullSize >= 0L) fullSize - startAt else download.capBytes
-        if (usableSpace(stagingDir) < needBytes) throw StagingWriteException(NoSpaceException())
+        if (usableSpace(stagingDir) < needBytes) {
+            download.spaceRefused = true
+            throw StagingWriteException(NoSpaceException())
+        }
         val output = if (resuming) openStaging(download.target, openAppend) else startFresh(reply, download)
         try {
             var total = startAt
