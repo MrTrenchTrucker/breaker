@@ -4,7 +4,7 @@ The server writes a one-time install code to the file `install-code` next to
 its database while no account exists. install.sh prints it ONCE, at the end of
 a first install, and only to a terminal with shell tracing off. These tests
 drive the REAL install.sh through the same temp PATH of stubs test_install.py
-uses (the stubs and helpers below are copied from it, never imported), with a
+uses (the stubs and helpers below are copied from it; the web-manifest fixture is imported from web_deploy_fixture.py), with a
 fake data volume that is a temp directory holding REAL files with REAL modes.
 A pty stands in for the terminal; plain pipes stand in for a redirect.
 
@@ -21,6 +21,8 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+
+from web_deploy_fixture import WebFixture, with_web_cases
 
 import pty
 
@@ -206,6 +208,13 @@ case " $* " in
         exit "${STUB_RECORD_SCHEMA_RC:-0}"
         ;;
 esac
+# The website-manifest verify step runs its own python helper files; those are
+# not install.sh/update.sh shapes, so they go to the REAL interpreter.
+case "${1:-}" in
+    *.py)
+        exec "@REAL_PYTHON3@" "$@"
+        ;;
+esac
 exit "${STUB_PYTHON3_RC:-0}"
 """
 
@@ -305,11 +314,12 @@ class InstallCodeTest(unittest.TestCase):
         shutil.copyfile(INSTALL, self.run_dir / "install.sh")
         os.chmod(str(self.run_dir / "install.sh"), 0o755)
         for name in ("deploy-common.sh", "git-pull.sh", "release-tags.sh",
-                     "health-check.sh", "vpn-bind.sh", "backup-data.py"):
+                     "health-check.sh", "vpn-bind.sh", "backup-data.py",
+                     "verify-web-manifest.sh"):
             os.symlink(str(SCRIPTS / name), str(self.run_dir / name))
         self.install = self.run_dir / "install.sh"
         self._write(self.bin / "git", STUB_GIT)
-        self._write(self.bin / "docker", STUB_DOCKER)
+        self._write(self.bin / "docker", with_web_cases(STUB_DOCKER))
         self._write(self.bin / "curl", STUB_CURL)
         self._write(self.bin / "ss", STUB_SS)
         self._write(self.bin / "chown", STUB_CHOWN)
@@ -318,7 +328,8 @@ class InstallCodeTest(unittest.TestCase):
         self._write(self.bin / "sqlite3", STUB_TOOL)
         for tool in ("sh", "dirname", "sed", "awk", "sort", "grep",
                      "tail", "cat", "basename", "cut", "tr", "wc", "cp",
-                     "mv", "rm", "chmod", "mkdir", "date", "id"):
+                     "mv", "rm", "chmod", "mkdir", "date", "id",
+                     "mktemp", "openssl", "sha256sum"):
             source = shutil.which(tool)
             if source:
                 os.symlink(source, str(self.bin / tool))
@@ -333,6 +344,8 @@ class InstallCodeTest(unittest.TestCase):
         shutil.copyfile(COMPOSE, self.fixture / "server" / "modules" / "deploy" / "docker-compose.yml")
         shutil.copyfile(ENV_EXAMPLE, self.fixture / "server" / "modules" / "deploy" / ".env.example")
         self._write(self.fixture / "gradlew", STUB_GRADLEW)
+        self.web = WebFixture(self.tmp)
+        self.web.install_into(self.fixture)
 
         self.tags = self.tmp / "tags.txt"
         self.tags.write_text("0" * 40 + "\trefs/tags/v1.2.0\n" +
@@ -369,6 +382,7 @@ class InstallCodeTest(unittest.TestCase):
             "HEALTH_WAIT": "2",
             "BREAKER_KEY_HOST_DEFAULT": str(self.default_key),
         })
+        self.env.update(self.web.env())
 
     def tearDown(self):
         shutil.rmtree(str(self.tmp), ignore_errors=True)
@@ -480,7 +494,7 @@ class InstallCodeTest(unittest.TestCase):
         # git and docker also record their exported environment, so a code
         # that was exported to a child process is visible.
         self.envlog = self.tmp / "stub-env.log"
-        for name, text in (("git", STUB_GIT), ("docker", STUB_DOCKER)):
+        for name, text in (("git", STUB_GIT), ("docker", with_web_cases(STUB_DOCKER))):
             lines = text.split("\n", 1)
             self._write(self.bin / name,
                         lines[0] + '\nexport -p >> "$STUB_ENVLOG"\n' + lines[1])

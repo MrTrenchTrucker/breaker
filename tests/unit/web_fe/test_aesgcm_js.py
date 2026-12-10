@@ -68,7 +68,23 @@ NODE_MIN_MINOR = 19
 # signs out does not).
 # 1002 = 1000 + 2 (register-view: each box has a visible label tied by for and id; a left-out
 # install code field leaves out its label too).
-PASSED_COUNT = 1002
+# 1083 = 1002 + 14 login-steps + 22 web-session + 7 web-router + 11 download + 7 download-view
+# + 20 site-page (the website page, with its register wiring; PR #724).
+# 1102 = 1083 + 11 admin-panel + 2 web-router admin + 6 site-page admin (the admin view on the
+# website page; PR #726).
+# 1105 = 1102 + 2 admin-users-view (the grant and remove admin confirms name their
+# target and send nothing before use) + 1 net admin-tokens-view (the no-confirm-step
+# revoke test is replaced by the revoke confirm naming the token and the cancel test;
+# measured on the assembled whole set).
+# 1107 = 1105 + 2 admin-panel (a 401 in the users view and a 401 in the settings view
+# drop the session through the panel hand-over; measured on the assembled whole set).
+# 1108 = 1107 + 1 site-page (a status answer that lands after sign-out does not refill the
+# status memory; measured on the assembled whole set).
+# 1109 = 1108 + 1 site-page (a status answer from the previous session does not refill the
+# memory after sign-out and sign-in again; measured on the assembled whole set).
+# 1110 = 1109 + 1 site-page (a back-forward-cache restore re-reads the session and shows no
+# stale signed-in view; measured on the assembled whole set).
+PASSED_COUNT = 1110
 
 
 def _run(args, env=None):

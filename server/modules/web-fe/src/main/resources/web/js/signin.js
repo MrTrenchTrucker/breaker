@@ -1,14 +1,12 @@
 // Sign-in page logic: from the sign-in link to the return link. The salt, the derivation, the login, the
 // box public key, the seal, the handoff start and the pending-sealed conversion are injected; the two key
-// unwraps use the real aesgcm.js. Keys live only in local variables and zero-filled arrays.
-import { createCipher } from './aesgcm.js';
+// unwraps use the real aesgcm.js through login-steps.js. Keys live only in local variables and zero-filled arrays.
+import {
+  field, isBytes, readLoginAnswer, readSaltAnswer, sameBytes, unwrapKeys as openStoredKeys, OUTPUT_BYTES, WRAPPED_BYTES,
+} from './login-steps.js';
 import {
   parseFragment, passwordToBytes, decodeBase64Padded, encodeBase64Padded, isCode, wipeBytes,
 } from './signin-link.js';
-
-// The purpose of the box private key blob, as ASCII bytes. It is built from parts, so the whole text is in no one literal.
-const BOX_PURPOSE_PARTS = Object.freeze(['breaker', 'box', 'privkey', 'v1']);
-const BOX_KEY_PURPOSE = new TextEncoder().encode(BOX_PURPOSE_PARTS.join('-'));
 
 // One plain sentence per result code. Every result code has one plain sentence, and a locked answer always uses MESSAGES.locked.
 export const MESSAGES = Object.freeze({
@@ -32,12 +30,6 @@ export function conversionSummaryText({ converted, skipped, failed }) {
   return 'Pending transcriptions: ' + converted + ' converted, ' + skipped + ' skipped, ' + failed + ' failed.';
 }
 
-const KDF_RANGES = {
-  memory_kib: [65536, 262144],
-  iterations: [3, 10],
-  parallelism: [1, 4],
-};
-const OUTPUT_BYTES = 32;
 const PACKAGE_BYTES = 65;
 const SEALED_BYTES = 113;
 
@@ -48,12 +40,6 @@ class Stop {
 function stop(code, message) { throw new Stop(code, message); }
 function failure(code, message = MESSAGES[code]) { return { ok: false, code, message }; }
 function outcome(error) { return error instanceof Stop ? failure(error.code, error.message) : failure('network'); }
-function objectOrNull(value) { return value !== null && typeof value === 'object' ? value : null; }
-// Reads a field of an answer, or undefined when the answer is not an object.
-function field(source, name) { return objectOrNull(source) ? source[name] : undefined; }
-const missing = (value) => value === null || value === undefined;
-function isBytes(value, length) { return value instanceof Uint8Array && value.length === length; }
-function inRange(value, [low, high]) { return Number.isInteger(value) && value >= low && value <= high; }
 
 // Records a secret array in its run so the run's finally block zero-fills it. Anything else passes through.
 function keep(cur, value) {
@@ -61,21 +47,11 @@ function keep(cur, value) {
   return value;
 }
 
-// A plain byte by byte comparison with no early exit.
-function sameBytes(a, b) {
-  let diff = 0;
-  for (let i = 0; i < a.length; i += 1) diff |= a[i] ^ b[i];
-  return diff === 0;
-}
-
-function unwrapKeys(cur, kek, wrappedDek, wrappedBox) {
-  try {
-    const dek = keep(cur, createCipher(kek).unwrapDek(wrappedDek));
-    const boxKey = keep(cur, createCipher(dek).unwrapDek(wrappedBox, BOX_KEY_PURPOSE));
-    return { dek, boxKey };
-  } catch {
-    return stop('keys_refused');
-  }
+// The two stored keys, opened by login-steps.js and recorded in the run so its finally block zero-fills them.
+function unwrapStored(cur, kek, wrappedDek, wrappedBox) {
+  const opened = openStoredKeys(kek, wrappedDek, wrappedBox);
+  if (opened === null) return stop('keys_refused');
+  return { dek: keep(cur, opened.dek), boxKey: keep(cur, opened.boxKey) };
 }
 
 export function createSignin(deps) {
@@ -118,16 +94,9 @@ export function createSignin(deps) {
   async function readSalt(cur, username) {
     const answer = await deps.getSalt(username);
     checkOpen(cur);
-    const body = field(answer, 'body');
-    const kdf = objectOrNull(field(body, 'kdf_params'));
-    if (field(answer, 'status') !== 200 || kdf === null) stop('bad_credentials');
-    const salt = decodeBase64Padded(body.salt, 16);
-    if (salt === null) stop('bad_salt');
-    if (body.kdf_version !== 1) stop('kdf_refused');
-    if (!inRange(kdf.memory_kib, KDF_RANGES.memory_kib) || !inRange(kdf.iterations, KDF_RANGES.iterations)
-      || !inRange(kdf.parallelism, KDF_RANGES.parallelism)) stop('kdf_refused');
-    const params = { memoryKib: kdf.memory_kib, iterations: kdf.iterations, parallelism: kdf.parallelism };
-    return { salt, kdf: { ...params, outputLength: OUTPUT_BYTES } };
+    const read = readSaltAnswer(answer);
+    if (read.code !== undefined) stop(read.code);
+    return { salt: read.salt, kdf: read.kdf };
   }
 
   async function deriveKeys(cur, input, salt, kdf) {
@@ -143,38 +112,25 @@ export function createSignin(deps) {
   async function login(cur, username, verifier) {
     const answer = await deps.login(username, encodeBase64Padded(verifier));
     checkOpen(cur);
-    const status = field(answer, 'status');
-    if (status === 401) stop('bad_credentials');
-    if (status === 423) stop('locked');
-    const body = field(answer, 'body') || {};
-    if (status !== 200 || typeof body.token !== 'string' || body.token === '') stop('network');
-    cur.token = body.token;
-    // The account's key_version travels with the login answer; a keyless account answers 0 here.
-    const keyVersion = body.key_version;
-    if (!Number.isInteger(keyVersion) || keyVersion < 0) stop('keys_refused');
-    // A keyless account carries both wrapped keys as null together, and the flow bootstraps it. Any
-    // other answer is an account that HAS keys, so it is refused rather than re-bootstrapped over:
-    // exactly one null is an inconsistent account, and a wrapped key that is present but does not
-    // decode is refused further down by unwrapKeys.
-    if (missing(body.wrapped_dek) && missing(body.wrapped_box_privkey)) {
-      return { token: body.token, keyless: true, boxPubText: body.box_pubkey, keyVersion };
+    const session = readLoginAnswer(answer);
+    if (session.token !== null) cur.token = session.token;
+    if (session.code !== null) stop(session.code);
+    if (session.keyless === true) {
+      return { token: session.token, keyless: true, boxPubText: session.boxPubText, keyVersion: session.keyVersion };
     }
-    // An account that HAS keys must be at version 1 or later; only a keyless account may answer 0.
-    if (keyVersion < 1) stop('keys_refused');
-    if (missing(body.wrapped_dek) || missing(body.wrapped_box_privkey)) stop('keys_refused');
     return {
-      token: body.token,
+      token: session.token,
       keyless: false,
-      wrappedDek: keep(cur, decodeBase64Padded(body.wrapped_dek, 60)),
-      wrappedBox: keep(cur, decodeBase64Padded(body.wrapped_box_privkey, 60)),
-      boxPubText: body.box_pubkey,
-      keyVersion,
+      wrappedDek: keep(cur, session.wrappedDek),
+      wrappedBox: keep(cur, session.wrappedBox),
+      boxPubText: session.boxPubText,
+      keyVersion: session.keyVersion,
     };
   }
 
   // The stored path: open the two wrapped keys, and carry the stored box public text to the check.
   async function storedKeys(cur, kek, session) {
-    const { dek, boxKey } = unwrapKeys(cur, kek, session.wrappedDek, session.wrappedBox);
+    const { dek, boxKey } = unwrapStored(cur, kek, session.wrappedDek, session.wrappedBox);
     return { dek, boxKey, boxPubText: session.boxPubText, keyVersion: session.keyVersion };
   }
 
@@ -195,7 +151,7 @@ export function createSignin(deps) {
     const boxPub = keep(cur, field(answer, 'boxPubkey'));
     const { wrappedDek, wrappedBoxPrivkey: wrappedBox } = answer;
     if (!isBytes(dek, OUTPUT_BYTES) || !isBytes(boxKey, OUTPUT_BYTES) || !isBytes(boxPub, OUTPUT_BYTES)
-      || !isBytes(wrappedDek, 60) || !isBytes(wrappedBox, 60)) stop('keys_refused');
+      || !isBytes(wrappedDek, WRAPPED_BYTES) || !isBytes(wrappedBox, WRAPPED_BYTES)) stop('keys_refused');
     const uploaded = await deps.postKeys(cur.token, {
       wrappedDek,
       wrappedBoxPrivkey: wrappedBox,

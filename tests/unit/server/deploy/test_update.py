@@ -21,6 +21,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from web_deploy_fixture import MANIFEST_VERSION, WebFixture, with_web_cases
+
 ZERO_SHA = "0" * 40  # a fake tag target; built, not typed, so no hash-like literal sits in the tree
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -75,6 +77,9 @@ if [ "$is_clone" = 1 ]; then
     cp "$STUB_BIN/default-env-example" "$dest/server/modules/deploy/.env.example"
     cp "$STUB_BIN/gradlew" "$dest/gradlew"
     chmod +x "$dest/gradlew"
+    cp "$STUB_BIN/default-web-manifest.txt" "$dest/server/modules/deploy/web-manifest.txt"
+    cp "$STUB_BIN/default-web-manifest.sig" "$dest/server/modules/deploy/web-manifest.sig"
+    cp "$STUB_BIN/default-web-update-keys.txt" "$dest/server/modules/deploy/web-update-keys.txt"
     exit 0
 fi
 exit 0
@@ -324,7 +329,7 @@ sys.exit(0)
 
 CORE_TOOLS = ("sh", "dirname", "sed", "awk", "sort", "grep", "tail", "cat",
               "basename", "cut", "tr", "date", "pwd", "chmod", "cp", "mkdir",
-              "rm", "mv", "wc", "sleep")
+              "rm", "mv", "wc", "sleep", "mktemp", "openssl", "sha256sum")
 
 
 def env_example_names():
@@ -367,11 +372,11 @@ class UpdateTest(unittest.TestCase):
         shutil.copyfile(UPDATE_SRC, self.run_dir / "update.sh")
         os.chmod(str(self.run_dir / "update.sh"), 0o755)
         for name in ("deploy-common.sh", "git-pull.sh", "release-tags.sh",
-                     "health-check.sh", "vpn-bind.sh"):
+                     "health-check.sh", "vpn-bind.sh", "verify-web-manifest.sh"):
             os.symlink(str(SCRIPTS / name), str(self.run_dir / name))
         self._write(self.run_dir / "backup-data.py", STUB_BACKUP_DATA)
         self._write(self.run_dir / "rollback.sh", STUB_ROLLBACK)
-        for name, text in (("git", STUB_GIT), ("docker", STUB_DOCKER),
+        for name, text in (("git", STUB_GIT), ("docker", with_web_cases(STUB_DOCKER)),
                            ("curl", STUB_CURL), ("ss", STUB_SS),
                            ("chown", STUB_CHOWN), ("gradlew", STUB_GRADLEW)):
             self._write(self.bin / name, text)
@@ -402,6 +407,9 @@ class UpdateTest(unittest.TestCase):
         shutil.copyfile(str(self.bin / "default-ps"), str(self.ps_file))
         shutil.copyfile(COMPOSE, str(self.bin / "default-compose.yml"))
         shutil.copyfile(ENV_EXAMPLE, str(self.bin / "default-env-example"))
+        self.web = WebFixture(self.tmp)
+        self.web.defaults_into(self.bin)
+        self.web.write_state()
         self._write(self.bin / "gradlew", STUB_GRADLEW)
         self._write(self.bin / "default-listeners",
                     "LISTEN 0 128 %s:8081 *:*\n"
@@ -450,6 +458,7 @@ class UpdateTest(unittest.TestCase):
             "HEALTH_STEP": "0",
             "HEALTH_WAIT": "2",
         })
+        self.env.update(self.web.env())
 
     def tearDown(self):
         shutil.rmtree(str(self.tmp), ignore_errors=True)
@@ -531,6 +540,46 @@ class UpdateTest(unittest.TestCase):
         return subprocess.run(
             [sys.executable, str(SCRIPTS / "backup-data.py")] + list(args),
             capture_output=True, text=True, env=env, timeout=60)
+
+    # -- web update state: refuse-before-swap --------------------------------
+
+    def test_update_without_a_state_file_refuses_and_prints_the_incoming_key_sha(self):
+        # The trust anchor is what was INSTALLED, never this checkout. With no
+        # state file and no explicit flag the update REFUSES before the swap and
+        # prints the incoming key file sha256 so the owner can compare it with
+        # the fingerprint he published.
+        os.unlink(str(self.web.state_file))
+        r = self.run_ok()
+        out = r.stdout + r.stderr
+        self.assertNotEqual(r.returncode, 0, out)
+        self.assertIn("no installed web state file; refusing", out)
+        self.assertIn(self.web.key_sha(), out)
+        self.assertFalse(self.web.state_file.exists(),
+                         "a refused update must not write the state file")
+
+    def test_update_without_a_state_file_with_the_key_change_flag_writes_the_state(self):
+        # With the explicit key-change flag the anchor is written after this
+        # verified swap: the manifest version and the key file sha256.
+        os.unlink(str(self.web.state_file))
+        r = self.run_ok(extra=["--allow-web-key-change"])
+        out = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 0, out)
+        self.assertIn("key-change flag given", r.stdout)
+        self.assertTrue(self.web.state_file.is_file(), out)
+        lines = self.web.state_file.read_text(encoding="ascii").splitlines()
+        self.assertEqual(lines[0], MANIFEST_VERSION)
+        self.assertEqual(lines[1], self.web.key_sha())
+
+    def test_update_with_an_unreadable_state_file_refuses(self):
+        # A state file that exists but cannot be read REFUSES rather than
+        # falling back to the incoming key file.
+        os.unlink(str(self.web.state_file))
+        self.web.state_file.mkdir()
+        r = self.run_ok()
+        out = r.stdout + r.stderr
+        self.assertNotEqual(r.returncode, 0, out)
+        self.assertIn("cannot be read", out)
+        self.assertFalse(self.web.state_file.is_file())
 
     # -- usage ---------------------------------------------------------------
 

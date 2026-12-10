@@ -3,11 +3,86 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-UrHfoXAuWNW6S22MkNY3tG7PTHHibsbQyAn3VOMEQBI='; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Sign in</title>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/signin.css">
-<script type="module" src="js/signin-page.js"></script>
+<script type="importmap">
+{"integrity": {
+  "/js/admin-panel.js": "sha256-boUW/hdv7HSPBFSuxSh80lFRDjh7+u8Tj1i97M6hcIQ=",
+  "/js/admin-settings-net.js": "sha256-uM04OdnaeBFHLuWrC8ZUmp6T5JAvwwR60B+7JAAWcD4=",
+  "/js/admin-settings-view.js": "sha256-UPLd+B59pg06dutA62QcsiAsMZLV7ArRAlKoiPCAn2M=",
+  "/js/admin-settings.js": "sha256-5meG2j2yHPudlsE9iL2F6h8HpZVZBXcr+2Jt5ztyUtY=",
+  "/js/admin-store-net.js": "sha256-E6Ggqh2c77uG1Hk0Cb5OV7PSJIxPpdyvff4/MOTNpI8=",
+  "/js/admin-store-view.js": "sha256-QhmgQ5Xucv7712P9uE5TOnDOx7/2jN0NDnDg97bB+4g=",
+  "/js/admin-store.js": "sha256-mV7c0OlSVIVAue8eInouxnPl2uNuAUetP9+9qTfk+pU=",
+  "/js/admin-tokens-net.js": "sha256-ux6HTiv2yGKwLF1dkAazCSH+xKz1AyKAjqldqb+a8A0=",
+  "/js/admin-tokens-view.js": "sha256-C47+446BHBufn3+sbAFHSongnkVu+4ZbIbX5E0luNIU=",
+  "/js/admin-tokens.js": "sha256-dsycmUhpXTW8GtOlL2+d9gv1qQl9YFetSze2d8ih5tg=",
+  "/js/admin-users-net.js": "sha256-LSK5gv4g03LD3TFEJ/Df3tRcRyqohrsVKUuo0jpl6D0=",
+  "/js/admin-users-view.js": "sha256-iMH6mHw1ujtqIa6kJsP7XRSljIT4Ju1Y90Hkf3YHPN8=",
+  "/js/admin-users.js": "sha256-+v+9e+sZ5Z4i76d24tIopufwHR4xzztYbcl4REMsXQo=",
+  "/js/aesgcm.js": "sha256-eOigSIuq08A9VfhdMJgnFgK0KwRUwC+aQ9zf1rTaGzc=",
+  "/js/bootstrap-crypto.js": "sha256-KDzS164UmAVIpxSBzTxyfG4iy5yaOxuzM9nBZJ9qGGQ=",
+  "/js/bootstrap-net.js": "sha256-2aDPfupYgAHEObnzGW/UQrDfKcXfm+5oBXsII0ielNY=",
+  "/js/conversion-encrypt.js": "sha256-9hKwdUhqYE3K3oKy2IeZ4L3Ib/SmdXBrzTWSr8yyDls=",
+  "/js/conversion-upload.js": "sha256-1GKD4efywYnRyHW8Mo406ViPCeP3g0B3WSe8MMlqmMc=",
+  "/js/devices-net.js": "sha256-OuCu36hjQ1cUJGv84nSgMPjjSGAq1fDoVQxZSIky2Fc=",
+  "/js/devices-view.js": "sha256-VmSZ6wIiU3NqRCPLInVeLHdcaMr4VN+oDdwWsqdDBl0=",
+  "/js/devices.js": "sha256-jECLM+5Iz8kZ4mCzYB19V05SGCioE9ZY/6zVFyklPms=",
+  "/js/download-view.js": "sha256-kSDlNESf1fyOvIbQO2KkLDVehyqVjZ/7ZQ8qFDnloNc=",
+  "/js/download.js": "sha256-G0S7UvgUxUnho8apE2TR3OOphAhDrm2ODvVS5HtFNfw=",
+  "/js/login-steps.js": "sha256-XTvx4oYBQFarXp5FEZK0So8uyqNn7aAtM6koAuUb+BA=",
+  "/js/pending-sealed-net.js": "sha256-K9i9c5U45dIRI6EQbjVgMeGFQw/skINSmi+YqqTSLbU=",
+  "/js/pending-sealed.js": "sha256-YJ1wHPtMiK5kOa/YRa1Q64MZNkja2RJDl2G14ngfdV0=",
+  "/js/register-net.js": "sha256-YsqWardZBBsGi71IfOLbEjb9Gg+Zbm65Efe/7Ty6XpY=",
+  "/js/register-policy.js": "sha256-8iH8DoNPtaE+HruQdLdK3fonby2sth3caXoNk13GRfw=",
+  "/js/register-view.js": "sha256-AKq0jOzhFhFHuj9I9+9AalN3WSVjWZw3leFBDs/hs3A=",
+  "/js/register.js": "sha256-Npk55Q01m1q1Nh8Mrd7Xp6Yxp7QHRW6qipsan//ooqg=",
+  "/js/signin-crypto.js": "sha256-MdPV6sKYojqpRwR/OLiIBRVLVT3HFwLttdvwPczP+Ck=",
+  "/js/signin-kdf.js": "sha256-K78c0KGrbuXdy/BBtgv3sjSvuh2R5uN67862r7Qx5Mg=",
+  "/js/signin-link.js": "sha256-QT0TlYOJDPYiaVuANZQabNY4osDwUMU7SkKnGXgsl+E=",
+  "/js/signin-net.js": "sha256-Rn/lo/SCv24j7heuFzk2KcDQTUYbIHZK6cHtffgU0IY=",
+  "/js/signin-page.js": "sha256-lU5KO79qOArLsN6r55wgvffw8NK6qhMEQJBhQ5+K4Fs=",
+  "/js/signin-seal.js": "sha256-IXpBkDeHIOpmELkc4LTRzEIaDOsM+a36QLllri5ISHA=",
+  "/js/signin.js": "sha256-2rXgo3GK+XMDrllV1+TyFVGjLkMCkJqYWmHAgkcMDos=",
+  "/js/site-page.js": "sha256-eBk6b5X/8ecZSlHhEEfdl7vMPnYiCfOyjBXKuLUOrHs=",
+  "/js/status-banner.js": "sha256-cy1UIYN6m7OK3Va3RIDE+j3+k6EABPU83sPV17C93rM=",
+  "/js/status-net.js": "sha256-osHtbvIdAiopUNWKU367S3k803qk091TsAllxsXtcbY=",
+  "/js/transcriptions-net.js": "sha256-JB7ZJKUNJjzvoB9WTWiHWQkBT6JE/HOc99dEn1tUZ7o=",
+  "/js/transcriptions-view.js": "sha256-Ob89gGdZi1W737APxwDkytV+eoZ5NDrxRcIZpO80z6U=",
+  "/js/transcriptions.js": "sha256-8hmzNmirzecf/Zejow2IqxRC3NPfphsbLZ9AXK5Wu1E=",
+  "/js/unseal.js": "sha256-gmOdHDEPXv20VQo76wlwtV/Q7h/3pEoSf50KtJt/mnw=",
+  "/js/vendor/noble-ciphers/_arx.js": "sha256-6tFCukEEBMBpi7gODW93eAeZu3ep47CYzw+fyhxIbjc=",
+  "/js/vendor/noble-ciphers/_poly1305.js": "sha256-XSr9c7QNuvt7Z0DG5jiOcSPHmk5XMGhhsoxXNJJfqE0=",
+  "/js/vendor/noble-ciphers/_polyval.js": "sha256-c1sHgTPgxal92YSiE4nxUtx5WLKD9SUE9vCQbe0kP6U=",
+  "/js/vendor/noble-ciphers/aes.js": "sha256-lB6+/hTEjNFAH/5S8ynU5v8U8/WWaBshGjPN4h3jqQw=",
+  "/js/vendor/noble-ciphers/salsa.js": "sha256-xaPXKGHVeTq3VkdmlrVArv/vuuvmohm6T7oZwMX9W5U=",
+  "/js/vendor/noble-ciphers/utils.js": "sha256-pEPsH2DRqqJdG32MEC0zwOjm1oOtoa0Xvpwy5pFw/5U=",
+  "/js/vendor/noble-curves/abstract/curve.js": "sha256-267uO0H/R++3a3jhQXD+Tdp8fs3Dh8QC8WxRGOC6w1Y=",
+  "/js/vendor/noble-curves/abstract/edwards.js": "sha256-8kqcIhpUmo//JZ648kWrDcF2ebE8Uyw5cNkazE35//0=",
+  "/js/vendor/noble-curves/abstract/fft.js": "sha256-pLL/fKM/SsyF1h8Og+wzA8P2s47MGbIND2Ri2CDlGM8=",
+  "/js/vendor/noble-curves/abstract/frost.js": "sha256-je+pciWRWuarxTprkwpDxplBqsB/oI+S6xNc19vn6dk=",
+  "/js/vendor/noble-curves/abstract/hash-to-curve.js": "sha256-48l+fQgntyixTjMR7RHY44bYpw2Px34Ln9KjCQ8Z2VU=",
+  "/js/vendor/noble-curves/abstract/modular.js": "sha256-nO06oQWYJ3pzXlT3th2I6SnVZdqIS6U4X5AG67O2qrI=",
+  "/js/vendor/noble-curves/abstract/montgomery.js": "sha256-za+ogW2tWiRHXsUZUsX3H91dG0aICrmCaUxPj/YF/EY=",
+  "/js/vendor/noble-curves/abstract/oprf.js": "sha256-LKNrPkkwCS2x+RVZQQ6Gl1gWwDbiSAZ7xlqAVaocUEw=",
+  "/js/vendor/noble-curves/ed25519.js": "sha256-8od3C8fHKZZOqosp9os+Or/yPbki1PYoTJXiBYbgneI=",
+  "/js/vendor/noble-curves/utils.js": "sha256-ama8zlfdq93Wh3bqUhG+UsImmEcjxEDNedeVzOyw8NE=",
+  "/js/vendor/noble-hashes/_blake.js": "sha256-yrv/YdHzc7rEVZStdY33xC4XZGTdu5S0T1Uz+pd6T1Y=",
+  "/js/vendor/noble-hashes/_md.js": "sha256-YM8wEP2onj5NPw5/8c4knpxGfzS0/UG2/WEB2fab52M=",
+  "/js/vendor/noble-hashes/_u64.js": "sha256-sJ2owH/oGHwHZJSUzbfNC88T35C1BqlHPRnk1fjC4QI=",
+  "/js/vendor/noble-hashes/argon2.js": "sha256-85dTMkvfL0hBUHMdJLHXEjbya/EL7dWU99GQ/N/e/ck=",
+  "/js/vendor/noble-hashes/blake2.js": "sha256-A/ACN7zAtNgiqA98CsIuQmMsSOJGw7baWE5kUhhuMvA=",
+  "/js/vendor/noble-hashes/hkdf.js": "sha256-zLlCqACPl0AYll7rHjO49HOb92fG+V8s6wb1hzowL2c=",
+  "/js/vendor/noble-hashes/hmac.js": "sha256-/sn4867aeF6i3pHMTAWdVO+YGWJhwCbEP0g0EAeuUsk=",
+  "/js/vendor/noble-hashes/sha2.js": "sha256-RxdGu6bsTGI4ykE1jR07QLb/Mc8zY/C01VDGScGo6Ds=",
+  "/js/vendor/noble-hashes/utils.js": "sha256-A3rUmtt4FotraZWY/TP4X3h3RWsdKLTQMuKhoWgHlHw=",
+  "/js/web-router.js": "sha256-cgiwgjnZuWTc3Pb165Ko5PAwsijWKuflGp0ZwmPr7Ig=",
+  "/js/web-session.js": "sha256-8nio1Et9Fc37zeDFjVru+5t50fq2qqTMi6D8HS3YeEM="
+}}
+</script>
+<script type="module" src="js/signin-page.js" integrity="sha256-lU5KO79qOArLsN6r55wgvffw8NK6qhMEQJBhQ5+K4Fs="></script>
 </head>
 <body>
 <main class="signin">

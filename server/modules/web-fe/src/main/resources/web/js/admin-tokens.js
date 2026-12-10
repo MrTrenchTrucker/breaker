@@ -172,7 +172,8 @@ export function createAdminTokens({ getToken, net, format, render }) {
   }
 
   // revoke(id) answers 'revoked' | 'signed_out' | 'forbidden' | 'unknown' |
-  // 'network'. No confirm step: revoking one token is like signing out one device.
+  // 'network'. The view puts an in-view confirm in front of this call (revoking
+  // a token is destructive); the flow itself only sends the revoke.
   async function revoke(id) {
     const token = tokenOrOut();
     if (token === null) {

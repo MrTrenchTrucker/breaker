@@ -10,6 +10,7 @@ Each rule has a real-tree test and a firing control: a good text must pass,
 and the same text with one edit must fail.
 """
 
+import importlib.util
 import os
 import re
 import unittest
@@ -29,13 +30,18 @@ JS_KEYS = [CRYPTO, PAGE, NET, SIGNIN] + NEW_TESTS
 MARKUP_KEYS = [HTML, CSS]
 NOT_AVAILABLE = ("Signing in through the website is not available yet, so this page "
                  "cannot hand your sign-in to the app.")
-CSP_VALUE = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+# The import map's own sha256, the source its inline script needs in script-src, and the integrity
+# of the entry script it loads. Both come from the served tree, so tools/check_web_sri.py is the
+# gate that notices when a module changes and the page must be regenerated.
+MAP_SOURCE = "sha256-UrHfoXAuWNW6S22MkNY3tG7PTHHibsbQyAn3VOMEQBI="
+ENTRY_INTEGRITY = "sha256-lU5KO79qOArLsN6r55wgvffw8NK6qhMEQJBhQ5+K4Fs="
+CSP_VALUE = ("default-src 'none'; script-src 'self' '" + MAP_SOURCE + "'; style-src 'self'; connect-src 'self'; "
              "img-src 'self'; base-uri 'none'; form-action 'none'")
 CSP_META = '<meta http-equiv="Content-Security-Policy" content="' + CSP_VALUE + '">'
 HTML_EXACT = ["<!doctype html>", '<html lang="en">', '<meta charset="utf-8">',
               '<meta name="viewport" content="width=device-width, initial-scale=1">', CSP_META,
               '<link rel="stylesheet" href="css/tokens.css">', '<link rel="stylesheet" href="css/signin.css">',
-              '<script type="module" src="js/signin-page.js"></script>']
+              '<script type="module" src="js/signin-page.js" integrity="' + ENTRY_INTEGRITY + '"></script>']
 FORBIDDEN = ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval", "new Function",
              "localStorage", "sessionStorage", "indexedDB", "document.cookie", "import("]
 URL_PATHS = ["/v1/auth/salt", "/v1/auth/login", "/v1/auth/handoff/start", "/v1/auth/logout"]
@@ -49,6 +55,38 @@ LITERAL_RE = re.compile("['\"`]([A-Za-z0-9+/_=-]{17,})['\"`]")
 ALPHABET_RE = re.compile(r"[A-Z]{26}|[a-z]{26}")
 MARKUP_RUN_RE = re.compile(r"[A-Za-z0-9+/=]{17,}")
 DATA_RE = re.compile(r"data:", re.IGNORECASE)
+# A 44-character run of the base64 alphabet. The controls use it to prove the exemption is by
+# shape and position, not by region: the same run still fires wherever it is not a served path.
+RUN44 = "A" * 42 + "=="
+
+# The served tree, the map text and the integrity helpers come from the build check, so the page
+# pin and the build gate read the same list of served module paths and the same hashes.
+SRI_HELPER = os.path.join(contract_support.ROOT, "tools", "check_web_sri.py")
+
+
+def _sri():
+    spec = importlib.util.spec_from_file_location("check_web_sri", SRI_HELPER)
+    if spec is None or spec.loader is None:
+        raise AssertionError("cannot load the integrity helpers from " + SRI_HELPER)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+SRI = _sri()
+# A map key is exempt from the secret scans only when it is EXACTLY one of these served module
+# paths: membership, not shape. A key shaped like a served path but not in the list still fires.
+SERVED_PATHS = frozenset(SRI.served_paths())
+# Well-formed is exactly sha256-<43 base64 chars>=, sha384-<64 base64 chars> or sha512-<86>==, and
+# nothing else on the token: the fixed lengths are what keep a longer run from matching.
+_HASH_BODY = (r"sha256-[A-Za-z0-9+/]{43}="
+              r"|sha384-[A-Za-z0-9+/]{64}"
+              r"|sha512-[A-Za-z0-9+/]{86}==")
+MAP_ENTRY_RE = re.compile(r'^(\s*)"([^"]+)":\s*("(?:' + _HASH_BODY + r')")(,?)$', re.M)
+IMPORTMAP_RE = re.compile(r'(<script type="importmap">)(.*?)(</script>)', re.S)
+SCRIPT_TAG_RE = re.compile(r"<script\b[^>]*>")
+# SCRIPT_TAG_RE captures the open tag only, so this matches that same open tag.
+MODULE_TAG_RE = re.compile(r'<script type="module" src="[^"]+" integrity="[^"]+">')
 
 
 def _read(path):
@@ -103,9 +141,34 @@ def html_refs(key, text):
 
 
 def html_no_inline_script(key, text):
-    scripts = len(re.findall(r"<script\b", text))
-    problems = [] if scripts == 1 else [key + ": script tags " + str(scripts)]
+    """Exactly one inline import map with no src, and exactly one module script with src and integrity."""
+    tags = SCRIPT_TAG_RE.findall(text)
+    maps = [tag for tag in tags if 'type="importmap"' in tag]
+    modules = [tag for tag in tags if 'type="module"' in tag]
+    problems = []
+    if len(tags) != 2:
+        problems.append(key + ": script tags " + str(len(tags)))
+    if len(maps) != 1 or "src=" in maps[0]:
+        problems.append(key + ": the import map must be one inline script with no src")
+    if len(modules) != 1 or MODULE_TAG_RE.fullmatch(modules[0]) is None:
+        problems.append(key + ": the module script must carry src and integrity")
     return problems + ([key + ": style element"] if re.search(r"<style\b", text) else [])
+
+
+def html_sri(key, text):
+    """The import map's own sha256 is the hash the page's CSP allows, and nothing is inline-unsafe."""
+    problems = []
+    content = SRI.map_content(text)
+    if content is None:
+        problems.append(key + ": no import map")
+    else:
+        source = SRI.integrity(content.encode("utf-8"))
+        found = SRI.SCRIPT_SRC_RE.search(text)
+        if found is None or source not in SRI.HASH_SOURCE_RE.findall(found.group(1)):
+            problems.append(key + ": the import map hash is not the hash the CSP script-src allows")
+    if "unsafe-inline" in text:
+        problems.append(key + ": the CSP allows unsafe-inline")
+    return problems
 
 
 def html_no_attributes(key, text):
@@ -262,6 +325,29 @@ def _lines(key, text, regex, message):
     return [f"{key} line {n}: {message}" for n, line in enumerate(text.splitlines(), 1) if regex.search(line)]
 
 
+def _scan_text(text):
+    """The page with the tokens the import map and the CSP are allowed to hold removed.
+
+    Exempt by shape and position, not by region. A well-formed hash source is removed only where it
+    sits: a value of the map's integrity object, the entry tag's integrity attribute, or a source
+    inside the CSP script-src. A map key is removed only when it is EXACTLY one of the served module
+    paths, so a key that merely looks like a served path still fires. Everything else stays scanned.
+    """
+    def map_block(match):
+        def entry(line_match):
+            indent, key, _value, comma = line_match.groups()
+            return '%s"%s": ""%s' % (indent, key if key not in SERVED_PATHS else "", comma)
+
+        return match.group(1) + re.sub(MAP_ENTRY_RE, entry, match.group(2)) + match.group(3)
+
+    out = IMPORTMAP_RE.sub(map_block, text)
+    # The entry tag's integrity attribute.
+    out = re.sub(r'(integrity=")(?:' + _HASH_BODY + r')"', lambda m: m.group(1) + '""', out)
+    # The map's own hash source inside the CSP script-src.
+    out = re.sub(r"(script-src[^;]*?)(?:'" + _HASH_BODY + r")'", lambda m: m.group(1) + "''", out)
+    return out
+
+
 def scan_ascii(key, text):
     return [f"{key} line {n}: not ASCII" for n, line in enumerate(text.splitlines(), 1) if not line.isascii()]
 
@@ -271,7 +357,7 @@ def scan_banned(key, text):
 
 
 def scan_labels(key, text):
-    return _lines(key, text, LABEL_RE, "review label")
+    return _lines(key, _scan_text(text), LABEL_RE, "review label")
 
 
 def scan_digit_runs(key, text):
@@ -279,7 +365,7 @@ def scan_digit_runs(key, text):
 
 
 def scan_hex_runs(key, text):
-    return _lines(key, text, HEX_RE, "hex run of 8 or more")
+    return _lines(key, _scan_text(text), HEX_RE, "hex run of 8 or more")
 
 
 def _base64_looking(literal):
@@ -297,7 +383,7 @@ def scan_data_text(key, text):
 
 
 def scan_markup_base64(key, text):
-    return _lines(key, text, MARKUP_RUN_RE, "base64 text of 17 or more characters")
+    return _lines(key, _scan_text(text), MARKUP_RUN_RE, "base64 text of 17 or more characters")
 
 
 def scan_line_cap(key, text):
@@ -312,6 +398,8 @@ RULES = [
      '<link rel="stylesheet" href="css/signin.css">\n<link rel="stylesheet" href="css/extra.css">'),
     ("html_no_inline_script", _file(HTML, html_no_inline_script), HTML, "</head>",
      "<script>void 0;</script></head>"),
+    ("html_sri", _file(HTML, html_sri), HTML, "'" + MAP_SOURCE + "'",
+     "'" + MAP_SOURCE + "' 'unsafe-inline'"),
     ("html_no_attributes", _file(HTML, html_no_attributes), HTML, '<form id="signin-form">',
      '<form id="signin-form" style="margin: 0">'),
     ("html_no_http", _file(HTML, html_no_http), HTML, "<title>Sign in</title>", "<title>See http://x</title>"),
@@ -390,7 +478,10 @@ GOOD_HTML = "\n".join([
     '<meta name="viewport" content="width=device-width, initial-scale=1">' + CSP_META,
     "<title>Sign in</title>",
     '<link rel="stylesheet" href="css/tokens.css"><link rel="stylesheet" href="css/signin.css">',
-    '<script type="module" src="js/signin-page.js"></script></head><body>',
+    # The real map, so the control baseline holds the same served keys and the same hash the CSP
+    # source names. The secret scans are exempt on it exactly as they are on the real page.
+    SRI.map_block(SRI.served_files()).rstrip("\n"),
+    '<script type="module" src="js/signin-page.js" integrity="' + ENTRY_INTEGRITY + '"></script></head><body>',
     '<form id="signin-form">',
     '<input id="signin-username" name="username" type="text" autocomplete="username" required>',
     '<input id="signin-password" name="password" type="password" autocomplete="current-password" required>',
@@ -478,6 +569,33 @@ def _control_test(rule, key, old, new):
     return test
 
 
+# Controls that are not rules of their own: the exemption must still fire on a token that is neither
+# a served path nor a well-formed hash source, and the four mutants must each go red.
+EXTRA_CONTROLS = [
+    ("exempt_import_key", _scan(scan_markup_base64, MARKUP_KEYS), HTML, '{"integrity": {',
+     '{"imports": {"' + RUN44 + '": "/js/x.js"}, "integrity": {'),
+    ("exempt_extra_field", _scan(scan_markup_base64, MARKUP_KEYS), HTML, '{"integrity": {',
+     '{"extra": "' + RUN44 + '", "integrity": {'),
+    ("exempt_malformed_value", _scan(scan_markup_base64, MARKUP_KEYS), HTML, ENTRY_INTEGRITY,
+     ENTRY_INTEGRITY + "A"),
+    ("exempt_hex_text_node", _scan(scan_hex_runs, MARKUP_KEYS), HTML, "<title>Sign in</title>",
+     "<title>Sign in deadbeef0</title>"),
+    ("exempt_csp_run", _scan(scan_markup_base64, MARKUP_KEYS), HTML, "style-src 'self'",
+     "style-src 'self' " + RUN44),
+    ("exempt_key_not_served", _scan(scan_markup_base64, MARKUP_KEYS), HTML, '{"integrity": {',
+     '{"integrity": {"/js/' + RUN44 + '.js": "' + ENTRY_INTEGRITY + '",'),
+    ("mutant_second_inline_script", _file(HTML, html_no_inline_script), HTML, "</head>",
+     "<script>void 0;</script></head>"),
+    ("mutant_map_byte_changed", _file(HTML, html_sri), HTML, '{"integrity": {', '{"integrity ": {'),
+    ("mutant_unsafe_inline", _file(HTML, html_sri), HTML, "'" + MAP_SOURCE + "'",
+     "'" + MAP_SOURCE + "' 'unsafe-inline'"),
+    ("mutant_entry_integrity_removed", _file(HTML, html_no_inline_script), HTML,
+     ' integrity="' + ENTRY_INTEGRITY + '"', ""),
+]
+
 for _name, _rule, _key, _old, _new in RULES:
     setattr(WebFeSigninPagePinsTest, "test_" + _name, _real_test(_rule))
+    setattr(WebFeSigninPagePinsTest, "test_control_" + _name, _control_test(_rule, _key, _old, _new))
+
+for _name, _rule, _key, _old, _new in EXTRA_CONTROLS:
     setattr(WebFeSigninPagePinsTest, "test_control_" + _name, _control_test(_rule, _key, _old, _new))

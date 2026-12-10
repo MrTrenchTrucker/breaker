@@ -39,6 +39,19 @@
 #                                   DIFFER; `unknown` when nothing is running
 #                                   or ANY read fails. Exit 0 only when the
 #                                   answer is a single tag
+#   deploy_web_state_read PATH      print the installed web-release record at
+#                                   PATH: line 1 is the manifest version
+#                                   (A.B.C.D), line 2 is the sha256 of the key
+#                                   file that verified that release. Print
+#                                   NOTHING and exit 0 when the file is ABSENT
+#                                   (first run); exit 1 when it is present but
+#                                   unreadable or does not hold exactly those two
+#                                   well-formed lines. The anchor is what was
+#                                   INSTALLED, never the incoming checkout
+#   deploy_web_state_write PATH VER SHA write VER and SHA to PATH atomically
+#                                   (temp file plus mv), mode 0600. Called only
+#                                   after a VERIFIED swap, so the anchor is never
+#                                   written for a release that did not verify
 #
 # POSIX sh, no bashisms. It never prints an environment VALUE, only a NAME or
 # a verdict word. The address ranges are the ones in scripts/vpn-bind.sh; the
@@ -636,4 +649,66 @@ EOF
     _drit_detail=$(printf '%s\n' "$_drit_sorted" | awk '{ if (NR > 1) printf ", "; printf "%s", $0 } END { printf "\n" }')
     printf 'mixed: %s\n' "$_drit_detail"
     return 1
+}
+
+# The web-release trust anchor. The state file lives OUTSIDE the git checkout
+# (/etc/breaker), so a pull cannot change it, and it is not writable by the web
+# stack, which runs as an unprivileged account inside the container. It records
+# what was actually installed: the manifest version and the sha256 of the key
+# file that verified that release. An update refuses when the incoming key file
+# differs from the recorded one, and refuses a manifest older than the recorded
+# version.
+deploy_web_state_read() {
+    _dwsr_path=$1
+    if [ ! -e "$_dwsr_path" ]; then
+        return 0
+    fi
+    if [ ! -f "$_dwsr_path" ] || [ ! -r "$_dwsr_path" ]; then
+        return 1
+    fi
+    _dwsr_ver=$(sed -n '1p' "$_dwsr_path" 2>/dev/null) || return 1
+    _dwsr_sha=$(sed -n '2p' "$_dwsr_path" 2>/dev/null) || return 1
+    case "$_dwsr_ver" in
+        *[!0-9.]*|"") return 1 ;;
+    esac
+    case "$_dwsr_sha" in
+        *[!0-9a-f]*|"") return 1 ;;
+    esac
+    [ "${#_dwsr_sha}" -eq 64 ] || return 1
+    printf '%s\n%s\n' "$_dwsr_ver" "$_dwsr_sha"
+    return 0
+}
+
+deploy_web_state_write() {
+    _dwsw_path=$1
+    _dwsw_ver=$2
+    _dwsw_sha=$3
+    _dwsw_tmp="$_dwsw_path.write.$$"
+    (umask 077; printf '%s\n%s\n' "$_dwsw_ver" "$_dwsw_sha" > "$_dwsw_tmp") || return 1
+    chmod 600 "$_dwsw_tmp" 2>/dev/null || true
+    mv "$_dwsw_tmp" "$_dwsw_path" || return 1
+    return 0
+}
+
+# Run verify-web-manifest.sh with the anchor flags that apply. Arguments 5-8 are
+# the installed version, the installed key sha, and the two escape hatches; an
+# EMPTY one simply omits its flag. set -- inside a function sets the FUNCTION's
+# positional parameters, not the caller's, so a path carrying a space survives
+# as one argument.
+deploy_verify_web() {
+    _dvw_image=$1
+    _dvw_manifest=$2
+    _dvw_signature=$3
+    _dvw_keys=$4
+    _dvw_ver=$5
+    _dvw_sha=$6
+    _dvw_unsigned=$7
+    _dvw_keychange=$8
+    set -- --image "$_dvw_image" --manifest "$_dvw_manifest" \
+           --signature "$_dvw_signature" --keys "$_dvw_keys"
+    [ -n "$_dvw_ver" ] && set -- "$@" --installed-version "$_dvw_ver"
+    [ -n "$_dvw_sha" ] && set -- "$@" --installed-key-sha "$_dvw_sha"
+    [ "$_dvw_unsigned" = 1 ] && set -- "$@" --allow-unsigned-web
+    [ "$_dvw_keychange" = 1 ] && set -- "$@" --allow-web-key-change
+    "$SCRIPT_DIR/verify-web-manifest.sh" "$@"
 }

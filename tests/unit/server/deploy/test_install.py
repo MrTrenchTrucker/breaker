@@ -19,6 +19,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from web_deploy_fixture import MANIFEST_VERSION, WebFixture, with_web_cases
+
 REPO_ROOT = Path(__file__).resolve().parents[4]
 SCRIPTS = REPO_ROOT / "server" / "modules" / "deploy" / "scripts"
 INSTALL = Path(os.environ.get("INSTALL_SRC", str(SCRIPTS / "install.sh")))
@@ -206,6 +208,13 @@ case " $* " in
         exit "${STUB_RECORD_SCHEMA_RC:-0}"
         ;;
 esac
+# The website-manifest verify step runs its own python helper files; those are
+# not install.sh/update.sh shapes, so they go to the REAL interpreter.
+case "${1:-}" in
+    *.py)
+        exec "@REAL_PYTHON3@" "$@"
+        ;;
+esac
 exit "${STUB_PYTHON3_RC:-0}"
 """
 
@@ -252,11 +261,12 @@ class InstallTest(unittest.TestCase):
         shutil.copyfile(INSTALL, self.run_dir / "install.sh")
         os.chmod(str(self.run_dir / "install.sh"), 0o755)
         for name in ("deploy-common.sh", "git-pull.sh", "release-tags.sh",
-                     "health-check.sh", "vpn-bind.sh", "backup-data.py"):
+                     "health-check.sh", "vpn-bind.sh", "backup-data.py",
+                     "verify-web-manifest.sh"):
             os.symlink(str(SCRIPTS / name), str(self.run_dir / name))
         self.install = self.run_dir / "install.sh"
         self._write(self.bin / "git", STUB_GIT)
-        self._write(self.bin / "docker", STUB_DOCKER)
+        self._write(self.bin / "docker", with_web_cases(STUB_DOCKER))
         self._write(self.bin / "curl", STUB_CURL)
         self._write(self.bin / "ss", STUB_SS)
         self._write(self.bin / "chown", STUB_CHOWN)
@@ -265,7 +275,8 @@ class InstallTest(unittest.TestCase):
         self._write(self.bin / "sqlite3", STUB_TOOL)
         for tool in ("sh", "dirname", "sed", "awk", "sort", "grep",
                      "tail", "cat", "basename", "cut", "tr", "wc", "cp",
-                     "mv", "rm", "chmod", "mkdir", "date", "id"):
+                     "mv", "rm", "chmod", "mkdir", "date", "id",
+                     "mktemp", "openssl", "sha256sum"):
             source = shutil.which(tool)
             if source:
                 os.symlink(source, str(self.bin / tool))
@@ -280,6 +291,8 @@ class InstallTest(unittest.TestCase):
         shutil.copyfile(COMPOSE, self.fixture / "server" / "modules" / "deploy" / "docker-compose.yml")
         shutil.copyfile(ENV_EXAMPLE, self.fixture / "server" / "modules" / "deploy" / ".env.example")
         self._write(self.fixture / "gradlew", STUB_GRADLEW)
+        self.web = WebFixture(self.tmp)
+        self.web.install_into(self.fixture)
 
         self.tags = self.tmp / "tags.txt"
         self.tags.write_text("0" * 40 + "\trefs/tags/v1.2.0\n" +
@@ -316,6 +329,7 @@ class InstallTest(unittest.TestCase):
             "HEALTH_WAIT": "2",
             "BREAKER_KEY_HOST_DEFAULT": str(self.default_key),
         })
+        self.env.update(self.web.env())
 
     def tearDown(self):
         shutil.rmtree(str(self.tmp), ignore_errors=True)
@@ -1363,6 +1377,20 @@ class InstallTest(unittest.TestCase):
             log)
         self.assertNotIn("down", log)
         self.assertTrue(any("8083" in line for line in r.stderr.splitlines()))
+
+    # -- web update state: the fresh-install anchor --------------------------
+
+    def test_a_fresh_install_writes_the_web_state_after_the_verified_swap(self):
+        # No state file exists in this harness, so this is a first install: the
+        # release's own key file bootstraps the anchor, and the state is written
+        # only after the verified swap, outside the checkout, mode 0600.
+        r = self.run_default()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(self.web.state_file.is_file(), r.stdout + r.stderr)
+        lines = self.web.state_file.read_text(encoding="ascii").splitlines()
+        self.assertEqual(lines[0], MANIFEST_VERSION)
+        self.assertEqual(lines[1], self.web.key_sha())
+        self.assertEqual(os.stat(str(self.web.state_file)).st_mode & 0o777, 0o600)
 
 
 if __name__ == "__main__":
