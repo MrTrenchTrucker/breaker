@@ -149,10 +149,10 @@ card = "android/modules/sync/AGENTS.md"
 
 [module.android_auth_client]
 path = "android/modules/auth-client"
-owns = "Login/register, token storage (Android Keystore), roles/scopes."
+owns = "Login/register, the session vault port (the Android Keystore-sealed file behind it is built in android/app), roles/scopes, the website sign-in hand-off finish."
 does_not_own = "Key derivation/crypto (crypto); server auth logic (server/sync-api)."
 depends_on = ["android", "android_core", "shared_api_contracts"]
-public = "AuthService, HandoffFinish"
+public = "AuthService, ServerAuthService, HandoffFinish, AddressedSession, DeviceRow, AccountKeyPorts, SessionVault"
 card = "android/modules/auth-client/AGENTS.md"
 
 [module.android_http]
