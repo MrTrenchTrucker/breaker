@@ -34,6 +34,7 @@ internal const val KEY_PRELOAD_MODEL = "preload_model"
 internal const val KEY_FORMATTING = "formatting_enabled"
 internal const val KEY_THEME_MODE = "theme_mode"
 internal const val KEY_MICROPHONE_ASKED = "microphone_asked"
+internal const val KEY_WAKE_LISTENING = "wake_listening"
 
 /**
  * Every key a saved settings file carries: the eleven settings keys, the three
@@ -54,6 +55,7 @@ internal val THE_WRITTEN_KEYS: Set<String> = setOf(
     KEY_FORMATTING,
     KEY_THEME_MODE,
     KEY_MICROPHONE_ASKED,
+    KEY_WAKE_LISTENING,
 )
 
 /**

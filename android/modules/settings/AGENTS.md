@@ -31,7 +31,8 @@ server_last_good, api_key (the credential reference only, kept by the
 Keystore port; no secret sits behind it, by design, see Known Gotchas),
 wake_gesture_mode (the older wake_gesture_enabled key is still read, never written),
 tile_position, language, preload_model,
-formatting_enabled, theme_mode, microphone_asked.
+formatting_enabled, theme_mode, microphone_asked, wake_listening (off when missing or
+damaged; issue #16; tested by `SettingsWakeListeningTest`).
 
 **Model registry:** `ModelCatalog` reads `shared/model-registry` (model list,
 sizes, URLs, SHA-256 pins); `stt-ondevice` reads the same registry for download
