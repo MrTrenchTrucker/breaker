@@ -6,8 +6,10 @@ package dev.breaker.dictation.stt.server
  * no component, so nothing can compare or take apart a key.
  *
  * [base] is the server address. [key] is the API key, or null when none is set.
+ * [waitSeconds] is the server wait of the attempt that reads this target: the attempt ends at that wait
+ * or at its budget, whichever is shorter. Null means no wait cap: the budget alone applies.
  */
-class ServerTarget(val base: String, val key: String?) {
+class ServerTarget(val base: String, val key: String?, val waitSeconds: Int? = null) {
 
     /** Fixed text. It never prints [base] or [key]. */
     override fun toString(): String = "ServerTarget"

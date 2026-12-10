@@ -16,8 +16,9 @@ single `SttResult` once the job completes.
 ## Public Interface `core.SttEngine` (server path).
 
 `class SttServerEngine(target: () -> ServerTarget, limits: ServerLimits = ServerLimits())`
-implements `core.SttEngine`. `ServerTarget(base, key)` is a plain public class
-whose `toString` is fixed text. The provider is called once per call, so the
+implements `core.SttEngine`. `ServerTarget(base, key, waitSeconds)` is a plain public class
+whose `toString` is fixed text; `waitSeconds` (Int, null for no cap) is the server wait of the app's
+setting, which caps the whole attempt, and the engine does not clamp it. The provider is called once per call, so the
 address and the key of a call come from one read. The app supplies it; this
 module reads no settings and no storage.
 
@@ -38,7 +39,8 @@ cleaning.
 
 `transcribe` blocks, never throws, and never runs past its budget. The budget
 is `baseBudgetMs + clipFactor * clip length`, capped at `maxBudgetMs`, measured
-from the start of the call. The engine keeps no state between calls.
+from the start of the call; when the target carries a `waitSeconds`, the attempt's overall deadline is
+the smaller of that budget and the wait. The engine keeps no state between calls.
 
 The job-queue mechanics (enqueue, poll, backoff) stay behind this port, so
 `transport` and everything above it needs no change.
@@ -130,7 +132,7 @@ one module at a time. The owner does not write the module's code. The owner:
   tests;
 - coordinates and orchestrates those sub-agents, checks every piece of their
   work, and sends back anything that is wrong until it is right;
-- convenes a small council of sub-agents to advise on design, risks and tests
+- convenes a small panel of sub-agents to advise on design, risks and tests
   before and during the build;
 - hands the finished, checked module directly to the reviewer as a single pull
   request.

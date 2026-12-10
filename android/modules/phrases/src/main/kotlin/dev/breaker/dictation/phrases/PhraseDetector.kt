@@ -8,7 +8,7 @@ import dev.breaker.dictation.core.port.WordStream
  * Reports the wake and send phrases heard on a word stream.
  *
  * It reports what it hears and holds no dictation state: the app filters the events
- * (Wake only when armed, Send only while recording). Each phrase is reported at most
+ * (Wake only when armed, Send only while recording and while Voice control is on). Each phrase is reported at most
  * once per utterance. Times come straight from the word stream, measured from the
  * start of the capture, so this class reads no time source of its own.
  */

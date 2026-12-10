@@ -8,11 +8,26 @@ import java.util.concurrent.atomic.AtomicReference
  * slot, and the audio tee and the take ends reach the phrase handler through it. The tile host binds the
  * handler when it first makes it; until then the slot answers no stream and ends nothing.
  */
-class PhraseSlot {
+class PhraseSlot(
+    /**
+     * The Voice control reader the slot starts with. The default answers on, so direct construction in tests keeps
+     * the send; the app's root gives the settings reader at construction.
+     */
+    voiceControl: () -> Boolean = { true },
+) {
     private val bound: AtomicReference<PhraseSendHandler?> = AtomicReference(null)
 
-    /** Points the slot at the handler the app made. */
+    /** The Voice control reader the bound handler reads at each take. */
+    private val voice: AtomicReference<() -> Boolean> = AtomicReference(voiceControl)
+
+    /** Sets the Voice control reader: the app's tile host gives the switch here, before the handler is made. */
+    fun setVoiceControl(reader: () -> Boolean) {
+        voice.set(reader)
+    }
+
+    /** Points the slot at the handler the app made; the handler reads the slot's Voice control reader at each take. */
     fun bind(handler: PhraseSendHandler) {
+        handler.setVoiceControl { voice.get().invoke() }
         bound.set(handler)
     }
 
@@ -27,8 +42,9 @@ class PhraseSlot {
 
 /**
  * The app's phrase handler over [source]. Without a source it is given [NoPhraseStream] and the spoken send stays off.
- * The app passes the keyword source, so the spoken send is active only when the keyword model is installed; nothing
- * downloads that model yet, and waking by voice while idle is not wired.
+ * The app passes the keyword source, so the spoken send is active only when the keyword model is installed and
+ * Voice control is on (the slot gives the handler the switch when it is bound); nothing downloads that model yet,
+ * and waking by voice while idle is not wired.
  */
 internal fun phraseHandlerFor(background: Background, main: MainPost, source: PhraseStreamSource = NoPhraseStream): PhraseSendHandler =
     PhraseSendHandler(background, main, source)

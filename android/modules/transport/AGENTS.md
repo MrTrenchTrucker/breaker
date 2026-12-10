@@ -49,7 +49,8 @@ sockets, no clock, no state: the caller owns the probe behind `answers`.
   before the attempt. A reachable answer goes to the server engine, then the
   server formatter (the app wires `RuleBasedFormatter` for it today). A
   not-reachable answer goes to the on-device engine, then the rule-based
-  formatter. A server failure after that is surfaced, not retried on the phone.
+  formatter. A server failure after that: in `AUTO` the phone takes over once with the same audio (ADR-053);
+  in `SERVER` mode it is surfaced and never retried on the phone.
 - `LOCAL`: always on-device, no probe. **No model installed → clear error
   (`LOCAL_MODEL_MISSING`), no server attempt, no misleading "Set API key."**
 - `SERVER`: always the server, no probe; fails loudly if unreachable.
@@ -224,7 +225,7 @@ one module at a time. The owner does not write the module's code. The owner:
   tests;
 - coordinates and orchestrates those sub-agents, checks every piece of their
   work, and sends back anything that is wrong until it is right;
-- convenes a small council of sub-agents to advise on design, risks and tests
+- convenes a small panel of sub-agents to advise on design, risks and tests
   before and during the build;
 - hands the finished, checked module directly to the reviewer as a single pull
   request.

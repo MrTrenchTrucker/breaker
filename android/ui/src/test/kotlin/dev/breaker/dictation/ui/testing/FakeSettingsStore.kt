@@ -35,6 +35,7 @@ internal val NONDEFAULT: AppSettings = AppSettings(
     serverAddresses = listOf("https://srv.example.invalid:8443", "https://alt.example.invalid:8443"),
     serverLastGood = "https://srv.example.invalid:8443",
     wakeListening = true,
+    serverWaitSeconds = 45,
 )
 
 /**

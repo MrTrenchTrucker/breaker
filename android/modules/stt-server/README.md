@@ -38,7 +38,8 @@ body and no dictated text.
 ## Limits
 
 `ServerLimits` holds the time limits and call counts; the size caps are separate constants. The budget is 60 s plus 3 times
-the clip length, at most 300 s, measured from the start of the call. Each call
+the clip length, at most 300 s, measured from the start of the call. When the app's target carries a server
+wait (3 to 60 s, from the settings file), the attempt ends at the shorter of that wait and the budget. Each call
 has a connect timeout of 1.5 s. These defaults are starting values; they were
 not measured on a device or against a real server.
 

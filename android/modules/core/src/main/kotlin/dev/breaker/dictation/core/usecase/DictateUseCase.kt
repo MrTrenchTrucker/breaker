@@ -48,7 +48,8 @@ private const val SPEECH_NOT_CONVERTED = "The speech could not be converted."
  * does not reach for any other path — a phone that was told to work locally has
  * no model, and the honest answer is "no model is installed". A dictation that
  * quietly leaves the device is a privacy failure, so the failure is surfaced
- * instead. The server is never retried.
+ * instead. In SERVER mode a server failure is never retried on the phone; in AUTO it
+ * falls back to the phone once (ADR-053).
  *
  * ### When the server fails in AUTO
  *

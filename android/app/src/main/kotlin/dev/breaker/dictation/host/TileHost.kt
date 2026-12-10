@@ -147,6 +147,8 @@ internal class TileHost(
         root.onMicTaken = { val m = takeOwner.mark(); toCoordinator { takeOwner.settledIf(m); it.onTakeMicTaken() } }
         root.onDeviceFailure = { fallback -> val m = takeOwner.mark(); toCoordinator { takeOwner.settledIf(m); if (!it.onTakeFailed()) fallback() } }
         root.levelSink = compositeLevelSink
+        // Voice control: the spoken send reads the switch at each take, through the slot the phrase handler is bound to.
+        root.phraseSlot.setVoiceControl { root.settingsStore.load().wakeListening }
         compositeLevelSink.add(LevelFeed(noticePort, main) { root.dictation.runner.sessionState == DictationState.RECORDING })
     }
 

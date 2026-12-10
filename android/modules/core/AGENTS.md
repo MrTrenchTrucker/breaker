@@ -95,13 +95,17 @@ modules implement, and the use cases that run a dictation.
   (IDLE|ARMED|RECORDING|TRANSCRIBING|SENDING|ERROR), and `DictationResult` (Success|Failure)
 - `AppSettings(mode: AUTO|LOCAL|SERVER, modelSize, serverUrl, apiKeyRef,
   wakeGestureMode, tilePosition, language, preloadModel, formattingEnabled,
-  themeMode: SYSTEM|LIGHT|DARK, microphoneAsked, serverAddresses, serverLastGood, wakeListening)`,
+  themeMode: SYSTEM|LIGHT|DARK, microphoneAsked, serverAddresses, serverLastGood, wakeListening,
+  serverWaitSeconds)`,
   `SttMode`, `ThemeMode`, `TilePosition`
   `microphoneAsked` is bookkeeping: whether the system microphone prompt was shown once. It is not a user setting.
-  `wakeListening` is the Settings switch for waking by voice while armed and idle (F10); it is off by default and nothing reads it yet (issue #16: the idle wake and its Settings row come in a later change).
+  `wakeListening` is the one Voice control switch (the Settings row "Voice control", F10): on, the wake phrase and the send phrase are heard during a take; off by default. The app's phrase wiring reads it at each take; waking by voice while Breaker is idle is not wired yet (issue #16).
   `serverUrl` is entry 1 of `serverAddresses`, the ordered 1-3 list whose order is probe priority;
   `serverLastGood` is the address that answered last, written by the probe thread. The two new fields
-  sit LAST so positional construction still compiles.
+  sit LAST so positional construction still compiles. `serverWaitSeconds` (Int, 3..60, default 10: the
+  default constant sits beside the minimum and maximum constants) is how long Auto mode
+  waits on the server before the phone takes over; it is refused outside 3..60 and is settable only in the
+  settings file (there is no Settings screen row).
 - `AppSettings.modelSize` defaults to ONE literal, because this module cannot see the model registry; the default model is the registry entry marked `default: true`, and a test in the settings module pins the literal equal to that entry's id (ADR-050 J, models are data).
 - `WakeGestureMode` (ALWAYS|KEYBOARD_ONLY|OFF) — the user wake-gesture preference stored in settings
 - `SttRequest`, `SttResult`, `SttSegment`, `AudioFormat` (16 kHz, one channel), and
@@ -171,8 +175,8 @@ modules implement, and the use cases that run a dictation.
   and the server attempt fails (any `SttResult.Failure`, or the engine throws a `RuntimeException`),
   the same request goes to the on-device engine once: a phone success is recorded as LOCAL with
   `serverPathFailed = true`; a phone failure returns the server's failure (its error and
-  sentence); an interrupted thread gets no phone attempt. `SERVER` mode never falls back and
-  the server is never retried (ADR-053, proposed). Formatting follows the route the
+  sentence); an interrupted thread gets no phone attempt. `SERVER` mode never falls back; a server
+  failure is never retried on the phone there (ADR-053, proposed). In `AUTO` a server failure falls back to the phone once. Formatting follows the route the
   dictation actually took: `serverFormatter`, which may be a cloud service, is used only
   on the server route, an on-device transcript goes to `localFormatter`, and
   `formattingEnabled = false` means the text is committed as dictated on either route.
@@ -293,7 +297,7 @@ one module at a time. The owner does not write the module's code. The owner:
   tests;
 - coordinates and orchestrates those sub-agents, checks every piece of their
   work, and sends back anything that is wrong until it is right;
-- convenes a small council of sub-agents to advise on design, risks and tests
+- convenes a small panel of sub-agents to advise on design, risks and tests
   before and during the build;
 - hands the finished, checked module directly to the reviewer as a single pull
   request.

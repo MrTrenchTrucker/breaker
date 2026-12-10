@@ -18,14 +18,29 @@ import java.util.concurrent.atomic.AtomicReference
  * [begun] and [stop] run on the take worker only; [PhraseTakePort] calls them from take calls that already
  * run there. [onTakeEnded] may be called from any thread: it hands its stop to the take worker. The detector
  * reports on its own thread, and a report only claims the send of its take and posts it to main.
+ *
+ * Voice control gates the spoken send: with it off a take starts no detector, and a reported send is ignored.
+ * The switch is read at each take and at each report, so a change applies to the next take and to the next report.
  */
 class PhraseSendHandler(
     private val background: Background,
     private val main: MainPost,
     private val streams: PhraseStreamSource,
+    /**
+     * The Voice control switch as the handler first reads it; [setVoiceControl] replaces it. The default answers on,
+     * so a handler made with no reader behaves as it did before the switch existed; the app sets the reader of its
+     * slot as the handler is bound.
+     */
+    voiceControlOn: () -> Boolean = { true },
     private val newDetector: (WordStream) -> PhraseTrigger = { PhraseDetector(it) },
 ) {
     private val current: AtomicReference<TakeRun?> = AtomicReference(null)
+    private val voice: AtomicReference<() -> Boolean> = AtomicReference(voiceControlOn)
+
+    /** Replaces the Voice control reader. Each take and each report reads it again, so the next one sees the new reader. */
+    fun setVoiceControl(reader: () -> Boolean) {
+        voice.set(reader)
+    }
 
     /** The word stream of the take that runs now, or null. The audio tee reads it on the capture thread. */
     fun currentStream(): FedWordStream? = current.get()?.stream
@@ -36,6 +51,7 @@ class PhraseSendHandler(
     /** Called on the take worker after a begin that answered recording. [sendEntry] is the surface's own send. */
     fun begun(sendEntry: () -> Unit) {
         stop()
+        if (!voiceOn()) return
         try {
             val stream: FedWordStream = streams.newStream() ?: return
             val run = TakeRun(newDetector(stream), stream, sendEntry)
@@ -69,9 +85,17 @@ class PhraseSendHandler(
         }
     }
 
-    /** A report from the detector of [run]: only the take that is running may act on a spoken send. */
+    /** Whether Voice control is on now. A reader that throws counts as off, so a fault never lets the phrase in. */
+    private fun voiceOn(): Boolean = try {
+        voice.get().invoke()
+    } catch (e: Exception) {
+        false
+    }
+
+    /** A report from the detector of [run]: only the take that is running may act on a spoken send, and only while Voice control is on. */
     private fun onEvent(run: TakeRun, event: PhraseEvent) {
         if (event !is PhraseEvent.Send) return
+        if (!voiceOn()) return
         if (current.get() !== run) return
         if (!run.claimSend()) return
         run.trim.set(event.trimBeforeMs)

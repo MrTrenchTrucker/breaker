@@ -40,6 +40,10 @@ internal object SettingsTexts {
     const val FORMATTING_LABEL = "Formatting"
     const val FORMATTING_HELP = "Spoken lists become lists. Filler words go."
 
+    /** The Voice control switch: the label, and the line that says what each state does. */
+    const val VOICE_LABEL = "Voice control"
+    const val VOICE_HELP = "Off: touch only. On: also the spoken wake and send phrases."
+
     /** The model and server block: its heading and the rows that hold the values. */
     const val VALUES_HEADING = "Model and server"
     const val SERVER_ROW_LABEL = "Server address"
