@@ -16,6 +16,7 @@ Run: python3 -m unittest discover -s tests/unit/server/deploy -p 'test_images.py
 """
 import os
 import re
+import tempfile
 import unittest
 
 ROOT = os.path.normpath(os.path.join(
@@ -24,6 +25,18 @@ ROOT = os.path.normpath(os.path.join(
 ))
 
 SERVICES = ('sync-api', 'whisper-server', 'web-fe')
+# Recipes whose guards live with their own module, not here. The training image carries a
+# Python trainer beside the JVM service, so the JVM guards above do not fit it; its guards
+# are tests/unit/server/training/test_training_image.py (ADR-057). This file only checks
+# that its two recipe files exist and that nothing else sits in images/.
+# spec: the trainer runner recipe joins this set (round 3). It is not a JVM recipe, so SERVICES and the JVM
+# guards do not fit it; its guards are tests/unit/server/deploy/test_trainer_runner_compose.py. The test name
+# above counts the three JVM and web recipes in SERVICES; images/ now holds five recipe folders in all
+# (three in SERVICES, two here).
+GUARDED_ELSEWHERE = {
+    'training': 'tests/unit/server/training/test_training_image.py',
+    'trainer-runner': 'tests/unit/server/deploy/test_trainer_runner_compose.py',
+}
 JVM_SERVICES = ('sync-api', 'whisper-server')
 
 # The module directory of each service, and the recipe assets that belong to it.
@@ -529,6 +542,21 @@ def _recipe_files(service):
     return [dockerfile_rel(service), ignore_rel(service)]
 
 
+def unexpected_image_entries(images_root):
+    """Problem lines for each name in images_root that is neither a service nor guarded elsewhere.
+
+    Split out of the census test (round 3) so a test can pass a made-up listing."""
+    problems = []
+    if os.path.isdir(images_root):
+        for name in sorted(os.listdir(images_root)):
+            path = os.path.join(images_root, name)
+            if os.path.isdir(path) and name not in SERVICES and name not in GUARDED_ELSEWHERE:
+                problems.append('unexpected image dir ' + name)
+            if os.path.isfile(path) and name not in SERVICES and name not in GUARDED_ELSEWHERE:
+                problems.append('unexpected file ' + name)
+    return problems
+
+
 class ImageRecipesTest(unittest.TestCase):
 
     def test_exactly_the_three_runnable_recipes_exist(self):
@@ -537,15 +565,26 @@ class ImageRecipesTest(unittest.TestCase):
             for rel in _recipe_files(service):
                 if not os.path.isfile(os.path.join(ROOT, rel)):
                     problems.append('missing ' + rel)
-        images_root = os.path.join(ROOT, 'server', 'modules', 'deploy', 'images')
-        if os.path.isdir(images_root):
-            for name in sorted(os.listdir(images_root)):
-                path = os.path.join(images_root, name)
-                if os.path.isdir(path) and name not in SERVICES:
-                    problems.append('unexpected image dir ' + name)
-                if os.path.isfile(path) and name not in SERVICES:
-                    problems.append('unexpected file ' + name)
+        problems.extend(unexpected_image_entries(
+            os.path.join(ROOT, 'server', 'modules', 'deploy', 'images')))
         self.assertEqual([], problems, 'image recipe set: %r' % (problems,))
+
+    def test_a_made_up_image_folder_is_still_refused(self):
+        # spec: new (round 3): the census stays strict. A listing with the guarded trainer-runner folder alone
+        # is clean; a made-up folder beside it is reported. A temporary listing, not the real tree.
+        with tempfile.TemporaryDirectory(prefix='breaker-images-') as tmp:
+            os.mkdir(os.path.join(tmp, 'trainer-runner'))
+            self.assertEqual([], unexpected_image_entries(tmp))
+            os.mkdir(os.path.join(tmp, 'made-up-recipe'))
+            self.assertEqual(['unexpected image dir made-up-recipe'], unexpected_image_entries(tmp))
+
+    def test_each_recipe_guarded_elsewhere_exists_with_its_guards(self):
+        problems = []
+        for service, guards in sorted(GUARDED_ELSEWHERE.items()):
+            for rel in _recipe_files(service) + [guards]:
+                if not os.path.isfile(os.path.join(ROOT, rel)):
+                    problems.append('missing ' + rel)
+        self.assertEqual([], problems, 'recipes guarded elsewhere: %r' % (problems,))
 
     def test_every_recipe_reads_as_one_ascii_text(self):
         problems = []

@@ -1,0 +1,12 @@
+{
+  "comment": "How the trainer was launched before the runner existed: the command line, standard streams and environment rules. The runner must launch it the same way.",
+  "argv": ["<command>", "<input folder>", "<output file>"],
+  "stdin": "/dev/null",
+  "stdout": "discarded",
+  "stderr": "discarded",
+  "environment": {
+    "start_empty": true,
+    "keep_exact": ["HOME", "LANG", "LC_ALL", "PATH", "TMPDIR", "TZ"],
+    "keep_prefix": ["BREAKER_TRAINER_"]
+  }
+}

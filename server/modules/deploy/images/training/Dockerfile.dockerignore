@@ -1,0 +1,9 @@
+# Allowlist for the training build context (the repository root).
+#
+# The first non-comment line is '*': everything is denied unless a later '!' line allows
+# it. The recipe COPYs the service's installDist tree and the trainer folder; those two
+# trees are the only paths re-included. Python caches are denied again after them.
+*
+!server/modules/training/build/install/training/**
+!server/modules/training/trainer/**
+**/__pycache__

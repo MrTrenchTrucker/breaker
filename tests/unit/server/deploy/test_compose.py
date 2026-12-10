@@ -5,7 +5,7 @@ with tools/yaml_subset.py, so it stays inside that reader's subset: whole-line
 comments only, no document marker, no multi-line scalars, no anchors. Each guard
 below has a control test that mutates the REAL file with one edit, checks the
 text really changed, and requires the guard's own message. The guards cover:
-the fixed project name, exactly the four services, the build blocks and image
+the fixed project name, exactly the five services, the build blocks and image
 lines, the restart policy, the profile gate, the required-variable form, one
 fixed-subnet network with one fixed address per service, every host variable
 equal to its own address variable and never a wildcard, every published port
@@ -33,8 +33,20 @@ import yaml_subset  # noqa: E402
 COMPOSE_REL = 'server/modules/deploy/docker-compose.yml'
 ENV_EXAMPLE_REL = 'server/modules/deploy/.env.example'
 
-SERVICES = ('sync-api', 'whisper-server', 'web-fe', 'training')
+# spec: the trainer runner joins the fixed service set (ruling, round 2); it sits in the training profile only
+SERVICES = ('sync-api', 'whisper-server', 'web-fe', 'training', 'trainer-runner')
 DEFAULT_SERVICES = ('sync-api', 'whisper-server', 'web-fe')
+# spec: the trainer runner's own pins (ruling, round 2): the one defaulted variable and its key, and the spool mounts
+RUNNER = 'trainer-runner'
+# spec: the default is the measured worst-case peak x1.5, rounded up to the next 100 MiB: 1600m
+MEM_LIMIT_VALUE = '${TRAINER_RUNNER_MEM_LIMIT:-1600m}'
+# spec: memswap_limit carries the same defaulted expression as mem_limit, at its own key (memory plus swap equal to memory)
+RUNNER_DEFAULTED_KEYS = ('mem_limit', 'memswap_limit')
+TRAINING_SPOOL_MOUNTS = ['breaker_trainer_in:/var/lib/breaker/spool/in',
+                         'breaker_trainer_out:/var/lib/breaker/spool/out']
+# spec: training also mounts its own data volume at its database path (training service moved to its own profile)
+TRAINING_MOUNTS = TRAINING_SPOOL_MOUNTS + ['breaker_training_data:/var/lib/breaker/training']
+RUNNER_SPOOL_MOUNTS = ['breaker_trainer_in:/spool/in:ro', 'breaker_trainer_out:/spool/out']
 JVM_SERVICES = ('sync-api', 'whisper-server')
 NETWORK_NAME = 'breaker'
 PROJECT_NAME = 'breaker'
@@ -146,9 +158,10 @@ def split_volume(entry):
 # -- guards: each returns its own message, or None ----------------------------
 
 def _services_problem(doc):
-    """G1: exactly the four services, no more and no fewer."""
+    """G1: exactly the five services, no more and no fewer."""
+    # spec: four services became five with the trainer runner (ruling, round 2)
     if set(doc.get('services') or {}) != set(SERVICES):
-        return ("the compose file must hold exactly the four services: %s"
+        return ("the compose file must hold exactly the five services: %s"
                 % ', '.join(SERVICES))
     return None
 
@@ -214,17 +227,40 @@ def _restart_problem(doc):
 
 def _profiles_problem(doc):
     """G7: training is gated behind its profile; the default three are not."""
-    if _spec(doc, 'training').get('profiles') != ['training']:
-        return "training: profiles must be [training]"
+    # spec: training service moved to profile training-service (neither a plain up nor --profile training selects it)
+    if _spec(doc, 'training').get('profiles') != ['training-service']:
+        return "training: profiles must be [training-service]"
+    # spec: the trainer runner is gated behind the training profile too (ruling, round 2)
+    if _spec(doc, RUNNER).get('profiles') != ['training']:
+        return "trainer-runner: profiles must be [training]"
     for service in DEFAULT_SERVICES:
         if 'profiles' in _spec(doc, service):
             return "%s: a default service must not carry profiles" % service
     return None
 
 
+def _without_runner_mem_limit(doc):
+    """A copy of the document without the runner's mem_limit, which is checked on its own."""
+    services = doc.get('services') or {}
+    runner = services.get(RUNNER)
+    if not isinstance(runner, dict) or 'mem_limit' not in runner:
+        return doc
+    trimmed = dict((key, value) for key, value in runner.items() if key not in RUNNER_DEFAULTED_KEYS)
+    return dict(doc, services=dict(services, **{RUNNER: trimmed}))
+
+
 def _required_variable_problem(doc):
     """G8: every interpolated variable uses the required ${NAME:?message} form."""
-    for text in walk_strings(doc):
+    # spec: the one defaulted variable admitted is the runner's mem_limit, at that key only (ruling, round 2)
+    runner = _spec(doc, RUNNER)
+    if 'mem_limit' in runner and runner.get('mem_limit') != MEM_LIMIT_VALUE:
+        return ("trainer-runner: mem_limit must be exactly %s (the one defaulted "
+                "variable the compose file admits)" % MEM_LIMIT_VALUE)
+    # spec: memswap_limit admits the same defaulted variable, at its own key only (memory plus swap equal to memory)
+    if 'memswap_limit' in runner and runner.get('memswap_limit') != MEM_LIMIT_VALUE:
+        return ("trainer-runner: memswap_limit must be exactly %s (the same defaulted "
+                "variable as mem_limit)" % MEM_LIMIT_VALUE)
+    for text in walk_strings(_without_runner_mem_limit(doc)):
         for match in INTERPOLATED_RE.finditer(text):
             tail = match.group(2)
             if tail is None or not tail.startswith(':?'):
@@ -244,7 +280,11 @@ def _network_problem(doc):
     if config[0].get('subnet') != required(SUBNET_VAR):
         return ("the subnet must be the required variable %s" % required(SUBNET_VAR))
     seen = []
-    for service in SERVICES:
+    # spec: the trainer runner has no network (network_mode none), so it names no networks and gets no address (ruling, round 2)
+    if 'networks' in _spec(doc, RUNNER):
+        return "trainer-runner: the service must not name any network (network_mode none)"
+    addressed = [service for service in SERVICES if service != RUNNER]
+    for service in addressed:
         snets = _spec(doc, service).get('networks')
         if not isinstance(snets, dict) or set(snets) != {NETWORK_NAME}:
             return ("%s: the service must sit on the '%s' network only"
@@ -252,7 +292,7 @@ def _network_problem(doc):
         seen.append(snets[NETWORK_NAME].get('ipv4_address'))
     if len(set(seen)) != len(seen):
         return "each service needs its own address variable"
-    for service, address in zip(SERVICES, seen):
+    for service, address in zip(addressed, seen):
         if address != required(ADDRESS_VAR[service]):
             return ("%s: ipv4_address must be the required variable %s"
                     % (service, required(ADDRESS_VAR[service])))
@@ -298,6 +338,9 @@ def _ports_problem(doc):
                 return ("%s: the published port must be %s" % (service, expected))
     if _spec(doc, 'training').get('ports'):
         return "training: no ports are published"
+    # spec: the trainer runner publishes no port and must not carry the key at all (ruling, round 2)
+    if 'ports' in _spec(doc, RUNNER):
+        return "trainer-runner: no ports are published"
     return None
 
 
@@ -321,12 +364,18 @@ def _secret_form_problem(doc):
 
 
 def _forbidden_keys_problem(doc):
-    """G13: no privileged, network_mode, pid/ipc host sharing or docker socket."""
+    """G13: no privileged, no network_mode except the literal none, no pid/ipc host
+    sharing, no docker socket."""
     for service in SERVICES:
         spec = _spec(doc, service)
-        for key in ('privileged', 'network_mode'):
-            if key in spec:
-                return "%s: the key '%s' is not allowed" % (service, key)
+        if 'privileged' in spec:
+            return "%s: the key 'privileged' is not allowed" % service
+        # spec: network_mode is admitted only as the literal none, and the trainer runner must carry it (ruling, round 2)
+        mode = spec.get('network_mode')
+        if 'network_mode' in spec and mode != 'none':
+            return "%s: network_mode is allowed only as the literal none" % service
+        if service == RUNNER and mode != 'none':
+            return "trainer-runner: network_mode must be the literal none"
         if 'pid' in spec or 'ipc' in spec:
             return "%s: pid/ipc host sharing is not allowed" % service
         for entry in spec.get('volumes') or []:
@@ -343,8 +392,30 @@ def _hardening_problem(doc):
             return "%s: security_opt must be [no-new-privileges:true]" % service
         if spec.get('cap_drop') != ['ALL']:
             return "%s: cap_drop must be [ALL]" % service
+    # spec: the trainer runner is pinned here too (ruling, round 2): it drops every capability, refuses
+    # new privileges, has a read-only root, a /tmp tmpfs that is noexec, nosuid, nodev and sized, and a pids limit
+    runner = _spec(doc, RUNNER)
+    if runner.get('cap_drop') != ['ALL']:
+        return "trainer-runner: cap_drop must be [ALL]"
+    if runner.get('security_opt') != ['no-new-privileges:true']:
+        return "trainer-runner: security_opt must be [no-new-privileges:true]"
+    if runner.get('read_only') != 'true':
+        return "trainer-runner: read_only must be true"
+    tmpfs = runner.get('tmpfs')
+    if not (isinstance(tmpfs, list) and len(tmpfs) == 1 and isinstance(tmpfs[0], str)
+            and tmpfs[0].startswith('/tmp:')):
+        return "trainer-runner: tmpfs must be the single entry /tmp:size=...,noexec,nosuid,nodev"
+    flags = tmpfs[0][len('/tmp:'):].split(',')
+    for flag in ('noexec', 'nosuid', 'nodev'):
+        if flag not in flags:
+            return "trainer-runner: the /tmp tmpfs must carry %s" % flag
+    if not any(flag.startswith('size=') for flag in flags):
+        return "trainer-runner: the /tmp tmpfs must carry a size"
+    if 'pids_limit' not in runner:
+        return "trainer-runner: pids_limit must be set"
     for service in SERVICES:
-        if 'read_only' in _spec(doc, service):
+        # spec: training carries its own read-only root (training service moved to its own profile); the rule holds for the rest
+        if service not in (RUNNER, 'training') and 'read_only' in _spec(doc, service):
             return "%s: read_only is not part of this slice" % service
     return None
 
@@ -378,7 +449,9 @@ RELEASES_WEB_ENTRY = 'breaker_releases:/srv/breaker/releases:ro'
 def _volumes_problem(doc):
     """G16: one named volume per data service at the path the image creates; the
     DB path sits inside it; web-fe carries only the release volume, read-only;
-    sync-api also mounts the release volume read-only; training carries no volume."""
+    sync-api also mounts the release volume read-only; training mounts the two spool volumes
+    and its own data volume, and the trainer runner mounts exactly the two spool volumes
+    (ruling, round 2; training data volume: spec change, training service moved to its own profile)."""
     declared = set(doc.get('volumes') or {})
     for service in JVM_SERVICES:
         spec = _spec(doc, service)
@@ -403,8 +476,11 @@ def _volumes_problem(doc):
     if _spec(doc, 'web-fe').get('volumes') != [RELEASES_WEB_ENTRY]:
         return ("web-fe: the only volume is breaker_releases at "
                 "/srv/breaker/releases, read-only")
-    if _spec(doc, 'training').get('volumes'):
-        return "training: no volume is needed"
+    # spec: training mounts exactly its two spool volumes and its data volume, and nothing else (training service moved to its own profile)
+    if _spec(doc, 'training').get('volumes') != TRAINING_MOUNTS:
+        return "training: the mounts must be exactly the two spool volumes, in and out, and the data volume"
+    if _spec(doc, RUNNER).get('volumes') != RUNNER_SPOOL_MOUNTS:
+        return "trainer-runner: the mounts must be exactly the two spool volumes, in read-only"
     return None
 
 
@@ -521,8 +597,20 @@ def _key_mount_pointer_problem(text):
     return None
 
 
+def _network_mode_text_problem(text):
+    """spec: a network_mode line is the bare word none (ruling, round 2). The parsed value cannot
+    tell a quoted none from a bare one, so the line itself is read."""
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith('network_mode:') and stripped != 'network_mode: none':
+            return ("network_mode must be written as the bare word none, with no quotes "
+                    "or other text: %s" % stripped)
+    return None
+
+
 TEXT_GUARDS = (
     _key_mount_pointer_problem,
+    _network_mode_text_problem,
 )
 
 
@@ -603,6 +691,14 @@ class ComposeFilePins(unittest.TestCase):
             raw.decode('ascii')
         except UnicodeDecodeError:
             self.fail('the env example is not ascii')
+
+    def test_the_runner_memory_default_resolves_to_1600m(self):
+        # spec: the default is the measured worst-case peak x1.5, rounded up
+        # to the next 100 MiB: 1600m. The one defaulted variable is fixed by the pins; this sets its value.
+        value = load_compose()['services'][RUNNER]['mem_limit']
+        match = re.match(r'^\$\{TRAINER_RUNNER_MEM_LIMIT:-([^}]*)\}$', value)
+        self.assertIsNotNone(match, value)
+        self.assertEqual('1600m', match.group(1))  # spec: the measured default
 
 
 class FiringControls(unittest.TestCase):
@@ -695,7 +791,8 @@ class FiringControls(unittest.TestCase):
         self.assertIn(_restart_problem(parse_compose_text(sample)), problems)
 
     def test_a_wrong_training_profile_fails_the_profiles_guard(self):
-        sample = self._mutate(COMPOSE_REL, '    profiles:\n      - training',
+        # spec: training service moved to profile training-service
+        sample = self._mutate(COMPOSE_REL, '    profiles:\n      - training-service',
                               '    profiles:\n      - other')
         problems = self._compose_problems(sample)
         self.assertIn(_profiles_problem(parse_compose_text(sample)), problems)
@@ -841,8 +938,9 @@ class FiringControls(unittest.TestCase):
 
     def test_a_training_port_fails_the_ports_guard(self):
         sample = self._mutate(
-            COMPOSE_REL, '    profiles:\n      - training\n',
-            '    profiles:\n      - training\n'
+            # spec: training service moved to profile training-service
+            COMPOSE_REL, '    profiles:\n      - training-service\n',
+            '    profiles:\n      - training-service\n'
             '    ports:\n      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:8080:8080\n')
         problems = self._compose_problems(sample)
         self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
@@ -978,11 +1076,118 @@ class FiringControls(unittest.TestCase):
         self.assertIn(_volumes_problem(parse_compose_text(sample)), problems)
 
     def test_a_training_volume_fails_the_volumes_guard(self):
+        # spec: the duplicate-key insert moved to training's own mount list. No service is left without a
+        # volumes key (training and the runner both mount the spool now), so a second key would be a parse error
+        # and never reach the guard (ruling, round 2)
         sample = self._mutate(
-            COMPOSE_REL, '  training:\n',
-            '  training:\n    volumes:\n      - /etc/localtime:/etc/localtime:ro\n')
+            COMPOSE_REL, '      - breaker_trainer_out:/var/lib/breaker/spool/out\n',
+            '      - breaker_trainer_out:/var/lib/breaker/spool/out\n'
+            '      - /etc/localtime:/etc/localtime:ro\n')
         problems = self._compose_problems(sample)
         self.assertIn(_volumes_problem(parse_compose_text(sample)), problems)
+
+    def test_a_third_mount_on_the_training_service_fails_the_volumes_guard(self):
+        # spec: new (ruling, round 2): training mounts exactly the two spool volumes
+        sample = self._mutate(
+            COMPOSE_REL, '      - breaker_trainer_out:/var/lib/breaker/spool/out\n',
+            '      - breaker_trainer_out:/var/lib/breaker/spool/out\n'
+            '      - breaker_releases:/var/lib/breaker/releases:ro\n')
+        problems = self._compose_problems(sample)
+        self.assertIn(_volumes_problem(parse_compose_text(sample)), problems)
+
+    def test_a_bridge_network_mode_on_the_runner_fails_the_forbidden_keys_guard(self):
+        # spec: new (ruling, round 2): the runner's network_mode is the literal none, not bridge
+        sample = self._mutate(COMPOSE_REL, '    network_mode: none\n', '    network_mode: bridge\n')
+        problems = self._compose_problems(sample)
+        self.assertIn(_forbidden_keys_problem(parse_compose_text(sample)), problems)
+
+    def test_the_runner_admits_network_mode_only_as_the_literal_none(self):
+        # spec: new (ruling, round 2): host, container:x, a defaulted variable and an absent key are all refused
+        for replacement in ('    network_mode: host\n',
+                            '    network_mode: container:whisper-server\n',
+                            '    network_mode: ${NETWORK_MODE:-none}\n',
+                            ''):
+            with self.subTest(replacement=replacement):
+                sample = self._mutate(COMPOSE_REL, '    network_mode: none\n', replacement)
+                problems = self._compose_problems(sample)
+                self.assertIn(_forbidden_keys_problem(parse_compose_text(sample)), problems)
+
+    def test_a_quoted_network_mode_none_fails_the_text_pin(self):
+        # spec: new (ruling, round 2): the literal is the bare word none, so quotes are refused
+        sample = self._mutate(COMPOSE_REL, '    network_mode: none\n', '    network_mode: "none"\n')
+        problems = compose_text_problems(sample)
+        self.assertIn(_network_mode_text_problem(sample), problems)
+
+    def test_a_defaulted_other_variable_fails_the_required_variable_guard(self):
+        # spec: new (ruling, round 2): the one admitted default is the runner's memory limit, at its own key
+        sample = self._mutate(
+            COMPOSE_REL, 'BREAKER_WEB_FE_PORT: ${BREAKER_WEB_FE_PORT:?BREAKER_WEB_FE_PORT is required}',
+            'BREAKER_WEB_FE_PORT: ${OTHER:-x}')
+        problems = self._compose_problems(sample)
+        self.assertIn(_required_variable_problem(parse_compose_text(sample)), problems)
+
+    def test_a_ports_key_on_the_runner_fails_the_ports_guard(self):
+        # spec: new (ruling, round 2): the runner publishes no port and carries no ports key
+        sample = self._mutate(
+            COMPOSE_REL, '    network_mode: none\n',
+            '    network_mode: none\n    ports:\n      - 8080:8080\n')
+        problems = self._compose_problems(sample)
+        self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
+
+    def test_a_runner_without_cap_drop_fails_the_hardening_guard(self):
+        # spec: new (ruling, round 2): the hardening guard pins the runner too
+        sample = self._mutate(
+            COMPOSE_REL, '      - no-new-privileges:true\n    cap_drop:\n      - ALL\n    pids_limit: 256\n',
+            '      - no-new-privileges:true\n    pids_limit: 256\n')
+        problems = self._compose_problems(sample)
+        self.assertIn(_hardening_problem(parse_compose_text(sample)), problems)
+
+    def test_a_runner_without_no_new_privileges_fails_the_hardening_guard(self):
+        # spec: new (ruling, round 2): the hardening guard pins the runner too
+        sample = self._mutate(
+            COMPOSE_REL, '    security_opt:\n      - no-new-privileges:true\n    cap_drop:\n      - ALL\n    pids_limit: 256\n',
+            '    cap_drop:\n      - ALL\n    pids_limit: 256\n')
+        problems = self._compose_problems(sample)
+        self.assertIn(_hardening_problem(parse_compose_text(sample)), problems)
+
+    def test_a_runner_with_a_writable_root_fails_the_hardening_guard(self):
+        # spec: new (ruling, round 2): the runner's root filesystem is read-only
+        # spec: named with its tmpfs line, so it cannot match training's read_only (training service moved to its own profile)
+        # spec: the runner's tmpfs line now ends with ,mode=0777 (old -> new anchor, same edit): the anchor carries it so it still matches
+        sample = self._mutate(COMPOSE_REL, '    read_only: true\n    tmpfs:\n      - /tmp:size=512m,noexec,nosuid,nodev,mode=0777\n',
+                              '    tmpfs:\n      - /tmp:size=512m,noexec,nosuid,nodev,mode=0777\n')
+        problems = self._compose_problems(sample)
+        self.assertIn(_hardening_problem(parse_compose_text(sample)), problems)
+
+    def test_a_runner_tmpfs_without_noexec_fails_the_hardening_guard(self):
+        # spec: new (ruling, round 2): the /tmp tmpfs is noexec
+        sample = self._mutate(COMPOSE_REL, '/tmp:size=512m,noexec,nosuid,nodev', '/tmp:size=512m,nosuid,nodev')
+        problems = self._compose_problems(sample)
+        self.assertIn(_hardening_problem(parse_compose_text(sample)), problems)
+
+    def test_a_runner_tmpfs_without_nosuid_fails_the_hardening_guard(self):
+        # spec: new (ruling, round 2): the /tmp tmpfs is nosuid
+        sample = self._mutate(COMPOSE_REL, '/tmp:size=512m,noexec,nosuid,nodev', '/tmp:size=512m,noexec,nodev')
+        problems = self._compose_problems(sample)
+        self.assertIn(_hardening_problem(parse_compose_text(sample)), problems)
+
+    def test_a_runner_tmpfs_without_nodev_fails_the_hardening_guard(self):
+        # spec: new (ruling, round 2): the /tmp tmpfs is nodev
+        sample = self._mutate(COMPOSE_REL, '/tmp:size=512m,noexec,nosuid,nodev', '/tmp:size=512m,noexec,nosuid')
+        problems = self._compose_problems(sample)
+        self.assertIn(_hardening_problem(parse_compose_text(sample)), problems)
+
+    def test_a_runner_tmpfs_without_a_size_fails_the_hardening_guard(self):
+        # spec: new (ruling, round 2): the /tmp tmpfs is sized
+        sample = self._mutate(COMPOSE_REL, '/tmp:size=512m,noexec,nosuid,nodev', '/tmp:noexec,nosuid,nodev')
+        problems = self._compose_problems(sample)
+        self.assertIn(_hardening_problem(parse_compose_text(sample)), problems)
+
+    def test_a_runner_without_pids_limit_fails_the_hardening_guard(self):
+        # spec: new (ruling, round 2): the runner's process count is capped
+        sample = self._mutate(COMPOSE_REL, '    pids_limit: 256\n', '')
+        problems = self._compose_problems(sample)
+        self.assertIn(_hardening_problem(parse_compose_text(sample)), problems)
 
     def test_a_sync_api_releases_mount_read_write_fails_the_volumes_guard(self):
         sample = self._mutate(

@@ -1,4 +1,4 @@
-# Breaker stack: one compose file for the four containers.
+# Breaker stack: one compose file for the five containers.
 #
 # Compose v2 reads this file with `docker compose`; there is no version: key.
 # The top-level name is fixed, so the named volumes and the containers keep
@@ -105,17 +105,104 @@ services:
       breaker:
         ipv4_address: ${BREAKER_WEB_FE_ADDRESS:?BREAKER_WEB_FE_ADDRESS is required}
 
-  # Nothing is built for training yet; the service is declared so one file
-  # brings the stack up, and `up --profile training` starts it once an image
-  # exists. No build block, no ports, no health check.
+  # The training service. Its image recipe is images/training, but the service is NOT
+  # deployable yet: the compose overlay it needs (the full environment, the key-file mount
+  # and the proxy route) is later work. It sits in its own profile, training-service, which
+  # neither a plain up nor --profile training selects. It never starts or stops the trainer:
+  # it talks to trainer-runner through the two spool volumes. No ports, no health check.
   training:
     image: breaker/training:${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}
     restart: unless-stopped
     profiles:
-      - training
+      - training-service
+    environment:
+      BREAKER_TRAINING_SPOOL_IN: /var/lib/breaker/spool/in
+      BREAKER_TRAINING_SPOOL_OUT: /var/lib/breaker/spool/out
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # The root filesystem is read-only. /tmp is a tmpfs mounted noexec on purpose: the service's
+    # SQLite library is read from the image (/opt/breaker/training/native), never unpacked into
+    # /tmp, so nothing executable is ever written at run time. Docker's tmpfs default is noexec,
+    # but the flag is written out because this is a security property.
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,rw,nosuid,nodev,noexec
+    group_add:
+      - "10003"
+    volumes:
+      - breaker_trainer_in:/var/lib/breaker/spool/in
+      - breaker_trainer_out:/var/lib/breaker/spool/out
+      # HOME is this directory (the image sets it), and the service's state lives here. It is a
+      # named volume, not a tmpfs, so the state survives a restart.
+      - breaker_training_data:/var/lib/breaker/training
     networks:
       breaker:
         ipv4_address: ${BREAKER_TRAINING_ADDRESS:?BREAKER_TRAINING_ADDRESS is required}
+
+  # The trainer, in its own container: no network, no capability, a read-only root
+  # filesystem, no database. It reads job folders from the input spool (read-only)
+  # and writes results to the output spool. Its image recipe is images/trainer-runner.
+  # No build block and no ports. Its health check only marks the container healthy or
+  # unhealthy; restart still happens on exit alone. It is selected by --profile training.
+  trainer-runner:
+    image: breaker/trainer-runner:${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}
+    restart: unless-stopped
+    profiles:
+      - training
+    # The supervisor is PID 1: root (0) with the spool group 10003, and it joins group 10004, the
+    # trainer's group. It holds exactly three capabilities (SETUID, SETGID, KILL); the trainer it
+    # starts runs as 10004:10004 with none. The tmpfs mode is 0777 and not sticky, so the
+    # supervisor can remove the trainer's entries. The size stays 512m for now; the managers will
+    # give the measured size later.
+    user: "0:10003"
+    group_add:
+      - "10004"
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,noexec,nosuid,nodev,mode=0777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    cap_add:
+      - SETUID
+      - SETGID
+      - KILL
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # spec: the default 1600m is the measured worst-case peak x1.5, rounded up to the next 100 MiB (measured 2026-12-10 on image breaker/trainer-runner:test-89e27550-nocache, 20+20 clips of 4 s; see server/modules/training/AGENTS.md)
+    mem_limit: ${TRAINER_RUNNER_MEM_LIMIT:-1600m}
+    # Memory plus swap equal to memory means no swap: an overrun is a clean out-of-memory kill, not swap churn.
+    memswap_limit: ${TRAINER_RUNNER_MEM_LIMIT:-1600m}
+    # The input caps the runner enforces on each job's input. They are the training contract's limits
+    # (20 samples per kind, two kinds, 131072 bytes per sample), set here so the runner image stays unchanged.
+    environment:
+      BREAKER_RUNNER_MAX_INPUT_FILES: "40"
+      BREAKER_RUNNER_MAX_INPUT_FILE_BYTES: "131072"
+      BREAKER_RUNNER_MAX_INPUT_BYTES: "5242880"
+    volumes:
+      - breaker_trainer_in:/spool/in:ro
+      - breaker_trainer_out:/spool/out
+    # The health check only marks the container healthy or unhealthy: the supervisor touches
+    # /spool/out/.alive every two seconds, and the probe passes while that file is under 30 s old.
+    # Restart is still on exit alone (restart: unless-stopped), never on health.
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import os, sys, time; sys.exit(0 if time.time() - os.stat('/spool/out/.alive').st_mtime < 30 else 1)"
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
 networks:
   breaker:
@@ -127,3 +214,6 @@ volumes:
   breaker_sync_api_data:
   breaker_whisper_data:
   breaker_releases:
+  breaker_trainer_in:
+  breaker_trainer_out:
+  breaker_training_data:
