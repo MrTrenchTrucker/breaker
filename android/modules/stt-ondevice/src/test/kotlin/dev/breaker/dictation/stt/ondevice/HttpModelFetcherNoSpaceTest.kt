@@ -1,5 +1,6 @@
 package dev.breaker.dictation.stt.ondevice
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -75,5 +76,19 @@ class HttpModelFetcherNoSpaceTest {
         assertEquals("a copy failure is the plain IOException class", "IOException", thrown.javaClass.simpleName)
         assertEquals("the write failure keeps its own message", "disk full", thrown.message)
         noPartial()
+    }
+
+    @Test
+    fun `a resume that fails the free-space check keeps the partial and its sidecar`() {
+        val payload = ByteArray(10_000) { ((it * 31) % 251).toByte() }
+        val size = payload.size.toLong()
+        val entry = testEntry(sha256 = httpTestSha256Hex(payload), sizeBytes = size)
+        seedPartial(staging, payload.copyOf(4000), size)
+        val opener = FakeOpener(serve(partialReply(payload, 4000)))
+        val thrown = attemptModel(fetcherOf(opener, usableSpace = { 5999L }), entry, staging)
+            .thrownIo("resume with 5999 free for 6000 needed")
+        assertNoSpaceType(thrown, "resume, 5999 free for 6000")
+        assertEquals("the partial and its sidecar stay", listOf("tiny.download", "tiny.download.meta"), stagedNames(staging))
+        assertArrayEquals("the partial still holds the seeded bytes", payload.copyOf(4000), partialOf(staging).readBytes())
     }
 }

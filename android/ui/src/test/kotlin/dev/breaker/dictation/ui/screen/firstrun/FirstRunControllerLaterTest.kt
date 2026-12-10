@@ -16,7 +16,7 @@ import org.junit.Test
  * download runs (the download is left running); with no onLater nothing changes from today.
  */
 class FirstRunControllerLaterTest {
-    private class Rig(withLater: Boolean) {
+    private class Rig(withLater: Boolean, laterThrows: Boolean = false) {
         val platform = FakeSetupPlatform(
             PlatformStatus(overlay = false, microphone = false, notifications = false, accessibility = false, sdkInt = 36),
         )
@@ -30,7 +30,7 @@ class FirstRunControllerLaterTest {
             downloadLine = { null },
             onDownloadModel = { downloads++ },
             onFinished = { finished++ },
-            onLater = if (withLater) ({ later++ }) else null,
+            onLater = if (withLater) ({ later++; if (laterThrows) throw IllegalStateException("leaving failed") }) else null,
         )
 
         fun toDownloadPage() = repeat(6) { controller.advance() }
@@ -54,6 +54,17 @@ class FirstRunControllerLaterTest {
         r.controller.refresh()
         assertEquals("ui: onLater must be called exactly once", 1, r.later)
         assertEquals("ui: onFinished is the model-ready path and must not be called by later", 0, r.finished)
+    }
+
+    @Test
+    fun `a later tap whose leave throws leaves the run unfinished and the next tap tries again`() {
+        val r = Rig(withLater = true, laterThrows = true)
+        r.toDownloadPage()
+        r.controller.later()
+        assertEquals("ui: the throwing tap still called onLater once", 1, r.later)
+        r.controller.later()
+        assertEquals("ui: the unfinished run lets a second tap call onLater again", 2, r.later)
+        assertEquals("ui: the later path never finishes through the model-ready callback", 0, r.finished)
     }
 
     @Test
