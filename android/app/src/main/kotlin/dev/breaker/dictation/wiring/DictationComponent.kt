@@ -62,6 +62,12 @@ class DictationComponent(
     private val onDeviceFailure: ((() -> Unit) -> Unit)? = null,
     /** The spoken-send slot: its word stream is offered each microphone frame, and each end of a take stops its detector. */
     private val phrase: PhraseSlot = PhraseSlot(),
+    /**
+     * Stamps each server attempt and caps the phone decode after it. Production passes the app's real holder
+     * (the composition root does, by name). The default exists only for the four test call sites; that
+     * production passes the real holder is pinned by `ServerWaitWiringGateTest`.
+     */
+    serverWait: ServerWaitHolder = ServerWaitHolder { 0L },
 ) : AutoCloseable {
 
     private val runnerHolder = AtomicReference<DictationRunner?>(null)
@@ -79,17 +85,18 @@ class DictationComponent(
             settings = settings,
             probe = probe,
             localEngine = localEngine,
-            serverEngine = serverEngine,
+            serverEngine = StampingServerEngine(serverEngine, serverWait) { clampedServerWait(settings.load().serverWaitSeconds) },
             serverFormatter = serverFormatter,
             wavEncoder = wavEncoder,
             clock = clock,
             ids = ids,
             localFormatter = localFormatter,
+            remainingPhoneMs = serverWait::remainingMs,
         )
         val built = DictationRunner(
             dictate,
             SendUseCase(committer, history),
-            PhraseFeedTap(LevelTap(
+            ClearOnStartAudio(PhraseFeedTap(LevelTap(
                 MicCapture(
                     reporting,
                     onTakeEnded = { failure ->
@@ -110,7 +117,7 @@ class DictationComponent(
                     },
                 ),
                 levelSink,
-            ), { phrase.currentStream() }),
+            ), { phrase.currentStream() }), serverWait),
             controller,
             reporting,
             takeStart = object : TakeStartRecorder {

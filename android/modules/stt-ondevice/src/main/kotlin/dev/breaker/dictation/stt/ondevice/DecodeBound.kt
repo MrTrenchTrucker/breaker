@@ -25,11 +25,28 @@ fun interface DecodeDeadline {
             }
             AutoCloseable { timer.cancel() }
         }
+
+        /**
+         * A deadline capped by what [remainingMs] still allows, read live: the provider is called when the
+         * deadline's own coroutine starts (inside [afterAudio]'s lambda), not at arm time, so the cap is what
+         * is left at that moment. Null means no cap: today's bound. A value of zero or less gives a 1 ms limit.
+         */
+        fun afterAudioWithin(remainingMs: () -> Long?): DecodeDeadline = afterAudio { audioMs -> limitWithin(audioMs, remainingMs()) }
     }
 }
 
 /** 30_000 + 3 * audioMs. Not measured on a device. */
 internal fun decodeLimitMs(audioMs: Long): Long = 30_000L + 3L * audioMs
+
+/**
+ * The decode limit under a cap. Null is today's bound. A remaining time of zero or less is an explicit
+ * 1 ms, never a silent default. Otherwise the smaller of today's bound and the remaining time.
+ */
+internal fun limitWithin(audioMs: Long, remainingMs: Long?): Long = when {
+    remainingMs == null -> decodeLimitMs(audioMs)
+    remainingMs <= 0L -> 1L
+    else -> minOf(decodeLimitMs(audioMs), remainingMs)
+}
 
 /** Thrown by the wrapper on the slot thread when the deadline expired first. Not a RuntimeException, not a SherpaTranscriptionException. */
 internal class DecodeExpiredException : Exception()

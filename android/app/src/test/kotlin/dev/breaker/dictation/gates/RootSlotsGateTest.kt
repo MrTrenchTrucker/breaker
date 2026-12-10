@@ -61,7 +61,7 @@ internal class RootSlotsGateTest {
                 it,
                 bound(
                     "localEngine",
-                    """OnDeviceSttEngine\s*\(\s*ModelLoader\s*\(\s*store\s*=\s*modelStore\s*,\s*factory\s*=\s*RECOGNIZER_FACTORY\s*,?\s*\)\s*,?\s*\)""",
+                    """OnDeviceSttEngine\s*\(\s*ModelLoader\s*\(\s*store\s*=\s*modelStore\s*,\s*factory\s*=\s*RECOGNIZER_FACTORY\s*,?\s*\)\s*,\s*decodeDeadline\s*=\s*DecodeDeadline\s*\.\s*afterAudioWithin\s*\(\s*serverWait\s*::\s*consumeRemainingMs\s*\)\s*,?\s*\)""",
                 ),
             )
         },
@@ -79,7 +79,7 @@ internal class RootSlotsGateTest {
     private val micDefaultLine = "private val micSource: MicSource = appMicSource(),"
     private val micLine = "micSource = micSource,"
     private val storeLine = "val modelStore: LocalModelStore = LocalModelStore("
-    private val engineLine = "localEngine = OnDeviceSttEngine(ModelLoader(store = modelStore, factory = RECOGNIZER_FACTORY))"
+    private val engineLine = "localEngine = OnDeviceSttEngine(ModelLoader(store = modelStore, factory = RECOGNIZER_FACTORY), decodeDeadline = DecodeDeadline.afterAudioWithin(serverWait::consumeRemainingMs))"
     private val encoderLine = "wavEncoder = Pcm16WavEncoder()"
     private val lazyOpen = "val dictation: DictationComponent by lazy {"
     private val helperFun = "private fun neverArmedController()"
@@ -185,7 +185,7 @@ internal class RootSlotsGateTest {
         micDefaultLine to "private val micSource: MicSource =\n        appMicSource( ),",
         storeLine to "val modelStore: LocalModelStore =\n        LocalModelStore(",
         "factory = RECOGNIZER_FACTORY" to "factory =\n                RECOGNIZER_FACTORY",
-        engineLine to "localEngine = OnDeviceSttEngine(\n                ModelLoader(store = modelStore, factory = RECOGNIZER_FACTORY),\n            )",
+        engineLine to "localEngine = OnDeviceSttEngine(\n                ModelLoader(store = modelStore, factory = RECOGNIZER_FACTORY),\n                decodeDeadline = DecodeDeadline.afterAudioWithin(serverWait::consumeRemainingMs),\n            )",
         serverEngineLine to "serverEngine =\n            serverEngineFactory(serverTarget),",
     )
 

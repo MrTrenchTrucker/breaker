@@ -24,6 +24,7 @@ import dev.breaker.dictation.service.LaunchResult
 import dev.breaker.dictation.service.MicPermission
 import dev.breaker.dictation.service.ServiceLauncher
 import dev.breaker.dictation.settings.SettingsFileStore
+import dev.breaker.dictation.stt.ondevice.DecodeDeadline
 import dev.breaker.dictation.stt.ondevice.LocalModelStore
 import dev.breaker.dictation.stt.ondevice.ModelLoader
 import dev.breaker.dictation.stt.ondevice.OnDeviceSttEngine
@@ -45,6 +46,7 @@ import dev.breaker.dictation.wiring.PhraseSlot
 import dev.breaker.dictation.wiring.RECOGNIZER_FACTORY
 import dev.breaker.dictation.wiring.SessionLiveState
 import dev.breaker.dictation.wiring.SignInReturnStore
+import dev.breaker.dictation.wiring.ServerWaitHolder
 import dev.breaker.dictation.wiring.SignInStartWiring
 import dev.breaker.dictation.wiring.UuidIdSource
 import dev.breaker.dictation.wiring.accountKeyPorts
@@ -253,6 +255,7 @@ class BreakerCompositionRoot(
     var onDeviceFailure: ((() -> Unit) -> Unit)? = null
     /** The spoken-send slot, bound to the phrase handler by the tile host. */ val phraseSlot: PhraseSlot = PhraseSlot()
 
+    val serverWait = ServerWaitHolder { SystemClockAdapter.nowEpochMillis() }
     /** The dictation parts, built on first use. */
     val dictation: DictationComponent by lazy {
         DictationComponent(
@@ -261,7 +264,7 @@ class BreakerCompositionRoot(
             clock = SystemClockAdapter,
             ids = UuidIdSource(),
             probe = this.probe,
-            localEngine = OnDeviceSttEngine(ModelLoader(store = modelStore, factory = RECOGNIZER_FACTORY)),
+            localEngine = OnDeviceSttEngine(ModelLoader(store = modelStore, factory = RECOGNIZER_FACTORY), decodeDeadline = DecodeDeadline.afterAudioWithin(serverWait::consumeRemainingMs)),
             serverEngine = serverEngineFactory(serverTarget),
             localFormatter = RuleBasedFormatter(),
             serverFormatter = RuleBasedFormatter(),
@@ -274,6 +277,7 @@ class BreakerCompositionRoot(
             levelSink = LevelSink { level -> levelSink?.publish(level) },
             onDeviceFailure = { fallback -> onDeviceFailure?.invoke(fallback) ?: fallback() },
             phrase = phraseSlot,
+            serverWait = serverWait,
         )
     }
 }

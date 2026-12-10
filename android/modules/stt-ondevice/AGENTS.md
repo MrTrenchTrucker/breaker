@@ -48,7 +48,7 @@ argument of `ModelLoader`; the default there is still `UnavailableRecognizerFact
   once, and `preload` loads nothing; `diagnostics` is not refused. The constructor takes an injectable `DecodeDeadline`
   and a worker dispatcher for the native call after the loader and the slot dispatcher; both have
   defaults, so a call with one or two arguments compiles unchanged. The default limit is 30 seconds
-  plus three times the clip length. It is a recommended value and is NOT measured on a device.
+  plus three times the clip length. It is a recommended value and is NOT measured on a device. The public factory `DecodeDeadline.afterAudioWithin(remainingMs: () -> Long?)` caps that limit by what the provider still allows: a null value is no cap (today's bound), a value of zero or less gives an explicit 1 ms limit, and the provider is read when the deadline starts, not at arm time. The arithmetic stays in this module, so the app never holds the 30 s or 3x constants.
 - `transcribe` blocks (it bridges onto the dispatcher with `runBlocking`). `transcribeAsync` runs
   the decode on the dispatcher directly and must never call `transcribe`: the inner `runBlocking`
   would wait for the slot its caller holds and hang.
