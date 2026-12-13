@@ -372,12 +372,14 @@ internal class SpoolTrainer(
 
     /**
      * True when the runner has been silent for more than the stale limit since the job was sent.
-     * The heartbeat is the mtime of the runner's `.alive` file; a missing or link heartbeat counts
-     * as silence from the moment of sending.
+     * The heartbeat is the mtime of the runner's `.alive` file; a missing or link heartbeat, or one
+     * dated ahead of the decision clock, counts as silence from the moment of sending.
      */
-    private fun silent(submittedAt: Long): Boolean {
-        val lastSeen = maxOf(submittedAt, aliveMillis() ?: submittedAt)
-        return wallMillis() - lastSeen > ALIVE_STALE_MILLIS
+    // spec: changed - clock seam: defaulted nowMillis threaded to the point of decision;
+    // default path behaviour unchanged, no new public API (internal, same module).
+    internal fun silent(submittedAt: Long, nowMillis: Long = wallMillis()): Boolean {
+        val lastSeen = maxOf(submittedAt, aliveMillis()?.takeIf { it <= nowMillis } ?: submittedAt)
+        return nowMillis - lastSeen > ALIVE_STALE_MILLIS
     }
 
     private fun aliveMillis(): Long? =

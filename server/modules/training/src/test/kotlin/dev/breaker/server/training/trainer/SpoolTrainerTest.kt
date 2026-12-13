@@ -721,4 +721,105 @@ class SpoolTrainerTest {
         assertEquals("an input at the caps is within them", TrainerOutcome.WROTE_ARCHIVE, outcome)
         assertEquals(emptyList<String>(), runner.violations.toList())
     }
+
+    // -----------------------------------------------------------------------
+    // Heartbeat-rule tests. Deterministic through the clock seam:
+    // silent(submittedAt, nowMillis) is called with injected values, so no
+    // Thread.sleep, no real waiting, no wall-clock reliance.
+    // -----------------------------------------------------------------------
+
+    /**
+     * Case B. The heartbeat is read with NOFOLLOW_LINKS and an isRegularFile guard, so a
+     * symlinked .alive cannot fake freshness: it reads as silence from the moment of sending. The pair
+     * proves the guard both ways - a symlink is silence, a regular fresh .alive is not.
+     */
+    @Test
+    fun a_symlinked_alive_counts_as_silence_while_a_regular_fresh_alive_does_not() {
+        val trainer = SpoolTrainer(spoolIn, spoolOut, 30, 0, 20)
+        val submit = 0L
+        val freshMtime = 25_000L
+        val nowPastThreshold = 31_000L
+
+        // Half 1: .alive is a symlink to a regular file with a fresh mtime. NOFOLLOW_LINKS reads the
+        // link's own attributes, isRegularFile is false, so aliveMillis() is null and silence is
+        // measured from submittedAt: 31 s past submit is silent.
+        val freshTarget = File(spoolOut, "fresh-target").apply {
+            writeText("x")
+            setLastModified(freshMtime)
+        }
+        Files.createSymbolicLink(File(spoolOut, ".alive").toPath(), freshTarget.toPath())
+        assertEquals("a symlinked .alive must count as silence even when its target is fresh",
+            true, trainer.silent(submit, nowPastThreshold))
+
+        // Half 2: .alive is a regular file with the same fresh mtime. It is not silence.
+        Files.deleteIfExists(File(spoolOut, ".alive").toPath())
+        File(spoolOut, ".alive").apply {
+            writeText("")
+            setLastModified(freshMtime)
+        }
+        assertEquals("a regular fresh .alive must not be silence",
+            false, trainer.silent(submit, nowPastThreshold))
+    }
+
+    /**
+     * Case D. When .alive is deleted mid-job, aliveMillis() returns null and lastSeen falls
+     * back to submittedAt, so silence is measured from the moment of sending, not from now.
+     */
+    @Test
+    fun a_deleted_alive_measures_silence_from_submit_and_not_from_now() {
+        val trainer = SpoolTrainer(spoolIn, spoolOut, 30, 0, 20)
+        val submit = 1_000_000L
+
+        // 31 s past submit is silent: the silence clock is anchored at submit.
+        assertEquals("with .alive deleted, 31 s past submit is silent (measured from submit)",
+            true, trainer.silent(submit, submit + 31_000L))
+        // 10 s past submit is not yet silent: the threshold is measured from submit, not from now.
+        assertEquals("with .alive deleted, 10 s past submit is not yet silent",
+            false, trainer.silent(submit, submit + 10_000L))
+    }
+
+    /**
+     * Case A. The stale limit is 30_000 ms and the rule is strictly greater, so silence begins
+     * past the threshold, not at it. With no .alive in the fresh spool, lastSeen falls back to submittedAt,
+     * so the boundary is pure injected-clock arithmetic: 29_999 and 30_000 are not silent, 30_001 is.
+     */
+    @Test
+    fun the_thirty_second_limit_is_strict_and_silence_starts_past_it() {
+        val trainer = SpoolTrainer(spoolIn, spoolOut, 30, 0, 20)
+        val submit = 0L
+        // No .alive exists, so lastSeen = submittedAt; nowMillis is injected, so no wall clock is read.
+        assertEquals("29_999 ms past submit is below the 30 s limit, not silent",
+            false, trainer.silent(submit, 29_999L))
+        assertEquals("exactly 30_000 ms past submit is the limit itself, not silent (the rule is strictly greater)",
+            false, trainer.silent(submit, 30_000L))
+        assertEquals("30_001 ms past submit is past the limit, silent",
+            true, trainer.silent(submit, 30_001L))
+    }
+
+    /**
+     * Case C. A future-dated .alive is ignored while it is ahead of the clock: the bound in silent()
+     * keeps only mtimes that are not in the future, so lastSeen falls back to submit and a dead job
+     * with a future heartbeat is reclaimed on the normal 30 s limit. At now == mtime the heartbeat is
+     * kept (it is not ahead); silence begins at mtime + 30_001. This test pins that bound.
+     */
+    @Test
+    fun a_future_dated_alive_is_ignored_while_it_is_ahead_of_the_clock() {
+        val trainer = SpoolTrainer(spoolIn, spoolOut, 30, 0, 20)
+        val submit = 0L
+        val futureMtime = 3_600_000L   // one hour ahead of submit
+        val alive = File(spoolOut, ".alive")
+        alive.writeText("")
+        alive.setLastModified(futureMtime)
+        // The heartbeat is a regular file dated ahead of the clock, so silent() filters it out: lastSeen
+        // falls back to submit, and 31 s past submit is silent.
+        assertEquals("a future-dated .alive is ignored: lastSeen falls back to submit, 31 s past the limit",
+            true, trainer.silent(submit, submit + 31_000L))
+        // An hour past submit the clock has reached the heartbeat's time: it is no longer ahead, so it
+        // counts, and no time has passed since it.
+        assertEquals("at now == mtime the heartbeat is no longer ahead of the clock, so it is kept",
+            false, trainer.silent(submit, submit + 3_600_000L))
+        // Once the heartbeat is kept, silence begins when the clock passes its time plus the limit.
+        assertEquals("silence begins only once the clock passes the future mtime plus the limit",
+            true, trainer.silent(submit, futureMtime + 30_001L))
+    }
 }
