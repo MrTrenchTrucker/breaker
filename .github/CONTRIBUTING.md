@@ -96,6 +96,10 @@ say in the PR description which one you used.
   for you.
 - **Every test run must report more than 0 tests.** A mistyped path or
   pattern runs nothing and still prints `OK`, which looks like a pass.
+- **Skipped tests and test classes are named.** List every skipped test in
+  `tools/expected_skips.txt` and every Kotlin test class in
+  `tools/kotlin_test_classes.txt`. An unlisted skip fails the check in every
+  plan mode; the class list is compared both ways only on a full plan run.
 - **Automated checks on every PR** (the `checks` workflow,
   `.github/workflows/checks.yml`): the build, every test tier, the repo
   consistency check and a secret scan. A PR that fails them doesn't merge.

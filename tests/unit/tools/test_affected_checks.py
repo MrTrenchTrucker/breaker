@@ -558,6 +558,15 @@ class TestWorkflowTestStep(unittest.TestCase):
             fh.write(_kotlin_tests_script())
 
     def _results(self, tests, failures):
+        # The step delegates its skip-allowlist check to tools/kotlin_junit_check.py,
+        # which it imports from ./tools relative to its working directory. Ship the real
+        # tool and the two named lists into the work dir so the import resolves and the
+        # check runs against the same files the workflow uses.
+        tools_dst = os.path.join(self.work, "tools")
+        os.makedirs(tools_dst, exist_ok=True)
+        for name in ("kotlin_junit_check.py", "expected_skips.txt", "kotlin_test_classes.txt"):
+            shutil.copy(os.path.join(REPO_ROOT, "tools", name),
+                        os.path.join(tools_dst, name))
         folder = os.path.join(self.work, "app", "build", "test-results", "testDebugUnitTest")
         os.makedirs(folder, exist_ok=True)
         with open(os.path.join(folder, "TEST-app.xml"), "w", encoding="utf-8") as fh:
