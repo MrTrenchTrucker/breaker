@@ -1,10 +1,13 @@
 package dev.breaker.server.syncapi.transcriptions
 
+import dev.breaker.shared.api.sync.RecordFrame
+import dev.breaker.shared.api.sync.SyncBodyException
+
 // The checked body of POST /v1/sync. Exactly the keys client_id, key_version and encrypted; an
 // optional fourth member resave (a JSON literal true or false) marks a re-save of a deleted row;
 // client_id a lowercase canonical UUID; key_version a JSON integer from 0 to Int.MAX_VALUE with no
 // sign, fraction, exponent or leading zero; encrypted a non-empty standard base64 text with correct
-// padding and no whitespace. The server never decodes encrypted and does not check its trailing bits.
+// padding and no whitespace. The server decodes encrypted only for the key_version 1 floor (RecordFrame.split below); at key_version 0 it does not decode or check trailing bits.
 
 internal const val MESSAGE_BODY_SHAPE: String =
     "request body must be one JSON object with exactly the keys client_id, key_version and encrypted"
@@ -51,6 +54,17 @@ internal fun parseSyncPush(text: String): SyncPushParse {
 
     val encrypted = (members.getValue("encrypted") as? SyncJsonText)?.value
     if (encrypted == null || !isStandardBase64(encrypted)) return SyncPushParse.Refused(MESSAGE_ENCRYPTED)
+    // #104: at key_version 1 and above the sealed body must be a canonical frame of at least
+    // RecordFrame.MIN_FRAME_BYTES decoded bytes. RecordFrame.split reads it with the strict reader
+    // (it rejects non-canonical padding and stray bits) and refuses a short frame; on refusal give
+    // the same answer the shape check gives. key_version 0 stays exactly as the line above.
+    if (keyVersion >= 1) {
+        try {
+            RecordFrame.split(encrypted)
+        } catch (_: SyncBodyException) {
+            return SyncPushParse.Refused(MESSAGE_ENCRYPTED)
+        }
+    }
 
     val resave = if (members.size == 4) {
         (members.getValue("resave") as? SyncJsonLiteral)?.text == "true"

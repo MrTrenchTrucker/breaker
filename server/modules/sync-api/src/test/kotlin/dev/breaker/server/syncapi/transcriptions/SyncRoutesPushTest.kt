@@ -182,7 +182,7 @@ internal class SyncRoutesPushTest : TempDatabaseTest() {
 
     @Test
     fun `a push above the account key version is refused with 409 and the new text`() {
-        val reply = push(pushBody(CLIENT_ID, "1", ENCRYPTED))
+        val reply = push(pushBody(CLIENT_ID, "1", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGw=="))
         assertEquals("sync-api: above the account status", HttpStatusCode.Conflict, reply.status)
         assertEquals("sync-api: above the account body", ABOVE_ACCOUNT_BODY, reply.body)
         assertEquals("sync-api: a refused push stores nothing", 0, storedCount())
@@ -190,7 +190,7 @@ internal class SyncRoutesPushTest : TempDatabaseTest() {
 
     @Test
     fun `the largest key version parses and reaches the account check`() {
-        val reply = push(pushBody(CLIENT_ID, Int.MAX_VALUE.toString(), ENCRYPTED))
+        val reply = push(pushBody(CLIENT_ID, Int.MAX_VALUE.toString(), "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGw=="))
         assertEquals("sync-api: the largest key version status", HttpStatusCode.Conflict, reply.status)
         assertEquals("sync-api: the largest key version body", ABOVE_ACCOUNT_BODY, reply.body)
     }
@@ -201,7 +201,7 @@ internal class SyncRoutesPushTest : TempDatabaseTest() {
     @Test
     fun `a push below the stored key version of the same client is refused with 409 and the lower text`() {
         TranscriptionFixtures.setKeyVersion(temp, accountId, 1)
-        val first = push(pushBody(CLIENT_ID, "1", ENCRYPTED))
+        val first = push(pushBody(CLIENT_ID, "1", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGw=="))
         assertEquals("sync-api: version 1 first push status", HttpStatusCode.NoContent, first.status)
         val lower = push(pushBody(CLIENT_ID, "0", ENCRYPTED))
         assertEquals("sync-api: lower refused status", HttpStatusCode.Conflict, lower.status)
