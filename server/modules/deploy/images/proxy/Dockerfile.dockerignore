@@ -1,0 +1,10 @@
+# Allowlist for the proxy build context (the repository root).
+#
+# The first non-comment line is '*': everything in the context is denied unless
+# a later '!' line allows it. The proxy recipe COPYs only its own four assets;
+# each line below names exactly one of them.
+*
+!server/modules/deploy/images/proxy/nginx.conf.template
+!server/modules/deploy/images/proxy/training-on.conf.template
+!server/modules/deploy/images/proxy/training-off.conf
+!server/modules/deploy/images/proxy/docker-entrypoint.sh

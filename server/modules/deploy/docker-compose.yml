@@ -1,4 +1,11 @@
-# Breaker stack: one compose file for the five containers.
+# Breaker stack: one compose file for the six containers.
+#
+# ONE port is published, the proxy's (ADR-055): the phone and the browser use one
+# address, and the proxy forwards each path to sync-api, whisper-server, web-fe or
+# (with the training switch on) training on the compose network. Nothing else
+# publishes a port. training and trainer-runner are defined here once, behind the
+# profiles training-service and training; BREAKER_TRAINING=on makes the scripts
+# select both. There is no second compose file.
 #
 # Compose v2 reads this file with `docker compose`; there is no version: key.
 # The top-level name is fixed, so the named volumes and the containers keep
@@ -24,14 +31,18 @@ services:
       BREAKER_SYNC_API_DB: /var/lib/breaker/sync-api/sync-api.db
       BREAKER_SYNC_API_SERVICE_KEY_FILE: /run/breaker/keys/sync-api-service-key
       BREAKER_SYNC_API_MANIFEST_FILE: /var/lib/breaker/releases/current/latest.json
+      # The release tag sync-api reports as its version: the same tag every
+      # image is built from.
+      BREAKER_SYNC_API_GIT_TAG: ${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}
       BREAKER_WHISPER_HEALTH_URL: http://${BREAKER_WHISPER_ADDRESS:?BREAKER_WHISPER_ADDRESS is required}:${BREAKER_WHISPER_PORT:?BREAKER_WHISPER_PORT is required}/health
+      # Every client reaches sync-api through the proxy: rate limits key on the
+      # X-Forwarded-For entry the proxy adds, not on the proxy (ADR-041, ADR-055).
+      BREAKER_TRUSTED_PROXIES: ${BREAKER_PROXY_ADDRESS:?BREAKER_PROXY_ADDRESS is required}
     volumes:
       - breaker_sync_api_data:/var/lib/breaker/sync-api
       - breaker_releases:/var/lib/breaker/releases:ro
       # The host file's rules are in .env.example above BREAKER_SYNC_API_SERVICE_KEY_HOST.
       - ${BREAKER_SYNC_API_SERVICE_KEY_HOST:?BREAKER_SYNC_API_SERVICE_KEY_HOST is required}:/run/breaker/keys/sync-api-service-key:ro
-    ports:
-      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:${BREAKER_SYNC_API_PORT:?BREAKER_SYNC_API_PORT is required}:${BREAKER_SYNC_API_PORT:?BREAKER_SYNC_API_PORT is required}
     healthcheck:
       test:
         - CMD
@@ -63,10 +74,16 @@ services:
       BREAKER_WHISPER_FORWARDER_URL: ${BREAKER_WHISPER_FORWARDER_URL:?BREAKER_WHISPER_FORWARDER_URL is required}
       BREAKER_WHISPER_SYNC_API_URL: http://${BREAKER_SYNC_API_ADDRESS:?BREAKER_SYNC_API_ADDRESS is required}:${BREAKER_SYNC_API_INTERNAL_PORT:?BREAKER_SYNC_API_INTERNAL_PORT is required}/
       BREAKER_WHISPER_SYNC_API_SERVICE_KEY: ${BREAKER_WHISPER_SYNC_API_SERVICE_KEY:?BREAKER_WHISPER_SYNC_API_SERVICE_KEY is required}
+      # Optional settings, written with no value: compose passes each one only
+      # when the env file sets it, so an unset one keeps whisper-server's default
+      # (an empty default in the dollar-brace form would pass an empty value,
+      # which whisper-server refuses as blank).
+      BREAKER_WHISPER_AGENT_RATE_LIMIT_PER_MIN:
+      BREAKER_WHISPER_USER_RATE_LIMIT_PER_MIN:
+      BREAKER_WHISPER_RESULT_TTL_S:
+      BREAKER_WHISPER_WORD_TIMESTAMPS:
     volumes:
       - breaker_whisper_data:/var/lib/breaker/whisper-server
-    ports:
-      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:${BREAKER_WHISPER_PORT:?BREAKER_WHISPER_PORT is required}:${BREAKER_WHISPER_PORT:?BREAKER_WHISPER_PORT is required}
     healthcheck:
       test:
         - CMD
@@ -95,8 +112,6 @@ services:
       BREAKER_WEB_FE_PORT: ${BREAKER_WEB_FE_PORT:?BREAKER_WEB_FE_PORT is required}
     volumes:
       - breaker_releases:/srv/breaker/releases:ro
-    ports:
-      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:${BREAKER_WEB_FE_PORT:?BREAKER_WEB_FE_PORT is required}:${BREAKER_WEB_FE_PORT:?BREAKER_WEB_FE_PORT is required}
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -105,11 +120,12 @@ services:
       breaker:
         ipv4_address: ${BREAKER_WEB_FE_ADDRESS:?BREAKER_WEB_FE_ADDRESS is required}
 
-  # The training service. Its image recipe is images/training, but the service is NOT
-  # deployable yet: the compose overlay it needs (the full environment, the key-file mount
-  # and the proxy route) is later work. It sits in its own profile, training-service, which
-  # neither a plain up nor --profile training selects. It never starts or stops the trainer:
-  # it talks to trainer-runner through the two spool volumes. No ports, no health check.
+  # The training service. Its image recipe is images/training; it has no build block, so
+  # install, update and rollback build its image themselves when the training switch is on.
+  # It sits in its own profile, training-service, which neither a plain up nor --profile
+  # training selects; the scripts select both profiles together when BREAKER_TRAINING=on.
+  # The proxy forwards /v1/training/ to it. It never starts or stops the trainer: it talks to
+  # trainer-runner through the two spool volumes. No published port.
   training:
     image: breaker/training:${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}
     restart: unless-stopped
@@ -118,6 +134,15 @@ services:
     environment:
       BREAKER_TRAINING_SPOOL_IN: /var/lib/breaker/spool/in
       BREAKER_TRAINING_SPOOL_OUT: /var/lib/breaker/spool/out
+      BREAKER_TRAINING_HOST: ${BREAKER_TRAINING_ADDRESS:?BREAKER_TRAINING_ADDRESS is required}
+      BREAKER_TRAINING_PORT: ${BREAKER_TRAINING_PORT:?BREAKER_TRAINING_PORT is required}
+      BREAKER_TRAINING_DB: /var/lib/breaker/training/training.db
+      # Each job's samples, written for the trainer: the noexec /tmp tmpfs below.
+      BREAKER_TRAINING_WORK_DIR: /tmp/work
+      BREAKER_TRAINING_SYNC_API_URL: http://${BREAKER_SYNC_API_ADDRESS:?BREAKER_SYNC_API_ADDRESS is required}:${BREAKER_SYNC_API_INTERNAL_PORT:?BREAKER_SYNC_API_INTERNAL_PORT is required}/
+      BREAKER_TRAINING_SYNC_API_SERVICE_KEY_FILE: /run/breaker/keys/sync-api-service-key
+      # The per-account limits on the training routes stay on in a deployment.
+      BREAKER_TRAINING_RATE_LIMITS: "on"
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -137,9 +162,80 @@ services:
       # HOME is this directory (the image sets it), and the service's state lives here. It is a
       # named volume, not a tmpfs, so the state survives a restart.
       - breaker_training_data:/var/lib/breaker/training
+      # The same shared key file sync-api and whisper-server read, read-only.
+      - ${BREAKER_SYNC_API_SERVICE_KEY_HOST:?BREAKER_SYNC_API_SERVICE_KEY_HOST is required}:/run/breaker/keys/sync-api-service-key:ro
+    # curl is in the image; it writes nothing, so the probe works on the read-only root.
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - -fsS
+        - http://${BREAKER_TRAINING_ADDRESS:?BREAKER_TRAINING_ADDRESS is required}:${BREAKER_TRAINING_PORT:?BREAKER_TRAINING_PORT is required}/health
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     networks:
       breaker:
         ipv4_address: ${BREAKER_TRAINING_ADDRESS:?BREAKER_TRAINING_ADDRESS is required}
+
+  # The one published port (ADR-055). Plain HTTP; TLS is the admin's choice in
+  # front of it (ADR-034). It forwards /v1/audio/transcriptions and /v1/jobs/ to
+  # whisper-server, /v1/training/ to training when the training switch is on (a
+  # fixed 503 when off), every other /v1/ path to sync-api's public port, and the
+  # rest to web-fe; /internal/ is never forwarded. Each upstream is an IP:port pair
+  # the entrypoint checks before nginx starts.
+  proxy:
+    build:
+      context: ../../..
+      dockerfile: server/modules/deploy/images/proxy/Dockerfile
+    image: breaker/proxy:${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}
+    restart: unless-stopped
+    environment:
+      BREAKER_PROXY_PORT: ${BREAKER_PROXY_PORT:?BREAKER_PROXY_PORT is required}
+      BREAKER_PROXY_SYNC_API_UPSTREAM: ${BREAKER_SYNC_API_ADDRESS:?BREAKER_SYNC_API_ADDRESS is required}:${BREAKER_SYNC_API_PORT:?BREAKER_SYNC_API_PORT is required}
+      BREAKER_PROXY_WHISPER_UPSTREAM: ${BREAKER_WHISPER_ADDRESS:?BREAKER_WHISPER_ADDRESS is required}:${BREAKER_WHISPER_PORT:?BREAKER_WHISPER_PORT is required}
+      BREAKER_PROXY_WEB_FE_UPSTREAM: ${BREAKER_WEB_FE_ADDRESS:?BREAKER_WEB_FE_ADDRESS is required}:${BREAKER_WEB_FE_PORT:?BREAKER_WEB_FE_PORT is required}
+      # The stack's one training switch, read by the proxy too: exactly on forwards /v1/training/ to
+      # training's own address and port below; off (the default when the env file has no line) answers
+      # a fixed 503 and connects to nothing. The second defaulted variable this file admits.
+      BREAKER_PROXY_TRAINING: ${BREAKER_TRAINING:-off}
+      BREAKER_PROXY_TRAINING_UPSTREAM: ${BREAKER_TRAINING_ADDRESS:?BREAKER_TRAINING_ADDRESS is required}:${BREAKER_TRAINING_PORT:?BREAKER_TRAINING_PORT is required}
+    depends_on:
+      - sync-api
+      - whisper-server
+      - web-fe
+    ports:
+      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:${BREAKER_PROXY_PORT:?BREAKER_PROXY_PORT is required}:${BREAKER_PROXY_PORT:?BREAKER_PROXY_PORT is required}
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - -fsS
+        - http://${BREAKER_PROXY_ADDRESS:?BREAKER_PROXY_ADDRESS is required}:${BREAKER_PROXY_PORT:?BREAKER_PROXY_PORT is required}/health
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # The root filesystem is read-only. The proxy writes only under /var/lib/nginx: the entrypoint's
+    # rendered config, nginx's pid file and the temp folders nginx makes there at start. That is a
+    # tmpfs owned by the image's user (uid 10001); the flags are written out because they are
+    # security properties.
+    read_only: true
+    tmpfs:
+      - /var/lib/nginx:size=64m,rw,nosuid,nodev,noexec,uid=10001,gid=10001,mode=0700
+    # Memory plus swap equal to memory: an overrun is a clean out-of-memory kill. Provisional values,
+    # to be replaced by the measured peak.
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 128
+    networks:
+      breaker:
+        ipv4_address: ${BREAKER_PROXY_ADDRESS:?BREAKER_PROXY_ADDRESS is required}
 
   # The trainer, in its own container: no network, no capability, a read-only root
   # filesystem, no database. It reads job folders from the input spool (read-only)

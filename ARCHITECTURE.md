@@ -267,6 +267,7 @@ admins.
                               │  VPN (plain HTTP on Local Server; TLS only if an admin adds a reverse proxy - ADR-034)
                               ▼
 ┌─────────────────────────────── Local Server ──────────────────────────────────┐
+│  proxy ── the one published port: routes each path to a service (ADR-055)     │
 │  whisper-server ── /v1/audio/transcriptions                                   │
 │  sync-api ── /v1/sync (push/pull transcriptions) + /v1/auth (users, tokens)   │
 │  web-fe ── Debian container: website (view/search/copy) + APK hosting         │

@@ -87,6 +87,14 @@ STUB_DOCKER = r"""#!/bin/sh
 printf 'docker %s\n' "$*" >> "$STUB_LOG"
 printf 'docker-env BREAKER_IMAGE_TAG=%s\n' "${BREAKER_IMAGE_TAG:+set}" >> "$STUB_LOG"
 case "$*" in
+    "build "*)
+        # docker build: the training and trainer-runner images (deploy_training_images).
+        # STUB_TRAINING_BUILD_FAIL names an image whose build fails.
+        if [ -n "${STUB_TRAINING_BUILD_FAIL:-}" ]; then
+            case "$*" in *"$STUB_TRAINING_BUILD_FAIL"*) exit 1 ;; esac
+        fi
+        exit 0
+        ;;
     "compose version")
         # `${VAR-default}` (no colon) keeps an EXPLICITLY EMPTY value: with
         # `:-` an empty STUB_COMPOSE_VERSION would silently become the
@@ -212,7 +220,8 @@ exit "${STUB_GRADLEW_RC:-0}"
 
 # The core utilities the real sibling scripts and the stubs need on PATH.
 CORE_TOOLS = ("sh", "dirname", "sed", "awk", "sort", "grep", "tail", "cat",
-              "basename", "cut", "tr", "date", "pwd", "chmod", "cp", "mkdir")
+              "basename", "cut", "tr", "date", "pwd", "chmod", "cp", "mkdir",
+              "mv", "rm")
 
 
 def env_example_names():
@@ -228,16 +237,19 @@ def env_example_names():
 
 BASE_VALUES = {
     "BREAKER_IMAGE_TAG": "",
+    # spec: changed: the training switch keeps the example's own value, off (a placeholder is neither on nor off)
+    "BREAKER_TRAINING": "off",
     "BREAKER_BIND_ADDR": "10.8.0.5",
     "BREAKER_NETWORK_SUBNET": "10.20.30.0/24",
     "BREAKER_SYNC_API_ADDRESS": "10.20.30.11",
     "BREAKER_WHISPER_ADDRESS": "10.20.30.12",
     "BREAKER_WEB_FE_ADDRESS": "10.20.30.13",
-    "BREAKER_TRAINING_ADDRESS": "10.20.30.14",
+    "BREAKER_PROXY_ADDRESS": "10.20.30.15",
     "BREAKER_SYNC_API_PORT": "8081",
     "BREAKER_SYNC_API_INTERNAL_PORT": "8082",
     "BREAKER_WHISPER_PORT": "8083",
     "BREAKER_WEB_FE_PORT": "8084",
+    "BREAKER_PROXY_PORT": "8080",
     "BREAKER_WHISPER_FORWARDER_URL": FORWARDER_URL,
     "BREAKER_WHISPER_SYNC_API_SERVICE_KEY": KEY,
 }
@@ -267,9 +279,7 @@ class RollbackTest(unittest.TestCase):
         shutil.copyfile(COMPOSE, str(self.bin / "default-compose.yml"))
         shutil.copyfile(ENV_EXAMPLE, str(self.bin / "default-env-example"))
         self._write(self.bin / "default-listeners",
-                    "LISTEN 0 128 10.8.0.5:8081 *:*\n"
-                    "LISTEN 0 128 10.8.0.5:8083 *:*\n"
-                    "LISTEN 0 128 10.8.0.5:8084 *:*\n")
+                    "LISTEN 0 128 10.8.0.5:8080 *:*\n")
         # The daemon's `docker volume ls --format '{{.Name}}'` answer (both
         # volumes exist) and the NAME SPACE MOUNT table for `volume inspect`.
         # The mountpoints are per-test temp dirs holding two REAL SQLite
@@ -430,24 +440,24 @@ class RollbackTest(unittest.TestCase):
         r = self.run_ok()
         self.assertEqual(r.returncode, 0, r.stderr)
         log = self.log_text()
-        for url in ("http://10.8.0.5:8081/health",
-                    "http://10.8.0.5:8083/health",
-                    "http://10.8.0.5:8084/health"):
+        for url in ("http://10.8.0.5:8080/health",
+                    "http://10.8.0.5:8080/health/sync-api",
+                    "http://10.8.0.5:8080/health/whisper-server",
+                    "http://10.8.0.5:8080/health/web-fe"):
             self.assertIn(url, log)
         self.assertIn("docker-env BREAKER_IMAGE_TAG=set", log)
 
     def test_an_ipv6_private_bind_is_bracketed_in_the_health_urls(self):
         listeners = self.tmp / "listeners-ipv6"
         listeners.write_text(
-            "LISTEN 0 128 [fd00::5]:8081 *:*\n"
-            "LISTEN 0 128 [fd00::5]:8083 *:*\n"
-            "LISTEN 0 128 [fd00::5]:8084 *:*\n", encoding="utf-8")
+            "LISTEN 0 128 [fd00::5]:8080 *:*\n", encoding="utf-8")
         self.write_env(overrides={"BREAKER_BIND_ADDR": "fd00::5"})
         r = self.run_ok(env_extra={"STUB_LISTENERS_FILE": str(listeners)})
         self.assertEqual(r.returncode, 0, r.stderr)
-        for url in ("http://[fd00::5]:8081/health",
-                    "http://[fd00::5]:8083/health",
-                    "http://[fd00::5]:8084/health"):
+        for url in ("http://[fd00::5]:8080/health",
+                    "http://[fd00::5]:8080/health/sync-api",
+                    "http://[fd00::5]:8080/health/whisper-server",
+                    "http://[fd00::5]:8080/health/web-fe"):
             self.assertIn(url, r.stdout)
         self.assertNotIn("http://fd00::5:", r.stdout)
 
@@ -761,9 +771,7 @@ class RollbackTest(unittest.TestCase):
         # the stack on a host where a bare `-p breaker` is not enough.
         listeners = self.tmp / "listeners-public"
         listeners.write_text(
-            "LISTEN 0 128 10.8.0.5:8081 *:*\n"
-            "LISTEN 0 128 8.8.8.8:8083 *:*\n"
-            "LISTEN 0 128 10.8.0.5:8084 *:*\n", encoding="utf-8")
+            "LISTEN 0 128 8.8.8.8:8080 *:*\n", encoding="utf-8")
         r = self.run_ok(env_extra={"STUB_LISTENERS_FILE": str(listeners)})
         self.assertEqual(r.returncode, 1, r.stderr)
         log = self.log_text()
@@ -945,9 +953,7 @@ class RollbackTest(unittest.TestCase):
     def test_a_bad_bind_after_the_swap_stops_the_stack_and_never_takes_it_down(self):
         listeners = self.tmp / "listeners-public"
         listeners.write_text(
-            "LISTEN 0 128 10.8.0.5:8081 *:*\n"
-            "LISTEN 0 128 8.8.8.8:8083 *:*\n"
-            "LISTEN 0 128 10.8.0.5:8084 *:*\n", encoding="utf-8")
+            "LISTEN 0 128 8.8.8.8:8080 *:*\n", encoding="utf-8")
         r = self.run_ok(env_extra={"STUB_LISTENERS_FILE": str(listeners)})
         self.assertEqual(r.returncode, 1, r.stderr)
         log = self.log_text()
@@ -957,7 +963,7 @@ class RollbackTest(unittest.TestCase):
             ["docker compose --env-file %s -p breaker -f %s stop"
              % (self.env_file, COMPOSE)], log)
         self.assertNotIn("down", log)
-        self.assertIn("8083", r.stderr)
+        self.assertIn("8080", r.stderr)
 
     def test_a_vpn_bind_usage_error_leaves_the_running_version_alone(self):
         # exit 2 (unreadable listener file) carries no `exposed` line, so the
@@ -1011,9 +1017,10 @@ class RollbackTest(unittest.TestCase):
         self.assertNotIn(FORWARDER_URL, out)
         # ruling 2(d): the bind address, the ports and the three health URLs
         # built from them MAY print.
-        for url in ("http://10.8.0.5:8081/health",
-                    "http://10.8.0.5:8083/health",
-                    "http://10.8.0.5:8084/health"):
+        for url in ("http://10.8.0.5:8080/health",
+                    "http://10.8.0.5:8080/health/sync-api",
+                    "http://10.8.0.5:8080/health/whisper-server",
+                    "http://10.8.0.5:8080/health/web-fe"):
             self.assertIn(url, r.stdout)
 
 
@@ -1116,6 +1123,139 @@ class RollbackTest(unittest.TestCase):
         self.assertIn("not available", r.stderr)
         self.assertNotIn("ls-remote", self.log_text())
 
+
+    # -- the training switch and the whisper key line (BREAKER_TRAINING) -----
+
+    WHISPER = "BREAKER_WHISPER_SYNC_API_SERVICE_KEY"
+
+    def _use_file_layout(self):
+        """Make the pulled release one whose whisper-server reads the key
+        FILE: its compose file and example no longer name the whisper key."""
+        for name, keep in (("default-compose.yml", lambda l: "${%s:?" % self.WHISPER not in l),
+                           ("default-env-example", lambda l: not l.startswith(self.WHISPER + "="))):
+            path = self.bin / name
+            text = "".join(line for line in path.read_text(encoding="utf-8").splitlines(True)
+                           if keep(line))
+            path.write_text(text, encoding="utf-8")
+
+    def _append_env(self, *pairs):
+        with self.env_file.open("a", encoding="utf-8") as handle:
+            for name, value in pairs:
+                handle.write("%s=%s\n" % (name, value))
+
+    def _env_text(self):
+        return self.env_file.read_text(encoding="utf-8")
+
+    # -- the training switch: compose profiles, images built here, never pulled --
+    # spec: changed: the training switch selects compose profiles in the one compose file and the scripts build the
+    # training and trainer-runner images from their own recipes (one definition, one switch); no overlay file.
+
+    TRAINING_PROFILES = "--profile training-service --profile training "
+
+    def _training_build_lines(self):
+        return [line for line in self.log_text().splitlines() if line.startswith("docker build ")]
+
+    def _up_index(self, lines):
+        ups = [i for i, line in enumerate(lines) if " up -d" in line and line.startswith("docker compose")]
+        return ups[0] if ups else None
+
+    def test_training_on_selects_both_profiles_on_every_compose_call_and_builds_both_images(self):
+        self._append_env(("BREAKER_TRAINING", "on"))
+        r = self.run_ok(use_compose=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        lines = self.log_text().splitlines()
+        compose_calls = [line for line in lines if line.startswith("docker compose --env-file")]
+        self.assertTrue(compose_calls, self.log_text())
+        for line in compose_calls:
+            self.assertIn(self.TRAINING_PROFILES, line)
+        builds = [line for line in lines if line.startswith("gradlew ")]
+        self.assertEqual(len(builds), 1, self.log_text())
+        self.assertTrue(builds[0].endswith(" :server:modules:training:installDist"), builds)
+        up = self._up_index(lines)
+        self.assertIsNotNone(up, self.log_text())
+        for image in ("training", "trainer-runner"):
+            found = [i for i, line in enumerate(lines) if line.startswith("docker build ")
+                     and "-f %s/server/modules/deploy/images/%s/Dockerfile " % (self.staging, image) in line
+                     and " -t breaker/%s:v1.0.0 " % image in line + " "
+                     and line.endswith(" %s" % self.staging)]
+            self.assertEqual(len(found), 1, (image, self.log_text()))
+            self.assertLess(found[0], up, "the image is built before compose starts")
+
+    def test_training_off_selects_no_profile_and_builds_no_training_image(self):
+        r = self.run_ok(use_compose=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("--profile", self.log_text())
+        self.assertEqual(self._training_build_lines(), [])
+        self.assertNotIn("training", " ".join(line for line in self.log_text().splitlines()
+                                              if line.startswith("gradlew ")))
+
+    def test_a_failed_training_image_build_stops_before_anything_starts(self):
+        self._append_env(("BREAKER_TRAINING", "on"))
+        r = self.run_ok(use_compose=False, env_extra={"STUB_TRAINING_BUILD_FAIL": "breaker/training:"})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("training image build failed: breaker/training", r.stderr)
+        lines = self.log_text().splitlines()
+        self.assertIsNone(self._up_index(lines), self.log_text())
+        self.assertFalse(any("pull" in line.split() for line in lines if line.startswith("docker ")),
+                         self.log_text())
+
+    def test_nothing_is_ever_pulled_and_every_start_refuses_to_pull(self):
+        self._append_env(("BREAKER_TRAINING", "on"))
+        r = self.run_ok(use_compose=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        lines = [line for line in self.log_text().splitlines() if line.startswith("docker ")]
+        self.assertFalse(any("pull" in line.split() for line in lines), self.log_text())
+        ups = [line for line in lines if line.startswith("docker compose") and " up -d" in line]
+        self.assertTrue(ups, self.log_text())
+        for line in ups:
+            self.assertIn(" up -d --pull never", line)
+        for line in self._training_build_lines():
+            self.assertIn(" --pull=false ", line)
+
+    def test_training_on_rollback_builds_the_previous_release_images_not_the_new_ones(self):
+        self._append_env(("BREAKER_TRAINING", "on"))
+        r = self.run_ok(use_compose=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        builds = self._training_build_lines()
+        self.assertEqual(len(builds), 2, self.log_text())
+        for line in builds:
+            self.assertIn(":v1.0.0 ", line)
+            self.assertNotIn(":v1.2.0 ", line)
+
+    def test_a_release_that_reads_the_key_file_removes_the_key_from_the_env_file(self):
+        self._use_file_layout()
+        r = self.run_ok(use_compose=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn(self.WHISPER + "=", self._env_text())
+        self.assertNotIn(KEY, self._env_text())
+        self.assertIn("removed from the env file", r.stdout)
+        self.assertNotIn(KEY, r.stdout + r.stderr + self.log_text())
+
+    def test_a_stale_key_line_never_blocks_a_release_that_reads_the_key_file(self):
+        self._use_file_layout()
+        self.write_env(overrides={self.WHISPER: "B" * 43})
+        r = self.run_ok(use_compose=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn(self.WHISPER + "=", self._env_text())
+
+    def test_a_release_that_reads_the_env_file_gets_an_empty_line_filled(self):
+        # Moving back to an older release (its compose file still names the
+        # whisper key) after the line was removed: it is filled from the file.
+        self.write_env(overrides={self.WHISPER: ""})
+        r = self.run_ok(use_compose=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("%s=%s\n" % (self.WHISPER, KEY), self._env_text())
+        self.assertIn("filled from the key file", r.stdout)
+        self.assertNotIn(KEY, r.stdout + r.stderr)
+
+    def test_a_differing_key_line_still_refuses_for_a_release_that_reads_it(self):
+        self.write_env(overrides={self.WHISPER: "B" * 43})
+        before = self._env_text()
+        r = self.run_ok(use_compose=False)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("does not match", r.stderr)
+        self.assertEqual(self._env_text(), before)
+        self.assertNotIn("up -d", self.log_text())
 
 if __name__ == "__main__":
     unittest.main()

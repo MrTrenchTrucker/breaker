@@ -332,6 +332,11 @@
      "evidence": "server/modules/deploy/scripts/{sign-manifest,write-manifest,build-apk,sign-apk,serve-release,install}.sh; server/modules/deploy/docker-compose.yml; server/modules/deploy/images/web-fe/nginx.conf.template; tests/unit/server/deploy/{test_sign_manifest,test_write_manifest,test_build_apk,test_sign_apk,test_serve_release,test_install_code}.py"
     },
     {
+     "item": "the one-port proxy (ADR-055): its image recipe, the compose service as the only published port, the health and bind steps through it, and their tests",
+     "status": "DONE",
+     "evidence": "server/modules/deploy/images/proxy/; server/modules/deploy/docker-compose.yml; server/modules/deploy/scripts/{deploy-common,install,update,rollback}.sh; tests/unit/server/deploy/{test_proxy_routes,test_compose,test_images,test_deploy_common}.py"
+    },
+    {
      "item": "key-generating script, auth key rotation, the app wiring that pins the manifest key, the openapi manifest schema, and a run of the release pipeline on a real build",
      "status": "NOT_STARTED",
      "evidence": "deploy card Status on main: these are not built or not verified"

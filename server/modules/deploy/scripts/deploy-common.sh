@@ -15,16 +15,37 @@
 #                                   contains a colon (IPv6) or is the wildcard
 #                                   `*`; one bracket pair already present is
 #                                   kept; anything else unchanged
-#   deploy_health_urls BIND S W WEB print three lines, one per health URL:
-#                                   http://HOST:S/health, http://HOST:W/health
-#                                   and http://HOST:WEB/health, HOST from
-#                                   deploy_url_host
+#   deploy_health_urls BIND PORT    print four lines, one per health URL, all
+#                                   through the one published port (ADR-055):
+#                                   http://HOST:PORT/health (the proxy) and
+#                                   /health/sync-api, /health/whisper-server,
+#                                   /health/web-fe; HOST from deploy_url_host
 #   deploy_env_mode_ok PATH         exit 0 iff PATH is a regular file, mode 0600
 #   deploy_compose_version_ok ANSWER exit 0 iff the compose version named by a
 #                                   `docker compose version` ANSWER has a MAJOR
 #                                   component that is numerically >= 2; 1.x,
 #                                   an empty answer and unparsable text fail
-#   deploy_preflight                check ENV_FILE, COMPOSE_FILE, STAGING_PARENT
+#   deploy_preflight                check ENV_FILE, COMPOSE_FILE, STAGING_PARENT,
+#                                   the training switch, and that ENV_FILE has
+#                                   no COMPOSE_PROFILES line
+#   deploy_training_mode            print on or off from ENV_FILE's
+#                                   BREAKER_TRAINING (no line, empty or off is
+#                                   off); 1 for any other value
+#   deploy_training_profiles        print the two training profiles, one per
+#                                   line, when training is on; nothing when off
+#   deploy_training_build_task      print the training host-build task when
+#                                   training is on; nothing otherwise
+#   deploy_training_images CONTEXT  when training is on, docker build the
+#                                   training and trainer-runner images from
+#                                   CONTEXT (the checkout) with their own
+#                                   recipes, tagged BREAKER_IMAGE_TAG; nothing
+#                                   when off; never pulls
+#   deploy_compose ARGS...          docker compose --env-file ENV_FILE -p
+#                                   breaker -f COMPOSE_FILE [--profile P]... ARGS
+#   deploy_whisper_key_line KEYHOST make ENV_FILE's whisper key line match the
+#                                   release: filled from KEYHOST when
+#                                   COMPOSE_FILE still needs it, removed when
+#                                   it reads the key file instead
 #   deploy_check_health URL...      run health-check.sh, retrying every
 #                                   HEALTH_STEP seconds (default 2) until it
 #                                   passes or HEALTH_WAIT seconds (default 60)
@@ -147,18 +168,21 @@ deploy_url_host() {
     esac
 }
 
-# deploy_health_urls BIND SYNC_PORT WHISPER_PORT WEB_PORT -> three lines, one
-# per health URL, host taken from deploy_url_host. Nothing else on stdout; a
-# usage diagnostic goes to stderr through deploy_fail.
+# deploy_health_urls BIND PROXY_PORT -> four lines, one per health URL, all
+# through the proxy, the stack's one published port (ADR-055): the proxy's own
+# /health, then each service's /health as the proxy forwards it. Host taken
+# from deploy_url_host. Nothing else on stdout; a usage diagnostic goes to
+# stderr through deploy_fail.
 deploy_health_urls() {
-    [ $# -eq 4 ] || {
-        deploy_fail "deploy_health_urls requires BIND SYNC_PORT WHISPER_PORT WEB_PORT"
+    [ $# -eq 2 ] || {
+        deploy_fail "deploy_health_urls requires BIND PROXY_PORT"
         return 2
     }
     _dhu_host=$(deploy_url_host "$1")
     printf 'http://%s:%s/health\n' "$_dhu_host" "$2"
-    printf 'http://%s:%s/health\n' "$_dhu_host" "$3"
-    printf 'http://%s:%s/health\n' "$_dhu_host" "$4"
+    printf 'http://%s:%s/health/sync-api\n' "$_dhu_host" "$2"
+    printf 'http://%s:%s/health/whisper-server\n' "$_dhu_host" "$2"
+    printf 'http://%s:%s/health/web-fe\n' "$_dhu_host" "$2"
 }
 
 # deploy_env_mode_ok PATH -> 0 iff PATH is a regular file whose mode is
@@ -195,18 +219,7 @@ deploy_required_names() {
     _drn_compose=${1:-}
     _drn_names=""
     if [ -n "$_drn_compose" ] && [ -f "$_drn_compose" ]; then
-        _drn_names=$(awk '
-            {
-                s = $0
-                while (match(s, /\$\{[A-Z][A-Z0-9_]*:\?[^}]*\}/)) {
-                    tok = substr(s, RSTART, RLENGTH)
-                    rest = substr(tok, 3)
-                    q = index(rest, ":?")
-                    if (q > 0) print substr(rest, 1, q - 1)
-                    s = substr(s, RSTART + RLENGTH)
-                }
-            }
-        ' "$_drn_compose" | sort -u)
+        _drn_names=$(deploy_interpolated_names "$_drn_compose")
     fi
     if [ -n "$_drn_compose" ]; then
         _drn_example=$(dirname "$_drn_compose")/.env.example
@@ -217,6 +230,176 @@ deploy_required_names() {
         fi
     fi
     printf '%s\n' "$_drn_names" | sort -u | grep -v '^$'
+}
+
+# deploy_interpolated_names FILE -> the ${NAME:?...} names of one compose file,
+# one per line, sorted. Prints nothing for a file with none. A whole-line
+# comment names nothing: compose never reads it.
+deploy_interpolated_names() {
+    awk '
+        /^[[:space:]]*#/ { next }
+        {
+            s = $0
+            while (match(s, /\$\{[A-Z][A-Z0-9_]*:\?[^}]*\}/)) {
+                tok = substr(s, RSTART, RLENGTH)
+                rest = substr(tok, 3)
+                q = index(rest, ":?")
+                if (q > 0) print substr(rest, 1, q - 1)
+                s = substr(s, RSTART + RLENGTH)
+            }
+        }
+    ' "$1" | sort -u
+}
+
+# deploy_training_mode -> `on` or `off` on stdout, from ENV_FILE's
+# BREAKER_TRAINING. No line, an empty value or `off` is off; `on` is on. Any
+# other value prints nothing and returns 1, so a typo never silently decides.
+deploy_training_mode() {
+    _dtm_value=$(deploy_env_value BREAKER_TRAINING)
+    case "$_dtm_value" in
+        ''|off) printf 'off\n' ;;
+        on) printf 'on\n' ;;
+        *) return 1 ;;
+    esac
+}
+
+# deploy_training_profiles -> the compose profiles the switch selects, one per
+# line: training-service (the training service) and training (the
+# trainer-runner) when on, nothing when off. The two always go together.
+# Compose profiles are the only training switch (one definition, in
+# COMPOSE_FILE); there is no second compose file. Returns 1 only for a bad
+# BREAKER_TRAINING.
+deploy_training_profiles() {
+    _dtp_mode=$(deploy_training_mode) || return 1
+    if [ "$_dtp_mode" = "on" ]; then
+        printf '%s\n' training-service training
+    fi
+    return 0
+}
+
+# deploy_training_build_task -> the Gradle task the training image COPYs (its
+# installDist tree), printed only when training is on; nothing otherwise.
+deploy_training_build_task() {
+    _dtb_mode=$(deploy_training_mode) || return 1
+    if [ "$_dtb_mode" = "on" ]; then
+        printf '%s\n' ':server:modules:training:installDist'
+    fi
+    return 0
+}
+
+# deploy_training_images CONTEXT -> when training is on, build the training
+# and trainer-runner images from CONTEXT (the checkout root, the same context
+# the compose build blocks use) with their own recipes under
+# server/modules/deploy/images, tagged with BREAKER_IMAGE_TAG. The compose file
+# gives these two services no build block, so the scripts build them here,
+# before compose starts the profiles. Never pulls: a failed build returns 1
+# and the caller stops before anything starts. Off builds nothing.
+deploy_training_images() {
+    _dti_mode=$(deploy_training_mode) || {
+        deploy_fail "BREAKER_TRAINING must be on or off"
+        return 1
+    }
+    [ "$_dti_mode" = "on" ] || return 0
+    for _dti_image in training trainer-runner; do
+        if ! docker build --no-cache --pull=false \
+                -f "$1/server/modules/deploy/images/$_dti_image/Dockerfile" \
+                -t "breaker/$_dti_image:${BREAKER_IMAGE_TAG:-}" "$1"; then
+            deploy_fail "training image build failed: breaker/$_dti_image (training is left off; nothing is pulled)"
+            return 1
+        fi
+    done
+    return 0
+}
+
+# deploy_compose ARGS... -> run docker compose on the stack: the env file, the
+# fixed project name, the one compose file and, when training is on, the two
+# training profiles. Every compose call of install, update and rollback goes
+# through here, so build, up and stop always see the same services. A
+# COMPOSE_PROFILES in the caller's environment is dropped, so the switch is the
+# only thing that selects profiles. Returns docker's code, or 1 for a bad
+# BREAKER_TRAINING.
+deploy_compose() {
+    _dc_mode=$(deploy_training_mode) || {
+        deploy_fail "BREAKER_TRAINING must be on or off"
+        return 1
+    }
+    if [ "$_dc_mode" = "on" ]; then
+        (unset COMPOSE_PROFILES; docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" --profile training-service --profile training "$@")
+    else
+        (unset COMPOSE_PROFILES; docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" "$@")
+    fi
+}
+
+# deploy_whisper_key_line KEYHOST -> make ENV_FILE's
+# BREAKER_WHISPER_SYNC_API_SERVICE_KEY line match the release in COMPOSE_FILE.
+#
+# A release whose compose file still interpolates that name (an older tag)
+# reads the key from the env file: an empty or missing line is FILLED from
+# KEYHOST, and a set value that differs from KEYHOST is refused. A release that
+# no longer names it reads the key FILE: a leftover line is REMOVED, so the
+# value no longer sits in the env file. Anything else changes nothing. This is
+# what lets update and rollback move between the two layouts in either
+# direction.
+#
+# The key is never an argument or an environment value: awk reads it from
+# KEYHOST with getline into a 0600 temp file beside ENV_FILE, which is then
+# moved over ENV_FILE. An ENV_FILE that is not 0600 is left alone (preflight
+# refuses it). One line on stdout when the file changed; never the value.
+deploy_whisper_key_line() {
+    _dwk_host=${1:-}
+    _dwk_name=BREAKER_WHISPER_SYNC_API_SERVICE_KEY
+    deploy_env_mode_ok "${ENV_FILE:-}" || return 0
+    if deploy_required_names "${COMPOSE_FILE:-}" | grep -qx "$_dwk_name"; then
+        if [ ! -f "$_dwk_host" ]; then
+            deploy_fail "BREAKER_SYNC_API_SERVICE_KEY_HOST is missing or not a regular file"
+            return 1
+        fi
+        _dwk_env=$(deploy_env_value "$_dwk_name")
+        if [ -n "$_dwk_env" ]; then
+            _dwk_disk=$(cat "$_dwk_host") || _dwk_disk=''
+            if [ "$_dwk_disk" != "$_dwk_env" ]; then
+                deploy_fail "the service key file does not match $_dwk_name"
+                return 1
+            fi
+            return 0
+        fi
+        _dwk_mode=fill
+    else
+        grep -q "^$_dwk_name=" "$ENV_FILE" || return 0
+        _dwk_mode=drop
+    fi
+    _dwk_tmp="${ENV_FILE}.tmp.$$"
+    if ! (umask 077; awk -v mode="$_dwk_mode" -v name="$_dwk_name" -v keyfile="$_dwk_host" '
+        BEGIN {
+            key = ""
+            if (mode == "fill") {
+                while ((getline line < keyfile) > 0) { key = line; break }
+                close(keyfile)
+            }
+            prefix = name "="
+        }
+        index($0, prefix) == 1 {
+            if (mode == "fill" && !done) { print prefix key; done = 1 }
+            next
+        }
+        { print }
+        END { if (mode == "fill" && !done) print prefix key }
+    ' "$ENV_FILE" > "$_dwk_tmp"); then
+        rm -f "$_dwk_tmp"
+        deploy_fail "cannot rewrite the env file"
+        return 1
+    fi
+    if ! chmod 600 "$_dwk_tmp" || ! mv "$_dwk_tmp" "$ENV_FILE"; then
+        rm -f "$_dwk_tmp"
+        deploy_fail "cannot replace the env file"
+        return 1
+    fi
+    if [ "$_dwk_mode" = "fill" ]; then
+        printf '%s\n' "deploy: $_dwk_name filled from the key file (this release reads it from the env file)"
+    else
+        printf '%s\n' "deploy: $_dwk_name removed from the env file (this release reads the key file)"
+    fi
+    return 0
 }
 
 # deploy_compose_version_ok ANSWER -> 0 iff the compose version named by a
@@ -283,6 +466,18 @@ $_dp_names
 EOF
     if [ -n "$_dp_bad" ]; then
         deploy_fail "$_dp_bad is missing or empty"
+        return 1
+    fi
+    # 3b. the training switch: on or off, and the only one. Compose would
+    #     also read a COMPOSE_PROFILES line from the env file, which would be a
+    #     second switch, so such a line is refused. The training names are in
+    #     the compose file itself, so step 3 already asked for them.
+    deploy_training_mode >/dev/null || {
+        deploy_fail "BREAKER_TRAINING must be on or off"
+        return 1
+    }
+    if grep -Eq '^[[:space:]]*(export[[:space:]]+)?COMPOSE_PROFILES[[:space:]]*=' "$ENV_FILE"; then
+        deploy_fail "COMPOSE_PROFILES must not be set in the env file (BREAKER_TRAINING is the only training switch)"
         return 1
     fi
     # 4. the required tools: only what the scripts really invoke. The sqlite3

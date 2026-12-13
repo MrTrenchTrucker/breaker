@@ -103,6 +103,7 @@ existing ADR can then change: amended in place, or superseded by a new one.
 | [ADR-050](ADR-050-two-speech-models-user-chooses.md) | Two speech models (Good and Better), the user chooses between them, and each model is pinned by our own sha256; decided, not built | accepted |
 | [ADR-051](ADR-051-per-user-phrase-training.md) | Per-user voice phrase training: the phone records, the server trains, the phone checks and installs the model; decided; phone client, contract and server container landed, phone install and training screen not built | accepted |
 | [ADR-053](ADR-053-auto-falls-back-to-the-phone-when-the-server-fails.md) | In Auto mode the phone takes over, once, with the same audio when the server attempt fails | accepted |
+| [ADR-055](ADR-055-one-published-port-path-routing-proxy.md) | One published port: a path-routing proxy in front of the stack; built, tested in the Python tier | proposed |
 | [ADR-057](ADR-057-training-service-runs-a-python-trainer.md) | The training service is Kotlin/Ktor, and a separate trainer-runner container runs the Python trainer; samples kept until the user deletes them | proposed; the service, the runner and the trainer are on main (see the ADR for the trainer's open items) |
 | [ADR-058](ADR-058-website-keeps-its-own-session.md) | The website keeps its own signed-in session, with the data key in memory only; website files signed at release and every script pinned by SRI | accepted |
 
