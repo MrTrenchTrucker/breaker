@@ -39,3 +39,15 @@ body:
       description: Cite each ADR by number and name, and say why it should change. Write "none" if it touches none.
     validations:
       required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: How you will know it is done
+      description: State the observable result that proves the change works.
+    validations:
+      required: true
+  - type: textarea
+    id: test_evidence
+    attributes:
+      label: Test evidence (optional for outside proposers)
+      description: If you have tests, name them and what they prove. Outside proposers may not have tests yet.
