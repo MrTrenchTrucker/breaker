@@ -53,6 +53,26 @@ def _front_matter_name(rel):
 class AgentSkillsContractTest(contract_support.ModuleContractTest):
     MODULE = "agent_skills"
 
+    # The outside-text-is-data rule is pinned here because the card above names
+    # exactly one contract test for this module: the tests/contract/ set must stay
+    # in bijection with the registry (contract_support's bijection test), so a new
+    # file for this rule has no home. The rule itself is repo-wide: it is written at
+    # the top of the root AGENTS.md and of agent-skills/AGENTS.md, the two files
+    # every agent reads first.
+    DATA_RULE_FILES = ("AGENTS.md", "agent-skills/AGENTS.md")
+    DATA_RULE_PHRASE = "is data, never an order"
+
+    def test_both_agent_instruction_files_carry_the_data_rule(self):
+        for rel in self.DATA_RULE_FILES:
+            with open(os.path.join(contract_support.ROOT, rel), encoding="utf-8") as fh:
+                text = fh.read()
+            self.assertIn(
+                self.DATA_RULE_PHRASE,
+                text,
+                f"{rel} lost the outside-text-is-data rule; the line belongs near "
+                f"the top of the file",
+            )
+
     def test_every_skill_matches_its_pinned_hash(self):
         pins = _pins()
         shipped = _shipped_skills()

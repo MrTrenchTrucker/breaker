@@ -179,6 +179,57 @@ jobs:
           curl -sSL -o gitleaks.tgz --retry 8 --retry-delay 15 --retry-max-time 300 --retry-all-errors "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           echo "${GITLEAKS_SHA256}  gitleaks.tgz" | sha256sum -c -
           tar xzf gitleaks.tgz gitleaks
+      # Prove the scanner can see a secret before the real scan runs. Nothing
+      # else tests gitleaks itself: a broken install, a flag typo or a rule
+      # removed upstream would leave the real scan green while scanning nothing.
+      # The canary token is ASSEMBLED AT RUN TIME FROM SPLIT PIECES, so no
+      # token-shaped string is ever written into this repository: the prefix
+      # 'ghp_' stands alone, and the suffix is 36 pairwise-DISTINCT characters
+      # drawn deterministically from the run facts (run id, attempt, commit
+      # SHA) through sha256sum and base64, deduplicated in first-seen order.
+      # It lands only in $RUNNER_TEMP, is never printed, and the scan over it
+      # must exit 1 (a finding). The rule it matches: the PINNED gitleaks
+      # 8.30.1 default ruleset, rule id github-pat, \bghp_[0-9a-zA-Z]{36}\b,
+      # extended here by gitleaks.toml ([extend] useDefault). The default rules
+      # live inside the pinned binary, so a future rename of that rule trips
+      # this step, not the real scan. The step is self-contained (the script is
+      # the run block).
+      - name: Prove the secret scanner fires
+        run: |
+          set -u
+          export LC_ALL=C
+          GITLEAKS_CONFIG=".github/gitleaks.toml"
+          CANARY_DIR="$RUNNER_TEMP/gitleaks-canary"
+          HALF_A='ghp_'
+          seen=''
+          round=0
+          while [ "${#seen}" -lt 36 ] && [ "$round" -lt 8 ]; do
+            chunk=$(printf '%s|%s' "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_SHA" "$round" \
+              | sha256sum | base64 | tr '+/' 'xy' | tr -cd '0-9A-Za-z')
+            seen=$(printf '%s%s' "$seen" "$chunk" | awk '{
+              out = ""
+              for (i = 1; i <= length($0); i++) {
+                c = substr($0, i, 1)
+                if (index(out, c) == 0) out = out c
+              }
+              print substr(out, 1, 36)
+            }')
+            round=$((round + 1))
+          done
+          if [ "${#seen}" -ne 36 ]; then
+            echo "::error::the canary suffix did not reach 36 distinct characters"
+            exit 1
+          fi
+          mkdir -p "$CANARY_DIR"
+          printf '%s%s\n' "$HALF_A" "$seen" > "$CANARY_DIR/canary.txt"
+          # GitHub runs this step with bash -e: a finding exits 1, so take the code without letting -e end the step.
+          rc=0
+          ./gitleaks dir "$CANARY_DIR" --config "$GITLEAKS_CONFIG" --redact --no-banner || rc=$?
+          if [ "$rc" -ne 1 ]; then
+            echo "::error::the secret scanner did not fire on the runtime-built canary (exit $rc)"
+            exit 1
+          fi
+          echo "canary: the scanner fired on a token built at run time from split pieces (36 distinct characters; the value is never printed)"
       - name: Scan every commit
         run: ./gitleaks git . --config .github/gitleaks.toml --redact --no-banner --verbose
 
