@@ -12,6 +12,7 @@ control is that the real file has no problem.
 
 Run: python3 -m unittest discover -s tests/unit/tools -p 'test_release_workflow.py'
 """
+import glob
 import os
 import re
 import unittest
@@ -19,6 +20,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 WORKFLOW = os.path.join(ROOT, ".github", "workflows", "release-build.yml")
+WORKFLOWS = sorted(glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yml")))
 BUILD_APK = os.path.join(ROOT, "server", "modules", "deploy", "scripts", "build-apk.sh")
 
 # The fixed glob build-apk.sh documents for the unsigned APK; the workflow uses
@@ -54,6 +56,15 @@ def read(path):
         return fh.read()
 
 
+def pin_problems(text):
+    """Every action ref must be pinned to a 40-hex commit, in any workflow."""
+    found = []
+    for line in re.findall(r"^\s*(?:-\s*)?uses:\s*(\S+)", text, re.MULTILINE):
+        if not re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", line):
+            found.append("an action is not pinned to a commit: %s" % line)
+    return found
+
+
 def problems(text):
     found = []
     if re.search(r"\bsecrets\.", text) or "secrets[" in text:
@@ -82,9 +93,7 @@ def problems(text):
         found.append("does not use build-apk.sh's unsigned APK glob")
     if not re.search(r"name: .*CHECK-ONLY", text) or "unsigned-CHECK-ONLY" not in text:
         found.append("does not mark the artifact CHECK-ONLY")
-    for line in re.findall(r"^\s*(?:-\s*)?uses:\s*(\S+)", text, re.MULTILINE):
-        if not re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", line):
-            found.append("an action is not pinned to a commit: %s" % line)
+    found.extend(pin_problems(text))
     problem = trigger_problem(text)
     if problem:
         found.append(problem)
@@ -187,6 +196,24 @@ class ReleaseWorkflowTest(unittest.TestCase):
     def test_rule_fires_on_a_missing_on_block(self):
         self.assertFires("on:\n", "in:\n", "has no on: block")
 
+
+    def test_the_workflow_list_is_not_empty_and_has_the_two_known_files(self):
+        names = [os.path.basename(path) for path in WORKFLOWS]
+        self.assertIn("checks.yml", names)
+        self.assertIn("release-build.yml", names)
+
+    def test_control_every_workflow_pins_its_actions(self):
+        for path in WORKFLOWS:
+            self.assertEqual(pin_problems(read(path)), [],
+                             "unpinned action in %s" % os.path.basename(path))
+
+    def test_rule_fires_on_an_unpinned_action_in_any_workflow(self):
+        sample = "actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a"
+        self.assertEqual(read(WORKFLOWS[0]).count(sample), 1,
+                         "the pinned setup-node ref is not in checks.yml once")
+        mutated = read(WORKFLOWS[0]).replace(sample, "actions/setup-node@v4", 1)
+        self.assertIn("an action is not pinned to a commit: actions/setup-node@v4",
+                      pin_problems(mutated))
 
 CHECKLIST = os.path.join(ROOT, "docs", "10-release-checklist.md")
 

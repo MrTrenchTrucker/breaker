@@ -19,7 +19,7 @@ GITLEAKS_REL = '.github/gitleaks.toml'
 WORKFLOW_REL = '.github/workflows/checks.yml'
 
 # A1: every one of these is a whole line of .gitignore.
-GITIGNORE_NAMES = ['.env', '*.pem', '*.key', '*.crt', '*.p12', '*.jks', '*.keystore', 'secrets/']
+GITIGNORE_NAMES = ['.env', '*.pem', '*.key', '*.crt', '*.p12', '*.jks', '*.keystore', 'secrets/', 'keystore.properties', '*.mobileprovision', '.env.*']
 
 # Guard (a): secret-looking tracked basenames. `.env.example` IS allowed.
 SECRET_EXTENSIONS = ('.pem', '.key', '.p12', '.jks', '.keystore')

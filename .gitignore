@@ -33,6 +33,10 @@ models/
 *.keystore
 secrets/
 .env
+keystore.properties
+*.mobileprovision
+.env.*
+!server/modules/deploy/.env.example
 
 # Local state
 *.db
