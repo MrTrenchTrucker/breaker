@@ -51,18 +51,21 @@ class AccountKeyWrapTest : CryptoServiceTestFixture() {
     private fun openBox(blob: ByteArray, key: ByteArray): ByteArray =
         opener.unwrapBoxPrivateKey(WrappedBoxPrivateKey(blob), DataEncryptionKey(key)).copyBytes()
 
-    private fun openPrev(blob: ByteArray, key: ByteArray): ByteArray =
-        opener.unwrapPreviousDek(WrappedPreviousDek(blob), DataEncryptionKey(key)).bytes
+    private fun openPrev(blob: ByteArray, key: ByteArray, version: Int): ByteArray =
+        opener.unwrapPreviousDek(WrappedPreviousDek(blob), DataEncryptionKey(key), version).bytes
 
     /** The wrapped data key opens through [CryptoServiceImpl], the existing service for that form. */
     private fun openDek(blob: ByteArray, key: ByteArray): ByteArray =
         CryptoServiceImpl().unwrapDek(wrapped(blob), KeyEncryptionKey(key)).bytes
 
     private fun openBy(name: String, blob: ByteArray, key: ByteArray): ByteArray =
-        when (name) {
-            dekName -> openDek(blob, key)
-            boxName -> openBox(blob, key)
-            prevName -> openPrev(blob, key)
+        when {
+            name == dekName -> openDek(blob, key)
+            name == boxName -> openBox(blob, key)
+            name.startsWith(prevName) -> {
+                val v = CryptoVectorData.wrap.single { it.name == name }
+                openPrev(blob, key, v.keyVersion)
+            }
             else -> throw IllegalArgumentException("unknown wrap vector")
         }
 
@@ -71,11 +74,15 @@ class AccountKeyWrapTest : CryptoServiceTestFixture() {
         name: String,
         plain: ByteArray,
         key: ByteArray,
+        version: Int,
     ): ByteArray =
-        when (name) {
-            dekName -> service.wrapDek(DataEncryptionKey(plain), KeyEncryptionKey(key), saltBytes).bytes
-            boxName -> service.wrapBoxPrivateKey(BoxPrivateKey(plain), DataEncryptionKey(key)).bytes
-            prevName -> service.wrapPreviousDek(DataEncryptionKey(plain), DataEncryptionKey(key)).bytes
+        when {
+            name == dekName -> service.wrapDek(DataEncryptionKey(plain), KeyEncryptionKey(key), saltBytes).bytes
+            name == boxName -> service.wrapBoxPrivateKey(BoxPrivateKey(plain), DataEncryptionKey(key)).bytes
+            name.startsWith(prevName) -> {
+                val v = CryptoVectorData.wrap.single { it.name == name }
+                service.wrapPreviousDek(DataEncryptionKey(plain), DataEncryptionKey(key), v.keyVersion).bytes
+            }
             else -> throw IllegalArgumentException("unknown wrap vector")
         }
 
@@ -85,8 +92,10 @@ class AccountKeyWrapTest : CryptoServiceTestFixture() {
         val key = hex(r.wrapperKeyHex)
         when (r.name) {
             "box-blob-with-empty-aad", "prev-dek-blob-with-empty-aad" -> openDek(blob, key)
-            "box-blob-with-prev-dek-aad" -> openPrev(blob, key)
+            "box-blob-with-prev-dek-aad" -> openPrev(blob, key, 3)
             "prev-dek-blob-with-box-aad" -> openBox(blob, key)
+            "prev-dek-blob-under-version-2" -> openPrev(blob, key, 2)
+            "prev-dek-blob-under-version-4" -> openPrev(blob, key, 4)
             "box-blob-with-other-purpose" -> {
                 val plain = hex(wrapNamed(boxName).plainHex)
                 openBox(sealKey(plain, key, hex(r.aadHex), blob.copyOfRange(0, GCM_NONCE_BYTES)), key)
@@ -106,7 +115,7 @@ class AccountKeyWrapTest : CryptoServiceTestFixture() {
     fun `each wrap vector is made byte for byte from its nonce, plain key and wrapper key`() {
         for (v in CryptoVectorData.wrap) {
             val nonces = CountingNonces(hex(v.nonceHex))
-            val made = wrapBy(accountService(nonces), v.name, hex(v.plainHex), hex(v.wrapperKeyHex))
+            val made = wrapBy(accountService(nonces), v.name, hex(v.plainHex), hex(v.wrapperKeyHex), v.keyVersion)
             assertArrayEquals("crypto vector ${v.name}: wrapped bytes", hex(v.wrappedHex), made)
             assertEquals("crypto vector ${v.name}: nonces asked", 1, nonces.calls)
         }
@@ -131,6 +140,8 @@ class AccountKeyWrapTest : CryptoServiceTestFixture() {
             "box-blob-with-other-purpose",
             "prev-dek-blob-with-empty-aad",
             "prev-dek-blob-with-box-aad",
+            "prev-dek-blob-under-version-2",
+            "prev-dek-blob-under-version-4",
         )
         assertEquals("crypto: the set of wrap refusal vectors changed", expected, names)
         for (r in CryptoVectorData.wrapRefusals) {
@@ -143,17 +154,17 @@ class AccountKeyWrapTest : CryptoServiceTestFixture() {
     fun `the previous key blob is refused in the box slot and the box blob in the previous slot`() {
         val maker = accountService(CountingUpNonces(0x30))
         val boxBlob = maker.wrapBoxPrivateKey(BoxPrivateKey(patterned(0x10, 32)), dek).bytes
-        val prevBlob = maker.wrapPreviousDek(DataEncryptionKey(patterned(0x20, 32)), dek).bytes
+        val prevBlob = maker.wrapPreviousDek(DataEncryptionKey(patterned(0x20, 32)), dek, 1).bytes
 
         val boxOpened = openBox(boxBlob, dekBytes)
-        val prevOpened = openPrev(prevBlob, dekBytes)
+        val prevOpened = openPrev(prevBlob, dekBytes, 1)
         assertArrayEquals("crypto: control, box blob in its own slot", patterned(0x10, 32), boxOpened)
         assertArrayEquals("crypto: control, previous blob in its own slot", patterned(0x20, 32), prevOpened)
         refusedExactly("crypto: the previous key blob was accepted in the box slot") {
             openBox(prevBlob, dekBytes)
         }
         refusedExactly("crypto: the box blob was accepted in the previous slot") {
-            openPrev(boxBlob, dekBytes)
+            openPrev(boxBlob, dekBytes, 3)
         }
     }
 
@@ -170,7 +181,7 @@ class AccountKeyWrapTest : CryptoServiceTestFixture() {
                     openBox(bytes, key)
                 }
                 refusedExactly("crypto vector ${v.name}: $label bytes in the previous slot") {
-                    openPrev(bytes, key)
+                    openPrev(bytes, key, v.keyVersion)
                 }
             }
         }
@@ -210,7 +221,7 @@ class AccountKeyWrapTest : CryptoServiceTestFixture() {
         val opened = openDek(blob, key)
         assertArrayEquals("crypto: control, the blob opens as a data key", hex(v.plainHex), opened)
         refusedExactly("crypto vector ${v.name}: accepted in the box slot") { openBox(blob, key) }
-        refusedExactly("crypto vector ${v.name}: accepted in the previous slot") { openPrev(blob, key) }
+        refusedExactly("crypto vector ${v.name}: accepted in the previous slot") { openPrev(blob, key, 3) }
     }
 
     /** A failure means the salt is not checked, or the result shares the caller's array. */
@@ -232,10 +243,12 @@ class AccountKeyWrapTest : CryptoServiceTestFixture() {
     @Test
     fun `the associated data constants equal the aad of the shared vectors`() {
         val box = aadBytes(BOX_PRIVATE_KEY_AAD_TEXT)
-        val prev = aadBytes(PREVIOUS_DEK_AAD_TEXT)
         assertArrayEquals("crypto vector $boxName: aad", hex(wrapNamed(boxName).aadHex), box)
-        assertArrayEquals("crypto vector $prevName: aad", hex(wrapNamed(prevName).aadHex), prev)
-        assertFalse("crypto: the two purpose strings are equal", box.contentEquals(prev))
+        for (v in CryptoVectorData.wrap.filter { it.name.startsWith(prevName) }) {
+            val expected = previousDekVersionedAad(v.keyVersion)
+            assertArrayEquals("crypto vector ${v.name}: aad", hex(v.aadHex), expected)
+        }
+        assertFalse("crypto: the two purpose strings are equal", box.contentEquals(previousDekVersionedAad(3)))
     }
 
     /** A failure means a returned key object or a refusal message prints key bytes. */
@@ -255,9 +268,9 @@ class AccountKeyWrapTest : CryptoServiceTestFixture() {
             boxKey,
             maker.wrapDek(dekPlain, kek, saltBytes),
             maker.wrapBoxPrivateKey(BoxPrivateKey(hex(boxV.plainHex)), boxKey),
-            maker.wrapPreviousDek(DataEncryptionKey(hex(prevV.plainHex)), prevKey),
+            maker.wrapPreviousDek(DataEncryptionKey(hex(prevV.plainHex)), prevKey, prevV.keyVersion),
             opener.unwrapBoxPrivateKey(WrappedBoxPrivateKey(hex(boxV.wrappedHex)), boxKey),
-            opener.unwrapPreviousDek(WrappedPreviousDek(hex(prevV.wrappedHex)), prevKey),
+            opener.unwrapPreviousDek(WrappedPreviousDek(hex(prevV.wrappedHex)), prevKey, prevV.keyVersion),
         )
 
         val everyHex = CryptoVectorData.wrap.flatMap { listOf(it.plainHex, it.wrapperKeyHex, it.wrappedHex) }

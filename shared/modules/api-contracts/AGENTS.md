@@ -306,7 +306,8 @@ OpenAPI spec (openapi.yaml); Kotlin request and response types
   wrapped data key, X25519, sealed boxes), made by independent oracles, proved by the phone
   (`CryptoVectorFileTest`, with the Kotlin literal copy `CryptoVectorData.kt` in
   `android/modules/crypto`) and by `tests/unit/shared/api-contracts/test_crypto_vectors.py`;
-  the website's tests read the same file.
+  the website's tests read the same file. The `wrap` section includes `previous-dek-under-new-dek-*`
+  rows whose `aad_hex` is `breaker-prev-dek-v2` + 0x0A + slot version (ASCII digits) per ADR-006.
 - Sealed body vectors: `examples/sealed_body_vectors.json` holds the bodies for
   `SyncBodyCodec.decodeStrictServerBody`, which accepts only an R1 body with the six keys in the
   exact order v, text, source, model, duration_ms, created_at, v 1 and source exactly server

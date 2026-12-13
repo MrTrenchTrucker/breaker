@@ -356,11 +356,17 @@ Still decided, not built: sealing a package (the website page does that, and the
 
 Update 2026-11-11: two associated-data strings are fixed for the wrapped keys. The box private key is
 wrapped under the data key with the associated data `breaker-box-privkey-v1`, and the previous data key
-(`prev_wrapped_dek`) is wrapped under the new data key with `breaker-prev-dek-v1`; each is the ASCII bytes
-of the text. Each wrap is 60 raw bytes (nonce 12, ciphertext 32, tag 16), AES-256-GCM, with the nonce from
-a CSPRNG only. The data key wrapped under the key-encryption key keeps the empty associated data stated
-above. Both blobs sit under the same key and have the same size, so without the two strings a blob in the
-wrong slot would open without error. The strings are in the shared vector table as `aad_hex`.
+(`prev_wrapped_dek`) is wrapped under the new data key with the label `breaker-prev-dek-v2`, a newline
+byte (0x0A) and the version of the previous key as ASCII decimal digits (the slot version: the new key
+version minus one). Each is the ASCII bytes of the text. Each wrap is 60 raw bytes (nonce 12, ciphertext
+32, tag 16), AES-256-GCM, with the nonce from a CSPRNG only. The data key wrapped under the
+key-encryption key keeps the empty associated data stated above. Both blobs sit under the same key and
+have the same size, so without the two strings a blob in the wrong slot would open without error; the
+version digits do the same for a previous-key blob made for another key version. The strings are in the
+shared vector table as `aad_hex`. This relies on the server raising the key version by exactly one at a
+password change (`PasswordChangeStore.kt:122`); if that rule is ever relaxed, the binding must be
+revisited. A previous-key blob made under the old fixed label `breaker-prev-dek-v1` is refused, with no
+fallback opener.
 The unsealing of agent-token results (P5) now reads the sealed plaintext with one strict R1 reader of the
 shared contract, so the crypto module has a module edge to the shared api-contracts module (an interface
 change, authorized on 2026-11-11). The reader checks the key order and refuses any source but server before

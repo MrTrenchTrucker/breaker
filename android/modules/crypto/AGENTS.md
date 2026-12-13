@@ -205,8 +205,7 @@ The port changed once, in the sign-in slice
 - The account's wrapped keys have three forms, each 60 raw bytes under AES-256-GCM: the data key
   under the key-encryption key with empty associated data, the box private key under the data key
   with `breaker-box-privkey-v1`, and the previous data key under the new data key with
-  `breaker-prev-dek-v1`. The two purpose strings are in `KeyWrap.kt` and equal the `aad_hex` of
-  the shared vectors.
+  `breaker-prev-dek-v2` + newline + slot version (KeyWrap.kt:previousDekVersionedAad). The purpose strings match the shared vectors.
 - Ciphertext at rest; server cannot decrypt without the password (F24, T17) —
   this is not a claim that the password cannot be guessed offline (T25).
 - Built in the app: a logout, or a failed store, wipes the stored DEK and box private key through the app's session vault that also clears the keys, so a signed-out phone keeps no account keys at rest. A password login saves its session and also stores the account keys at rest, and does not remove keys a website sign-in stored; only a clear does. Built: a re-login by password unwraps the keys again and stores them.

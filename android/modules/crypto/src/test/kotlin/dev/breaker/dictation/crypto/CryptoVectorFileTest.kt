@@ -115,9 +115,12 @@ class CryptoVectorFileTest : CryptoServiceTestFixture() {
     @Test
     fun `the associated data of each wrap vector is its purpose string`() {
         val box = String(hex(wrapNamed("box-private-key-under-dek").aadHex), Charsets.US_ASCII)
-        val prev = String(hex(wrapNamed("previous-dek-under-new-dek").aadHex), Charsets.US_ASCII)
         assertEquals("crypto vector box-private-key-under-dek: aad", "breaker-box-privkey-v1", box)
-        assertEquals("crypto vector previous-dek-under-new-dek: aad", "breaker-prev-dek-v1", prev)
+        for (v in CryptoVectorData.wrap.filter { it.name.startsWith("previous-dek-under-new-dek") }) {
+            val expected = "breaker-prev-dek-v2\u000a${v.keyVersion}"
+            val actual = String(hex(v.aadHex), Charsets.US_ASCII)
+            assertEquals("crypto vector ${v.name}: aad", expected, actual)
+        }
         assertEquals("crypto vector dek-under-kek: aad", "", wrapNamed("dek-under-kek").aadHex)
     }
 

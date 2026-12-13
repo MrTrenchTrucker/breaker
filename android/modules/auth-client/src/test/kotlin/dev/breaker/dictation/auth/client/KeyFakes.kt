@@ -159,33 +159,42 @@ class FakeAccountKeys(private val log: MutableList<String>) : AccountKeyService 
 override fun wrapPreviousDek(
         previousDek: DataEncryptionKey,
         newDek: DataEncryptionKey,
+        version: Int,
     ): WrappedPreviousDek {
         enter("wrapPreviousDek")
         // The real wrap is AES-256-GCM, 60 bytes, over the previous data key with the new data key
-        // and the previous-DEK AAD (crypto/KeyWrap.kt:18). The wrapper is internal to the crypto
-        // module, so the fake carries the same three facts in the plain: an AAD tag, the new key
-        // and the previous key. Enough to tell a well-formed blob from a foreign one, and to tell
-        // a blob wrapped under another key from this one.
-        val blob = ByteArray(AAD_TAG_BYTES + 32 + 32)
+        // and the versioned AAD (crypto/KeyWrap.kt: PREVIOUS_DEK_VERSIONED_AAD_LABEL + 0x0A + version).
+        // The wrapper is internal to the crypto module, so the fake carries the same three facts
+        // in the plain: an AAD tag, the new key, the previous key, AND the version.
+        val blob = ByteArray(AAD_TAG_BYTES + 32 + 32 + 4)
         blob[AAD_TAG_OFFSET] = PREVIOUS_AAD_TAG
         System.arraycopy(newDek.bytes, 0, blob, 4, 32)
         System.arraycopy(previousDek.bytes, 0, blob, 36, 32)
+        // Write version as 4-byte big-endian integer at the end
+        blob[68] = (version shr 24).toByte()
+        blob[69] = (version shr 16).toByte()
+        blob[70] = (version shr 8).toByte()
+        blob[71] = version.toByte()
         return WrappedPreviousDek(blob)
     }
 
     override fun unwrapPreviousDek(
         wrapped: WrappedPreviousDek,
         newDek: DataEncryptionKey,
+        version: Int,
     ): DataEncryptionKey {
         enter("unwrapPreviousDek")
         val blob = wrapped.bytes
-        if (blob.size != AAD_TAG_BYTES + 32 + 32 || blob[AAD_TAG_OFFSET] != PREVIOUS_AAD_TAG) {
+        if (blob.size != AAD_TAG_BYTES + 32 + 32 + 4 || blob[AAD_TAG_OFFSET] != PREVIOUS_AAD_TAG) {
             throw CryptoRefused()
         }
         val newKey = ByteArray(32)
         System.arraycopy(blob, 4, newKey, 0, 32)
         if (!newKey.contentEquals(newDek.bytes)) throw CryptoRefused()
         newKey.fill(0)
+        // Verify version matches
+        val v = (blob[68].toInt() shl 24) or ((blob[69].toInt() and 0xFF) shl 16) or ((blob[70].toInt() and 0xFF) shl 8) or (blob[71].toInt() and 0xFF)
+        if (v != version) throw CryptoRefused()
         val opened = ByteArray(32)
         System.arraycopy(blob, 36, opened, 0, 32)
         try {
