@@ -1376,10 +1376,12 @@ dev.breaker.dictation.wiring.SpokenSendRoutingTest
 dev.breaker.dictation.wiring.StampingServerEngineTest
 dev.breaker.dictation.wiring.SwapsTest
 dev.breaker.dictation.wiring.SyncAllowedTest
+dev.breaker.dictation.wiring.SyncAttentionTest
 dev.breaker.dictation.wiring.SyncHttpUploaderDeleteTest
 dev.breaker.dictation.wiring.SyncHttpUploaderRetryAfterTest
 dev.breaker.dictation.wiring.SyncHttpUploaderTest
 dev.breaker.dictation.wiring.SyncWorkerBackoffTest
+dev.breaker.dictation.wiring.SyncWorkerParkedSignalTest
 dev.breaker.dictation.wiring.SyncWorkerRetryAfterStepsTest
 dev.breaker.dictation.wiring.SyncWorkerRetryAfterTest
 dev.breaker.dictation.wiring.SyncWorkerTest

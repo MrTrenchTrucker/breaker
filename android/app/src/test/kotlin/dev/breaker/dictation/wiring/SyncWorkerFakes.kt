@@ -151,7 +151,8 @@ internal fun makeWorker(
     scheduler: FakeSyncScheduler = FakeSyncScheduler(),
     background: SyncFakeBackground = SyncFakeBackground(),
     pendingCount: () -> Int = { 0 },
-): SyncWorker = SyncWorker(service, background, scheduler, gate, pendingCount)
+    onParked: (Int) -> Unit = {},
+): SyncWorker = SyncWorker(service, background, scheduler, gate, pendingCount, onParked)
 
 /**
  * Wait for call [n] to enter pushPending, release it, wait for it to return and for the
