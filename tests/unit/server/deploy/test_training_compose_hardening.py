@@ -20,7 +20,8 @@ if HERE not in sys.path:
 
 from test_trainer_runner_compose import RUNNER, TRAINING, _services, _spec, load_compose  # noqa: E402
 
-DEFAULT_SERVICES = ('sync-api', 'whisper-server', 'web-fe')
+# spec: changed: the proxy joins the default services (ADR-055); it carries no profile
+DEFAULT_SERVICES = ('sync-api', 'whisper-server', 'web-fe', 'proxy')
 RUNNER_MEM_LIMIT = '${TRAINER_RUNNER_MEM_LIMIT:-1600m}'
 TRAINING_PROFILE = 'training-service'
 TRAINING_DATA_MOUNT = 'breaker_training_data:/var/lib/breaker/training'
@@ -88,7 +89,7 @@ class TrainingServiceProfileAndHardening(unittest.TestCase):
     def test_the_trainer_runner_stays_behind_the_training_profile(self):  # ARM: runner-profile
         self.assertEqual(['training'], self.runner.get('profiles'))
 
-    def test_every_service_outside_the_default_three_names_a_profile(self):  # ARM: profile-key
+    def test_every_service_outside_the_default_four_names_a_profile(self):  # ARM: profile-key
         for name in _services(self.doc):
             if name in DEFAULT_SERVICES:
                 continue
@@ -146,3 +147,51 @@ class TrainingServiceProfileAndHardening(unittest.TestCase):
 
     def test_the_training_data_volume_is_declared_at_the_top_level(self):  # ARM: data-declare
         self.assertIn('breaker_training_data', self.doc.get('volumes') or {})
+
+
+# spec: one definition, one switch: the training and trainer-runner services are defined in the one compose file and
+# switched by its profiles; no second compose file may define either (take-over ruling A, ADR-055).
+REPO_ROOT = os.path.normpath(os.path.join(HERE, '..', '..', '..', '..'))
+THE_COMPOSE_FILE = os.path.join('server', 'modules', 'deploy', 'docker-compose.yml')
+SKIPPED_DIRS = ('.git', '.gradle', 'build', 'node_modules')
+
+
+def _yaml_files(root):
+    for folder, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in SKIPPED_DIRS]
+        for name in files:
+            if name.endswith(('.yml', '.yaml')):
+                yield os.path.join(folder, name)
+
+
+def _defines_a_training_service(path):
+    """True if the file has a top-level services: mapping holding a training or trainer-runner key,
+    read as text so a file the YAML subset could not parse is still caught."""
+    in_services = False
+    with open(path, encoding='utf-8', errors='replace') as handle:
+        for line in handle:
+            if not line.strip() or line.lstrip().startswith('#'):
+                continue
+            if not line[0].isspace():
+                in_services = line.rstrip() == 'services:'
+                continue
+            if in_services:
+                key = line.strip().split(':', 1)[0].strip('\'"')
+                indent = len(line) - len(line.lstrip(' '))
+                if indent == 2 and key in (TRAINING, RUNNER):
+                    return True
+    return False
+
+
+class OneTrainingDefinition(unittest.TestCase):
+    """Only docker-compose.yml defines training and trainer-runner; there is no overlay file."""
+
+    def test_no_other_compose_file_defines_a_training_service(self):  # ARM: stub-overlay
+        root = os.environ.get('TRAINING_DEFINITION_ROOT', REPO_ROOT)
+        others = sorted(os.path.relpath(path, root) for path in _yaml_files(root)
+                        if os.path.relpath(path, root) != THE_COMPOSE_FILE
+                        and _defines_a_training_service(path))
+        self.assertEqual([], others)
+
+    def test_the_compose_file_itself_defines_both(self):  # ARM: stub-overlay (the detector is live)
+        self.assertTrue(_defines_a_training_service(os.path.join(REPO_ROOT, THE_COMPOSE_FILE)))

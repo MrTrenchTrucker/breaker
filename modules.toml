@@ -269,7 +269,7 @@ card = "server/modules/training/AGENTS.md"
 
 [module.server_deploy]
 path = "server/modules/deploy"
-owns = "Git-pull deploy, docker-compose, APK signing, VPN bind, volumes, NOTICE. No certificate handling in Breaker; TLS is the admin's choice through any reverse proxy (ADR-034)."
+owns = "Git-pull deploy, docker-compose, the one-port proxy (ADR-055), APK signing, VPN bind, volumes, NOTICE. No certificate handling in Breaker; TLS is the admin's choice through any reverse proxy (ADR-034)."
 does_not_own = "Application logic of other server modules; TLS and certificates (the admin's reverse proxy, ADR-034)."
 depends_on = ["server"]
 public = "Thirteen command-line scripts under scripts/: health-check.sh, release-tags.sh, backup-data.py, vpn-bind.sh, git-pull.sh, install.sh, update.sh, rollback.sh, sign-manifest.sh, write-manifest.sh, build-apk.sh, sign-apk.sh and serve-release.sh, with the shared deploy-common.sh helpers. DeployScripts is the name of the whole set."

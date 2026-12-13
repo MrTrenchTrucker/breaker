@@ -5,13 +5,17 @@ with tools/yaml_subset.py, so it stays inside that reader's subset: whole-line
 comments only, no document marker, no multi-line scalars, no anchors. Each guard
 below has a control test that mutates the REAL file with one edit, checks the
 text really changed, and requires the guard's own message. The guards cover:
-the fixed project name, exactly the five services, the build blocks and image
-lines, the restart policy, the profile gate, the required-variable form, one
+the fixed project name, exactly the six services, the build blocks and image
+lines, the restart policy, the profile gate (training and trainer-runner behind
+their profiles, the other four never), the required-variable form, one
 fixed-subnet network with one fixed address per service, every host variable
-equal to its own address variable and never a wildcard, every published port
-starting with the bind variable, the secret-name form, the forbidden keys, the
-hardening keys, the health checks, the named data volumes, the single read-only
-service-key bind mount, and the env example names and placeholders.
+equal to its own address variable and never a wildcard, ONE published port (the
+proxy's, starting with the bind variable; ADR-055), the proxy's upstreams (each
+service's own public address and port, never the sync-api internal port),
+sync-api trusting the proxy's address for X-Forwarded-For, the secret-name form,
+the forbidden keys, the hardening keys, the health checks, the named data
+volumes, the single read-only service-key bind mount, and the env example names
+and placeholders.
 
 Run: python3 -m unittest discover -s tests/unit/server/deploy -p 'test_compose.py'
 """
@@ -34,8 +38,9 @@ COMPOSE_REL = 'server/modules/deploy/docker-compose.yml'
 ENV_EXAMPLE_REL = 'server/modules/deploy/.env.example'
 
 # spec: the trainer runner joins the fixed service set (ruling, round 2); it sits in the training profile only
-SERVICES = ('sync-api', 'whisper-server', 'web-fe', 'training', 'trainer-runner')
-DEFAULT_SERVICES = ('sync-api', 'whisper-server', 'web-fe')
+# spec: changed: the proxy joins the set (ADR-055); training stays in this file behind its profile (one definition, one switch)
+SERVICES = ('sync-api', 'whisper-server', 'web-fe', 'proxy', 'training', 'trainer-runner')
+DEFAULT_SERVICES = ('sync-api', 'whisper-server', 'web-fe', 'proxy')
 # spec: the trainer runner's own pins (ruling, round 2): the one defaulted variable and its key, and the spool mounts
 RUNNER = 'trainer-runner'
 # spec: the default is the measured worst-case peak x1.5, rounded up to the next 100 MiB: 1600m
@@ -45,7 +50,9 @@ RUNNER_DEFAULTED_KEYS = ('mem_limit', 'memswap_limit')
 TRAINING_SPOOL_MOUNTS = ['breaker_trainer_in:/var/lib/breaker/spool/in',
                          'breaker_trainer_out:/var/lib/breaker/spool/out']
 # spec: training also mounts its own data volume at its database path (training service moved to its own profile)
-TRAINING_MOUNTS = TRAINING_SPOOL_MOUNTS + ['breaker_training_data:/var/lib/breaker/training']
+TRAINING_MOUNTS = TRAINING_SPOOL_MOUNTS + ['breaker_training_data:/var/lib/breaker/training',
+                                          '${BREAKER_SYNC_API_SERVICE_KEY_HOST:?BREAKER_SYNC_API_SERVICE_KEY_HOST is required}'
+                                          ':/run/breaker/keys/sync-api-service-key:ro']
 RUNNER_SPOOL_MOUNTS = ['breaker_trainer_in:/spool/in:ro', 'breaker_trainer_out:/spool/out']
 JVM_SERVICES = ('sync-api', 'whisper-server')
 NETWORK_NAME = 'breaker'
@@ -55,6 +62,7 @@ ADDRESS_VAR = {
     'sync-api': 'BREAKER_SYNC_API_ADDRESS',
     'whisper-server': 'BREAKER_WHISPER_ADDRESS',
     'web-fe': 'BREAKER_WEB_FE_ADDRESS',
+    'proxy': 'BREAKER_PROXY_ADDRESS',
     'training': 'BREAKER_TRAINING_ADDRESS',
 }
 HOST_VAR = {
@@ -65,7 +73,25 @@ PORT_VAR = {
     'sync-api': 'BREAKER_SYNC_API_PORT',
     'whisper-server': 'BREAKER_WHISPER_PORT',
     'web-fe': 'BREAKER_WEB_FE_PORT',
+    'proxy': 'BREAKER_PROXY_PORT',
+    'training': 'BREAKER_TRAINING_PORT',
 }
+# The proxy's upstream for each service it forwards to: that service's own
+# address and PUBLIC port variable (ADR-055). The sync-api internal port carries
+# the service-key token check and is never an upstream.
+PROXY_UPSTREAM_VAR = {
+    'BREAKER_PROXY_SYNC_API_UPSTREAM': 'sync-api',
+    'BREAKER_PROXY_WHISPER_UPSTREAM': 'whisper-server',
+    'BREAKER_PROXY_WEB_FE_UPSTREAM': 'web-fe',
+    # spec: changed: the training route's upstream is training's own address and port (one variable source)
+    'BREAKER_PROXY_TRAINING_UPSTREAM': 'training',
+}
+# spec: changed: the proxy reads the stack's one training switch; its default fails safe to off. This is the
+# second defaulted variable the compose file admits (the first is the runner's mem_limit), at this one key only.
+PROXY_TRAINING_SWITCH_VAR = 'BREAKER_PROXY_TRAINING'
+PROXY_TRAINING_SWITCH_VALUE = '${BREAKER_TRAINING:-off}'
+PROXIED_SERVICES = ('sync-api', 'whisper-server', 'web-fe')
+TRUSTED_PROXIES_VAR = 'BREAKER_TRUSTED_PROXIES'
 DB_VAR = {
     'sync-api': 'BREAKER_SYNC_API_DB',
     'whisper-server': 'BREAKER_WHISPER_DB',
@@ -84,6 +110,17 @@ SUBNET_VAR = 'BREAKER_NETWORK_SUBNET'
 KEY_FILE_VAR = 'BREAKER_SYNC_API_SERVICE_KEY_FILE'
 KEY_FILE_PATH = '/run/breaker/keys/sync-api-service-key'
 KEY_HOST_VAR = 'BREAKER_SYNC_API_SERVICE_KEY_HOST'
+# spec: changed: training reads the same key file, read-only, at the same path (one definition, its wiring folded in)
+TRAINING_KEY_FILE_VAR = 'BREAKER_TRAINING_SYNC_API_SERVICE_KEY_FILE'
+KEY_MOUNT_SERVICES = ('sync-api', 'training')
+# whisper-server's optional settings: written bare (a null value), so compose
+# passes each one only when the env file sets it.
+WHISPER_OPTIONAL_VARS = (
+    'BREAKER_WHISPER_AGENT_RATE_LIMIT_PER_MIN',
+    'BREAKER_WHISPER_USER_RATE_LIMIT_PER_MIN',
+    'BREAKER_WHISPER_RESULT_TTL_S',
+    'BREAKER_WHISPER_WORD_TIMESTAMPS',
+)
 
 SECRET_NAME_RE = re.compile(r'(?i)(KEY|TOKEN|PASSWORD|SECRET)')
 INTERPOLATED_RE = re.compile(r'\$\{([A-Z][A-Z0-9_]*)(:[^}]*)?\}')
@@ -158,10 +195,10 @@ def split_volume(entry):
 # -- guards: each returns its own message, or None ----------------------------
 
 def _services_problem(doc):
-    """G1: exactly the five services, no more and no fewer."""
-    # spec: four services became five with the trainer runner (ruling, round 2)
+    """G1: exactly the six services, no more and no fewer."""
+    # spec: four services became five with the trainer runner (ruling, round 2); five became six with the proxy (ADR-055)
     if set(doc.get('services') or {}) != set(SERVICES):
-        return ("the compose file must hold exactly the five services: %s"
+        return ("the compose file must hold exactly the six services: %s"
                 % ', '.join(SERVICES))
     return None
 
@@ -177,7 +214,7 @@ def _project_name_problem(doc):
 
 
 def _build_problem(doc):
-    """G3: the three default services build from the repo root; training does not."""
+    """G3: the four default services build from the repo root; training and the runner do not."""
     for service in DEFAULT_SERVICES:
         build = _spec(doc, service).get('build')
         if not isinstance(build, dict):
@@ -226,7 +263,7 @@ def _restart_problem(doc):
 
 
 def _profiles_problem(doc):
-    """G7: training is gated behind its profile; the default three are not."""
+    """G7: training and the runner are gated behind their profiles; the default four are not."""
     # spec: training service moved to profile training-service (neither a plain up nor --profile training selects it)
     if _spec(doc, 'training').get('profiles') != ['training-service']:
         return "training: profiles must be [training-service]"
@@ -237,6 +274,19 @@ def _profiles_problem(doc):
         if 'profiles' in _spec(doc, service):
             return "%s: a default service must not carry profiles" % service
     return None
+
+
+def _without_admitted_defaults(doc):
+    """A copy without the two admitted defaults (the runner's mem limits, the proxy's training switch),
+    each of which is checked on its own."""
+    doc = _without_runner_mem_limit(doc)
+    services = doc.get('services') or {}
+    proxy = services.get('proxy')
+    if not isinstance(proxy, dict) or not isinstance(proxy.get('environment'), dict):
+        return doc
+    env = dict((key, value) for key, value in proxy['environment'].items()
+               if key != PROXY_TRAINING_SWITCH_VAR)
+    return dict(doc, services=dict(services, proxy=dict(proxy, environment=env)))
 
 
 def _without_runner_mem_limit(doc):
@@ -260,7 +310,13 @@ def _required_variable_problem(doc):
     if 'memswap_limit' in runner and runner.get('memswap_limit') != MEM_LIMIT_VALUE:
         return ("trainer-runner: memswap_limit must be exactly %s (the same defaulted "
                 "variable as mem_limit)" % MEM_LIMIT_VALUE)
-    for text in walk_strings(_without_runner_mem_limit(doc)):
+    # spec: changed: the proxy's training switch is the second admitted default, at its one key only
+    proxy_env = _spec(doc, 'proxy').get('environment') or {}
+    if (PROXY_TRAINING_SWITCH_VAR in proxy_env
+            and proxy_env[PROXY_TRAINING_SWITCH_VAR] != PROXY_TRAINING_SWITCH_VALUE):
+        return ("proxy: %s must be exactly %s (the second defaulted variable the compose "
+                "file admits)" % (PROXY_TRAINING_SWITCH_VAR, PROXY_TRAINING_SWITCH_VALUE))
+    for text in walk_strings(_without_admitted_defaults(doc)):
         for match in INTERPOLATED_RE.finditer(text):
             tail = match.group(2)
             if tail is None or not tail.startswith(':?'):
@@ -319,28 +375,97 @@ def _host_problem(doc):
 
 
 def _ports_problem(doc):
-    """G11: every published port starts with the bind variable and targets the
-    service's own port variable; training publishes nothing."""
-    for service in DEFAULT_SERVICES:
-        ports = _spec(doc, service).get('ports')
-        if not isinstance(ports, list) or not ports:
-            return "%s: the default service must publish its port" % service
-        expected = '%s:%s:%s' % (required(BIND_ADDR_VAR), required(PORT_VAR[service]),
-                                 required(PORT_VAR[service]))
-        for entry in ports:
-            if not isinstance(entry, str):
-                return "%s: a published port must be a string" % service
-            if entry.startswith('0.0.0.0:'):
-                return "%s: a published port must never bind 0.0.0.0" % service
-            if entry.startswith(':'):
-                return "%s: a published port must never have an empty bind address" % service
-            if entry != expected:
-                return ("%s: the published port must be %s" % (service, expected))
+    """G11: exactly one port is published, the proxy's: one entry that starts
+    with the bind variable and maps the proxy port variable to itself (ADR-055).
+    The services behind the proxy publish nothing; the phone has one address."""
+    # spec: changed: training and the trainer runner publish nothing either (ruling, round 2; one definition, one switch)
     if _spec(doc, 'training').get('ports'):
         return "training: no ports are published"
-    # spec: the trainer runner publishes no port and must not carry the key at all (ruling, round 2)
     if 'ports' in _spec(doc, RUNNER):
         return "trainer-runner: no ports are published"
+    for service in PROXIED_SERVICES:
+        if _spec(doc, service).get('ports'):
+            return ("%s: publishes no port (only the proxy publishes one; the "
+                    "service is reached through it)" % service)
+    ports = _spec(doc, 'proxy').get('ports')
+    if not isinstance(ports, list) or len(ports) != 1:
+        return "proxy: the proxy must publish exactly one port"
+    entry = ports[0]
+    expected = '%s:%s:%s' % (required(BIND_ADDR_VAR), required(PORT_VAR['proxy']),
+                             required(PORT_VAR['proxy']))
+    if not isinstance(entry, str):
+        return "proxy: a published port must be a string"
+    if entry.startswith('0.0.0.0:'):
+        return "proxy: a published port must never bind 0.0.0.0"
+    if entry.startswith(':'):
+        return "proxy: a published port must never have an empty bind address"
+    if entry != expected:
+        return "proxy: the published port must be %s" % expected
+    return None
+
+
+def _proxy_upstream_problem(doc):
+    """G21: the proxy forwards to each service's own address and PUBLIC port,
+    never to the sync-api internal port (the token check), listens on its own
+    port variable, and starts after the three services."""
+    env = _spec(doc, 'proxy').get('environment')
+    if not isinstance(env, dict):
+        return "proxy: an environment mapping is required"
+    expected = {PORT_VAR['proxy']: required(PORT_VAR['proxy'])}
+    for name, service in PROXY_UPSTREAM_VAR.items():
+        expected[name] = '%s:%s' % (required(ADDRESS_VAR[service]),
+                                    required(PORT_VAR[service]))
+    expected[PROXY_TRAINING_SWITCH_VAR] = PROXY_TRAINING_SWITCH_VALUE
+    for name, value in sorted(env.items()):
+        if isinstance(value, str) and 'INTERNAL' in value:
+            return ("proxy: %s must never name the sync-api internal port (the "
+                    "token check is never forwarded)" % name)
+    if env != expected:
+        return ("proxy: the environment must be exactly %s"
+                % ', '.join('%s=%s' % item for item in sorted(expected.items())))
+    if sorted(_spec(doc, 'proxy').get('depends_on') or []) != sorted(PROXIED_SERVICES):
+        return "proxy: depends_on must list %s" % ', '.join(PROXIED_SERVICES)
+    return None
+
+
+def _trusted_proxies_problem(doc):
+    """G22: sync-api trusts the proxy's own address for X-Forwarded-For, so its
+    rate limits key on each client, not on the proxy (ADR-041, ADR-055)."""
+    env = _spec(doc, 'sync-api').get('environment') or {}
+    if env.get(TRUSTED_PROXIES_VAR) != required(ADDRESS_VAR['proxy']):
+        return ("sync-api: %s must be the proxy's address variable %s"
+                % (TRUSTED_PROXIES_VAR, required(ADDRESS_VAR['proxy'])))
+    return None
+
+
+def _optional_settings_problem(doc):
+    """G23: whisper-server's optional settings are listed with no value, so an
+    unset one stays unset in the container and keeps its default. A value, even
+    an empty default such as ${NAME:-}, would reach whisper-server as a present
+    value, and it refuses a blank one. No other entry in any service is bare."""
+    env = _spec(doc, 'whisper-server').get('environment') or {}
+    for name in WHISPER_OPTIONAL_VARS:
+        if name not in env:
+            return "whisper-server: the optional setting %s must be listed" % name
+        if env[name] is not None:
+            return ("whisper-server: %s must be written bare, with no value (got %r); "
+                    "compose then passes it only when the env file sets it"
+                    % (name, env[name]))
+    for service in SERVICES:
+        for name, value in (_spec(doc, service).get('environment') or {}).items():
+            if value is None and not (service == 'whisper-server'
+                                      and name in WHISPER_OPTIONAL_VARS):
+                return ("%s: %s has no value; only whisper-server's optional "
+                        "settings are written bare" % (service, name))
+    return None
+
+
+def _git_tag_problem(doc):
+    """G24: sync-api reports the release tag every image is built from."""
+    env = _spec(doc, 'sync-api').get('environment') or {}
+    if env.get('BREAKER_SYNC_API_GIT_TAG') != required('BREAKER_IMAGE_TAG'):
+        return ("sync-api: BREAKER_SYNC_API_GIT_TAG must be the image tag %s"
+                % required('BREAKER_IMAGE_TAG'))
     return None
 
 
@@ -355,7 +480,8 @@ def _secret_form_problem(doc):
                 continue
             if value == required(name):
                 continue
-            if name == KEY_FILE_VAR and isinstance(value, str) and value.startswith('/'):
+            if (name in (KEY_FILE_VAR, TRAINING_KEY_FILE_VAR) and isinstance(value, str)
+                    and value.startswith('/')):
                 continue
             return ("%s: %s must enter the service as %s (the one exception is %s, "
                     "which names the mounted key file and holds an absolute path)"
@@ -385,8 +511,8 @@ def _forbidden_keys_problem(doc):
 
 
 def _hardening_problem(doc):
-    """G14: every default service drops the capabilities and refuses new ones."""
-    for service in DEFAULT_SERVICES:
+    """G14: every service drops the capabilities and refuses new ones."""
+    for service in SERVICES:
         spec = _spec(doc, service)
         if spec.get('security_opt') != ['no-new-privileges:true']:
             return "%s: security_opt must be [no-new-privileges:true]" % service
@@ -413,21 +539,42 @@ def _hardening_problem(doc):
         return "trainer-runner: the /tmp tmpfs must carry a size"
     if 'pids_limit' not in runner:
         return "trainer-runner: pids_limit must be set"
+    # spec: changed: the proxy, the one published port, has a read-only root, its run dir as a noexec, nosuid,
+    # nodev, sized tmpfs owned by uid 10001, memory plus swap equal to memory, and a pids limit (proxy item 4)
+    proxy = _spec(doc, 'proxy')
+    if proxy.get('read_only') != 'true':
+        return "proxy: read_only must be true"
+    ptmpfs = proxy.get('tmpfs')
+    if not (isinstance(ptmpfs, list) and len(ptmpfs) == 1 and isinstance(ptmpfs[0], str)
+            and ptmpfs[0].startswith('/var/lib/nginx:')):
+        return "proxy: tmpfs must be the single entry /var/lib/nginx:size=...,noexec,nosuid,nodev,uid=10001,gid=10001"
+    pflags = ptmpfs[0][len('/var/lib/nginx:'):].split(',')
+    for flag in ('noexec', 'nosuid', 'nodev', 'uid=10001', 'gid=10001'):
+        if flag not in pflags:
+            return "proxy: the /var/lib/nginx tmpfs must carry %s" % flag
+    if not any(flag.startswith('size=') for flag in pflags):
+        return "proxy: the /var/lib/nginx tmpfs must carry a size"
+    if not proxy.get('mem_limit') or proxy.get('memswap_limit') != proxy.get('mem_limit'):
+        return "proxy: mem_limit must be set and memswap_limit must equal it"
+    if 'pids_limit' not in proxy:
+        return "proxy: pids_limit must be set"
     for service in SERVICES:
         # spec: training carries its own read-only root (training service moved to its own profile); the rule holds for the rest
-        if service not in (RUNNER, 'training') and 'read_only' in _spec(doc, service):
+        if service not in (RUNNER, 'training', 'proxy') and 'read_only' in _spec(doc, service):
             return "%s: read_only is not part of this slice" % service
     return None
 
 
 def _healthcheck_problem(doc):
-    """G15: the two JVM services probe their own /health with curl; the other
-    two carry no health check."""
-    for service in JVM_SERVICES:
+    """G15: the two JVM services and the proxy probe their own /health with curl;
+    web-fe carries no health check (its image has no curl; the proxy's
+    /health/web-fe reaches it)."""
+    # spec: changed: training probes its own /health with curl too (curl is in its image; it writes nothing)
+    for service in JVM_SERVICES + ('proxy', 'training'):
         spec = _spec(doc, service)
         check = spec.get('healthcheck')
         if not isinstance(check, dict):
-            return "%s: the JVM service must carry a healthcheck" % service
+            return "%s: the service must carry a healthcheck" % service
         test = check.get('test')
         if not isinstance(test, list) or 'curl' not in test or '-fsS' not in test:
             return "%s: the healthcheck must run curl -fsS" % service
@@ -436,7 +583,7 @@ def _healthcheck_problem(doc):
         if expected not in test:
             return ("%s: the healthcheck must probe %s with its own address and "
                     "port variable" % (service, expected))
-    for service in ('web-fe', 'training'):
+    for service in ('web-fe',):
         if 'healthcheck' in _spec(doc, service):
             return ("%s: no healthcheck (the image carries no curl)" % service)
     return None
@@ -450,8 +597,9 @@ def _volumes_problem(doc):
     """G16: one named volume per data service at the path the image creates; the
     DB path sits inside it; web-fe carries only the release volume, read-only;
     sync-api also mounts the release volume read-only; training mounts the two spool volumes
-    and its own data volume, and the trainer runner mounts exactly the two spool volumes
-    (ruling, round 2; training data volume: spec change, training service moved to its own profile)."""
+    and its own data volume, the trainer runner mounts exactly the two spool volumes
+    (ruling, round 2; training data volume: spec change, training service moved to its own profile),
+    and the proxy carries no volume."""
     declared = set(doc.get('volumes') or {})
     for service in JVM_SERVICES:
         spec = _spec(doc, service)
@@ -481,6 +629,8 @@ def _volumes_problem(doc):
         return "training: the mounts must be exactly the two spool volumes, in and out, and the data volume"
     if _spec(doc, RUNNER).get('volumes') != RUNNER_SPOOL_MOUNTS:
         return "trainer-runner: the mounts must be exactly the two spool volumes, in read-only"
+    if _spec(doc, 'proxy').get('volumes'):
+        return "proxy: no volume is needed"
     return None
 
 
@@ -498,19 +648,22 @@ def _bind_mount_problem(doc):
                     and (len(parts) == 2 or parts[2] in ('ro', 'rw'))):
                 continue
             binds.append((service, entry))
-    if len(binds) != 1:
-        return ("exactly one host bind mount is allowed (the service key file); "
-                "found %d" % len(binds))
-    _, entry = binds[0]
-    parts = split_volume(entry)
-    if len(parts) != 3 or parts[2] != 'ro':
-        return "the service key bind mount must be read-only (:ro)"
-    if parts[0] != required(KEY_HOST_VAR):
-        return ("the bind mount source must be the required variable %s"
-                % required(KEY_HOST_VAR))
-    env = _spec(doc, 'sync-api').get('environment') or {}
-    if parts[1] != env.get(KEY_FILE_VAR):
-        return ("the bind mount target must be the path %s names" % KEY_FILE_VAR)
+    if sorted(service for service, _ in binds) != sorted(KEY_MOUNT_SERVICES):
+        return ("the only host bind mounts are the service key file, once each in "
+                "sync-api and training; found %s"
+                % (', '.join(service for service, _ in binds) or 'none'))
+    file_var = {'sync-api': KEY_FILE_VAR, 'training': TRAINING_KEY_FILE_VAR}
+    for service, entry in binds:
+        parts = split_volume(entry)
+        if len(parts) != 3 or parts[2] != 'ro':
+            return "%s: the service key bind mount must be read-only (:ro)" % service
+        if parts[0] != required(KEY_HOST_VAR):
+            return ("%s: the bind mount source must be the required variable %s"
+                    % (service, required(KEY_HOST_VAR)))
+        env = _spec(doc, service).get('environment') or {}
+        if parts[1] != env.get(file_var[service]):
+            return ("%s: the bind mount target must be the path %s names"
+                    % (service, file_var[service]))
     return None
 
 
@@ -635,6 +788,10 @@ COMPOSE_GUARDS = (
     _network_problem,
     _host_problem,
     _ports_problem,
+    _proxy_upstream_problem,
+    _trusted_proxies_problem,
+    _optional_settings_problem,
+    _git_tag_problem,
     _secret_form_problem,
     _forbidden_keys_problem,
     _hardening_problem,
@@ -721,8 +878,31 @@ class FiringControls(unittest.TestCase):
         self.assertTrue(problems, 'the mutated env example must report a problem')
         return problems
 
+    # spec: changed: proxy item 4 pins, each dropped once
+    def test_a_writable_proxy_root_fails_the_hardening_guard(self):
+        sample = self._mutate(COMPOSE_REL, '    read_only: true\n    tmpfs:\n      - /var/lib/nginx:',
+                              '    tmpfs:\n      - /var/lib/nginx:')
+        self.assertIn(_hardening_problem(parse_compose_text(sample)), self._compose_problems(sample))
+        self.assertEqual("proxy: read_only must be true", _hardening_problem(parse_compose_text(sample)))
+
+    def test_a_proxy_tmpfs_without_noexec_fails_the_hardening_guard(self):
+        sample = self._mutate(COMPOSE_REL, '/var/lib/nginx:size=64m,rw,nosuid,nodev,noexec,',
+                              '/var/lib/nginx:size=64m,rw,nosuid,nodev,')
+        self.assertEqual("proxy: the /var/lib/nginx tmpfs must carry noexec",
+                         _hardening_problem(parse_compose_text(sample)))
+
+    def test_a_proxy_memswap_above_memory_fails_the_hardening_guard(self):
+        sample = self._mutate(COMPOSE_REL, '    memswap_limit: 256m\n', '    memswap_limit: 512m\n')
+        self.assertEqual("proxy: mem_limit must be set and memswap_limit must equal it",
+                         _hardening_problem(parse_compose_text(sample)))
+
+    def test_a_proxy_without_a_pids_limit_fails_the_hardening_guard(self):
+        sample = self._mutate(COMPOSE_REL, '    memswap_limit: 256m\n    pids_limit: 128\n',
+                              '    memswap_limit: 256m\n')
+        self.assertEqual("proxy: pids_limit must be set", _hardening_problem(parse_compose_text(sample)))
+
     def test_a_dropped_service_fails_the_services_guard(self):
-        sample = self._mutate(COMPOSE_REL, '  training:', '  training2:')
+        sample = self._mutate(COMPOSE_REL, '  proxy:\n', '  proxy2:\n')
         problems = self._compose_problems(sample)
         self.assertIn(_services_problem(parse_compose_text(sample)), problems)
 
@@ -753,14 +933,6 @@ class FiringControls(unittest.TestCase):
         sample = self._mutate(
             COMPOSE_REL, 'dockerfile: server/modules/deploy/images/sync-api/Dockerfile',
             'dockerfile: server/modules/deploy/images/web-fe/Dockerfile')
-        problems = self._compose_problems(sample)
-        self.assertIn(_build_problem(parse_compose_text(sample)), problems)
-
-    def test_a_training_build_block_fails_the_build_guard(self):
-        sample = self._mutate(
-            COMPOSE_REL, '    image: breaker/training:${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}\n',
-            '    build:\n      context: ../../..\n'
-            '    image: breaker/training:${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}\n')
         problems = self._compose_problems(sample)
         self.assertIn(_build_problem(parse_compose_text(sample)), problems)
 
@@ -796,6 +968,14 @@ class FiringControls(unittest.TestCase):
                               '    profiles:\n      - other')
         problems = self._compose_problems(sample)
         self.assertIn(_profiles_problem(parse_compose_text(sample)), problems)
+
+    def test_a_proxy_build_block_dropped_fails_the_build_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            '    build:\n      context: ../../..\n'
+            '      dockerfile: server/modules/deploy/images/proxy/Dockerfile\n', '')
+        problems = self._compose_problems(sample)
+        self.assertIn(_build_problem(parse_compose_text(sample)), problems)
 
     def test_a_default_service_profile_fails_the_profiles_guard(self):
         sample = self._mutate(
@@ -880,61 +1060,62 @@ class FiringControls(unittest.TestCase):
         problems = self._compose_problems(sample)
         self.assertIn(_host_problem(parse_compose_text(sample)), problems)
 
-    def test_a_dropped_public_port_fails_the_ports_guard(self):
-        sample = self._mutate(
-            COMPOSE_REL,
-            '      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:${BREAKER_SYNC_API_PORT:?BREAKER_SYNC_API_PORT is required}:${BREAKER_SYNC_API_PORT:?BREAKER_SYNC_API_PORT is required}\n', '')
+    PROXY_PORT_LINE = (
+        '      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:'
+        '${BREAKER_PROXY_PORT:?BREAKER_PROXY_PORT is required}:'
+        '${BREAKER_PROXY_PORT:?BREAKER_PROXY_PORT is required}\n')
+
+    def test_a_dropped_proxy_port_fails_the_ports_guard(self):
+        sample = self._mutate(COMPOSE_REL, self.PROXY_PORT_LINE, '')
+        problems = self._compose_problems(sample)
+        self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
+
+    def test_a_second_proxy_port_fails_the_ports_guard(self):
+        sample = self._mutate(COMPOSE_REL, self.PROXY_PORT_LINE,
+                              self.PROXY_PORT_LINE + self.PROXY_PORT_LINE)
         problems = self._compose_problems(sample)
         self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
 
     def test_a_numeric_published_port_fails_the_ports_guard(self):
-        sample = self._mutate(
-            COMPOSE_REL,
-            '      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:${BREAKER_SYNC_API_PORT:?BREAKER_SYNC_API_PORT is required}:${BREAKER_SYNC_API_PORT:?BREAKER_SYNC_API_PORT is required}\n',
-            '      - [8080]\n')
+        sample = self._mutate(COMPOSE_REL, self.PROXY_PORT_LINE, '      - [8080]\n')
         problems = self._compose_problems(sample)
         self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
 
-    def test_each_service_a_bare_published_port_fails_the_ports_guard(self):
-        for service, port in (('sync-api', 'BREAKER_SYNC_API_PORT'),
-                              ('whisper-server', 'BREAKER_WHISPER_PORT'),
-                              ('web-fe', 'BREAKER_WEB_FE_PORT')):
-            old = ('      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:'
-                   '${%s:?%s is required}:${%s:?%s is required}\n'
-                   % (port, port, port, port))
-            sample = self._mutate(COMPOSE_REL, old, '      - 8080:8080\n')
-            problems = self._compose_problems(sample)
-            self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
+    def test_a_bare_published_port_fails_the_ports_guard(self):
+        sample = self._mutate(COMPOSE_REL, self.PROXY_PORT_LINE, '      - 8080:8080\n')
+        problems = self._compose_problems(sample)
+        self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
 
-    def test_each_service_a_wildcard_published_port_fails_the_ports_guard(self):
-        for service, port in (('sync-api', 'BREAKER_SYNC_API_PORT'),
-                              ('whisper-server', 'BREAKER_WHISPER_PORT'),
-                              ('web-fe', 'BREAKER_WEB_FE_PORT')):
-            old = ('      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:'
-                   '${%s:?%s is required}:${%s:?%s is required}\n'
-                   % (port, port, port, port))
-            sample = self._mutate(COMPOSE_REL, old, '      - 0.0.0.0:8080:8080\n')
-            problems = self._compose_problems(sample)
-            self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
+    def test_a_wildcard_published_port_fails_the_ports_guard(self):
+        sample = self._mutate(COMPOSE_REL, self.PROXY_PORT_LINE,
+                              '      - 0.0.0.0:8080:8080\n')
+        problems = self._compose_problems(sample)
+        self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
 
-    def test_each_service_an_empty_bind_published_port_fails_the_ports_guard(self):
-        for service, port in (('sync-api', 'BREAKER_SYNC_API_PORT'),
-                              ('whisper-server', 'BREAKER_WHISPER_PORT'),
-                              ('web-fe', 'BREAKER_WEB_FE_PORT')):
-            old = ('      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:'
-                   '${%s:?%s is required}:${%s:?%s is required}\n'
-                   % (port, port, port, port))
-            sample = self._mutate(COMPOSE_REL, old, '      - :8080:8080\n')
-            problems = self._compose_problems(sample)
-            self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
+    def test_an_empty_bind_published_port_fails_the_ports_guard(self):
+        sample = self._mutate(COMPOSE_REL, self.PROXY_PORT_LINE, '      - :8080:8080\n')
+        problems = self._compose_problems(sample)
+        self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
 
     def test_a_wrong_container_port_fails_the_ports_guard(self):
         sample = self._mutate(
-            COMPOSE_REL,
-            '      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:${BREAKER_SYNC_API_PORT:?BREAKER_SYNC_API_PORT is required}:${BREAKER_SYNC_API_PORT:?BREAKER_SYNC_API_PORT is required}',
-            '      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:8080:8080')
+            COMPOSE_REL, self.PROXY_PORT_LINE,
+            '      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:8080:8080\n')
         problems = self._compose_problems(sample)
         self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
+
+    def test_each_proxied_service_a_published_port_fails_the_ports_guard(self):
+        for service, port in (('sync-api', 'BREAKER_SYNC_API_PORT'),
+                              ('whisper-server', 'BREAKER_WHISPER_PORT'),
+                              ('web-fe', 'BREAKER_WEB_FE_PORT')):
+            old = '    image: breaker/%s:${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}\n' % service
+            new = old + ('    ports:\n      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:'
+                         '${%s:?%s is required}:${%s:?%s is required}\n'
+                         % (port, port, port, port))
+            sample = self._mutate(COMPOSE_REL, old, new)
+            problems = self._compose_problems(sample)
+            self.assertIn(_ports_problem(parse_compose_text(sample)), problems,
+                          '%s: a published port must fail the guard' % service)
 
     def test_a_training_port_fails_the_ports_guard(self):
         sample = self._mutate(
@@ -944,6 +1125,115 @@ class FiringControls(unittest.TestCase):
             '    ports:\n      - ${BREAKER_BIND_ADDR:?BREAKER_BIND_ADDR is required}:8080:8080\n')
         problems = self._compose_problems(sample)
         self.assertIn(_ports_problem(parse_compose_text(sample)), problems)
+
+    def test_an_internal_port_upstream_fails_the_proxy_upstream_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            'BREAKER_PROXY_SYNC_API_UPSTREAM: ${BREAKER_SYNC_API_ADDRESS:?BREAKER_SYNC_API_ADDRESS is required}:${BREAKER_SYNC_API_PORT:?BREAKER_SYNC_API_PORT is required}',
+            'BREAKER_PROXY_SYNC_API_UPSTREAM: ${BREAKER_SYNC_API_ADDRESS:?BREAKER_SYNC_API_ADDRESS is required}:${BREAKER_SYNC_API_INTERNAL_PORT:?BREAKER_SYNC_API_INTERNAL_PORT is required}')
+        problems = self._compose_problems(sample)
+        message = _proxy_upstream_problem(parse_compose_text(sample))
+        self.assertIn(message, problems)
+        self.assertIn('internal port', message)
+
+    def test_a_swapped_upstream_fails_the_proxy_upstream_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            'BREAKER_PROXY_WHISPER_UPSTREAM: ${BREAKER_WHISPER_ADDRESS:?BREAKER_WHISPER_ADDRESS is required}',
+            'BREAKER_PROXY_WHISPER_UPSTREAM: ${BREAKER_SYNC_API_ADDRESS:?BREAKER_SYNC_API_ADDRESS is required}')
+        problems = self._compose_problems(sample)
+        self.assertIn(_proxy_upstream_problem(parse_compose_text(sample)), problems)
+
+    def test_a_dropped_upstream_fails_the_proxy_upstream_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            '      BREAKER_PROXY_WEB_FE_UPSTREAM: ${BREAKER_WEB_FE_ADDRESS:?BREAKER_WEB_FE_ADDRESS is required}:${BREAKER_WEB_FE_PORT:?BREAKER_WEB_FE_PORT is required}\n', '')
+        problems = self._compose_problems(sample)
+        self.assertIn(_proxy_upstream_problem(parse_compose_text(sample)), problems)
+
+    def test_a_dropped_depends_on_fails_the_proxy_upstream_guard(self):
+        sample = self._mutate(COMPOSE_REL, '      - whisper-server\n      - web-fe\n', '')
+        problems = self._compose_problems(sample)
+        self.assertIn(_proxy_upstream_problem(parse_compose_text(sample)), problems)
+
+    def test_a_dropped_trusted_proxy_fails_the_trusted_proxies_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            '      BREAKER_TRUSTED_PROXIES: ${BREAKER_PROXY_ADDRESS:?BREAKER_PROXY_ADDRESS is required}\n', '')
+        problems = self._compose_problems(sample)
+        self.assertIn(_trusted_proxies_problem(parse_compose_text(sample)), problems)
+
+    def test_a_wrong_trusted_proxy_fails_the_trusted_proxies_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            'BREAKER_TRUSTED_PROXIES: ${BREAKER_PROXY_ADDRESS:?BREAKER_PROXY_ADDRESS is required}',
+            'BREAKER_TRUSTED_PROXIES: ${BREAKER_WEB_FE_ADDRESS:?BREAKER_WEB_FE_ADDRESS is required}')
+        problems = self._compose_problems(sample)
+        self.assertIn(_trusted_proxies_problem(parse_compose_text(sample)), problems)
+
+    def test_a_dropped_git_tag_fails_the_git_tag_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            '      BREAKER_SYNC_API_GIT_TAG: ${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}\n', '')
+        message = _git_tag_problem(parse_compose_text(sample))
+        self.assertIn('BREAKER_SYNC_API_GIT_TAG must be the image tag', message)
+        self.assertIn(message, self._compose_problems(sample))
+
+    def test_another_git_tag_fails_the_git_tag_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            'BREAKER_SYNC_API_GIT_TAG: ${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}',
+            'BREAKER_SYNC_API_GIT_TAG: v0.0.0')
+        message = _git_tag_problem(parse_compose_text(sample))
+        self.assertIn('BREAKER_SYNC_API_GIT_TAG must be the image tag', message)
+        self.assertIn(message, self._compose_problems(sample))
+
+    def test_the_optional_settings_parse_as_null(self):
+        env = _spec(load_compose(), 'whisper-server')['environment']
+        for name in WHISPER_OPTIONAL_VARS:
+            self.assertIn(name, env)
+            self.assertIsNone(env[name], name)
+
+    def test_an_empty_default_fails_the_optional_settings_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL, '      BREAKER_WHISPER_RESULT_TTL_S:\n',
+            '      BREAKER_WHISPER_RESULT_TTL_S: ${BREAKER_WHISPER_RESULT_TTL_S:-}\n')
+        message = _optional_settings_problem(parse_compose_text(sample))
+        self.assertIn('BREAKER_WHISPER_RESULT_TTL_S must be written bare', message)
+        self.assertIn(message, self._compose_problems(sample))
+
+    def test_a_value_fails_the_optional_settings_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL, '      BREAKER_WHISPER_WORD_TIMESTAMPS:\n',
+            '      BREAKER_WHISPER_WORD_TIMESTAMPS: "false"\n')
+        message = _optional_settings_problem(parse_compose_text(sample))
+        self.assertIn('BREAKER_WHISPER_WORD_TIMESTAMPS must be written bare', message)
+        self.assertIn(message, self._compose_problems(sample))
+
+    def test_a_dropped_optional_setting_fails_the_optional_settings_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL, '      BREAKER_WHISPER_USER_RATE_LIMIT_PER_MIN:\n', '')
+        message = _optional_settings_problem(parse_compose_text(sample))
+        self.assertIn('BREAKER_WHISPER_USER_RATE_LIMIT_PER_MIN must be listed', message)
+        self.assertIn(message, self._compose_problems(sample))
+
+    def test_a_bare_entry_elsewhere_fails_the_optional_settings_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            '      BREAKER_WEB_FE_PORT: ${BREAKER_WEB_FE_PORT:?BREAKER_WEB_FE_PORT is required}\n',
+            '      BREAKER_WEB_FE_PORT: ${BREAKER_WEB_FE_PORT:?BREAKER_WEB_FE_PORT is required}\n'
+            '      BREAKER_WEB_FE_EXTRA:\n')
+        message = _optional_settings_problem(parse_compose_text(sample))
+        self.assertIn('web-fe: BREAKER_WEB_FE_EXTRA has no value', message)
+        self.assertIn(message, self._compose_problems(sample))
+
+    def test_a_dropped_proxy_healthcheck_fails_the_healthcheck_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL,
+            '        - http://${BREAKER_PROXY_ADDRESS:?BREAKER_PROXY_ADDRESS is required}:${BREAKER_PROXY_PORT:?BREAKER_PROXY_PORT is required}/health',
+            '        - http://${BREAKER_PROXY_ADDRESS:?BREAKER_PROXY_ADDRESS is required}:${BREAKER_WEB_FE_PORT:?BREAKER_WEB_FE_PORT is required}/health')
+        problems = self._compose_problems(sample)
+        self.assertIn(_healthcheck_problem(parse_compose_text(sample)), problems)
 
     def test_a_baked_in_secret_value_fails_the_secret_form_guard(self):
         sample = self._mutate(
@@ -1083,6 +1373,13 @@ class FiringControls(unittest.TestCase):
             COMPOSE_REL, '      - breaker_trainer_out:/var/lib/breaker/spool/out\n',
             '      - breaker_trainer_out:/var/lib/breaker/spool/out\n'
             '      - /etc/localtime:/etc/localtime:ro\n')
+        problems = self._compose_problems(sample)
+        self.assertIn(_volumes_problem(parse_compose_text(sample)), problems)
+
+    def test_a_proxy_volume_fails_the_volumes_guard(self):
+        sample = self._mutate(
+            COMPOSE_REL, '  proxy:\n',
+            '  proxy:\n    volumes:\n      - breaker_releases:/srv/breaker/releases:ro\n')
         problems = self._compose_problems(sample)
         self.assertIn(_volumes_problem(parse_compose_text(sample)), problems)
 
@@ -1231,8 +1528,10 @@ class FiringControls(unittest.TestCase):
             '      - breaker_releases:/srv/breaker/releases:bogus\n')
         problems = self._compose_problems(sample)
         message = _bind_mount_problem(parse_compose_text(sample))
-        self.assertEqual(message, 'exactly one host bind mount is allowed '
-                         '(the service key file); found 2')
+        # spec: changed: training reads the key file too, so it is listed in the message and found
+        self.assertEqual(message, 'the only host bind mounts are the service key '
+                         'file, once each in sync-api and training; found '
+                         'sync-api, web-fe, training')
         self.assertIn(message, problems)
 
     def test_an_undeclared_name_in_a_three_part_entry_counts_as_a_bind(self):
@@ -1241,8 +1540,10 @@ class FiringControls(unittest.TestCase):
             '      - breaker_other:/srv/breaker/releases:ro\n')
         problems = self._compose_problems(sample)
         message = _bind_mount_problem(parse_compose_text(sample))
-        self.assertEqual(message, 'exactly one host bind mount is allowed '
-                         '(the service key file); found 2')
+        # spec: changed: training reads the key file too, so it is listed in the message and found
+        self.assertEqual(message, 'the only host bind mounts are the service key '
+                         'file, once each in sync-api and training; found '
+                         'sync-api, web-fe, training')
         self.assertIn(message, problems)
 
     def test_a_writable_bind_mount_fails_the_bind_mount_guard(self):

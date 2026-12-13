@@ -641,9 +641,12 @@ class ComposePins(unittest.TestCase):
         self.assertEqual(self.doc['services']['training']['volumes'],
                          ['breaker_trainer_in:/var/lib/breaker/spool/in',
                           'breaker_trainer_out:/var/lib/breaker/spool/out',
-                          'breaker_training_data:/var/lib/breaker/training'])
+                          'breaker_training_data:/var/lib/breaker/training',
+                          # spec: changed: training reads the shared key file read-only (its wiring folded in)
+                          '${BREAKER_SYNC_API_SERVICE_KEY_HOST:?BREAKER_SYNC_API_SERVICE_KEY_HOST is required}:/run/breaker/keys/sync-api-service-key:ro'])
         self.assertEqual(self.doc['services']['trainer-runner']['volumes'],
                          ['breaker_trainer_in:/spool/in:ro', 'breaker_trainer_out:/spool/out'])
+        self.assertNotIn('volumes', self.doc['services']['proxy'])
 
     def test_the_hardening_stays(self):
         for name in ('sync-api', 'web-fe'):

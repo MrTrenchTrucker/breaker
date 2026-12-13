@@ -190,7 +190,9 @@ class RunnerComposeEntry(unittest.TestCase):
         self.assertEqual(
             ['%s:/var/lib/breaker/spool/in' % SPOOL_IN_VOLUME,
              '%s:/var/lib/breaker/spool/out' % SPOOL_OUT_VOLUME,
-             'breaker_training_data:/var/lib/breaker/training'],
+             'breaker_training_data:/var/lib/breaker/training',
+             # spec: changed: training reads the shared key file read-only (its wiring folded in)
+             '${BREAKER_SYNC_API_SERVICE_KEY_HOST:?BREAKER_SYNC_API_SERVICE_KEY_HOST is required}:/run/breaker/keys/sync-api-service-key:ro'],
             self.training.get('volumes'))
         self.assertEqual(['10003'], self.training.get('group_add'))
 

@@ -393,7 +393,7 @@ class InstallCodeTest(unittest.TestCase):
 
     def write_listeners(self, addr):
         rows = ["LISTEN 0 128 %s:%s *:*" % (addr, port)
-                for port in ("8081", "8083", "8084")]
+                for port in ("8080",)]
         self.listeners.write_text("\n".join(rows) + "\n", encoding="utf-8")
 
     def write_mounts(self, pairs=None, names=None):
@@ -423,16 +423,19 @@ class InstallCodeTest(unittest.TestCase):
         values = {name: PLACEHOLDER for name in env_example_names()}
         values.update({
             "BREAKER_IMAGE_TAG": "",
+            # spec: changed: the training switch keeps the example's own value, off
+            "BREAKER_TRAINING": "off",
             "BREAKER_BIND_ADDR": BIND,
             "BREAKER_NETWORK_SUBNET": "10.20.30.0/24",
             "BREAKER_SYNC_API_ADDRESS": "10.20.30.11",
             "BREAKER_WHISPER_ADDRESS": "10.20.30.12",
             "BREAKER_WEB_FE_ADDRESS": "10.20.30.13",
-            "BREAKER_TRAINING_ADDRESS": "10.20.30.14",
+            "BREAKER_PROXY_ADDRESS": "10.20.30.15",
             "BREAKER_SYNC_API_PORT": "8081",
             "BREAKER_SYNC_API_INTERNAL_PORT": "8082",
             "BREAKER_WHISPER_PORT": "8083",
             "BREAKER_WEB_FE_PORT": "8084",
+            "BREAKER_PROXY_PORT": "8080",
             "BREAKER_WHISPER_FORWARDER_URL": FORWARDER_URL,
         })
         if host is None:
