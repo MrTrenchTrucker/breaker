@@ -540,5 +540,190 @@ class TestStepUnitRunsEveryFolder(GateTestBase):
         self.assertRegex(text, r"3 unit\[2 ")
         self.assertIn("GATE: RED", text)
 
+
+class TestStepJunitSkipAllowlist(GateTestBase):
+    """step_junit checks the skip allowlist.
+
+    An unlisted skipped test id is a RED reason in enforce mode and a notice in
+    report mode; a listed skip is silent. The allowlist is the same file the
+    Kotlin XML step reads (tools/expected_skips.txt). NO-SOURCE and the
+    failures/errors gate are unchanged.
+    """
+
+    SKIP_XML = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<testsuite name="FakeSuite" tests="2" failures="0" errors="0" skipped="1">'
+        '<testcase name="t1" classname="FakeSuite" time="0.01"/>'
+        '<testcase name="t2" classname="FakeSuite" time="0.01">'
+        "<skipped/></testcase>"
+        "</testsuite>\n"
+    )
+
+    def _plant_skip(self):
+        results = os.path.join(self.repo.root, "a", "b", "build",
+                               "test-results", "test")
+        _write(os.path.join(results, "TEST-fake.xml"), self.SKIP_XML)
+
+    def test_unlisted_skip_is_a_notice_in_report_not_a_failure(self):
+        self._plant_skip()
+        out = []
+        code, reasons = gate.step_junit(self.repo.root, out, {}, ["a/b"],
+                                        mode="report")
+        text = "\n".join(out)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(reasons, [])
+        self.assertIn("unlisted skipped Kotlin test: FakeSuite.t2", text)
+
+    def test_unlisted_skip_fails_in_enforce(self):
+        self._plant_skip()
+        out = []
+        code, reasons = gate.step_junit(self.repo.root, out, {}, ["a/b"],
+                                        mode="enforce")
+        self.assertEqual(code, 1)
+        self.assertTrue(any("unlisted skipped Kotlin test: FakeSuite.t2" in r
+                            for r in reasons), reasons)
+
+    def test_listed_skip_is_silent_in_enforce(self):
+        self._plant_skip()
+        _write(os.path.join(self.repo.root, "tools", "expected_skips.txt"),
+               "FakeSuite.t2  # planted skip\n")
+        out = []
+        code, reasons = gate.step_junit(self.repo.root, out, {}, ["a/b"],
+                                        mode="enforce")
+        self.assertEqual(code, 0, "\n".join(out))
+        self.assertEqual(reasons, [])
+
+
+class TestSkipIdParser(unittest.TestCase):
+    """_skip_ids_from_v_output captures every skipped test id in unittest -v
+    output, both shapes: a plain skip (id and marker on one line) and a skip
+    whose test has a docstring (id on the line above the marker)."""
+
+    def test_plain_skip_id_is_captured(self):
+        text = ("test_plain (m.C.test_plain) ... skipped 'plain reason'\n"
+                "test_ok (m.C.test_ok) ... ok\n")
+        self.assertEqual(gate._skip_ids_from_v_output(text), ["m.C.test_plain"])
+
+    def test_docstring_skip_id_is_captured(self):
+        # A test with a docstring prints the id on its own line and then
+        # "<docstring> ... skipped" on the next line. The single-line regex used
+        # before missed this id; the parser must still capture it.
+        text = ("test_doc (m.C.test_doc)\n"
+                "This test has a docstring. ... skipped 'doc reason'\n"
+                "test_ok (m.C.test_ok) ... ok\n")
+        self.assertEqual(gate._skip_ids_from_v_output(text), ["m.C.test_doc"])
+
+    def test_both_shapes_in_one_run(self):
+        text = ("test_doc (m.C.test_doc)\n"
+                "Some docstring. ... skipped 'doc reason'\n"
+                "test_plain (m.C.test_plain) ... skipped 'plain reason'\n"
+                "test_ok (m.C.test_ok) ... ok\n")
+        self.assertEqual(sorted(gate._skip_ids_from_v_output(text)),
+                         ["m.C.test_doc", "m.C.test_plain"])
+
+    def test_no_skips_is_empty(self):
+        text = "test_ok (m.C.test_ok) ... ok\n"
+        self.assertEqual(gate._skip_ids_from_v_output(text), [])
+
+
+class TestSkipCaptureCrossCheck(unittest.TestCase):
+    """_skip_capture cross-checks the parsed skip count against unittest's own
+    summary line. A capture that diverges from the summary is a mismatch, and
+    step_unit turns it into a RED in enforce mode.
+
+    With the current parser every real unittest skip shape is captured, so the
+    parsed count always equals the summary count; the mismatch path is the
+    safety net for a diverging capture, exercised here with controlled text.
+    """
+
+    def test_both_shapes_agree_with_the_summary(self):
+        text = ("test_plain (m.C.test_plain) ... skipped 'plain reason'\n"
+                "test_doc (m.C.test_doc)\n"
+                "This test has a docstring. ... skipped 'doc reason'\n"
+                "test_ok (m.C.test_ok) ... ok\n"
+                "Ran 3 tests in 0.001s\n"
+                "OK (skipped=2)\n")
+        ids, mismatch = gate._skip_capture(text)
+        self.assertEqual(sorted(ids), ["m.C.test_doc", "m.C.test_plain"])
+        self.assertIsNone(mismatch)
+
+    def test_capture_diverging_from_the_summary_is_a_mismatch(self):
+        # A "... skipped" line the parser cannot anchor to an id, while the
+        # summary still reports one skip: the capture diverges from the summary.
+        text = ("some preamble\n"
+                "odd line with no capturable id ... skipped 'r'\n"
+                "Ran 1 test in 0.001s\n"
+                "OK (skipped=1)\n")
+        ids, mismatch = gate._skip_capture(text)
+        self.assertEqual(ids, [])
+        self.assertEqual(mismatch, (0, 1))
+
+    def test_failed_summary_skipped_count_is_cross_checked(self):
+        # The FAILED summary form also carries skipped=N; a matching capture is
+        # not a mismatch.
+        text = ("test_plain (m.C.test_plain) ... skipped 'plain reason'\n"
+                "test_bad (m.C.test_bad) ... FAIL\n"
+                "Ran 2 tests in 0.001s\n"
+                "FAILED (failures=1, skipped=1)\n")
+        ids, mismatch = gate._skip_capture(text)
+        self.assertEqual(ids, ["m.C.test_plain"])
+        self.assertIsNone(mismatch)
+
+    def test_no_skips_and_no_summary_is_no_mismatch(self):
+        text = "test_ok (m.C.test_ok) ... ok\nRan 1 test in 0.001s\nOK\n"
+        ids, mismatch = gate._skip_capture(text)
+        self.assertEqual(ids, [])
+        self.assertIsNone(mismatch)
+
+
+class TestStepUnitCrossCheckEnforce(unittest.TestCase):
+    """step_unit turns a skip-capture mismatch into a RED in enforce mode and a
+    notice in report mode.
+
+    The cross-check is a safety net that real unittest output never triggers, so
+    these tests stub gate._run with a controlled -v output whose summary count
+    diverges from the captured ids, to drive both paths through the real
+    step_unit code.
+    """
+
+    def _step_unit(self, mode, summary_skipped):
+        root = tempfile.mkdtemp(prefix="gatecross")
+        try:
+            _write(os.path.join(root, "tests", "unit", "x", "test_x.py"), UNIT_TEST)
+            _write(os.path.join(root, "tools", "expected_skips.txt"), "")
+            text = ("test_b (test_x.U.test_b) ... ok\n"
+                    "Ran 1 test in 0.001s\n"
+                    "OK (skipped=%d)\n" % summary_skipped)
+            real_run = gate._run
+            gate._run = lambda cmd, cwd, env=None: (0, text)
+            try:
+                out = []
+                bad = gate.step_unit(root, out, mode=mode)
+            finally:
+                gate._run = real_run
+            return bad, out
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_mismatch_is_red_in_enforce(self):
+        bad, out = self._step_unit("enforce", 1)
+        self.assertEqual(bad, 1)
+        self.assertTrue(any("captured 0 skipped ids but unittest reported 1" in line
+                            for line in out), out)
+
+    def test_mismatch_is_a_notice_in_report(self):
+        bad, out = self._step_unit("report", 1)
+        self.assertEqual(bad, 0)
+        self.assertTrue(any("notice:" in line and
+                            "captured 0 skipped ids but unittest reported 1" in line
+                            for line in out), out)
+
+    def test_matching_count_is_not_a_mismatch(self):
+        bad, out = self._step_unit("enforce", 0)
+        self.assertEqual(bad, 0)
+        self.assertFalse(any("captured" in line and "reported" in line
+                             for line in out), out)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -37,7 +37,15 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
+# tools/ is not a package (no __init__.py), so put this file's own directory on
+# sys.path and import the one mode source from kotlin_junit_check. This works both
+# as a script and when test_gate.py loads gate.py by path via importlib, because
+# __file__ is always gate.py's own path.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import kotlin_junit_check  # the one MODE source shared with the Kotlin XML step
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MODE = kotlin_junit_check.MODE
 INCLUDE_ARG_RE = re.compile(r'"([^"]+)"')
 
 
@@ -132,14 +140,61 @@ def step_check_repo(root, out):
     return code
 
 
+def _skip_ids_from_v_output(text):
+    """The dotted ids of every skipped test in unittest -v output, both shapes.
+
+    A skipped test WITHOUT a docstring reads "method (module.Class.method) ...
+    skipped 'reason'" on one line. A skipped test WITH a docstring prints the id
+    on its own line and then "<docstring> ... skipped 'reason'" on the NEXT line,
+    so the id sits on the line above the marker. A single-line regex matches only
+    the first shape and misses every docstring skip; this collects both.
+    """
+    lines = text.splitlines()
+    ids = []
+    for i, line in enumerate(lines):
+        if "... skipped" not in line:
+            continue
+        if i > 0:
+            m_prev = re.fullmatch(r"\w+ \(([\w.]+)\)", lines[i - 1].strip())
+            if m_prev:
+                ids.append(m_prev.group(1))       # docstring skip: id on the line above
+                continue
+        m = re.search(r"\(([\w.]+)\) \.\.\. skipped", line)
+        if m:
+            ids.append(m.group(1))                # plain skip: id on this line
+    return ids
+
+
+def _skip_capture(text):
+    """The skipped ids and a cross-check mismatch from unittest -v text.
+
+    Returns (skipped_ids, mismatch). skipped_ids are the dotted ids of every
+    skipped test (both output shapes, see _skip_ids_from_v_output). mismatch is
+    (parsed, reported) when the parsed count differs from unittest's own summary
+    count ("OK (skipped=N)" / "FAILED (..., skipped=N)"), else None — a capture
+    that diverges from the summary is untrustworthy, and step_unit turns it into
+    a RED in enforce mode.
+    """
+    skipped_ids = _skip_ids_from_v_output(text)
+    ms = re.search(r"skipped=(\d+)", text)
+    reported = int(ms.group(1)) if ms else len(skipped_ids)
+    mismatch = (len(skipped_ids), reported) if len(skipped_ids) != reported else None
+    return skipped_ids, mismatch
+
+
 def _discover_run(folder, root, out, label):
     code, text = _run(
         [sys.executable, "-m", "unittest", "discover",
-         "-s", folder, "-t", folder], cwd=root)
+         "-s", folder, "-t", folder, "-v"], cwd=root)
     m = re.search(r"Ran (\d+) tests?", text)
     count = int(m.group(1)) if m else 0
-    out.append("step %s: exit %d, ran %d" % (label, code, count))
-    return code, count
+    # Collect the dotted ids of every skipped test and cross-check the count
+    # against unittest's own summary line; the mismatch is returned so step_unit
+    # can turn it into a RED in enforce mode (report prints it as a notice).
+    skipped_ids, mismatch = _skip_capture(text)
+    out.append("step %s: exit %d, ran %d, skipped %d" % (
+        label, code, count, len(skipped_ids)))
+    return code, count, skipped_ids, mismatch
 
 
 def step_contract(root, out):
@@ -147,7 +202,7 @@ def step_contract(root, out):
     if not os.path.isdir(folder):
         out.append("step 2 contract: exit 1 - tests/contract missing")
         return 1
-    code, count = _discover_run(folder, root, out, "2 contract")
+    code, count, _skipped, _mismatch = _discover_run(folder, root, out, "2 contract")
     bad = 1 if code != 0 else 0
     if all_test_files_under(folder) and count == 0:
         # discover exits 0 on "Ran 0 tests" on some Pythons; the rule must not
@@ -157,14 +212,21 @@ def step_contract(root, out):
     return bad
 
 
-def step_unit(root, out):
+def step_unit(root, out, mode=None):
+    # The Python side of the skip allowlist is enforced here: gate.py's unit tier
+    # is where the unittest skips are observed. MODE comes from the one source in
+    # kotlin_junit_check (report prints, enforce fails).
+    mode = MODE if mode is None else mode
     folders = test_folders_under(os.path.join(root, "tests", "unit"))
     if not folders:
         out.append("step 3 unit: exit 1 - no folder under tests/unit holds test_*.py")
         return 1
     bad = 0
+    allowed = set(kotlin_junit_check.read_list(
+        os.path.join(root, "tools", "expected_skips.txt")))
+    skipped_ids = []
     for i, folder in enumerate(folders, 1):
-        code, count = _discover_run(folder, root, out, "3 unit[%d %s]" % (
+        code, count, folder_skips, mismatch = _discover_run(folder, root, out, "3 unit[%d %s]" % (
             i, _rel(root, folder)))
         if code != 0:
             bad = 1
@@ -174,6 +236,26 @@ def step_unit(root, out):
             out.append("  RED: %s holds test_*.py but ran 0 tests"
                        % _rel(root, folder))
             bad = 1
+        if mismatch is not None:
+            parsed, reported = mismatch
+            if mode == "enforce":
+                out.append("  RED: %s captured %d skipped ids but unittest reported %d"
+                           % (_rel(root, folder), parsed, reported))
+                bad = 1
+            else:
+                out.append("  notice: %s captured %d skipped ids but unittest reported %d"
+                           % (_rel(root, folder), parsed, reported))
+        skipped_ids.extend(folder_skips)
+    ran = set(skipped_ids)
+    for sid in skipped_ids:
+        if sid not in allowed:
+            if mode == "enforce":
+                out.append("  RED: unlisted skipped Python test: %s" % sid)
+                bad = 1
+            else:
+                out.append("  notice: unlisted skipped Python test: %s" % sid)
+    for stale in sorted(allowed - ran):
+        out.append("  notice: listed skip no longer skips: %s" % stale)
     return bad
 
 
@@ -270,17 +352,20 @@ def step_gradle(root, out, max_workers=None):
     return code, "gradle exited %d" % code
 
 
-def step_junit(root, out, before, projects):
+def step_junit(root, out, before, projects, mode=None):
     """Per-sub-project JUnit counts; NO-SOURCE when test sources made no XML.
 
     `before` maps each pre-run TEST-*.xml path to its mtime; a file is fresh
     if it is new or its mtime changed. A test-only project (test sources, no
     main sources) is gated like any other. Any recorded failure or error in a
     fresh XML is a RED reason: a passing Gradle exit does not hide a failing
-    suite.
+    suite. An unlisted skipped test id is a RED reason in enforce mode and a
+    notice in report mode (the same allowlist file the Kotlin XML step uses).
     """
+    mode = MODE if mode is None else mode
     reasons = []
     rows = []
+    skipped_ids = []
     for proj in projects:
         proj_dir = os.path.join(root, proj)
         test_src = _has_source(os.path.join(proj_dir, "src", "test"),
@@ -309,6 +394,14 @@ def step_junit(root, out, before, projects):
             failures += int(suite.get("failures", 0) or 0)
             errors += int(suite.get("errors", 0) or 0)
             skipped += int(suite.get("skipped", 0) or 0)
+            for case in suite.iter("testcase"):
+                if case.find("skipped") is not None:
+                    cls = case.get("classname", "")
+                    nm = case.get("name", "")
+                    if cls and nm:
+                        skipped_ids.append("%s.%s" % (cls, nm))
+                    elif nm:
+                        skipped_ids.append(nm)
         if failures or errors:
             reasons.append(
                 "junit: %s has fail=%d err=%d in fresh JUnit XML"
@@ -318,6 +411,16 @@ def step_junit(root, out, before, projects):
                 "NO-SOURCE: %s has test sources but no fresh JUnit XML" % proj)
         marker = "" if test_src else " (no test sources)"
         rows.append((proj, tests, failures, errors, skipped, marker))
+    # skip allowlist: the same file the Kotlin XML step (kotlin_junit_check.py)
+    # reads. An unlisted skip fails in enforce, prints as a notice in report.
+    allowed = set(kotlin_junit_check.read_list(
+        os.path.join(root, "tools", "expected_skips.txt")))
+    for sid in skipped_ids:
+        if sid not in allowed:
+            if mode == "enforce":
+                reasons.append("junit: unlisted skipped Kotlin test: %s" % sid)
+            else:
+                out.append("  notice: unlisted skipped Kotlin test: %s" % sid)
     if rows:
         out.append("per-sub-module JUnit (fresh since before the run):")
         out.append("  %-34s %6s %8s %7s %7s" %

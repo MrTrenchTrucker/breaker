@@ -121,21 +121,39 @@ jobs:
         run: |
           python3 - <<'EOF'
           import glob, os, sys, xml.etree.ElementTree as ET
+          files = glob.glob("**/build/test-results/**/TEST-*.xml", recursive=True)
           total = bad = 0
-          for f in glob.glob("**/build/test-results/**/TEST-*.xml", recursive=True):
+          for f in files:
               s = ET.parse(f).getroot()
               total += int(s.get("tests", 0))
               bad += int(s.get("failures", 0)) + int(s.get("errors", 0))
           print(f"Kotlin tests: {total} run, {bad} failed")
-          mode = os.environ.get("MODE", "full")
+          plan_mode = os.environ.get("MODE", "full")
           planned = os.environ.get("TEST_PROJECTS", "").split()
-          print(f"plan mode: {mode}; planned projects with Kotlin tests: {len(planned)}")
+          print(f"plan mode: {plan_mode}; planned projects with Kotlin tests: {len(planned)}")
           # Zero tests is allowed only when no planned project has tests: a none plan, or a plan
           # of modules without test sources. A full run plans every tested project, so zero fails.
-          if total == 0 and (mode == "full" or planned):
+          if total == 0 and (plan_mode == "full" or planned):
               print("::error::Kotlin tests ran 0 tests, but the plan has projects with Kotlin tests")
               sys.exit(1)
-          sys.exit(1 if bad else 0)
+          # Skip-allowlist check: delegate to the shared tool so CI and gate.py read the SAME
+          # report/enforce MODE constant and the SAME named lists. The Gradle plan mode is passed
+          # separately as plan_mode (the class list is checked both ways only in a full plan run).
+          # report prints every skipped id and every list mismatch and never fails on them;
+          # enforce fails on them. Real failures/errors fail in both modes. Inspect only when
+          # there is a run to inspect.
+          rc = 0
+          if total > 0:
+              sys.path.insert(0, os.path.join(".", "tools"))
+              import kotlin_junit_check
+              code, reasons, notices = kotlin_junit_check.check(
+                  ".", kotlin_junit_check.MODE, xml_files=files, plan_mode=plan_mode)
+              for n in notices:
+                  print("notice: %s" % n)
+              for r in reasons:
+                  print("RED: %s" % r)
+              rc = code
+          sys.exit(rc if rc else (1 if bad else 0))
           EOF
 
   web-fe-node:
