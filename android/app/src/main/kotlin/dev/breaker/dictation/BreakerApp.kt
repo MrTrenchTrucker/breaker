@@ -29,8 +29,10 @@ import dev.breaker.dictation.wiring.ArmedSwitch
 import dev.breaker.dictation.wiring.Background
 import dev.breaker.dictation.wiring.FileOffStore
 import dev.breaker.dictation.wiring.PhraseSendHandler
+import dev.breaker.dictation.wiring.SyncAttention
 import dev.breaker.dictation.wiring.SyncHttpUploader
 import dev.breaker.dictation.wiring.SyncWorker
+import dev.breaker.dictation.wiring.buildSyncWorker
 import dev.breaker.dictation.wiring.SyncingHistoryStore
 import dev.breaker.dictation.wiring.attach
 import dev.breaker.dictation.wiring.runSaveBackfill
@@ -110,15 +112,13 @@ class BreakerApp : android.app.Application() {
     /** One serial background thread for sync drains; the scheduler arms the delayed re-runs on it. */
     private val syncBackground: Background = SerialBackground("breaker-sync")
 
+    /** In-memory holder of the parked-row reports; nothing reads it yet. */
+    private val syncAttention: SyncAttention by lazy { SyncAttention(SystemClockAdapter) }
+
     /** The worker: drains the queue after every save, at app start and on its backoff timer. */
     private val syncWorker: SyncWorker by lazy {
-        SyncWorker(
-            service = syncService,
-            background = syncBackground,
-            scheduler = syncScheduler(syncBackground),
-            sessionGate = { compositionRoot.addressedSession()?.session },
-            pendingCount = { syncService.pendingCount() },
-        )
+        buildSyncWorker(syncService, syncBackground, syncScheduler(syncBackground), { compositionRoot.addressedSession()?.session },
+            pendingCount = { syncService.pendingCount() }, attention = syncAttention)
     }
 
     /** One decision, read once: is sync allowed in this build. Release = false, debug = true. */

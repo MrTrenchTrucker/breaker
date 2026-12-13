@@ -40,6 +40,12 @@ class SyncWorker(
      * (0, 0) for both.
      */
     private val pendingCount: () -> Int = { 0 },
+    /**
+     * Called when a drain reports parked > 0 (new rows parked in this drain).
+     * Receives the per-drain parked count. Default no-op.
+     * The callback never arms a retry and never throws into the drain (a throwing callback is caught).
+     */
+    private val onParked: (Int) -> Unit = {},
 ) {
 
     /** A drain is running on the background thread. */
@@ -113,6 +119,11 @@ class SyncWorker(
     private fun finish(report: SyncReport) {
         running.set(false)
         if (stopped.get()) return
+        // report.parked is the number of rows parked IN THIS DRAIN (per-drain, not a total).
+        // Report every drain that parked new rows.
+        if (report.parked > 0) {
+            noteParked(report.parked)
+        }
         val token = sessionGate()?.token
         when {
             report.failed > 0 -> {                       // failed drain (401 included): back off
@@ -164,6 +175,19 @@ class SyncWorker(
             4 -> 240_000
             else -> 900_000
         }
+
+    /**
+     * Calls [onParked] with the per-drain parked count.
+     * Called after the stopped check so a stopped worker never reports.
+     * A throwing callback is caught and ignored; the drain result is unchanged.
+     */
+    private fun noteParked(parked: Int) {
+        try {
+            onParked(parked)
+        } catch (e: Exception) {
+            // Callback threw: drain result unchanged, no retry armed.
+        }
+    }
 }
 
 /** The wait after a failed drain: the backoff step, or the server's Retry-After when that is longer. */
