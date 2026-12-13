@@ -42,9 +42,12 @@
    read-only. Both containers run as uid 10001, so the file must be owned by
    uid 10001 with mode 0600, or the services refuse to start. whisper-server
    gets the same key in its environment: the installer writes it into
-   `stack.env` once. The installer makes the file that way once. Never copy
-   the value anywhere else. To change it, see the sync-api card's Rotation
-   section.
+   `stack.env` once. The installer makes the file that way once. The file
+   must be a path on the Docker host itself: Docker bind-mounts it from the
+   host, and a path Docker cannot see (for example a file inside another
+   container or in that container's /tmp) is mounted as an empty directory,
+   so the services cannot read a key. Never copy the value anywhere else. To
+   change it, see the sync-api card's Rotation section.
 5. At the end the installer checks that the port listens only on the VPN or
    private address, then prints the **install code** once, for the first
    account (Step 4). Only to a terminal: if you missed it, the `install-code`
