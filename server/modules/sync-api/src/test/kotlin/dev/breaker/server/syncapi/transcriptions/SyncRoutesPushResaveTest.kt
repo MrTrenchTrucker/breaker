@@ -202,7 +202,7 @@ internal class SyncRoutesPushResaveTest : TempDatabaseTest() {
             }
         }
         // Re-save at version 1: at the account's version -> Stored, row live again.
-        val atBody = "{\"client_id\":\"$CLIENT_ID\",\"key_version\":1,\"encrypted\":\"d29ybGQ=\",\"resave\":true}"
+        val atBody = "{\"client_id\":\"$CLIENT_ID\",\"key_version\":1,\"encrypted\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGw==\",\"resave\":true}"
         val reply = postSync(tokenStore, store, token, atBody)
         assertEquals("POST /v1/sync resave at account version answers 204", HttpStatusCode.NoContent, reply.status)
         assertEquals("change_seq moved by accepted re-save", beforeSeq + 1, runBlocking {
