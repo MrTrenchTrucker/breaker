@@ -188,6 +188,7 @@ class KeyUnwrapTest {
         val previous = kr.accountKeys.wrapPreviousDek(
             DataEncryptionKey(keyPattern(32, 0x44)),
             DataEncryptionKey(keyPattern(32, 0xA0)),
+            2, // keyVersion 3 -> slot version 2
         )
         queueKeyed(
             kr,
@@ -223,6 +224,7 @@ class KeyUnwrapTest {
                     kr.accountKeys.wrapPreviousDek(
                         DataEncryptionKey(keyPattern(32, 0x44)),
                         DataEncryptionKey(keyPattern(32, 0xA0)),
+                        2, // keyVersion 3 -> slot version 2
                     ).bytes.copyOf(),
                 ) + "\"",
             ),
@@ -237,6 +239,7 @@ class KeyUnwrapTest {
                     kr.accountKeys.wrapPreviousDek(
                         DataEncryptionKey(keyPattern(32, 0x45)),
                         DataEncryptionKey(keyPattern(32, 0xB1)),
+                        2, // keyVersion 3 -> slot version 2 (version mismatch also fails)
                     ).bytes.copyOf(),
                 ) + "\"",
             ),

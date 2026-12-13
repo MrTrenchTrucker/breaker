@@ -259,7 +259,7 @@ internal class AccountKeyFlow(private val ports: AccountKeyPorts) {
         }
         return try {
             val opened = refusing(AuthFailureReason.KEYS_UNREADABLE) {
-                ports.accountKeys.unwrapPreviousDek(WrappedPreviousDek(previousBytes), newDek)
+                ports.accountKeys.unwrapPreviousDek(WrappedPreviousDek(previousBytes), newDek, keyVersion - 1)
             }
             PreviousKey(PreviousKeySlot.Set(keyVersion - 1, opened.bytes), PreviousKeyState.STORED)
         } catch (refused: AuthFailure) {

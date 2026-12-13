@@ -39,6 +39,8 @@ HEX_BYTES = {
 }
 BOX_AAD = b"breaker-box-privkey-v1"
 PREV_AAD = b"breaker-prev-dek-v1"
+PREV_LABEL = b"breaker-prev-dek-v2"
+PREV_SEP = 0x0A
 
 
 def load_json():
@@ -144,7 +146,10 @@ class CryptoVectorTableTest(unittest.TestCase):
             names = [row["name"] for row in doc[section]]
             self.assertEqual(len(names), len(set(names)), section + " names must be unique")
             for row in doc[section]:
-                self.assertIn(set(row.keys()), (keys, keys | {"note"}), row["name"])
+                allowed = (keys, keys | {"note"})
+                if section == "wrap" and row["name"].startswith("previous-dek-under-new-dek"):
+                    allowed = allowed + (keys | {"key_version"}, keys | {"key_version", "note"})
+                self.assertIn(set(row.keys()), allowed, row["name"])
                 for key, size in HEX_BYTES.items():
                     if key in row:
                         self.assertIsNotNone(
@@ -155,6 +160,13 @@ class CryptoVectorTableTest(unittest.TestCase):
                     self.assertIsNotNone(
                         re.fullmatch(r"(?:[0-9a-f]{2})*", row["aad_hex"]), row["name"] + " aad_hex",
                     )
+                # previous-dek rows must have key_version >= 1
+                if row["name"].startswith("previous-dek-under-new-dek"):
+                    self.assertIn("key_version", row, row["name"])
+                    self.assertIsInstance(row["key_version"], int, row["name"])
+                    self.assertGreaterEqual(row["key_version"], 1, row["name"])
+                else:
+                    self.assertNotIn("key_version", row, row["name"])
 
     def test_kotlin_copy_agrees_with_json(self):
         doc = load_json()
@@ -165,9 +177,14 @@ class CryptoVectorTableTest(unittest.TestCase):
             "kdfVersion": "kdf_version", "argon2idHex": "argon2id_hex",
             "kekHex": "kek_hex", "verifierHex": "verifier_hex",
         }
-        wrap_map = {
+        wrap_base_map = {
             "name": "name", "wrapperKeyHex": "wrapper_key_hex", "nonceHex": "nonce_hex",
             "aadHex": "aad_hex", "plainHex": "plain_hex", "wrappedHex": "wrapped_hex",
+        }
+        wrap_version_map = {
+            "name": "name", "wrapperKeyHex": "wrapper_key_hex", "nonceHex": "nonce_hex",
+            "aadHex": "aad_hex", "plainHex": "plain_hex", "wrappedHex": "wrapped_hex",
+            "keyVersion": "key_version",
         }
         refusal_map = {
             "name": "name", "wrapperKeyHex": "wrapper_key_hex", "wrappedHex": "wrapped_hex",
@@ -176,15 +193,18 @@ class CryptoVectorTableTest(unittest.TestCase):
         x_map = {"name": "name", "privateHex": "private_hex", "publicHex": "public_hex"}
         for class_name, section, mapping in (
             ("KdfVector", "kdf", kdf_map),
-            ("WrapVector", "wrap", wrap_map),
+            ("WrapVector", "wrap", wrap_base_map),
             ("WrapRefusal", "wrap_refusals", refusal_map),
             ("X25519Vector", "x25519", x_map),
         ):
             kotlin_rows = load_kotlin_blocks(class_name)
             self.assertEqual(len(doc[section]), len(kotlin_rows), section + " row count")
             for json_row, kotlin_row in zip(doc[section], kotlin_rows):
-                self.assertEqual(set(mapping.keys()), set(kotlin_row.keys()), json_row["name"])
-                expected = {k: json_row[v] for k, v in mapping.items()}
+                row_map = mapping
+                if section == "wrap" and json_row["name"].startswith("previous-dek-under-new-dek"):
+                    row_map = wrap_version_map
+                self.assertEqual(set(row_map.keys()), set(kotlin_row.keys()), json_row["name"])
+                expected = {k: json_row[v] for k, v in row_map.items()}
                 self.assertEqual(expected, kotlin_row, json_row["name"])
 
     def test_hkdf_split_is_recomputed(self):
@@ -216,11 +236,17 @@ class CryptoVectorTableTest(unittest.TestCase):
     def test_wrap_aad_is_the_purpose_string(self):
         rows = {row["name"]: row for row in load_json()["wrap"]}
         self.assertEqual(
-            {"dek-under-kek", "box-private-key-under-dek", "previous-dek-under-new-dek"}, set(rows),
+            {"dek-under-kek", "box-private-key-under-dek", "previous-dek-under-new-dek", "previous-dek-under-new-dek-version-12"}, set(rows),
         )
         self.assertEqual("", rows["dek-under-kek"]["aad_hex"])
         self.assertEqual(BOX_AAD, bytes.fromhex(rows["box-private-key-under-dek"]["aad_hex"]))
-        self.assertEqual(PREV_AAD, bytes.fromhex(rows["previous-dek-under-new-dek"]["aad_hex"]))
+        for name in ["previous-dek-under-new-dek", "previous-dek-under-new-dek-version-12"]:
+            row = rows[name]
+            key_version = row.get("key_version", 0)
+            expected_aad = PREV_LABEL + bytes([PREV_SEP]) + str(key_version).encode("ascii")
+            self.assertEqual(expected_aad, bytes.fromhex(row["aad_hex"]), name)
+            # Negative assert: aad_hex != old PREV_AAD
+            self.assertNotEqual(row["aad_hex"], PREV_AAD.hex(), name)
 
     def test_each_refusal_belongs_to_one_wrap_entry_with_another_aad(self):
         doc = load_json()

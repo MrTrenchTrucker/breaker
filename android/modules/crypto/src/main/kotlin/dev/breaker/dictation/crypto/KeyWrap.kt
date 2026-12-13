@@ -17,6 +17,33 @@ internal const val BOX_PRIVATE_KEY_AAD_TEXT = "breaker-box-privkey-v1"
  */
 internal const val PREVIOUS_DEK_AAD_TEXT = "breaker-prev-dek-v1"
 
+/**
+ * Versioned AAD label for the previous-DEK wrap (bumped to mark the versioned scheme).
+ * The full AAD is: LABEL + 0x0A + ASCII decimal digits of the slot version (keyVersion - 1).
+ * This helper refuses non-positive versions and never returns an empty array (sealKey/openKey
+ * treat an empty AAD as "no AAD": if (aad.isNotEmpty())).
+ */
+internal const val PREVIOUS_DEK_VERSIONED_AAD_LABEL = "breaker-prev-dek-v2"
+internal const val PREVIOUS_DEK_VERSIONED_AAD_SEP = 0x0A.toByte()
+
+/**
+ * Build the versioned AAD for a previous-DEK wrap.
+ * [version] is the slot version (keyVersion - 1). Must be positive and canonical:
+ * no leading zeros, no sign, at least one digit.
+ * Throws CryptoRefused on invalid version.
+ */
+internal fun previousDekVersionedAad(version: Int): ByteArray {
+    if (version <= 0) throw CryptoRefused()
+    val digits = version.toString()
+    if (digits[0] == '0') throw CryptoRefused() // leading zero
+    val label = PREVIOUS_DEK_VERSIONED_AAD_LABEL.toByteArray(Charsets.US_ASCII)
+    val result = ByteArray(label.size + 1 + digits.length)
+    label.copyInto(result, 0)
+    result[label.size] = PREVIOUS_DEK_VERSIONED_AAD_SEP
+    digits.toByteArray(Charsets.US_ASCII).copyInto(result, label.size + 1)
+    return result
+}
+
 /** The length of a key that is wrapped, and of the key that wraps it, in bytes. */
 private const val KEY_WRAP_KEY_BYTES = 32
 

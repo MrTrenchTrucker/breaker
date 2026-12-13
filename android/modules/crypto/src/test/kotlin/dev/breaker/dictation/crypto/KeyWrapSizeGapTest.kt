@@ -52,13 +52,13 @@ class KeyWrapSizeGapTest : CryptoServiceTestFixture() {
                 service().wrapDek(plain, kek, saltBytes)
             }
             refusedExactly("android_crypto: a $size byte key was wrapped by wrapPreviousDek") {
-                service().wrapPreviousDek(plain, newDek)
+                service().wrapPreviousDek(plain, newDek, 1)
             }
         }
         val good = DataEncryptionKey(patterned(0x20, 32))
         val wrappedDek = service().wrapDek(good, kek, saltBytes)
         assertEquals("android_crypto: control, wrapDek of 32 bytes", 60, wrappedDek.bytes.size)
-        val wrappedPrev = service().wrapPreviousDek(good, newDek)
+        val wrappedPrev = service().wrapPreviousDek(good, newDek, 1)
         assertEquals("android_crypto: control, wrapPreviousDek of 32 bytes", 60, wrappedPrev.bytes.size)
     }
 
@@ -73,13 +73,13 @@ class KeyWrapSizeGapTest : CryptoServiceTestFixture() {
                 service().wrapBoxPrivateKey(boxKey, shortKey)
             }
             refusedExactly("android_crypto: a $size byte key wrapped the previous key") {
-                service().wrapPreviousDek(previous, shortKey)
+                service().wrapPreviousDek(previous, shortKey, 1)
             }
         }
         val good = DataEncryptionKey(patterned(0xC0, 32))
         val wrappedBox = service().wrapBoxPrivateKey(boxKey, good)
         assertEquals("android_crypto: control, wrapBoxPrivateKey under 32 bytes", 60, wrappedBox.bytes.size)
-        val wrappedPrev = service().wrapPreviousDek(previous, good)
+        val wrappedPrev = service().wrapPreviousDek(previous, good, 1)
         assertEquals("android_crypto: control, wrapPreviousDek under 32 bytes", 60, wrappedPrev.bytes.size)
     }
 
@@ -98,7 +98,7 @@ class KeyWrapSizeGapTest : CryptoServiceTestFixture() {
             }
             val prevBlob = genuineBlob(size, dekBytes, prevAad)
             refusedExactly("android_crypto: unwrapPreviousDek took a ${prevBlob.size} byte blob") {
-                service().unwrapPreviousDek(WrappedPreviousDek(prevBlob), dek)
+                service().unwrapPreviousDek(WrappedPreviousDek(prevBlob), dek, 1)
             }
         }
     }

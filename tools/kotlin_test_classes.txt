@@ -66,6 +66,7 @@ dev.breaker.dictation.audio.RoutedMicSourceSelectionTest
 dev.breaker.dictation.audio.RoutedMicSourceSwitchLimitTest
 dev.breaker.dictation.audio.RoutedMicSourceTakenTest
 dev.breaker.dictation.audio.RoutedMicSourceVanishTest
+dev.breaker.dictation.auth.client.AccountKeyFlowStaleBlobTest
 dev.breaker.dictation.auth.client.AccountRulesConstantsTest
 dev.breaker.dictation.auth.client.AuthClientTest
 dev.breaker.dictation.auth.client.AuthFailureTest
@@ -259,6 +260,7 @@ dev.breaker.dictation.crypto.AccountKeyBytesTest
 dev.breaker.dictation.crypto.AccountKeyGenerationTest
 dev.breaker.dictation.crypto.AccountKeyReencryptTest
 dev.breaker.dictation.crypto.AccountKeyServiceGapTest
+dev.breaker.dictation.crypto.AccountKeyServiceImplVersionedTest
 dev.breaker.dictation.crypto.AccountKeyUnsealOversizedKeyTest
 dev.breaker.dictation.crypto.AccountKeyUnsealTest
 dev.breaker.dictation.crypto.AccountKeyWrapTest
@@ -268,6 +270,7 @@ dev.breaker.dictation.crypto.CryptoVectorFileTest
 dev.breaker.dictation.crypto.KdfImplTest
 dev.breaker.dictation.crypto.KeyWrapSizeGapTest
 dev.breaker.dictation.crypto.PasswordBytesEdgeTest
+dev.breaker.dictation.crypto.PrevDekVersionedAadTest
 dev.breaker.dictation.crypto.RecordFrameRoundTripTest
 dev.breaker.dictation.crypto.RecordKeysImplTest
 dev.breaker.dictation.crypto.RecordKeysResealTest

@@ -25,6 +25,7 @@ internal class WrapVector(
     val aadHex: String,
     val plainHex: String,
     val wrappedHex: String,
+    val keyVersion: Int = 0,
 )
 
 internal class WrapRefusal(
@@ -128,10 +129,20 @@ internal object CryptoVectorData {
             name = "previous-dek-under-new-dek",
             wrapperKeyHex = "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
             nonceHex = "808182838485868788898a8b",
-            aadHex = "627265616b65722d707265762d64656b2d7631",
+            aadHex = "627265616b65722d707265762d64656b2d76320a33",
             plainHex = "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
             wrappedHex = "808182838485868788898a8ba5017f7ec6bab010191ca75989c30cc7cb4a4bc4" +
-                "cd019a718a1b9e9e11a81e1910c575837eccc4ce59f7a04fe57d7a05",
+                "cd019a718a1b9e9e11a81e19240c42ca3580e41ab52eb10c9491a4b9",
+            keyVersion = 3,
+        ),
+        WrapVector(
+            name = "previous-dek-under-new-dek-version-12",
+            wrapperKeyHex = "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+            nonceHex = "909192939495969798999a9b",
+            aadHex = "627265616b65722d707265762d64656b2d76320a3132",
+            plainHex = "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+            wrappedHex = "909192939495969798999a9bf238924f926cd172882e66439459b6b8430e89452ba8e41ea17047455fae6f5cbb3c148e003201a28b7ef85f1242f8df",
+            keyVersion = 12,
         ),
     )
 
@@ -161,15 +172,29 @@ internal object CryptoVectorData {
             name = "prev-dek-blob-with-empty-aad",
             wrapperKeyHex = "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
             wrappedHex = "808182838485868788898a8ba5017f7ec6bab010191ca75989c30cc7cb4a4bc4" +
-                "cd019a718a1b9e9e11a81e1910c575837eccc4ce59f7a04fe57d7a05",
+                "cd019a718a1b9e9e11a81e19240c42ca3580e41ab52eb10c9491a4b9",
             aadHex = "",
         ),
         WrapRefusal(
             name = "prev-dek-blob-with-box-aad",
             wrapperKeyHex = "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
             wrappedHex = "808182838485868788898a8ba5017f7ec6bab010191ca75989c30cc7cb4a4bc4" +
-                "cd019a718a1b9e9e11a81e1910c575837eccc4ce59f7a04fe57d7a05",
+                "cd019a718a1b9e9e11a81e19240c42ca3580e41ab52eb10c9491a4b9",
             aadHex = "627265616b65722d626f782d707269766b65792d7631",
+        ),
+        WrapRefusal(
+            name = "prev-dek-blob-under-version-2",
+            wrapperKeyHex = "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+            wrappedHex = "808182838485868788898a8ba5017f7ec6bab010191ca75989c30cc7cb4a4bc4" +
+                "cd019a718a1b9e9e11a81e19240c42ca3580e41ab52eb10c9491a4b9",
+            aadHex = "627265616b65722d707265762d64656b2d76320a32",
+        ),
+        WrapRefusal(
+            name = "prev-dek-blob-under-version-4",
+            wrapperKeyHex = "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+            wrappedHex = "808182838485868788898a8ba5017f7ec6bab010191ca75989c30cc7cb4a4bc4" +
+                "cd019a718a1b9e9e11a81e19240c42ca3580e41ab52eb10c9491a4b9",
+            aadHex = "627265616b65722d707265762d64656b2d76320a34",
         ),
     )
 

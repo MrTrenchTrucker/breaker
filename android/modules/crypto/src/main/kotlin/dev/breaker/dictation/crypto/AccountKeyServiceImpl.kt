@@ -138,18 +138,21 @@ class AccountKeyServiceImpl internal constructor(
     override fun wrapPreviousDek(
         previousDek: DataEncryptionKey,
         newDek: DataEncryptionKey,
+        version: Int,
     ): WrappedPreviousDek =
         refusingAnyFailure {
-            val aad = aadBytes(PREVIOUS_DEK_AAD_TEXT)
+            val aad = previousDekVersionedAad(version)
             WrappedPreviousDek(sealKey(previousDek.bytes, newDek.bytes, aad, nonces.next()))
         }
 
     override fun unwrapPreviousDek(
         wrapped: WrappedPreviousDek,
         newDek: DataEncryptionKey,
+        version: Int,
     ): DataEncryptionKey =
         refusingAnyFailure {
-            val opened = openKey(wrapped.bytes, newDek.bytes, aadBytes(PREVIOUS_DEK_AAD_TEXT))
+            val aad = previousDekVersionedAad(version)
+            val opened = openKey(wrapped.bytes, newDek.bytes, aad)
             try {
                 DataEncryptionKey(opened.copyOf())
             } finally {

@@ -68,21 +68,24 @@ interface AccountKeyService {
     fun unwrapBoxPrivateKey(wrapped: WrappedBoxPrivateKey, dek: DataEncryptionKey): BoxPrivateKey
 
     /**
-     * Seal [previousDek] under [newDek]. The result opens only in the previous key slot.
+     * Seal [previousDek] under [newDek] for [version] (the slot version = keyVersion - 1).
+     * The result opens only in the previous key slot with that version.
      *
-     * Throws [dev.breaker.dictation.core.model.CryptoRefused] when the wrap cannot be made.
+     * Throws [dev.breaker.dictation.core.model.CryptoRefused] when the wrap cannot be made
+     * or [version] is not positive.
      * The caller owns the returned value.
      */
-    fun wrapPreviousDek(previousDek: DataEncryptionKey, newDek: DataEncryptionKey): WrappedPreviousDek
+    fun wrapPreviousDek(previousDek: DataEncryptionKey, newDek: DataEncryptionKey, version: Int): WrappedPreviousDek
 
     /**
-     * Open [wrapped] with [newDek] and return the previous data key.
+     * Open [wrapped] with [newDek] for [version] (the slot version = keyVersion - 1)
+     * and return the previous data key.
      *
      * Throws [dev.breaker.dictation.core.model.CryptoRefused] when [newDek] is the wrong
-     * key, [wrapped] is not 60 bytes, was changed, or belongs to the other slot. The caller
-     * owns the returned key and wipes it.
+     * key, [wrapped] is not 60 bytes, was changed, belongs to the other slot, or [version]
+     * does not match the AAD used to wrap it. The caller owns the returned key and wipes it.
      */
-    fun unwrapPreviousDek(wrapped: WrappedPreviousDek, newDek: DataEncryptionKey): DataEncryptionKey
+    fun unwrapPreviousDek(wrapped: WrappedPreviousDek, newDek: DataEncryptionKey, version: Int): DataEncryptionKey
 
     /**
      * Recompute the public key from [boxPrivateKey] and compare it with [publicKey] in
