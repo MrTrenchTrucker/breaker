@@ -72,9 +72,10 @@ shows only the logged-in user's transcriptions.
   without the user's password (F24). Search is client-side. Each decrypted row is
   read with the writer's strict R1 body check (`isStrictBody`, shared from
   `conversion-encrypt.js`): rows whose plaintext is not a valid R1 body show as
-  unreadable; the writers only produce R1. After a delete reloads the list, the
-  view re-applies the current search term, so the rows shown still match what is
-  typed. Today (Phase 19 not built) sync still pushes at `key_version` 0.
+  unreadable; the writers only produce R1. The app wires the `RecordKeys` port and
+  seals every push at the account's key version through it; a port with no keys stops
+  the drain. After a delete reloads the list, the view re-applies the current search
+  term, so the rows shown still match what is typed.
 - **Retention:** transcriptions auto-delete after 3 months; audio deletes on job
   completion (F28).
 - **Queue:** transcription jobs are strict FIFO — one at a time, restart-safe (F23).

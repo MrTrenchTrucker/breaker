@@ -23,8 +23,11 @@ class SyncQueueRowTest {
     @After
     fun closeDatabase() = sqlite.close()
 
+    // No port is wired on purpose, and it is named here rather than left to the default: this file
+    // only enqueues rows and reads their stored shape, nothing is ever drained, so the port - whose
+    // only job is to seal a row for a push - is never consulted.
     private fun service(): QueuedSyncService =
-        QueuedSyncService(database = db, uploader = ScriptedUploader(), probe = ScriptedProbe(true))
+        QueuedSyncService(database = db, uploader = ScriptedUploader(), probe = ScriptedProbe(true), recordKeys = null)
 
     private fun headOrFail(): QueueEntry = db.head() ?: throw AssertionError("android_sync: expected an entry at the head")
 

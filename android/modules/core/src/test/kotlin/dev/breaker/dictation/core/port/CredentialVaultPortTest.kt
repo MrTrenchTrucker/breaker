@@ -24,7 +24,7 @@ class CredentialVaultPortTest {
     private class FakeCredentialVault : CredentialVault {
         private var held: StoredAccountKeys? = null
 
-        override fun saveKeys(keys: AccountKeys, keyVersion: Int) {
+        override fun saveKeys(keys: AccountKeys, keyVersion: Int, previous: dev.breaker.dictation.core.model.PreviousKeySlot) {
             val copy = StoredAccountKeys(keys, keyVersion)
             held?.wipe()
             held = copy

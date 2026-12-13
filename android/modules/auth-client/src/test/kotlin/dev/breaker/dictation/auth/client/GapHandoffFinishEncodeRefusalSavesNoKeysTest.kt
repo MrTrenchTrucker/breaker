@@ -53,7 +53,7 @@ class GapHandoffFinishEncodeRefusalSavesNoKeysTest {
 
     private class GapCredentials : CredentialVault {
         var saveCalls = 0
-        override fun saveKeys(keys: AccountKeys, keyVersion: Int) {
+        override fun saveKeys(keys: AccountKeys, keyVersion: Int, previous: dev.breaker.dictation.core.model.PreviousKeySlot) {
             saveCalls += 1
         }
         override fun readKeys(): StoredAccountKeys? = null

@@ -10,7 +10,7 @@ import org.junit.Test
 
 /** A vault that holds nothing: the test only needs an instance to hand to the factory. */
 private class AkpCredentials : CredentialVault {
-    override fun saveKeys(keys: AccountKeys, keyVersion: Int) = Unit
+    override fun saveKeys(keys: AccountKeys, keyVersion: Int, previous: dev.breaker.dictation.core.model.PreviousKeySlot) = Unit
 
     override fun readKeys(): StoredAccountKeys? = null
 

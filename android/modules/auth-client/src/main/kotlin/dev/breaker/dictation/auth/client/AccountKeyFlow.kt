@@ -6,7 +6,10 @@ import dev.breaker.dictation.core.model.BoxPrivateKey
 import dev.breaker.dictation.core.model.CryptoRefused
 import dev.breaker.dictation.core.model.DataEncryptionKey
 import dev.breaker.dictation.core.model.KeyEncryptionKey
+import dev.breaker.dictation.core.model.PreviousKeySlot
+import dev.breaker.dictation.core.model.PreviousKeyState
 import dev.breaker.dictation.core.model.WrappedBoxPrivateKey
+import dev.breaker.dictation.core.model.WrappedPreviousDek
 import dev.breaker.dictation.core.model.WrappedDek
 import dev.breaker.shared.api.LoginResponse
 import java.util.Base64
@@ -20,13 +23,49 @@ import java.util.Base64
  * uploads them and stores them. When the server answers that the account already has keys, the
  * flow asks for one more login with the same verifier and opens the keys that reply holds; it
  * never asks twice. When the reply holds keys, the flow opens them, checks the public key and
- * stores them. The previous wrapped key, the reset time and the re-key time of a reply are not
+ * stores them. Before any of that, the record already on disk is held against the reply's key
+ * version: a stale record is dropped before the reply's keys are stored, and a server whose
+ * version went backwards refuses the login - that bound, not the record's format, is the check.
+ * The previous wrapped key, the reset time and the re-key time of a reply are not
  * read here: an unfinished re-key is a later step.
  *
  * Every key object the flow makes is wiped and every byte array it holds is zeroed on every path.
  * No failure text carries a key, a wrapped byte, a key version or a token.
  */
 internal class AccountKeyFlow(private val ports: AccountKeyPorts) {
+
+    /**
+     * The bound: the record already on disk against the key version the server answered with.
+     * A stored version **below** the server's means the file is stale: it is not served, it
+     * is dropped best effort before the reply's keys are stored, and the login continues. A stored
+     * version **above** the server's means the server went backwards: the login is refused
+     * with [AuthFailureReason.KEY_VERSION_REGRESSED] and surfaced, nothing is stored and nothing is
+     * wiped - refusing destroys nothing. The format of the record is never the bound; only
+     * the version is, and a record that carries no version at all is no bound either.
+     */
+    private fun crossCheck(serverVersion: Int) {
+        val stored = try {
+            ports.credentials.readKeys()
+        } catch (_: Exception) {
+            null
+        } ?: return
+        try {
+            if (stored.keyVersion < 1) return
+            if (stored.keyVersion > serverVersion) {
+                throw AuthFailure(AuthFailureReason.KEY_VERSION_REGRESSED)
+            }
+            if (stored.keyVersion < serverVersion) {
+                try {
+                    ports.credentials.wipeAll()
+                } catch (_: Exception) {
+                    // Best effort: a wipe that does not happen leaves the old record, and the
+                    // store this flow does next overwrites it with the reply's keys anyway.
+                }
+            }
+        } finally {
+            stored.wipe()
+        }
+    }
 
     /**
      * Sets up or opens the account keys for the login reply [first] and returns the reply the
@@ -43,19 +82,29 @@ internal class AccountKeyFlow(private val ports: AccountKeyPorts) {
         upload: (bearer: String, body: ByteArray) -> Int?,
         relogin: () -> LoginResponse,
         dropToken: (String) -> Unit,
-    ): LoginResponse {
-        if (hasKeys(first)) {
-            unwrapAndStore(first, kek, salt)
-            return first
-        }
+    ): SettledLogin {
+        if (first.keyVersion >= 1) crossCheck(first.keyVersion)
+        if (hasKeys(first)) return SettledLogin(first, unwrapAndStore(first, kek, salt))
         val version = bootstrap(kek, salt, first.token, upload)
-        if (version != null) return first
+        if (version != null) return SettledLogin(first, PreviousKeyState.COMPLETE)
         val again = relogin()
         dropToken(first.token)
         if (!hasKeys(again)) throw AuthFailure(AuthFailureReason.KEY_UPLOAD_REFUSED)
-        unwrapAndStore(again, kek, salt)
-        return again
+        return SettledLogin(again, unwrapAndStore(again, kek, salt))
     }
+
+    /**
+     * The reply a session is made from, and what the previous data key did. The state is named and
+     * returned rather than inferred, so the caller tells COMPLETE (the reply named no previous
+     * wrap) from UNREADABLE (the reply named one that would not open) by behaviour. The file cannot
+     * record the difference: the previous slot is 4 + 32 bytes with no flag, and a fresh read sees
+     * only an absent slot, so UNREADABLE is learned again at every login for as long as the server
+     * keeps re-sending the same unopenable wrap (ADR-006).
+     */
+    class SettledLogin(
+        val reply: LoginResponse,
+        val previousKey: PreviousKeyState,
+    )
 
     private fun hasKeys(reply: LoginResponse): Boolean =
         reply.wrappedDek != null && reply.wrappedBoxPrivkey != null && reply.boxPubkey != null
@@ -92,7 +141,9 @@ internal class AccountKeyFlow(private val ports: AccountKeyPorts) {
             val wrappedBox = refusingUpload { ports.accountKeys.wrapBoxPrivateKey(pair.privateKey, dek) }
             try {
                 val version = send(wrappedDek, wrappedBox, pair, bearer, upload)
-                if (version != null) store(AccountKeys(dek, pair.privateKey), version)
+                // A first upload makes the keys the phone now holds: there is no older key on this
+                // phone yet, so the slot is carried over empty, which is what Keep says.
+                if (version != null) store(AccountKeys(dek, pair.privateKey), version, PreviousKeySlot.Keep)
                 return version
             } finally {
                 wrappedBox.bytes.fill(0)
@@ -122,7 +173,7 @@ internal class AccountKeyFlow(private val ports: AccountKeyPorts) {
         }
     }
 
-    private fun unwrapAndStore(reply: LoginResponse, kek: KeyEncryptionKey, salt: ByteArray) {
+    private fun unwrapAndStore(reply: LoginResponse, kek: KeyEncryptionKey, salt: ByteArray): PreviousKeyState {
         val dekText = reply.wrappedDek
         val boxText = reply.wrappedBoxPrivkey
         val publicText = reply.boxPubkey
@@ -135,7 +186,9 @@ internal class AccountKeyFlow(private val ports: AccountKeyPorts) {
             try {
                 val publicBytes = decode(publicText)
                 try {
-                    openAndStore(dekBytes, boxBytes, publicBytes, reply.keyVersion, kek, salt)
+                    return openAndStore(
+                        dekBytes, boxBytes, publicBytes, reply.keyVersion, kek, salt, reply.prevWrappedDek,
+                    )
                 } finally {
                     publicBytes.fill(0)
                 }
@@ -154,7 +207,8 @@ internal class AccountKeyFlow(private val ports: AccountKeyPorts) {
         keyVersion: Int,
         kek: KeyEncryptionKey,
         salt: ByteArray,
-    ) {
+        previousText: String?,
+    ): PreviousKeyState {
         val dek = refusing(AuthFailureReason.KEYS_UNREADABLE) {
             ports.crypto.unwrapDek(WrappedDek(dekBytes, salt), kek)
         }
@@ -164,12 +218,54 @@ internal class AccountKeyFlow(private val ports: AccountKeyPorts) {
             }
             try {
                 verify(box, publicBytes)
-                store(AccountKeys(dek, box), keyVersion)
+                val previous = previousOf(previousText, keyVersion, dek)
+                store(AccountKeys(dek, box), keyVersion, previous.slot)
+                return previous.state
             } finally {
                 box.wipe()
             }
         } finally {
             dek.wipe()
+        }
+    }
+
+    /** What the stored record keeps of the previous data key, and what the caller is told. */
+    private class PreviousKey(
+        val slot: PreviousKeySlot,
+        val state: PreviousKeyState,
+    )
+
+    /**
+     * Reads the reply's previous wrap once, and reports both halves of it: the slot the stored
+     * record keeps, and the named state the caller is given.
+     *
+     * No previous wrap: the re-key is complete, so the slot is dropped - a destructive signal, but
+     * the one the completion is for. A wrap that opens: store it one version below the server's. A
+     * wrap that will not open - not base64, the wrong size, or wrapped under another key: the slot
+     * is left exactly as it was ([PreviousKeySlot.Keep]), so no drop, no rewrite and no re-seal,
+     * nothing is served from a key that could not be opened, and the login still completes. The
+     * caller is told UNREADABLE, which no other case produces, so the broken wrap is told apart
+     * from an absent one by behaviour and not by prose.
+     */
+    private fun previousOf(previousText: String?, keyVersion: Int, newDek: DataEncryptionKey): PreviousKey {
+        val previousBytes = try {
+            previousText?.let { Base64.getDecoder().decode(it) }
+        } catch (notBase64: IllegalArgumentException) {
+            ByteArray(0)
+        }
+        if (previousBytes == null || previousBytes.isEmpty()) {
+            if (previousText != null) return PreviousKey(PreviousKeySlot.Keep, PreviousKeyState.UNREADABLE)
+            return PreviousKey(PreviousKeySlot.Drop, PreviousKeyState.COMPLETE)
+        }
+        return try {
+            val opened = refusing(AuthFailureReason.KEYS_UNREADABLE) {
+                ports.accountKeys.unwrapPreviousDek(WrappedPreviousDek(previousBytes), newDek)
+            }
+            PreviousKey(PreviousKeySlot.Set(keyVersion - 1, opened.bytes), PreviousKeyState.STORED)
+        } catch (refused: AuthFailure) {
+            PreviousKey(PreviousKeySlot.Keep, PreviousKeyState.UNREADABLE)
+        } catch (refused: CryptoRefused) {
+            PreviousKey(PreviousKeySlot.Keep, PreviousKeyState.UNREADABLE)
         }
     }
 
@@ -181,9 +277,13 @@ internal class AccountKeyFlow(private val ports: AccountKeyPorts) {
         }
     }
 
-    private fun store(keys: AccountKeys, keyVersion: Int) {
+    /**
+     * Stores the keys under the previous slot the reply named. The slot is passed, never omitted:
+     * the port's default is the safe one, but this is the one writer that decides it, so it says so.
+     */
+    private fun store(keys: AccountKeys, keyVersion: Int, previous: PreviousKeySlot) {
         try {
-            ports.credentials.saveKeys(keys, keyVersion)
+            ports.credentials.saveKeys(keys, keyVersion, previous)
         } catch (storeFailure: Exception) {
             throw AuthFailure(AuthFailureReason.KEY_STORE_FAILED)
         }

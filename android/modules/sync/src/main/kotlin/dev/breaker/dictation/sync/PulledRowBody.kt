@@ -7,18 +7,34 @@ import dev.breaker.shared.api.sync.SyncBodyCodec
 import dev.breaker.shared.api.sync.SyncBodyException
 
 /** Thrown when a pulled row's body cannot be read. The message never carries record or body text. */
-internal class PulledRowException(message: String, cause: Throwable? = null) : Exception(message, cause)
+/**
+ * A pulled row this reader refused or could not read. [plainRefused] marks a refusal that is the
+ * reader's own guard doing its job - a key_version 0 row while keys are held - so that it can be
+ * counted apart from [ApplyReport.unreadable]: an operator reading "unreadable" would go hunting a
+ * corruption that does not exist and would never see the work this guard did.
+ *
+ * The flag is a field and not a subtype because the parent class is final and because a subtype
+ * caught by a parent catch loses its own count silently, which is the very failure the separate
+ * counter exists to prevent. A flag cannot be swallowed by a catch of the parent.
+ */
+internal class PulledRowException(
+    message: String,
+    cause: Throwable? = null,
+    val plainRefused: Boolean = false,
+) : Exception(message, cause)
 
 /**
- * Reads the body of one live pulled record: at key_version 0 as plain base64, and at key_version
- * 1 or higher through the RecordKeys port when the app gave one.
+ * Reads the body of one live pulled record: with no keys, a key_version 0 row is plain base64 and a
+ * key_version of 1 or higher is refused; with keys, a key_version 0 row is refused (plaintext is
+ * never applied when the phone holds keys) and a key_version of 1 or higher is opened by the port.
  */
 internal object PulledRowBody {
 
     /**
      * Reads [record] and returns its shared body, or throws [PulledRowException]. With no [keys],
-     * a key_version of 1 or higher is refused as before. With [keys], the record is opened by the
-     * port and read with the lenient body reader; the opened bytes are zeroed after the read.
+     * a key_version of 1 or higher is refused as before and a key_version 0 row reads as plain
+     * base64. With [keys], a key_version 0 row is refused and the record is opened by the port and
+     * read with the lenient body reader; the opened bytes are zeroed after the read.
      */
     fun read(record: TranscriptionRecord, keys: RecordKeys? = null): SyncBody {
         if (record.deleted) {
@@ -30,6 +46,9 @@ internal object PulledRowBody {
         }
         if (keyVersion != 0 && keys == null) {
             throw PulledRowException("pulled body refused: key version " + keyVersion + " is not read yet")
+        }
+        if (keyVersion == 0 && keys != null) {
+            throw PulledRowException("pulled body refused: plaintext row while keys are held", plainRefused = true)
         }
         val encrypted = record.encrypted
         if (encrypted == null) {

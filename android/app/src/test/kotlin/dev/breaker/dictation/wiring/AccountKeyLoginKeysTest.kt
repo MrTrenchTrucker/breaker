@@ -53,7 +53,7 @@ class AccountKeyLoginKeysTest {
         val texts: MutableList<String> = mutableListOf()
         val versions: MutableList<Int> = mutableListOf()
 
-        override fun saveKeys(keys: AccountKeys, keyVersion: Int) {
+        override fun saveKeys(keys: AccountKeys, keyVersion: Int, previous: dev.breaker.dictation.core.model.PreviousKeySlot) {
             keyArrays.add(keys.dek.bytes.copyOf())
             keyArrays.add(keys.boxPrivateKey.copyBytes())
             versions.add(keyVersion)

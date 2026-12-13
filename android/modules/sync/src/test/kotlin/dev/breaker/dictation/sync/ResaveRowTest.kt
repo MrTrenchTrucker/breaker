@@ -115,7 +115,7 @@ class ResaveRowTest {
             assertEquals("android_sync: nothing is parked any more", 0, db.parkedCount())
             assertEquals("android_sync: both rows are pending", 2, db.count())
             val uploader = ScriptedUploader()
-            val service = QueuedSyncService(database = db, uploader = uploader, probe = ScriptedProbe(true))
+            val service = QueuedSyncService(database = db, uploader = uploader, probe = ScriptedProbe(true), recordKeys = AesRecordKeys())
             val report = service.pushPending()
             assertEquals("android_sync: the drain sends both rows", SyncReport(2, 0, 0), report)
             assertEquals(

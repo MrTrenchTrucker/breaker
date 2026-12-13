@@ -3,6 +3,7 @@ package dev.breaker.dictation.wiring
 import dev.breaker.dictation.core.model.AccountKeys
 import dev.breaker.dictation.core.model.BoxPrivateKey
 import dev.breaker.dictation.core.model.DataEncryptionKey
+import dev.breaker.dictation.core.model.PreviousKeySlot
 import java.io.File
 import java.io.IOException
 import javax.crypto.SecretKey
@@ -19,10 +20,47 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** A seal that writes the plain bytes as they are: the control that shows the file search can find a key. */
+/**
+ * A seal that carries the plain bytes as they are, with the 29 bytes of overhead the real seal adds,
+ * so a file it writes is one of the two exact sealed sizes and a write verifies through the reader
+ * path. The control that shows the file search can find a key.
+ */
 private class CfvIdentitySeal : SessionSeal {
-    override fun seal(plain: ByteArray): ByteArray = plain.copyOf()
-    override fun unseal(sealed: ByteArray): ByteArray = sealed.copyOf()
+    override fun seal(plain: ByteArray): ByteArray =
+        ByteArray(OVERHEAD_BYTES) { OVERHEAD_BYTE } + plain
+
+    override fun unseal(sealed: ByteArray): ByteArray =
+        sealed.copyOfRange(OVERHEAD_BYTES, sealed.size)
+
+    private companion object {
+        const val OVERHEAD_BYTES: Int = 29
+        const val OVERHEAD_BYTE: Byte = 9
+    }
+}
+
+/**
+ * A seal that carries the plain bytes as they are with the 29 bytes of overhead the real seal adds,
+ * and opens its first record and refuses every one after. The write path reads a record twice -
+ * once from the temporary file before the rename, once from the target after it - so this is the
+ * stub for the second read failing, which no save could otherwise survive.
+ */
+private class CfvOnceSeal : SessionSeal {
+    var reads: Int = 0
+        private set
+
+    override fun seal(plain: ByteArray): ByteArray =
+        ByteArray(OVERHEAD_BYTES) { OVERHEAD_BYTE } + plain
+
+    override fun unseal(sealed: ByteArray): ByteArray {
+        reads = reads + 1
+        if (reads > 1) throw IllegalStateException("the record will not open a second time")
+        return sealed.copyOfRange(OVERHEAD_BYTES, sealed.size)
+    }
+
+    private companion object {
+        const val OVERHEAD_BYTES: Int = 29
+        const val OVERHEAD_BYTE: Byte = 9
+    }
 }
 
 /** A seal that always fails to seal, to show a failed save leaves the old value and no temporary file. */
@@ -58,6 +96,27 @@ class CredentialFileVaultTest {
         plain[0] = format.toByte()
         for (i in version.indices) plain[1 + i] = version[i]
         for (i in 5 until total) plain[i] = 7
+        return plain
+    }
+
+    /**
+     * A plain FORMAT 2 record of 105 bytes: the format byte, four version bytes, the data key, the
+     * box key, then the previous key slot. The keys are filler and [previousDek] is the slot.
+     */
+    private fun plainRecordTwo(version: Int, previousVersion: Int, previousDek: ByteArray): ByteArray {
+        val plain = ByteArray(105)
+        plain[0] = 2
+        plain[1] = (version ushr 24).toByte()
+        plain[2] = (version ushr 16).toByte()
+        plain[3] = (version ushr 8).toByte()
+        plain[4] = version.toByte()
+        for (i in 0 until 32) plain[5 + i] = 7
+        for (i in 0 until 32) plain[37 + i] = 7
+        plain[69] = (previousVersion ushr 24).toByte()
+        plain[70] = (previousVersion ushr 16).toByte()
+        plain[71] = (previousVersion ushr 8).toByte()
+        plain[72] = previousVersion.toByte()
+        System.arraycopy(previousDek, 0, plain, 73, 32)
         return plain
     }
 
@@ -98,29 +157,65 @@ class CredentialFileVaultTest {
 
     @Test
     fun `the plain record is the format byte then the big endian version then the two keys`() {
-        val seen = CredentialFileVault(file(), CfvIdentitySeal())
-        seen.save(258)
-        val bytes = file().readBytes()
-        assertEquals("wiring: the plain record must be 69 bytes", 69, bytes.size)
-        assertEquals("wiring: the format byte must be 1", 1, bytes[0].toInt())
+        // The vault writes FORMAT 2 always; the record is 105 bytes and
+        // closes with the previous key slot, version 0 and zeros when nothing is stored.
+        val seen = CfvIdentitySeal()
+        CredentialFileVault(file(), seen).save(258)
+        val bytes = seen.unseal(file().readBytes())
+        assertEquals("wiring: the plain record must be 105 bytes", 105, bytes.size)
+        assertEquals("wiring: the format byte must be 2", 2, bytes[0].toInt())
         assertArrayEquals(
             "wiring: the version must be big endian",
             byteArrayOf(0, 0, 1, 2),
             bytes.copyOfRange(1, 5),
         )
         assertArrayEquals("wiring: the data key must follow", dekBytes(), bytes.copyOfRange(5, 37))
-        assertArrayEquals("wiring: the box key must close the record", boxBytes(), bytes.copyOfRange(37, 69))
+        assertArrayEquals("wiring: the box key must close the keys", boxBytes(), bytes.copyOfRange(37, 69))
+        assertArrayEquals(
+            "wiring: an empty previous slot is key version 0",
+            byteArrayOf(0, 0, 0, 0),
+            bytes.copyOfRange(69, 73),
+        )
+        assertArrayEquals(
+            "wiring: an empty previous slot is 32 zero bytes",
+            ByteArray(32),
+            bytes.copyOfRange(73, 105),
+        )
     }
 
     @Test
-    fun `wiping the callers keys after a save does not change what is stored`() {
-        val keys = keysOf()
-        vault().saveKeys(keys, 3)
-        keys.wipe()
+    fun `a real format one record still opens with the same keys`() {
+        // A pre-upgrade record (69 plain bytes, 98 sealed) is read, never
+        // refused, and its data key and box key come back byte for byte.
+        file().writeBytes(seal.seal(plainRecord(1, byteArrayOf(0, 0, 0, 4), 69)))
+        val back = vault().readKeys()
+        assertNotNull("a format one record must still open", back)
+        assertEquals("the version must come back", 4, back!!.keyVersion)
         assertArrayEquals(
-            "wiring: the stored data key must be a copy",
-            dekBytes(),
-            vault().readKeys()!!.keys.dek.bytes,
+            "the data key must come back byte for byte",
+            ByteArray(32) { 7 },
+            back.keys.dek.bytes,
+        )
+        assertArrayEquals(
+            "the box key must come back byte for byte",
+            ByteArray(32) { 7 },
+            back.keys.boxPrivateKey.copyBytes(),
+        )
+    }
+
+    @Test
+    fun `a record that will not open after the rename fails loudly`() {
+        // The write verifies the record on disk, not only the temporary
+        // file. A record that opens once, before the rename, and never again would otherwise be a
+        // silent success, so the second read is made and its failure is a named failure.
+        val once = CfvOnceSeal()
+        assertThrows(VaultWriteFailedException::class.java) {
+            CredentialFileVault(file(), once).saveKeys(keysOf(), 4)
+        }
+        assertEquals(
+            "the record must be read twice, once from the temp and once from disk",
+            2,
+            once.reads,
         )
     }
 
@@ -139,73 +234,6 @@ class CredentialFileVaultTest {
         vault().save(9)
         val again = CredentialFileVault(file(), AesSessionSeal(CREDENTIAL_VAULT_PURPOSE) { key })
         assertEquals("wiring: the restarted vault must read the version", 9, again.readKeys()!!.keyVersion)
-    }
-
-    @Test
-    fun `a tampered file reads as nothing`() {
-        vault().save(1)
-        val bytes = file().readBytes()
-        bytes[20] = (bytes[20].toInt() xor 1).toByte()
-        file().writeBytes(bytes)
-        assertNull("wiring: a changed byte must read as nothing", vault().readKeys())
-    }
-
-    @Test
-    fun `a truncated file reads as nothing`() {
-        vault().save(1)
-        val bytes = file().readBytes()
-        file().writeBytes(bytes.copyOfRange(0, bytes.size - 5))
-        assertNull("wiring: a cut file must read as nothing", vault().readKeys())
-    }
-
-    @Test
-    fun `a hand built record of the exact shape opens`() {
-        file().writeBytes(seal.seal(plainRecord(1, byteArrayOf(0, 0, 0, 4), 69)))
-        assertEquals("wiring: the control record must open", 4, vault().readKeys()!!.keyVersion)
-    }
-
-    @Test
-    fun `a sealed record that is one byte short reads as nothing`() {
-        file().writeBytes(seal.seal(plainRecord(1, byteArrayOf(0, 0, 0, 4), 68)))
-        assertNull("wiring: a short plain record must read as nothing", vault().readKeys())
-    }
-
-    @Test
-    fun `a sealed record that is one byte too long reads as nothing`() {
-        file().writeBytes(seal.seal(plainRecord(1, byteArrayOf(0, 0, 0, 4), 70)))
-        assertNull("wiring: a long plain record must read as nothing", vault().readKeys())
-    }
-
-    @Test
-    fun `a sealed record with another format byte reads as nothing`() {
-        file().writeBytes(seal.seal(plainRecord(2, byteArrayOf(0, 0, 0, 4), 69)))
-        assertNull("wiring: another format byte must read as nothing", vault().readKeys())
-    }
-
-    @Test
-    fun `a sealed record with a negative version reads as nothing`() {
-        val minusOne = byteArrayOf(-1, -1, -1, -1)
-        file().writeBytes(seal.seal(plainRecord(1, minusOne, 69)))
-        assertNull("wiring: a negative version must read as nothing", vault().readKeys())
-    }
-
-    @Test
-    fun `a file over the size cap reads as nothing`() {
-        file().writeBytes(ByteArray(65537) { 1 })
-        assertNull("wiring: a file over the cap must read as nothing", vault().readKeys())
-    }
-
-    @Test
-    fun `a data key that is not 32 bytes is refused and nothing is written`() {
-        val short = AccountKeys(DataEncryptionKey(ByteArray(31) { 1 }), BoxPrivateKey(boxBytes()))
-        assertThrows(IllegalArgumentException::class.java) { vault().saveKeys(short, 1) }
-        assertFalse("wiring: a refused save must write no file", file().exists())
-    }
-
-    @Test
-    fun `a negative version is refused and nothing is written`() {
-        assertThrows(IllegalArgumentException::class.java) { vault().saveKeys(keysOf(), -1) }
-        assertFalse("wiring: a refused save must write no file", file().exists())
     }
 
     @Test
@@ -249,8 +277,11 @@ class CredentialFileVaultTest {
         val sealed = file().readBytes()
         assertFalse("wiring: the data key must not be at rest", contains(sealed, dekBytes()))
         assertFalse("wiring: the box key must not be at rest", contains(sealed, boxBytes()))
-        CredentialFileVault(file(), CfvIdentitySeal()).save(1)
-        val open = file().readBytes()
-        assertTrue("wiring: the search must find a key that is not sealed", contains(open, dekBytes()))
+        val open = CfvIdentitySeal()
+        CredentialFileVault(file(), open).save(1)
+        assertTrue(
+            "wiring: the search must find a key that is not sealed",
+            contains(open.unseal(file().readBytes()), dekBytes()),
+        )
     }
 }

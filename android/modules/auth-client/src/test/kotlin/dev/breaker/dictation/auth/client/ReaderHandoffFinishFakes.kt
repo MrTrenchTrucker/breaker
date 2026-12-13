@@ -1,5 +1,6 @@
 package dev.breaker.dictation.auth.client
 
+import dev.breaker.dictation.core.model.StoredAccountKeys
 import dev.breaker.dictation.core.model.AccountKeys
 import dev.breaker.dictation.core.model.BoxPrivateKey
 import dev.breaker.dictation.core.model.CipherText
@@ -58,16 +59,33 @@ class ReaderFinishCredentialVault : CredentialVault {
     var saveFailure: Exception? = null
     var wipeFailure: Exception? = null
 
-    override fun saveKeys(keys: AccountKeys, keyVersion: Int) {
+    /**
+     * The version a record on disk is made to hold, and 0 holds no record at all. It is the
+     * fixture a test sets before a finish, and a save puts its own version there, exactly as the
+     * real store would leave it.
+     */
+    var storedVersion: Int = 0
+
+    override fun saveKeys(keys: AccountKeys, keyVersion: Int, previous: dev.breaker.dictation.core.model.PreviousKeySlot) {
         saveCalls += 1
         saveFailure?.let { throw it }
+        storedVersion = keyVersion
     }
 
-    override fun readKeys(): dev.breaker.dictation.core.model.StoredAccountKeys? = null
+    /**
+     * No record is readable from this fake, and that is the contract the finished hand-off tests
+     * were written against: `holdSomething` saves a key set so the counter of saves is honest, and
+     * the reader sees none of it, which is the state of a phone whose keys were already wiped.
+     * The previous-key slot of a save is recorded on its own below, exactly so that this fact and
+     * that fact cannot be read off each other again.
+     */
+
+    override fun readKeys(): StoredAccountKeys? = null
 
     override fun wipeAll() {
         wipeCalls += 1
         wipeFailure?.let { throw it }
+        storedVersion = 0
     }
 }
 

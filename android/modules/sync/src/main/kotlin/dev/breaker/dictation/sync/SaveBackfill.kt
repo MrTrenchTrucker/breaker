@@ -38,7 +38,7 @@ public data class SaveBackfillWalk(
  *     rethrown: interrupts are never swallowed silently.
  *
  * The app wiring takes ONE token per process: the process-start epoch millis read once, kept in a val
- * (S-2b creates it), passed to markPendingSave and to this walk. No random source is used (the app
+ * created in the app wiring, passed to markPendingSave and to this walk. No random source is used (the app
  * privacy scan flags Random/SecureRandom); two processes starting in the same millisecond cannot both
  * be alive, so the process-start token identifies this run.
  *
@@ -48,7 +48,7 @@ public data class SaveBackfillWalk(
  * pending_save, never sync_queue.
  */
 public fun backfillPendingSaves(
-    /** This process's run token: process-start epoch millis, read once and kept in a val by the app wiring (S-2b). */
+    /** This process's run token: process-start epoch millis, read once and kept in a val by the app wiring. */
     runToken: Long,
     /** Page 1: up to [limit] pending-save markers, oldest first (by client id). */
     pendingSaveIdsPage: (limit: Int) -> List<PendingSaveMarker>,

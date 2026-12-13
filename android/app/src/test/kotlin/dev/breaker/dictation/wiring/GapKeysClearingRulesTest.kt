@@ -38,7 +38,7 @@ class GapKeysClearingRulesTest {
         val calls: MutableList<String>,
         var wipeFailure: Exception? = null,
     ) : CredentialVault {
-        override fun saveKeys(keys: AccountKeys, keyVersion: Int) {
+        override fun saveKeys(keys: AccountKeys, keyVersion: Int, previous: dev.breaker.dictation.core.model.PreviousKeySlot) {
             calls.add("saveKeys")
         }
         override fun readKeys(): StoredAccountKeys? {

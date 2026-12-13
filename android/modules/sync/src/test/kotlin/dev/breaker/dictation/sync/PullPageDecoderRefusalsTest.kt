@@ -267,4 +267,20 @@ class PullPageDecoderRefusalsTest {
         assertEquals("applier delete deletedAt is the fixture fraction",
             1_700_000_000_123L, sink.deletes.single().deletedAt)
     }
+
+    @Test
+    fun `an encrypted text over the cap throws`() {
+        // The cap is read on the TEXT, before anything decodes it, so a hostile page spends one
+        // length check rather than one large decode. The control beside it is a text of exactly the
+        // cap, which the decoder accepts: the boundary is the cap itself, not what the cipher would
+        // have said about the bytes.
+        val over = "x".repeat(699_121)
+        checkRefuse(
+            pageOf("""{"client_id":"$c1","change":1,"deleted":false,"key_version":0,"encrypted":"$over","stored_at":"t"}"""),
+            "encrypted is over 699120 characters",
+        )
+        val atCap = "x".repeat(699_120)
+        checkOk(pageOf("""{"client_id":"$c1","change":1,"deleted":false,"key_version":0,"encrypted":"$atCap","stored_at":"t"}"""))
+    }
+
 }

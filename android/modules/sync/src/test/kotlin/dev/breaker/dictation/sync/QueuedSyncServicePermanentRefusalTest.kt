@@ -84,16 +84,18 @@ class QueuedSyncServicePermanentRefusalTest {
         assertEquals("android_sync: both rows stay queued", listOf(clientId(1), clientId(2)), rig.database.queuedIds())
     }
 
-    /** A 409 keeps today's behaviour: not permanent, drain stops. */
+    /** A 409 is now permanent in the push path: parks the row, drain moves on. */
     @Test
-    fun `a 409 keeps today's behaviour and is not permanent`() {
+    fun `a 409 is permanent in the push path and parks the row`() {
         rig.queue(clientId(1), clientId(2))
         rig.uploader.thenThrow(PermanentRefusalException(409, "key version conflict"))
 
         val report = rig.push()
 
-        assertEquals("android_sync: 409 is transient: one failure, no park", SyncReport(0, 1, 0), report)
-        assertEquals("android_sync: both rows stay queued", listOf(clientId(1), clientId(2)), rig.database.queuedIds())
+        assertEquals("android_sync: 409 parks one row and pushes the next", SyncReport(1, 0, 1), report)
+        assertEquals("android_sync: the refused row was tried once, then the next row", listOf(clientId(1), clientId(2)), rig.uploadedIds())
+        assertEquals("android_sync: the parked row stays in the store", listOf(clientId(1)), rig.database.queuedIds())
+        assertEquals("android_sync: one row is parked", 1, rig.database.parkedCount())
     }
 
     /** A 503 is not permanent. */

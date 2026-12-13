@@ -4,6 +4,7 @@ import dev.breaker.dictation.core.model.SyncReport
 import dev.breaker.dictation.core.model.Transcription
 import dev.breaker.dictation.core.model.TranscriptionSource
 import dev.breaker.dictation.core.port.PullSink
+import dev.breaker.dictation.core.port.RecordKeys
 import dev.breaker.shared.api.TranscriptionRecord
 import dev.breaker.shared.api.sync.SyncBody
 import dev.breaker.shared.api.sync.SyncBodyCodec
@@ -38,29 +39,54 @@ class PullTriggerTest {
     private fun liveRecord(clientId: String, change: Long, encrypted: String, storedAt: String): TranscriptionRecord =
         TranscriptionRecord(clientId, change, false, 0, encrypted, storedAt)
 
+    /**
+     * A pulled live record at key version 1 whose body the rig's port opens, the shape a client
+     * that holds keys receives from the server. A port never applies a key version 0 row, so a
+     * pull test that carries a port must seal what it pulls, exactly as a client would read it.
+     */
+    private fun sealedRecord(clientId: String, change: Long, text: String, createdAtMs: Long): TranscriptionRecord {
+        val sealed = AesRecordKeys().seal(clientId, SyncBodyCodec.encodeBody(body(text, createdAtMs)))
+        return TranscriptionRecord(clientId, change, false, sealed.keyVersion, sealed.encrypted, storedAt)
+    }
+
     private fun deleteRecord(clientId: String, change: Long, storedAt: String): TranscriptionRecord =
         TranscriptionRecord(clientId, change, true, null, null, storedAt)
 
+    /**
+     * One pull page. The item's key version is the record's own: a hardcoded 0 here once made every
+     * pulled row look plain to the reader, so a pull test carrying a port stored nothing while its
+     * counts stayed green. The page must be what the server would really send for that record.
+     */
     private fun page(items: List<TranscriptionRecord>, next: String, more: Boolean): String {
         val itemStrings = items.map { r ->
             when (r.deleted) {
                 true -> "{\"client_id\":\"${r.clientId}\",\"change\":${r.change},\"deleted\":true,\"stored_at\":\"${r.storedAt}\"}"
-                false -> "{\"client_id\":\"${r.clientId}\",\"change\":${r.change},\"deleted\":false,\"key_version\":0,\"encrypted\":\"${r.encrypted}\",\"stored_at\":\"${r.storedAt}\"}"
+                false -> "{\"client_id\":\"${r.clientId}\",\"change\":${r.change},\"deleted\":false,\"key_version\":${r.keyVersion},\"encrypted\":\"${r.encrypted}\",\"stored_at\":\"${r.storedAt}\"}"
             }
         }
         return "{\"items\":[${itemStrings.joinToString(",")}],\"next\":\"$next\",\"more\":$more}"
     }
 
+    /**
+     * The port is null unless a test needs a real push. `QueuedSyncService` switches its own-record
+     * migration on only when a pull transport AND a port are wired (QueuedSyncService.kt:78), and
+     * that migration runs after the pull (:233) with one list request of its own
+     * (RecordMigration.kt:75). A test about the pull trigger wants the migration off and says so;
+     * a test whose push is under test names a real port and counts the migration's list with the
+     * drain's own.
+     */
     private fun service(
         database: SyncQueueDatabase = InMemorySyncQueueDatabase(),
         uploader: ScriptedUploader = ScriptedUploader(),
         transport: PullTransport? = null,
         sink: PullSink? = null,
+        recordKeys: RecordKeys? = null,
     ): QueuedSyncService =
         QueuedSyncService(
             database = database,
             uploader = uploader,
             probe = ScriptedProbe(reachable = true),
+            recordKeys = recordKeys,
             pullTransport = transport,
             pullSink = sink,
         )
@@ -70,12 +96,10 @@ class PullTriggerTest {
     /** A pulled live row whose id waits in the queue is skipped; the local edit stays queued. */
     @Test
     fun `a pulled row skips a queued id and never overwrites it`() {
-        val encA = encryptedOf(body("theirs", 1_700_000_000_000L))
-        val encB = encryptedOf(body("theirs too", 1_700_000_000_000L))
         val transport = ScriptedPullTransport(listOf(
             PullTransportResult.Answered(200, page(listOf(
-                liveRecord(clientA, 1, encA, storedAt),
-                liveRecord(clientB, 2, encB, storedAt),
+                sealedRecord(clientA, 1, "theirs", 1_700_000_000_000L),
+                sealedRecord(clientB, 2, "theirs too", 1_700_000_000_000L),
             ), "n1", false)),
             PullTransportResult.Answered(200, page(emptyList(), "n1", false)),
         ))
@@ -84,7 +108,10 @@ class PullTriggerTest {
         // clientA waits in the queue with a source the drain cannot push, so the drain skips it
         // and it is still queued when the pull runs.
         database.insertIfAbsent(clientA, "kept locally", "bogus", "small.en", 1_200, 1_700_000_000_000L)
-        val subject = service(database = database, transport = transport, sink = sink)
+        // A real port, and this is the one reason it is needed here: the drain must skip the
+        // queued row and keep going. Without a port the drain stops at that row and the pull never
+        // runs. A port also switches on the drain's own-record migration, which lists once more.
+        val subject = service(database = database, transport = transport, sink = sink, recordKeys = AesRecordKeys())
 
         val report = subject.pushPending()
 
@@ -94,10 +121,12 @@ class PullTriggerTest {
         // The pulled row whose id waits in the queue is skipped; the local edit stays queued.
         assertEquals("the pulled row with the queued id is not stored", listOf(clientB), sink.rowIds())
         assertEquals("the queue still holds the local id", listOf(clientA), database.queuedIds())
-        // Two pull runs: the list from scratch, then the follow-up page from its cursor.
-        assertEquals("two pull requests", 2, transport.requests.size)
+        // Two pull runs: the list from scratch, then the follow-up page from its cursor. The
+        // own-record migration then asks one list of its own, from scratch, after the pull.
+        assertEquals("the list, its follow-up and the migration's own list", 3, transport.requests.size)
         assertEquals("the first pull sends no since", "", transport.requests[0].query())
         assertEquals("the follow-up sends the list cursor", "since=n1", transport.requests[1].query())
+        assertEquals("the migration lists from scratch of its own", "", transport.requests[2].query())
         assertEquals("the cursor moved forward", "n1", database.pullCursor())
     }
 
@@ -114,7 +143,9 @@ class PullTriggerTest {
             PullTransportResult.Answered(200, page(emptyList(), "1-1", false)),
         ))
         val sink = RecordingPullSink()
-        val subject = service(database = database, transport = transport, sink = sink)
+        // No port: the queue is empty, nothing is pushed, and the migration is off, so the two pull
+        // requests are the trigger's list and its follow-up page.
+        val subject = service(database = database, transport = transport, sink = sink, recordKeys = null)
 
         val report = subject.pushPending()
 
@@ -140,7 +171,9 @@ class PullTriggerTest {
             PullTransportResult.Answered(200, page(emptyList(), "n1", false)),
         ))
         val sink = RecordingPullSink()
-        val subject = service(database = database, transport = transport, sink = sink)
+        // No port: nothing is ever pushed here, the migration stays off, and the three requests are
+        // the failed pull, the retry's list from scratch and the retry's follow-up page.
+        val subject = service(database = database, transport = transport, sink = sink, recordKeys = null)
 
         val report1 = subject.pushPending()
         assertEquals("the failing pull changes nothing in the report", SyncReport(0, 0, 0), report1)
@@ -176,7 +209,10 @@ class PullTriggerTest {
             }
         }
         val sink = RecordingPullSink()
-        val subject = service(database = database, transport = transport, sink = sink)
+        // A real port, because the push is under test here: the row is pushed, confirmed and removed.
+        // With a port the drain also runs its own-record migration, so the count below is the list,
+        // its follow-up page and the migration's own list - not two.
+        val subject = service(database = database, transport = transport, sink = sink, recordKeys = AesRecordKeys())
 
         val first = java.util.concurrent.atomic.AtomicReference<SyncReport?>()
         val second = java.util.concurrent.atomic.AtomicReference<SyncReport?>()
@@ -193,9 +229,9 @@ class PullTriggerTest {
         val b = second.get()
         assertEquals("one call drains and pulls, the other returns at once",
             setOf(SyncReport(1, 0), SyncReport(0, 0)), setOf(a!!, b!!))
-        // The pull ran under the same drain mutex: one drain pulled twice (list + follow-up),
-        // and no second drain ever started.
-        assertEquals("the pull ran under the shared drain mutex, not beside it", 2, fetches.get())
+        // The pull ran under the same drain mutex: one drain pulled twice (list + follow-up), then
+        // the drain's own-record migration asked its own list. No second drain ever started.
+        assertEquals("the pull ran under the shared drain mutex, not beside it", 3, fetches.get())
         assertEquals("the cursor was saved", "n1", database.pullCursor())
         assertEquals("the pushed row was removed", emptyList<String>(), database.queuedIds())
     }
@@ -268,7 +304,9 @@ class PullTriggerTest {
             PullTransportResult.Answered(200, page(emptyList(), "n1", false)),
         ))
         val sink = RecordingPullSink()
-        val subject = service(database = database, uploader = uploader, transport = transport, sink = sink)
+        // A real port: the uploader is what answers UNREACHABLE here, and that early return skips
+        // the pull and the migration together (QueuedSyncService.kt:224), so no request is made.
+        val subject = service(database = database, uploader = uploader, transport = transport, sink = sink, recordKeys = AesRecordKeys())
 
         val report = subject.pushPending()
 
@@ -290,7 +328,9 @@ class PullTriggerTest {
             PullTransportResult.Answered(200, page(emptyList(), "n1", false)),
         ))
         val sink = RecordingPullSink()
-        val subject = service(database = database, uploader = uploader, transport = transport, sink = sink)
+        // A real port: the uploader is what answers FAILED here, and that early return skips the
+        // pull and the migration together (QueuedSyncService.kt:225), so no request is made.
+        val subject = service(database = database, uploader = uploader, transport = transport, sink = sink, recordKeys = AesRecordKeys())
 
         val report = subject.pushPending()
 
@@ -313,7 +353,9 @@ class PullTriggerTest {
             PullTransportResult.Answered(200, page(emptyList(), "n1", false)),
         ))
         val sink = RecordingPullSink().also { it.throwOn = IllegalStateException("boom in the sink") }
-        val subject = service(database = database, transport = transport, sink = sink)
+        // No port: nothing is pushed, the migration is off, so the one request is the trigger's list
+        // and the count stands after the sink throws.
+        val subject = service(database = database, transport = transport, sink = sink, recordKeys = null)
 
         val report = subject.pushPending()
 

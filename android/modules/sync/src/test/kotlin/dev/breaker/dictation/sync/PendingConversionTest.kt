@@ -125,7 +125,7 @@ class PendingConversionTest {
         val body = pendingList((1..3).map { pendingRow(clientId(it), boxText(it)) })
         val transport = ScriptedPending { PullTransportResult.Answered(200, body) }
 
-        PendingConversion(transport, queue, uploader, keys, RefusedKeyVersion()).pass()
+        PendingConversion(transport, queue, uploader, keys).pass()
 
         assertEquals(
             "android_sync: the port is not asked about the queued id",

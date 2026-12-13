@@ -1,5 +1,6 @@
 package dev.breaker.dictation.auth.client
 
+import dev.breaker.dictation.core.model.PreviousKeySlot
 import dev.breaker.dictation.core.model.SealedSignInPackage
 import dev.breaker.dictation.core.model.SignInAttempt
 import dev.breaker.dictation.core.port.CredentialVault
@@ -83,9 +84,41 @@ class HandoffFinish(
         } finally {
             answer.sealedBytes.fill(0)
         }
+        // The second writer carries the same bound as the login path. A record already on
+        // disk at a version above the answer means the server went backwards: the exchange is
+        // refused, the session the server issued is logged out best effort, nothing is stored and
+        // nothing is wiped, because refusing destroys nothing. A record below it is stale: it is
+        // dropped best effort before this one is stored. The record's format is never the bound,
+        // only its version.
+        val stored = try {
+            credentials.readKeys()
+        } catch (e: Exception) {
+            null
+        }
+        if (stored != null) {
+            try {
+                if (stored.keyVersion > answer.keyVersion) {
+                    logout(base, answer.session.token)
+                    return HandoffReceipt.NOT_FINISHED
+                }
+                if (stored.keyVersion < answer.keyVersion) {
+                    try {
+                        credentials.wipeAll()
+                    } catch (e: Exception) {
+                        // the store below overwrites the stale record anyway
+                    }
+                }
+            } finally {
+                stored.wipe()
+            }
+        }
         try {
             val record = SessionRecord.encode(answer.session, base)
-            credentials.saveKeys(keys, answer.keyVersion)
+            // The second writer passes its previous slot explicitly. The exchange answer names
+            // no previous wrap - it is not the place the field is read - so there is no completion
+            // signal to justify a drop, and the slot is kept. Nothing is dropped on the strength of
+            // an absence.
+            credentials.saveKeys(keys, answer.keyVersion, PreviousKeySlot.Keep)
             sessions.save(record)
             return HandoffReceipt.TAKEN
         } catch (e: Exception) {

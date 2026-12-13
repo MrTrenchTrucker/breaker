@@ -15,7 +15,7 @@ import org.junit.Test
  *
  * The walk leaves the current-token marker (deferred) even when the row is absent mid-save.
  * The save then commits; if the save-path enqueue fails, the marker stays for the next start.
- * This is distinct from the S-2a walk-level race test: it exercises the save path's mark-before-save
+ * This is distinct from the walk-level race test: it exercises the save path's mark-before-save
  * together with the walk's current-token deferral.
  */
 class WiringLevelRaceTest {

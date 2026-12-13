@@ -8,7 +8,7 @@ import org.junit.Test
 
 /**
  * What the migration does when the uploader fails, cannot reach the server or refuses a record. Each
- * test holds two records at version 0 and a port at version 2, so the first upload is the one that
+ * test holds two records at version 1 and a port at version 2, so the first upload is the one that
  * goes wrong and the second record shows whether the pass went on.
  */
 class RecordMigrationStopTest {
@@ -17,8 +17,8 @@ class RecordMigrationStopTest {
         val rig = MigrationRig()
         rig.fake.version = 2
         rig.items = listOf(
-            migrationLive(clientId(1), 1, 0, MIGRATION_PLAIN),
-            migrationLive(clientId(2), 2, 0, MIGRATION_PLAIN),
+            migrationLive(clientId(1), 1, 1, "frame-old"),
+            migrationLive(clientId(2), 2, 1, "frame-old"),
         )
         return rig
     }
@@ -71,35 +71,32 @@ class RecordMigrationStopTest {
     }
 
     /**
-     * A failure here means a 409 does not stop the pass, or does not reach the memory the drain
-     * uses. The proof is in three parts: the migration lists no more and re-seals nothing while the
-     * version is refused, and a queued row then stops at the drain's own version check with no
-     * seal and no upload, which can only happen when both hold the same RefusedKeyVersion.
+     * A failure here means a 409 is not a permanent refusal, or the migration stops on it.
+     * With the fix: 409 is permanent, migration counts it as failed and continues to the next record.
+     * The drain does NOT stop at a version check (no refused-version memory).
      */
     @Test
-    fun `a 409 stops the pass and the version is refused for the migration and the drain`() {
+    fun `a 409 is a permanent refusal migration counts it failed and continues drain not blocked`() {
         val rig = rigWithTwoRecords()
-        rig.uploader.thenThrow(PermanentRefusalException(409, "key version conflict"))
+        rig.uploader.thenThrow(PermanentRefusalException(PermanentRefusalException.CONFLICT_409, "key version conflict"))
 
         rig.drain()
 
-        assertEquals("android_sync: one upload only", 1, rig.uploader.pushes.size)
-        val requests = rig.transport.requests.size
+        // Migration should have tried BOTH records (continues past 409)
+        assertEquals("android_sync: both records were re-sealed and uploaded", 2, rig.uploader.pushes.size)
+        assertEquals("android_sync: one failed (the 409), one replaced", 1, rig.counts().failed)
+        assertEquals("android_sync: one replaced", 1, rig.counts().replaced)
+        assertNull("android_sync: a 409 carries no retry-after", rig.counts().retryAfterSeconds)
+
+        // Next drain: no refused-version memory, so it should NOT stop at version check
+        // (no queued rows, but if there were, they'd be pushed)
+        val before = rig.transport.requests.size
         rig.drain()
         assertEquals(
-            "android_sync: the next drain makes the pull's own request only, the migration does not list",
+            "android_sync: the next drain lists (no refused-version block)",
             1,
-            rig.transport.requests.size - requests,
+            rig.transport.requests.size - before,
         )
-        assertEquals("android_sync: no second re-seal", 1, rig.fake.resealCalls.size)
-        assertEquals("android_sync: no second upload", 1, rig.uploader.pushes.size)
-
-        rig.service.enqueue(aTranscription(clientId(9)))
-        val report = rig.drain()
-
-        assertEquals("android_sync: the drain stops at the version check", SyncReport(0, 1, 0), report)
-        assertEquals("android_sync: the drain sealed nothing", 0, rig.log.count("seal"))
-        assertEquals("android_sync: still one upload in all", 1, rig.uploader.pushes.size)
     }
 
     /** A failure here means a 400 stops the pass, is not counted, or the next record is not tried. */
@@ -138,7 +135,7 @@ class RecordMigrationStopTest {
     fun `a failed upload on the only record keeps pending, the next drain lists and uploads it again`() {
         val rig = MigrationRig()
         rig.fake.version = 2
-        rig.items = listOf(migrationLive(clientId(1), 1, 0, MIGRATION_PLAIN))
+        rig.items = listOf(migrationLive(clientId(1), 1, 1, "frame-old"))
         rig.uploader.script(UploadOutcome.FAILED)
 
         rig.drain()
@@ -245,7 +242,7 @@ class RecordMigrationStopTest {
         }
     }
 
-    /** A service over [database] and [uploader], the port [keys] and a pull of two version 0 records. */
+    /** A service over [database] and [uploader], the port [keys] and a pull of two version 1 records. */
     private fun serviceOver(
         database: SyncQueueDatabase,
         uploader: SyncUploader,
@@ -253,8 +250,8 @@ class RecordMigrationStopTest {
         onListing: () -> Unit = {},
     ): QueuedSyncService {
         val items = listOf(
-            migrationLive(clientId(1), 1, 0, MIGRATION_PLAIN),
-            migrationLive(clientId(2), 2, 0, MIGRATION_PLAIN),
+            migrationLive(clientId(1), 1, 1, "frame-old"),
+            migrationLive(clientId(2), 2, 1, "frame-old"),
         )
         val transport = ScriptedPullTransport { n ->
             if (n == 2) onListing()

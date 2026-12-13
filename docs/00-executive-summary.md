@@ -11,7 +11,8 @@ built today. Not built yet: server `training` and the phone's
 secrets gate are built; the APK build + sign + serve step, the release manifest writer and
 the key rotation are not); the web front end
 beyond its sign-in page (no history view, APK or model hosting, or admin panel);
-encryption of synced text (sync still pushes at `key_version` 0, Phase 19); on the
+encryption of synced text (the app wires the `RecordKeys` port and seals every push
+at the account's key version through it; Phase 19 gate not passed); on the
 server, the transcription-service route; and wiring the server formatter into the
 app (the sync queue is wired, but only in a debuggable build). The server's updates,
 admin-roles, clear-store and agent-token create routes and its 90-day retention

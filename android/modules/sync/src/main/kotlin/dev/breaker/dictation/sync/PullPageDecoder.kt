@@ -12,6 +12,19 @@ internal object PullPageDecoder {
     private const val MAX_CHANGE_DIGITS = 19
     private const val MAX_KEY_VERSION_DIGITS = 10
 
+    /**
+     * The most base64 characters one record's encrypted text may hold. The cap is read on the TEXT,
+     * before anything decodes it: a longer value would otherwise be turned into whole bytes by the
+     * applier and handed to the cipher, and the refusal would land only after the memory was spent.
+     *
+     * The number is the largest text the applier can open. The box it opens is bounded by the
+     * crypto service's plaintext cap plus its box overhead (`UNSEAL_PLAINTEXT_MAX_BYTES + 48` =
+     * 524336 bytes), and the base64 of that many bytes is 699120 characters under 4/3 expansion,
+     * rounded up here. A longer text is refused by name, beside the other field refusals, so a
+     * hostile page costs one string length check rather than one large decode.
+     */
+    private const val MAX_ENCRYPTED_CHARS = 699_120
+
     /** Decodes [body] as one pull page object. Only PullPageException leaves this function. */
     fun decode(body: String): TranscriptionPage {
         val page = PullPageJson.parse(body)
@@ -91,6 +104,10 @@ internal object PullPageDecoder {
         val encryptedRaw = map["encrypted"] ?: throw encryptedMissing(index)
         val encrypted = if (encryptedRaw is JsonValue.Str) encryptedRaw.s
         else throw PullPageException("items element $index: encrypted is not a string")
+        // The cap is read on the text, before anything decodes it. The refusal names the
+        // field and the element, as every other field refusal here does, so a caller can tell which
+        // of a page's records was bad without the text ever being turned into bytes.
+        if (encrypted.length > MAX_ENCRYPTED_CHARS) throw encryptedTooLong(index)
 
         return TranscriptionRecord(
             clientId = clientId,
@@ -166,6 +183,9 @@ internal object PullPageDecoder {
 
     private fun encryptedMissing(index: Int): Nothing =
         throw PullPageException("items element $index: encrypted is missing")
+
+    private fun encryptedTooLong(index: Int): Nothing =
+        throw PullPageException("items element $index: encrypted is over $MAX_ENCRYPTED_CHARS characters")
 
     private fun storedAtMissing(index: Int): Nothing =
         throw PullPageException("items element $index: stored_at is missing")

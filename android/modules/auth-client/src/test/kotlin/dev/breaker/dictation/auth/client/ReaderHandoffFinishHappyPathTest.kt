@@ -142,7 +142,7 @@ class ReaderHandoffFinishHappyPathTest {
             { http.sendLogout(it) },
             ReaderFinishCrypto(),
             object : CredentialVault {
-                override fun saveKeys(keys: dev.breaker.dictation.core.model.AccountKeys, keyVersion: Int) {
+                override fun saveKeys(keys: dev.breaker.dictation.core.model.AccountKeys, keyVersion: Int, previous: dev.breaker.dictation.core.model.PreviousKeySlot) {
                     saveOrder += "keys"
                     credentials.saveCalls += 1
                 }

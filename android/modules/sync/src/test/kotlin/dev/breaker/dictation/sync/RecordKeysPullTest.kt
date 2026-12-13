@@ -107,15 +107,28 @@ class RecordKeysPullTest {
         )
     }
 
-    /** A failure here means a key_version 0 row stops reading plain when a port is wired. */
+    /** A failure here means a key_version 0 row is applied over the phone's copy when keys are held. */
     @Test
-    fun `key version 0 still reads plain and the port is not asked`() {
+    fun `key version 0 is refused when a port is wired`() {
         val plain = SyncBodyCodec.encodePlain(aBody())
 
+        // Pull path: refused, counted refusedPlain, nothing stored, the port never asked, the sink
+        // never called. A refused plain row is not an unreadable one: nothing failed to be read.
         val report = apply(aRecord(0, plain))
-
-        assertEquals("android_sync: stored", 1, report.stored)
+        assertEquals("android_sync: nothing stored", 0, report.stored)
+        assertEquals("android_sync: one refused plain row", 1, report.refusedPlain)
+        assertEquals("android_sync: no unreadable failure", 0, report.unreadable)
         assertEquals("android_sync: the port is never asked", 0, keys.openCalls.size)
+        assertEquals("android_sync: the sink is never called", emptyList<String>(), sink.rowIds())
+
+        // Direct: the refusal names the rule and carries no record text.
+        val failure = thrownBy { PulledRowBody.read(aRecord(0, plain), keys) }
+        assertTrue("android_sync: a PulledRowException", failure is PulledRowException)
+        assertEquals("pulled body refused: plaintext row while keys are held", failure?.message)
+        assertTrue(
+            "android_sync: no record text in the message",
+            failure?.message?.contains("opened words") == false,
+        )
     }
 
     /** A failure here means the array the port returned still holds the body after the read. */

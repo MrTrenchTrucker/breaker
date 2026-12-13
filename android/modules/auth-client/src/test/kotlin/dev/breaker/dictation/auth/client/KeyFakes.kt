@@ -76,6 +76,16 @@ internal fun keyPublic(): ByteArray = keyPattern(32, 0x70)
  * handed out or was given is kept in a public list, so a test can read it after the call.
  * When [failOn] names a member, that member throws [CryptoRefused] after it logged its name.
  */
+
+/**
+ * The fake previous-DEK wrap's own tag byte and the tag's place in its blob. The real wrap is
+ * AES-256-GCM with the text AAD `breaker-prev-dek-v1` (crypto/KeyWrap.kt:18); that wrapper is
+ * internal to the crypto module, so the fake carries the same three facts in the plain instead.
+ */
+private const val PREVIOUS_AAD_TAG: Byte = 0x51
+private const val AAD_TAG_BYTES: Int = 4
+private const val AAD_TAG_OFFSET: Int = 0
+
 class FakeAccountKeys(private val log: MutableList<String>) : AccountKeyService {
     var failOn: String? = null
     val deks: MutableList<DataEncryptionKey> = mutableListOf()
@@ -145,12 +155,22 @@ class FakeAccountKeys(private val log: MutableList<String>) : AccountKeyService 
         }
     }
 
-    override fun wrapPreviousDek(
+
+override fun wrapPreviousDek(
         previousDek: DataEncryptionKey,
         newDek: DataEncryptionKey,
     ): WrappedPreviousDek {
         enter("wrapPreviousDek")
-        throw UnsupportedOperationException("the fake does not wrap previous keys")
+        // The real wrap is AES-256-GCM, 60 bytes, over the previous data key with the new data key
+        // and the previous-DEK AAD (crypto/KeyWrap.kt:18). The wrapper is internal to the crypto
+        // module, so the fake carries the same three facts in the plain: an AAD tag, the new key
+        // and the previous key. Enough to tell a well-formed blob from a foreign one, and to tell
+        // a blob wrapped under another key from this one.
+        val blob = ByteArray(AAD_TAG_BYTES + 32 + 32)
+        blob[AAD_TAG_OFFSET] = PREVIOUS_AAD_TAG
+        System.arraycopy(newDek.bytes, 0, blob, 4, 32)
+        System.arraycopy(previousDek.bytes, 0, blob, 36, 32)
+        return WrappedPreviousDek(blob)
     }
 
     override fun unwrapPreviousDek(
@@ -158,7 +178,21 @@ class FakeAccountKeys(private val log: MutableList<String>) : AccountKeyService 
         newDek: DataEncryptionKey,
     ): DataEncryptionKey {
         enter("unwrapPreviousDek")
-        throw UnsupportedOperationException("the fake does not open previous keys")
+        val blob = wrapped.bytes
+        if (blob.size != AAD_TAG_BYTES + 32 + 32 || blob[AAD_TAG_OFFSET] != PREVIOUS_AAD_TAG) {
+            throw CryptoRefused()
+        }
+        val newKey = ByteArray(32)
+        System.arraycopy(blob, 4, newKey, 0, 32)
+        if (!newKey.contentEquals(newDek.bytes)) throw CryptoRefused()
+        newKey.fill(0)
+        val opened = ByteArray(32)
+        System.arraycopy(blob, 36, opened, 0, 32)
+        try {
+            return DataEncryptionKey(opened.copyOf())
+        } finally {
+            opened.fill(0)
+        }
     }
 
     override fun verifyBoxPublicKey(boxPrivateKey: BoxPrivateKey, publicKey: ByteArray) {
