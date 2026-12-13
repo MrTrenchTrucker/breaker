@@ -3,7 +3,8 @@
 **Status:** accepted, amended 2026-09-30 (client-side key derivation, the
 guarantee it actually gives, login, password change and account reset),
 amended 2026-10-01 (sync is development-only until Phase 19), amended 2026-10-21 (the sync body format),
-amended 2026-11-01 (a device may receive its keys sealed from the website; ADR-035, ADR-036)
+amended 2026-11-01 (a device may receive its keys sealed from the website; ADR-035, ADR-036),
+update 2026-12-06 proposed (what is built for the record keys; see the end)
 **Date:** 2026-09-29
 
 See ADR-018 for agent-token and queued-job results, which cannot go through
@@ -318,15 +319,15 @@ alone authorizing a password change.
 - **R5, stored time.** TranscriptionRecord.created_at is renamed stored_at: it is when the server stored the row. The created_at inside the R1 body is when the transcription was made.
 - **R7, tombstones.** Deletes and tombstones are not in the R1 body. A pulled delete is a flag on the row in the same change feed as the rows, as ADR-035 decides (decided and not built). A delete is pushed by the DELETE route (ADR-035, built on the server).
 
-### Planned for Phase 19, not built
+### Planned for Phase 19, built in part
 
-- P1 Framing for key_version 1 or higher: standard base64 of nonce (12 bytes), then ciphertext, then tag (16 bytes), under AES-256-GCM with the DEK; at least 28 decoded bytes.
-- P2 AAD is the UTF-8 bytes of client_id, a newline, and the decimal key_version. Decryption uses the row's returned key_version and the DEK of that version, so the server cannot move a body to another record or version.
+- P1 Framing for key_version 1 or higher: standard base64 of nonce (12 bytes), then ciphertext, then tag (16 bytes), under AES-256-GCM with the DEK; at least 28 decoded bytes. **Built in full:** the shared `RecordFrame` (api-contracts) joins the three parts into the one standard padded base64 string, splits it with the strict base64 reader, and refuses fewer than 28 decoded bytes.
+- P2 AAD is the UTF-8 bytes of client_id, a newline, and the decimal key_version. Decryption uses the row's returned key_version and the DEK of that version, so the server cannot move a body to another record or version. Here client_id is the per-record id, one per transcription; the account is a separate column, account_id. **Built in full:** `RecordFrame.aad` builds the associated data bytes, and the crypto module's `RecordKeysImpl`, the implementation of the core `RecordKeys` port, chooses the data key by the row's key_version. The phone holds one key set (the `CredentialVault` stores the data key, the box private key and their key_version), so only a row at the stored key_version opens. A row at an older key_version, left after a password change, is not opened on the phone: the sync module counts it unreadable or unconvertible and it stays on the server. Keeping the previous data key at rest is decided above (`prev_wrapped_dek`) and not built.
 - P3 Interface change, built in the sign-in slice: core CryptoService encrypt and decrypt changed, each now takes an AAD parameter as bytes. The Consequences above said CryptoService would gain only DEK and box operations; this changed that.
-- P4 Nonces come only from a CSPRNG, with no caller-supplied nonce outside test vectors. Budget of 2^32 random nonces per DEK (NIST SP 800-38D, section 8.3). In JCA, updateAAD is called before doFinal.
-- P5 The sealed plaintext of an agent-token result is an R1 body with source server. Unseal refuses any other source (ADR-018).
-- P6 Vectors come from an independent oracle: published known-answer tests and independently generated framing vectors. Negatives include a wrong client_id, a wrong version, a flipped tag and 27 bytes.
-- P7 What the server learns, stated plainly: client_id, key_version, stored_at, ciphertext length (no padding), push count and timing, and sealed-box sizes. It does not learn the text or the other metadata.
+- P4 Nonces come only from a CSPRNG, with no caller-supplied nonce outside test vectors. Budget of 2^32 random nonces per DEK (NIST SP 800-38D, section 8.3; p ~ n²/2⁹⁷). In JCA, updateAAD is called before doFinal. **Built:** nonces come only from a CSPRNG inside the service and never from the caller, and updateAAD is called before doFinal; the budget of 2^32 random nonces per DEK is documented as a limit (not counted). **Per-user volume assumption:** 3-month retention bounds an account to a few thousand rows; at 1,000 transcriptions/month (high estimate), ~36,000 encryptions over 3 years — well below 2^32 ≈ 4.3 billion. A password change re-keys and generates a fresh DEK, resetting the budget. The limit is a design boundary, not a practical concern.
+- P5 The sealed plaintext of an agent-token result is an R1 body with source server. Unseal refuses any other source (ADR-018). **Not built** (the rule is in the sync module's AGENTS.md but the crypto module does not implement it).
+- P6 Vectors come from an independent oracle: published known-answer tests and independently generated framing vectors. Negatives include a wrong client_id, a wrong version, a flipped tag and 27 bytes. **Built:** a published AES-GCM test case, framing vectors from an independent library, sealed-box vectors made with libsodium, and the negatives that item names.
+- P7 What the server learns, stated plainly: client_id, key_version, stored_at, ciphertext length (no padding), push count and timing, and sealed-box sizes. It does not learn the text or the other metadata. **Stated as a fact.**
 
 ## Amendment 2026-11-01: a device may receive its keys sealed from the website (ADR-035, ADR-036)
 
@@ -345,11 +346,11 @@ What this amendment changes:
 
 Built so far, and what is not. The interface change planned above is built, once: `unwrapDek` takes the KEK, and the caller derives the KEK (the form that took a password is gone); a second operation, `openSignInPackage(sealedPackage, signInPrivateKey)`, opens the sign-in package with the sign-in private key and returns the account keys; `encrypt` and `decrypt` take the AAD as bytes.
 
-Of the other planned items above: the framing for key_version 1 or higher is built as far as the record parts, AES-256-GCM under the DEK with a 12-byte nonce and a 16-byte tag, given as three base64 parts; joining them into the one base64 string that the framing describes, and the 28-byte floor on that string, are decided, not built. The AAD is built as far as the port taking it as opaque bytes that the tag binds, with the form (client_id as UTF-8, a newline, the decimal key_version) pinned by test vectors; code that builds those bytes, and choosing the DEK by the row's key_version, are decided, not built. The nonce rule is built: nonces come only from a CSPRNG inside the service and never from the caller, and updateAAD is called before doFinal; the budget of 2^32 random nonces per DEK is decided, not built, because nothing counts nonces. The vectors are built: a published AES-GCM test case, framing vectors from an independent library, sealed-box vectors made with libsodium, and the negatives that item names, a wrong client_id, a wrong version, a flipped tag and 27 bytes (tested as a nonce of 12 bytes with a tag of 15 bytes, and a nonce of 11 bytes with a tag of 16 bytes). The rule for the sealed plaintext of an agent-token result is not built, and the statement of what the server learns only states a fact.
+Of the other planned items above: the framing for key_version 1 or higher is built in full as the shared `RecordFrame` (api-contracts), which joins the three parts into the one standard padded base64 string, splits it with the strict base64 reader, and refuses fewer than 28 decoded bytes. The AAD is built in full: `RecordFrame.aad` builds the associated data bytes, and `RecordKeysImpl` chooses the data key by the row's key_version. The nonce rule is built: nonces come only from a CSPRNG inside the service and never from the caller, and updateAAD is called before doFinal; the budget of 2^32 random nonces per DEK is documented as a limit (not counted). **Per-user volume assumption:** 3-month retention bounds an account to a few thousand rows; at 1,000 transcriptions/month (high estimate), ~36,000 encryptions over 3 years — well below 2^32 ≈ 4.3 billion. A password change re-keys and generates a fresh DEK, resetting the budget. The limit is a design boundary, not a practical concern. The vectors are built: a published AES-GCM test case, framing vectors from an independent library, sealed-box vectors made with libsodium, and the negatives that item names (a wrong client_id, a wrong version, a flipped tag and 27 bytes, tested as a nonce of 12 bytes with a tag of 15 bytes, and a nonce of 11 bytes with a tag of 16 bytes). The rule for the sealed plaintext of an agent-token result (P5) is not built in the crypto module; the statement of what the server learns only states a fact.
 
 The opening side of the sign-in package is built. The package is an anonymous sealed box, the construction ADR-018 fixes (libsodium `crypto_box_seal`). It is opened with Bouncy Castle and one short hand-written HSalsa20, with no new dependency. The tag is checked in constant time before any plaintext byte is used, and every failure is one plain refusal with no partial result. The encoding of the keys inside the package is ruled and built: exactly 65 bytes, the byte 1, then the 32-byte DEK, then the 32-byte X25519 box private key. It is refused unless the length is exactly 65 and the first byte is 1, and there is no key_version inside. The wrapped DEK that `unwrapDek` opens has one byte form too: 60 raw bytes, the 12-byte nonce, the 32 encrypted key bytes and the 16-byte tag, AES-256-GCM under the KEK with empty AAD, so that the website page builds the same bytes. How those bytes are written on the wire is not decided here.
 
-The website page has its own AES-GCM layer, built in the web-fe module and used by the sign-in page (the page script `signin.js` imports `aesgcm.js`). It seals and opens with the vendored @noble/ciphers 2.4.0 AES-256-GCM: a fresh CSPRNG nonce per message, and a running plaintext total per cipher object strictly below 64 GiB. These guards live inside one page load; the limit across page loads (2 to the power 32 random nonces per data key, set out above) stays decided, not built.
+The website page has its own AES-GCM layer, built in the web-fe module and used by the sign-in page (the page script `signin.js` imports `aesgcm.js`). It seals and opens with the vendored @noble/ciphers 2.4.0 AES-256-GCM: a fresh CSPRNG nonce per message, and a running plaintext total per cipher object strictly below 64 GiB. These guards live inside one page load; the limit across page loads (2 to the power 32 random nonces per data key, set out above) stays documented as a limit.
 
 Still decided, not built: sealing a package (the website page does that, and the phone never seals); generating the DEK and the box key pair; wrapping a new DEK and wrapping the box private key, and unwrapping the box private key from its own wrapped form; the first-login key bootstrap, the re-key on every password change, the plaintext to ciphertext data migration and the `key_version` handling in sync, all described above. Those items stay decided, not built until their own code lands.
 
@@ -364,3 +365,24 @@ The unsealing of agent-token results (P5) now reads the sealed plaintext with on
 shared contract, so the crypto module has a module edge to the shared api-contracts module (an interface
 change, authorized on 2026-11-11). The reader checks the key order and refuses any source but server before
 the plaintext is re-encrypted. Built.
+
+## Update 2026-12-06: the record keys port is built (status: proposed)
+
+**Status of this update:** proposed. It records what the code now does and corrects lines above that no
+longer match the code; it changes no decision.
+
+- P1 framing is built in full. The shared `RecordFrame` (api-contracts) joins the three parts into the one
+  standard padded base64 string, splits it with the strict base64 reader, and refuses fewer than 28 decoded
+  bytes. The amendment above calls the join and the 28-byte floor "decided, not built"; that is no longer so.
+- P2 is built in full. `RecordFrame.aad` builds the associated data bytes, and the crypto module's
+  `RecordKeysImpl`, the implementation of the core `RecordKeys` port, chooses the data key by the row's
+  key_version. The phone holds one key set (the `CredentialVault` stores the data key, the box private key
+  and their key_version), so only a row at the stored key_version opens. A row at an older key_version,
+  left after a password change, is not opened on the phone: the sync module counts it unreadable or
+  unconvertible and it stays on the server. Keeping the previous data key at rest is decided above
+  (`prev_wrapped_dek`) and not built.
+- Generating the data key and the box key pair, wrapping and unwrapping them, and the account's first-login
+  key bootstrap are built (crypto `AccountKeyServiceImpl`, the app's login), although "Still decided, not
+  built" above still lists them.
+- Not changed by this update: sync still pushes key_version 0 until the app hands the port to the sync
+  module, and nothing is released before Phase 19. The nonce budget of P4 is documented as a limit (not counted).

@@ -124,9 +124,9 @@ class RecordMigrationTest {
         }
     }
 
-    /** A failure here means a record below the version is not re-sealed, or not uploaded at the new one. */
+    /** A failure here means a version 0 plaintext row is re-sealed and pushed, or a version 1 row below the version is not. */
     @Test
-    fun `records at version 0 and 1 are re-sealed and uploaded at the current version 2`() {
+    fun `a version 0 row is passed over and a version 1 row below the version is re-sealed`() {
         val rig = MigrationRig()
         rig.fake.version = 2
         rig.items = listOf(
@@ -137,20 +137,17 @@ class RecordMigrationTest {
         rig.drain()
 
         assertEquals(
-            "android_sync: the port got the id, the stored version and the stored text of each record",
-            listOf(ResealCall(clientId(1), 0, MIGRATION_PLAIN), ResealCall(clientId(2), 1, "frame-old")),
+            "android_sync: only the version 1 record is re-sealed; the version 0 plaintext row is passed over",
+            listOf(ResealCall(clientId(2), 1, "frame-old")),
             rig.fake.resealCalls,
         )
         assertEquals(
-            "android_sync: both records are pushed at version 2 with the port's text",
-            listOf(
-                SyncPush(clientId(1), 2, rig.fake.frameFor(clientId(1), 2), null),
-                SyncPush(clientId(2), 2, rig.fake.frameFor(clientId(2), 2), null),
-            ),
+            "android_sync: only that record is pushed at version 2 with the port's text",
+            listOf(SyncPush(clientId(2), 2, rig.fake.frameFor(clientId(2), 2), null)),
             rig.uploader.pushes,
         )
         val counts = rig.counts()
-        assertEquals("android_sync: two replaced", 2, counts.replaced)
+        assertEquals("android_sync: one replaced", 1, counts.replaced)
         assertEquals("android_sync: none unconvertible", 0, counts.unconvertible)
         assertEquals("android_sync: none failed", 0, counts.failed)
         assertNull("android_sync: no retry-after", counts.retryAfterSeconds)
@@ -168,11 +165,11 @@ class RecordMigrationTest {
             migrationLive(clientId(1), 1, 2, "frame-now"),
             migrationLive(clientId(2), 2, 3, "frame-newer"),
             migrationDeleted(clientId(3), 3),
-            migrationLive(clientId(5), 4, 0, MIGRATION_PLAIN),
+            migrationLive(clientId(5), 4, 1, "frame-old"),
             migrationLive(clientId(6), 5, 1, "frame-old"),
         ), "n1"))))
 
-        RecordMigration(transport, queue, uploader, keys, RefusedKeyVersion()).pass()
+        RecordMigration(transport, queue, uploader, keys).pass()
 
         assertEquals(
             "android_sync: only the record below the version that is not queued is re-sealed",
@@ -192,8 +189,8 @@ class RecordMigrationTest {
         val rig = MigrationRig { RefusingKeys(it, clientId(1)) }
         rig.fake.version = 2
         rig.items = listOf(
-            migrationLive(clientId(1), 1, 0, MIGRATION_PLAIN),
-            migrationLive(clientId(2), 2, 0, MIGRATION_PLAIN),
+            migrationLive(clientId(1), 1, 1, "frame-old"),
+            migrationLive(clientId(2), 2, 1, "frame-old"),
         )
 
         rig.drain()
@@ -270,8 +267,8 @@ class RecordMigrationTest {
         val rig = MigrationRig { RefusingKeys(it, clientId(1)) }
         rig.fake.version = 2
         rig.items = listOf(
-            migrationLive(clientId(1), 1, 0, MIGRATION_PLAIN),
-            migrationLive(clientId(2), 2, 0, MIGRATION_PLAIN),
+            migrationLive(clientId(1), 1, 1, "frame-old"),
+            migrationLive(clientId(2), 2, 1, "frame-old"),
         )
         rig.uploader.thenThrow(PermanentRefusalException(400, "bad body"))
 
@@ -290,11 +287,11 @@ class RecordMigrationTest {
         assertEquals("android_sync: nothing is uploaded again", 1, rig.uploader.pushes.size)
     }
 
-    /** One record at version 0 that the port refuses to convert, the port at version 2. */
+    /** One record at version 1 that the port refuses to convert, the port at version 2. */
     private fun unconvertibleRig(): MigrationRig {
         val rig = MigrationRig { RefusingKeys(it, clientId(1)) }
         rig.fake.version = 2
-        rig.items = listOf(migrationLive(clientId(1), 1, 0, MIGRATION_PLAIN))
+        rig.items = listOf(migrationLive(clientId(1), 1, 1, "frame-old"))
         return rig
     }
 
@@ -302,8 +299,8 @@ class RecordMigrationTest {
     @Test
     fun `51 records take two drains, the second does not repeat the first 50, then no more listing`() {
         val rig = MigrationRig()
-        rig.fake.version = 1
-        rig.items = (1..51).map { migrationLive(clientId(it), it.toLong(), 0, MIGRATION_PLAIN) }
+        rig.fake.version = 2
+        rig.items = (1..51).map { migrationLive(clientId(it), it.toLong(), 1, "frame-old") }
         val firstFifty = (1..50).map { clientId(it) }
 
         rig.drain()
@@ -336,7 +333,7 @@ class RecordMigrationTest {
     fun `the migration listing does not move the stored pull cursor`() {
         val rig = MigrationRig()
         rig.fake.version = 2
-        rig.items = listOf(migrationLive(clientId(1), 1, 0, MIGRATION_PLAIN))
+        rig.items = listOf(migrationLive(clientId(1), 1, 1, "frame-old"))
 
         rig.drain()
 
@@ -361,12 +358,15 @@ class RecordMigrationTest {
         val transport = ScriptedPullTransport { n ->
             PullTransportResult.Answered(200, migrationPage(page, "n$n"))
         }
+        // No port on purpose, and named: the queue is empty, the drain only pulls, and this test is
+        // about the migration asking for no record when there is no port to re-seal with.
         val noPort = QueuedSyncService(
             database = InMemorySyncQueueDatabase(),
             uploader = CountingUploader(),
             probe = ScriptedProbe(true),
             pullTransport = transport,
             pullSink = RecordingPullSink(),
+            recordKeys = null,
         )
         noPort.pushPending()
         assertNull("android_sync: no port, no migration", noPort.migrationCounts())
@@ -402,16 +402,16 @@ class RecordMigrationTest {
 
     /** A failure here means a new key version does not start a new walk over the records. */
     @Test
-    fun `a new key version from the port lists again and re-seals the version 2 records`() {
+    fun `a new key version from the port lists again and re-seals the records below the version`() {
         val rig = MigrationRig()
         rig.fake.version = 2
         rig.items = listOf(
-            migrationLive(clientId(1), 1, 0, MIGRATION_PLAIN),
+            migrationLive(clientId(1), 1, 1, "frame-old"),
             migrationLive(clientId(2), 2, 2, "frame-v2"),
         )
         rig.drain()
         assertEquals(
-            "android_sync: at version 2 only the version 0 record goes",
+            "android_sync: at version 2 only the version 1 record goes",
             listOf(clientId(1)),
             rig.uploadedIds(),
         )
@@ -425,8 +425,8 @@ class RecordMigrationTest {
         assertEquals(
             "android_sync: at version 3 both records are re-sealed, the version 2 one from its own version",
             listOf(
-                ResealCall(clientId(1), 0, MIGRATION_PLAIN),
-                ResealCall(clientId(1), 0, MIGRATION_PLAIN),
+                ResealCall(clientId(1), 1, "frame-old"),
+                ResealCall(clientId(1), 1, "frame-old"),
                 ResealCall(clientId(2), 2, "frame-v2"),
             ),
             rig.fake.resealCalls,
@@ -448,7 +448,7 @@ class RecordMigrationTest {
         )
         val rig = MigrationRig()
         rig.fake.version = 2
-        rig.items = listOf(migrationLive(clientId(1), 1, 0, MIGRATION_PLAIN))
+        rig.items = listOf(migrationLive(clientId(1), 1, 1, "frame-old"))
         rig.uploader.thenThrow(PermanentRefusalException(400, "bad body for ${clientId(1)}"))
 
         rig.drain()

@@ -79,7 +79,14 @@ object SyncBodyCodec {
     /** True when the candidate is a lowercase canonical UUID (8-4-4-4-12). The whole input must match. */
     fun isClientId(candidate: String): Boolean = CLIENT_ID_RE.matches(candidate)
 
-    /** The push for one body at key_version 0. Refuses a client id that is not a lowercase canonical UUID. */
+    /**
+     * The push for one body at key_version 0. Refuses a client id that is not a lowercase canonical UUID.
+     *
+     * No production caller builds a push this way. The sync queue used to fall back to it when no
+     * `RecordKeys` port was wired; that fallback is gone - with no port the drain stops and the rows
+     * stay queued - so the member survives here only because the shared codec is a published shape and
+     * four client-id tests in this module still exercise it. Removing it is a follow-up of its own.
+     */
     fun plainPush(clientId: String, body: SyncBody): SyncPush {
         if (!isClientId(clientId)) refuse(SyncBodyFamily.CLIENT_ID)
         val encrypted = encodePlain(body)

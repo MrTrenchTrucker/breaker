@@ -1,5 +1,6 @@
 package dev.breaker.dictation.auth.client
 
+import dev.breaker.dictation.core.model.PreviousKeyState
 import dev.breaker.dictation.core.model.AuthSession
 import dev.breaker.dictation.core.model.KdfParams
 import dev.breaker.dictation.core.model.KdfRefusal
@@ -25,6 +26,28 @@ internal class ServerAuthServiceOps(
     private val keyPorts: AccountKeyPorts? = null,
     private val serverAddresses: () -> List<String> = { listOf(baseUrl()) },
 ) {
+
+    /**
+     * What the last settled login's reply said about the previous data key.
+     *
+     * The state is reported here rather than raised: a warning raised as a failure would make a
+     * recoverable defect look like an authentication problem, and the file cannot record it (FORMAT
+     * 2 has no byte for a state and a fresh read sees only an absent slot), so the caller reads the
+     * state from the login it just performed instead of from the store. It is never an
+     * [AuthFailureReason], and it is written once per login, not once per read.
+     */
+    var lastPreviousKey: PreviousKeyState = PreviousKeyState.COMPLETE
+        private set
+
+    /**
+     * Records what the reply named about the previous data key. UNREADABLE is set for exactly that
+     * login: nothing is stored from the broken wrap, nothing already stored is destroyed and the
+     * login completes, so there is a state to report and no failure to raise. COMPLETE and STORED
+     * clear it, so the field always describes the login that just ran.
+     */
+    private fun reportPreviousKey(state: PreviousKeyState) {
+        lastPreviousKey = state
+    }
 
     internal fun doRegister(username: String, password: CharArray): AuthSession =
         doRegister(username, password, null)
@@ -180,7 +203,11 @@ internal class ServerAuthServiceOps(
                 relogin = { loginReply(base, username, verifier).also { current = it.token } },
                 dropToken = { token -> bestEffortLogout(resolve(base, AccountRules.LOGOUT_PATH), token) },
             )
-            return if (settled === first) session else ServerAuthReplies.session(username, settled)
+            // The previous-key state is named and returned, so a broken previous wrap is reported
+            // to the caller rather than being read off the file, which cannot record it.
+            val reply = settled.reply
+            reportPreviousKey(settled.previousKey)
+            return if (reply === first) session else ServerAuthReplies.session(username, reply)
         } catch (failure: Exception) {
             bestEffortLogout(resolve(base, AccountRules.LOGOUT_PATH), current)
             throw failure

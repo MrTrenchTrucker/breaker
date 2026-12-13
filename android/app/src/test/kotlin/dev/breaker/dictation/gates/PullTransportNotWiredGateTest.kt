@@ -8,7 +8,7 @@ import org.junit.Test
 
 /**
  * Pins that the pull transport adapter is not wired yet: nothing in BreakerApp.kt or
- * BreakerCompositionRoot.kt names PullHttpTransport (the wiring is Router's, later), and that the
+ * BreakerCompositionRoot.kt names PullHttpTransport (the wiring arrives later), and that the
  * adapter hands the request's path and query to fetchPath unchanged. The rules read the real files
  * with comments and literal text removed by the shared scanner. Each rule holds on the real file,
  * fires on its edited samples and stays quiet on harmless edits.

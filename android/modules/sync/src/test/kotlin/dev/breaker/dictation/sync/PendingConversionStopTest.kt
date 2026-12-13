@@ -99,31 +99,27 @@ class PendingConversionStopTest {
     }
 
     /**
-     * A failure here means a 409 does not stop the pass, or does not reach the memory the drain uses.
-     * The pass asks for no list while the version is refused, and a queued row then stops at the
-     * drain's own version check with no seal and no upload, which can only happen when both hold the
-     * same RefusedKeyVersion.
+     * A failure here means a 409 is not a permanent refusal, or the pass stops on it.
+     * With the fix: 409 is permanent, pending conversion counts it failed and continues to the next row.
+     * The drain does NOT stop at a version check (no refused-version memory).
      */
     @Test
-    fun `a 409 stops the pass and the version is refused for the conversion and the drain`() {
+    fun `a 409 is a permanent refusal pass counts it failed and continues drain not blocked`() {
         val rig = rigWithTwoRows()
-        rig.uploader.thenThrow(PermanentRefusalException(409, "key version conflict"))
+        rig.uploader.thenThrow(PermanentRefusalException(PermanentRefusalException.CONFLICT_409, "key version conflict"))
 
         rig.drain()
 
-        assertEquals("android_sync: one upload only", 1, rig.uploader.pushes.size)
-        assertEquals("android_sync: the list was asked for once", 1, rig.pending.calls)
+        // Pass should have tried BOTH rows (continues past 409)
+        assertEquals("android_sync: both rows were converted and uploaded", 2, rig.uploader.pushes.size)
+        assertEquals("android_sync: one failed (the 409), one converted", 1, rig.counts().failed)
+        assertEquals("android_sync: one converted", 1, rig.counts().converted)
+        assertNull("android_sync: a 409 carries no retry-after", rig.counts().retryAfterSeconds)
+
+        // Next drain: no refused-version memory, so it should NOT stop at version check
+        val before = rig.pending.calls
         rig.drain()
-        assertEquals("android_sync: no second list request while refused", 1, rig.pending.calls)
-        assertEquals("android_sync: no second conversion", 1, rig.fake.convertCalls.size)
-        assertEquals("android_sync: no second upload", 1, rig.uploader.pushes.size)
-
-        rig.service.enqueue(aTranscription(clientId(9)))
-        val report = rig.drain()
-
-        assertEquals("android_sync: the drain stops at the version check", SyncReport(0, 1, 0), report)
-        assertEquals("android_sync: the drain sealed nothing", 0, rig.log.count("seal"))
-        assertEquals("android_sync: still one upload in all", 1, rig.uploader.pushes.size)
+        assertEquals("android_sync: the next drain lists (no refused-version block)", 1, rig.pending.calls - before)
     }
 
     /** A failure here means a 400 stops the pass, is not counted, or the next row is not tried. */
@@ -202,11 +198,14 @@ class PendingConversionStopTest {
     fun `with no port or no pending transport no list is asked for and there are no counts`() {
         val body = pendingList(listOf(pendingRow(clientId(1))))
         val pending = ScriptedPending { PullTransportResult.Answered(200, body) }
+        // No port on purpose, and named: the queue is empty, so the drain pushes nothing, and this
+        // test is about the pending pass asking for no list when there is no port to convert with.
         val noPort = QueuedSyncService(
             database = InMemorySyncQueueDatabase(),
             uploader = CountingUploader(),
             probe = ScriptedProbe(true),
             pendingTransport = pending,
+            recordKeys = null,
         )
         noPort.pushPending()
         assertNull("android_sync: no port, no conversion", noPort.pendingCounts())

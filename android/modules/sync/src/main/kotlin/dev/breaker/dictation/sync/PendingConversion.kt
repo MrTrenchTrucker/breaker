@@ -31,7 +31,7 @@ internal class PendingSkips(val count: Int, val indices: List<Int>)
  * once: it is remembered by a fingerprint of its text, never by its id, so it can never hide a good
  * row with the same id. A row whose id waits in the queue is skipped (a local edit wins). A pass
  * tries at most [MAX_ATTEMPTS] rows. A row the port cannot convert, or whose upload is refused for
- * good (400, 413), stays on the server and is counted; its id is remembered and it is not tried
+ * good (400, 413, 409), stays on the server and is counted; its id is remembered and it is not tried
  * again until the key version changes or the process restarts, so such rows at the head of the list
  * cannot starve the rows behind them. Each remembered set holds at most [MAX_MARKED] entries: a bad
  * row met when a set is full is still skipped and counted in that pass, but not remembered, so it is
@@ -43,7 +43,6 @@ internal class PendingConversion(
     private val queue: QueueProbe,
     private val uploader: SyncUploader,
     private val keys: RecordKeys,
-    private val refused: RefusedKeyVersion,
 ) {
     private var lastVersion = 0
     private val badIds = HashSet<String>()
@@ -84,7 +83,6 @@ internal class PendingConversion(
             badIds.clear()
             badFingerprints.clear()
         }
-        if (refused.refuses(version)) return
         val answer = transport.fetch()
         if (answer !is PullTransportResult.Answered || answer.status != OK_200) return
         val list = try {
@@ -145,17 +143,14 @@ internal class PendingConversion(
 
     /** What a refusal does, as in the drain. False means the pass stops. */
     private fun refusal(e: PermanentRefusalException, id: String, sentVersion: Int): Boolean {
-        if (PermanentRefusalException.isPermanentRefusal(e.status)) {
+        if (PermanentRefusalException.isPermanentRefusal(e.status) || e.status == 409) {
+            // Permanent refusal (400, 413) or 409 conflict: count, remember id, and continue the pass.
             failed++
             remember(badIds, id)
             return true
         }
         if (e.status == PermanentRefusalException.RATE_LIMITED_429) {
             retryAfterSeconds = e.retryAfterSeconds
-            return false
-        }
-        if (e.status == CONFLICT_409) {
-            refused.remember(sentVersion)
             return false
         }
         return stopFailed()
@@ -173,6 +168,5 @@ internal class PendingConversion(
         /** The most entries each remembered set holds. */
         const val MAX_MARKED = 10000
         const val OK_200 = 200
-        const val CONFLICT_409 = 409
     }
 }

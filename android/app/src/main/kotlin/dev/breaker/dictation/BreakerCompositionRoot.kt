@@ -199,7 +199,7 @@ class BreakerCompositionRoot(
     }
 
     /** The sealed account keys file, built on first use. */
-    private val credentialVault: CredentialVault by lazy {
+    internal val credentialVault: CredentialVault by lazy {
         CredentialFileVault(credentialsFile(filesDir), AesSessionSeal(CREDENTIAL_VAULT_PURPOSE, keySupplier))
     }
 

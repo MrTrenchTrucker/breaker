@@ -1,9 +1,13 @@
 package dev.breaker.dictation.auth.client
 
+import dev.breaker.dictation.core.model.DataEncryptionKey
+import dev.breaker.dictation.core.model.PreviousKeySlot
+import dev.breaker.dictation.core.model.PreviousKeyState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertArrayEquals
 import org.junit.Test
 
 /** A login whose reply holds the wrapped keys: they are opened, checked and stored, or nothing is stored. */
@@ -158,21 +162,102 @@ class KeyUnwrapTest {
         assertEquals(listOf<String?>("Bearer tok-k"), kr.logoutBearers())
     }
 
+
+    // The three named tests that replace the one this file carried. Each names what
+    // the reply said about the previous data key, and each is red on the unfixed code first: with no
+    // keyFakePreviousWrap helper, an unwrapPreviousDek that throws and no previous slot on the save,
+    // the first fails on the session's state, the second on the missing previous key and the third by
+    // refusing a login that must complete.
+
     @Test
-    fun `the previous key the reset time and the re-key time of a reply are ignored`() {
-        val plain = KeyRig()
-        queueKeyed(plain, keyedLoginBody("tok-k", 3))
-        val plainSession = plain.login()
-        val extras = KeyRig()
-        val withExtras = loginReplyWithKeysBody(
-            "tok-k", keyWrappedDek(), keyWrappedBox(), keyPublic(), 3,
-            ",\"prev_wrapped_dek\":\"AAAA\",\"reset_at\":\"2026-01-01T00:00:00Z\"," +
-                "\"rekeyed_at\":\"2026-01-02T00:00:00Z\"",
+    fun `a reply naming no previous wrap completes the re-key and drops the previous slot`() {
+        val kr = KeyRig()
+        queueKeyed(kr, keyedLoginBody("tok-k", 3))
+        val service = kr.service()
+        val session = service.login("ada", testPassword())
+        assertEquals("tok-k", session.token)
+        assertEquals("no logout was sent", listOf(SALT_URL, LOGIN_URL), kr.urls())
+        assertEquals("the previous slot was dropped", listOf(PreviousKeySlot.Drop), kr.credentials.previousSlots)
+        assertEquals("the reported state", PreviousKeyState.COMPLETE, service.lastPreviousKey)
+        assertKeysStored(kr, 3)
+    }
+
+    @Test
+    fun `a previous wrap that opens is stored one version below the current`() {
+        val kr = KeyRig()
+        val previous = kr.accountKeys.wrapPreviousDek(
+            DataEncryptionKey(keyPattern(32, 0x44)),
+            DataEncryptionKey(keyPattern(32, 0xA0)),
         )
-        queueKeyed(extras, withExtras)
-        val extraSession = extras.login()
-        assertEquals("call log with the three fields set", plain.log, extras.log)
-        assertEquals(plainSession, extraSession)
-        assertKeysStored(extras, 3)
+        queueKeyed(
+            kr,
+            loginReplyWithKeysBody(
+                "tok-k", keyWrappedDek(), keyWrappedBox(), keyPublic(), 3,
+                ",\"prev_wrapped_dek\":\"" + base64Of(previous.bytes.copyOf()) + "\"",
+            ),
+        )
+        val service = kr.service()
+        service.login("ada", testPassword())
+        val slot = kr.credentials.previousSlots.single()
+        assertTrue("the previous key was written, not dropped", slot is PreviousKeySlot.Set)
+        val stored = slot as PreviousKeySlot.Set
+        assertEquals("the previous version", 2, stored.version)
+        assertEquals("the key length", 32, stored.size)
+        stored.useDek { opened -> assertArrayEquals(keyPattern(32, 0x44), opened) }
+        assertKeysStored(kr, 3)
+        assertEquals("the reported state", PreviousKeyState.STORED, service.lastPreviousKey)
+    }
+
+    @Test
+    fun `a previous wrap that will not open leaves the stored previous key alone and the login completes`() {
+        val kr = KeyRig()
+        // The setup login gets its own token. Both logins in this rig must not carry the same one:
+        // revokePrevious revokes the session an earlier login stored, and that logout lands inside
+        // the window the pin below watches, so with one shared token the rig's own revocation is
+        // indistinguishable from the defect - no version of the code could pass it.
+        queueKeyed(
+            kr,
+            loginReplyWithKeysBody(
+                "tok-a", keyWrappedDek(), keyWrappedBox(), keyPublic(), 3,
+                ",\"prev_wrapped_dek\":\"" + base64Of(
+                    kr.accountKeys.wrapPreviousDek(
+                        DataEncryptionKey(keyPattern(32, 0x44)),
+                        DataEncryptionKey(keyPattern(32, 0xA0)),
+                    ).bytes.copyOf(),
+                ) + "\"",
+            ),
+        )
+        kr.service().login("ada", testPassword())
+        queueKeyed(
+            kr,
+            loginReplyWithKeysBody(
+                "tok-k", keyWrappedDek(), keyWrappedBox(), keyPublic(), 3,
+                ",\"prev_wrapped_dek\":\"" + base64Of(
+                    // wrapped under another key: the fake refuses it, as the real wrapper would
+                    kr.accountKeys.wrapPreviousDek(
+                        DataEncryptionKey(keyPattern(32, 0x45)),
+                        DataEncryptionKey(keyPattern(32, 0xB1)),
+                    ).bytes.copyOf(),
+                ) + "\"",
+            ),
+        )
+        val service = kr.service()
+        // Attribution, not absence. This rig logs in twice, and a later
+        // login revokes the session an earlier one stored (revokePrevious, after the reply), so a
+        // logout in the tail is the rig's design and not this defect. The defect would be a logout
+        // of the token this caller was just handed, because then the session handed out is already
+        // invalid - so the pin is that no logout in this login's own window carries tok-k.
+        val logoutsBefore = kr.logoutBearers().size
+        val session = service.login("ada", testPassword())
+        assertEquals("the login completed", "tok-k", session.token)
+        assertTrue(
+            "no logout caused by the previous-key handling revoked the token the caller holds",
+            kr.logoutBearers().drop(logoutsBefore).none { it == "Bearer tok-k" },
+        )
+        assertEquals("the slot was kept", PreviousKeySlot.Keep, kr.credentials.previousSlots.last())
+        assertEquals("the stored previous version is untouched", 2, kr.credentials.previousVersionHeld)
+        kr.credentials.previousDekCopy()?.let { assertArrayEquals(keyPattern(32, 0x44), it) }
+        assertKeysStored(kr, 3)
+        assertEquals("the reported state", PreviousKeyState.UNREADABLE, service.lastPreviousKey)
     }
 }

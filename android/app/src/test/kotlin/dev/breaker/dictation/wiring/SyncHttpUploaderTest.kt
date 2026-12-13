@@ -79,10 +79,21 @@ class SyncHttpUploaderTest {
     }
 
     @Test
-    fun `409 answers FAILED and does not throw`() {
+    fun `409 throws PermanentRefusalException carrying 409 so the queue can remember the refused key version`() {
+        // ADR-039 (update, proposed): the sync module remembers a 409 by key version only when the
+        // uploader reports the status; a bare FAILED would wedge every drain at the head row. A 409
+        // is not a permanent refusal (only 400 and 413 park), so the drain still stops at the row.
         val transport = FakeTransport().apply { reply = BytesReply(409, ByteArray(0)) }
         val up = uploader({ session() }, transport)
-        assertEquals("409 maps to FAILED", UploadOutcome.FAILED, up.upload(push()))
+        val thrown = try {
+            up.upload(push())
+            null
+        } catch (e: PermanentRefusalException) { e }
+        val refusal = thrown ?: throw AssertionError("a 409 on the push was not a PermanentRefusalException")
+        assertEquals("the refusal carries 409", 409, refusal.status)
+        assertEquals("the reason is the fixed word, never the body", "conflict", refusal.reason)
+        assertEquals("a 409 carries no Retry-After", null, refusal.retryAfterSeconds)
+        assertEquals("exactly one request sent", 1, transport.requests.size)
     }
 
     @Test

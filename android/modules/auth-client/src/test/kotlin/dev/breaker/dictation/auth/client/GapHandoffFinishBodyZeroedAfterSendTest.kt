@@ -54,7 +54,7 @@ class GapHandoffFinishBodyZeroedAfterSendTest {
     }
 
     private class GapCredentials : CredentialVault {
-        override fun saveKeys(keys: AccountKeys, keyVersion: Int) {}
+        override fun saveKeys(keys: AccountKeys, keyVersion: Int, previous: dev.breaker.dictation.core.model.PreviousKeySlot) {}
         override fun readKeys(): StoredAccountKeys? = null
         override fun wipeAll() {}
     }

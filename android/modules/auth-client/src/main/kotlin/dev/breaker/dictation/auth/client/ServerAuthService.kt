@@ -1,5 +1,7 @@
 package dev.breaker.dictation.auth.client
 
+import dev.breaker.dictation.core.model.PreviousKeyState
+
 import dev.breaker.dictation.core.model.AuthSession
 import dev.breaker.dictation.core.model.KdfParams
 import dev.breaker.dictation.core.port.AuthService
@@ -40,6 +42,9 @@ class ServerAuthService(
         AccountRules.MEMORY_KIB, AccountRules.ITERATIONS, AccountRules.PARALLELISM,
         AccountRules.OUTPUT_LENGTH, AccountRules.KDF_VERSION,
     )
+
+    /** What the last login's reply said about the previous data key; reported, never raised. */
+    val lastPreviousKey: PreviousKeyState get() = ops.lastPreviousKey
 
     private val ops = ServerAuthServiceOps(
         baseUrl, http, keyDerivation, vault, saltSource, jsonHeaders, registerParams, keyPorts,

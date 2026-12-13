@@ -8,7 +8,7 @@ import dev.breaker.shared.api.sync.SyncBodyCodec
 import dev.breaker.shared.api.sync.SyncBodyException
 import dev.breaker.shared.api.sync.SyncSource
 
-/*
+/**
  * The push side of the RecordKeys port, kept out of QueuedSyncService so that file stays small.
  * Nothing here imports a crypto type: the port hides the key, the nonce and the associated data.
  */
@@ -25,46 +25,6 @@ internal fun stopBecausePortHasNoKeys(
     parked: Int,
     retryAfterSeconds: Int?,
 ): SyncReport = SyncReport(pushed, skipped + 1, parked, retryAfterSeconds)
-
-/**
- * The report of a drain that stops because the server refused the key version the port still
- * reports (a 409 earlier). Same shape as [stopBecausePortHasNoKeys]; no seal and no upload.
- */
-internal fun stopBecauseKeyVersionRefused(
-    pushed: Int,
-    skipped: Int,
-    parked: Int,
-    retryAfterSeconds: Int?,
-): SyncReport = SyncReport(pushed, skipped + 1, parked, retryAfterSeconds)
-
-/**
- * The key version the server refused with a 409, kept in memory for one service instance. The
- * service touches it only while it holds the drain lock, so it needs no lock of its own.
- */
-internal class RefusedKeyVersion {
-    private var refused: Int? = null
-
-    /** Remember that the server refused a push made at [version]. */
-    fun remember(version: Int) {
-        refused = version
-    }
-
-    /** Forget the refusal, after a confirmed push. */
-    fun clear() {
-        refused = null
-    }
-
-    /**
-     * True while the port still reports the refused version. When it reports another version
-     * the memory is cleared and the answer is false.
-     */
-    fun refuses(current: Int): Boolean {
-        val memory = refused ?: return false
-        if (memory == current) return true
-        refused = null
-        return false
-    }
-}
 
 /** What building one port push gave: a row to skip, a port without keys, or the push itself. */
 internal sealed class PortPush {

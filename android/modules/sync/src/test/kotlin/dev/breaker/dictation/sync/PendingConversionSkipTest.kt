@@ -293,10 +293,12 @@ class PendingConversionSkipTest {
         rig.drain()
         assertEquals("android_sync: positions only", listOf(0, 1), skips(rig).indices)
         assertNotSame("android_sync: a fresh copy on every read", skips(rig), skips(rig))
+        // No port on purpose, and named: no drain runs here, the pending state is read directly.
         val noPort = QueuedSyncService(
             database = InMemorySyncQueueDatabase(),
             uploader = CountingUploader(),
             probe = ScriptedProbe(true),
+            recordKeys = null,
         )
         assertNull("android_sync: no conversion, no report", noPort.pendingSkips())
     }

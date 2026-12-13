@@ -10,6 +10,7 @@ internal class ApplyReport(
     val skippedQueued: Int,
     val deleted: Int,
     val unreadable: Int,
+    val refusedPlain: Int,
     val removedByPrune: Int,
     val pruned: Boolean,
     val refusedDelete: Int = 0,
@@ -21,6 +22,7 @@ internal class ApplyReport(
             "skippedQueued=$skippedQueued, " +
             "deleted=$deleted, " +
             "unreadable=$unreadable, " +
+            "refusedPlain=$refusedPlain, " +
             "removedByPrune=$removedByPrune, " +
             "pruned=$pruned)"
 }

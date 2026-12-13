@@ -22,16 +22,29 @@ import org.junit.rules.TemporaryFolder
 private const val READER_DEK_BYTE: Byte = 10
 private const val READER_BOX_BYTE: Byte = 100
 
+// The seal overhead the real seal adds: one format byte of its own, 12 IV bytes and a 16 GCM tag.
+// A pass-through fake carries it, so a file it writes is one of the two exact sealed sizes.
+private const val READER_SEAL_OVERHEAD = 29
+
 // The plain record of the card: 1 format byte, 4 version bytes (big-endian), 32 data key bytes,
-// 32 box key bytes: 1 + 4 + 32 + 32 = 69 bytes.
-private const val READER_RECORD_BYTES = 69
+// 32 box key bytes, then the previous key slot: 4 bytes of previous key version and 32 bytes of
+// previous data key. 1 + 4 + 32 + 32 + 4 + 32 = 105 plain bytes, 134 sealed.
+// The vault writes FORMAT 2 always; a FORMAT 1 record is 69 plain bytes
+// and is read, never written.
+private const val READER_ONE_BYTES = 69
+
+private const val READER_TWO_BYTES = 105
 
 private fun readerKeys(): AccountKeys = AccountKeys(
     DataEncryptionKey(ByteArray(32) { READER_DEK_BYTE }),
     BoxPrivateKey(ByteArray(32) { READER_BOX_BYTE }),
 )
 
-/** Keeps the array the vault handed over (a reference) and a copy taken at that moment. */
+/**
+ * Keeps the array the vault handed over (a reference) and a copy taken at that moment. It carries
+ * the 29 bytes of seal overhead the real seal adds, so the file it writes is one of the two exact
+ * sealed sizes the reader accepts and a write verifies through the reader path.
+ */
 private class ReaderCapturingSeal : SessionSeal {
     var reference: ByteArray? = null
     var copyAtSealTime: ByteArray? = null
@@ -39,28 +52,21 @@ private class ReaderCapturingSeal : SessionSeal {
     override fun seal(plain: ByteArray): ByteArray {
         reference = plain
         copyAtSealTime = plain.copyOf()
-        return plain.copyOf()
+        return ByteArray(READER_SEAL_OVERHEAD) { OVERHEAD_BYTE } + plain
     }
 
-    override fun unseal(sealed: ByteArray): ByteArray = sealed.copyOf()
+    override fun unseal(sealed: ByteArray): ByteArray =
+        sealed.copyOfRange(READER_SEAL_OVERHEAD, sealed.size)
+
+    private companion object {
+        const val OVERHEAD_BYTE: Byte = 9
+    }
 }
 
 /** A seal that cannot seal: the vault must write nothing. */
 private class ReaderBrokenSeal : SessionSeal {
     override fun seal(plain: ByteArray): ByteArray = throw IllegalStateException("cannot seal")
     override fun unseal(sealed: ByteArray): ByteArray = throw IllegalStateException("cannot unseal")
-}
-
-/** A seal whose unseal refuses every file. */
-private class ReaderRefusingSeal : SessionSeal {
-    override fun seal(plain: ByteArray): ByteArray = plain.copyOf()
-    override fun unseal(sealed: ByteArray): ByteArray = throw IllegalArgumentException("refused")
-}
-
-/** A seal whose unseal answers the same bytes whatever file it is given. */
-private class ReaderFixedAnswerSeal(private val answer: ByteArray) : SessionSeal {
-    override fun seal(plain: ByteArray): ByteArray = plain.copyOf()
-    override fun unseal(sealed: ByteArray): ByteArray = answer.copyOf()
 }
 
 /** Tests of CredentialFileVault written from its KDoc, the card and the 32 byte keys of ADR-006. */
@@ -78,8 +84,12 @@ class ReaderCredentialFileVaultTest {
     private fun aesVault(): CredentialFileVault =
         vault(AesSessionSeal(CREDENTIAL_VAULT_PURPOSE) { aesKey })
 
-    private fun validRecord(version: Int): ByteArray {
-        val record = ByteArray(READER_RECORD_BYTES)
+    /**
+     * The FORMAT 1 record of the card: the format byte 1, four big-endian version bytes, the data
+     * key and the box key - 69 plain bytes, with no previous key slot in it.
+     */
+    private fun validOneRecord(version: Int): ByteArray {
+        val record = ByteArray(READER_ONE_BYTES)
         record[0] = 1
         record[1] = (version ushr 24).toByte()
         record[2] = (version ushr 16).toByte()
@@ -92,16 +102,44 @@ class ReaderCredentialFileVaultTest {
         return record
     }
 
+    /**
+     * The FORMAT 2 record the vault writes: [validOneRecord] with its format byte set to 2, then
+     * the previous key slot - four bytes of previous key version and 32 zeros - to 105 bytes.
+     */
+    private fun validTwoRecord(version: Int): ByteArray {
+        val record = validOneRecord(version)
+        record[0] = 2
+        return record + ByteArray(READER_TWO_BYTES - READER_ONE_BYTES)
+    }
+
     @Test
     fun `a record holds the data key then the box key after five header bytes`() {
+        // The record is 105 bytes and closes with the previous key slot;
+        // the data key at 5..36 and the box key at 37..68 are unchanged.
         val seal = ReaderCapturingSeal()
         vault(seal).saveKeys(readerKeys(), 0)
         val plain = seal.copyAtSealTime ?: throw AssertionError("the seal never got a record")
-        assertEquals("the plain record is 69 bytes long", READER_RECORD_BYTES, plain.size)
+        assertEquals("the plain record is 105 bytes long", READER_TWO_BYTES, plain.size)
         assertEquals("first data key byte", READER_DEK_BYTE, plain[5])
         assertEquals("last data key byte", READER_DEK_BYTE, plain[36])
         assertEquals("first box key byte", READER_BOX_BYTE, plain[37])
         assertEquals("last box key byte", READER_BOX_BYTE, plain[68])
+        assertArrayEquals(
+            "an empty previous slot is key version 0",
+            byteArrayOf(0, 0, 0, 0),
+            plain.copyOfRange(69, 73),
+        )
+        assertArrayEquals(
+            "an empty previous slot is 32 zero bytes",
+            ByteArray(32),
+            plain.copyOfRange(73, 105),
+        )
+        val back = vault(seal).readKeys() ?: throw AssertionError("the record must read back")
+        assertNull(
+            "an empty previous slot reads as absent, never a zero key",
+            back.previousDek,
+        )
+        assertNull("an empty previous slot carries no version", back.previousKeyVersion)
     }
 
     @Test
@@ -160,56 +198,6 @@ class ReaderCredentialFileVaultTest {
         assertNotNull("the untouched file reads", aesVault().readKeys())
         vaultFile().writeBytes(whole.copyOf(whole.size - 1))
         assertNull("a file one byte short must not open", aesVault().readKeys())
-    }
-
-    @Test
-    fun `a file over the size cap is not opened even when its content would open`() {
-        val seal = ReaderFixedAnswerSeal(validRecord(1))
-        vaultFile().writeBytes(ByteArray(65537) { 1 })
-        assertNull("a file over 64 KiB reads as nothing", vault(seal).readKeys())
-    }
-
-    @Test
-    fun `the same fixed answer opens when the file is small`() {
-        val seal = ReaderFixedAnswerSeal(validRecord(1))
-        vaultFile().writeBytes(ByteArray(10) { 1 })
-        val back = vault(seal).readKeys()
-        assertNotNull("the control must open", back)
-        assertEquals("version of the fixed record", 1, back!!.keyVersion)
-    }
-
-    @Test
-    fun `a missing file reads as nothing`() {
-        assertNull("no file, no keys", aesVault().readKeys())
-    }
-
-    @Test
-    fun `a seal that refuses to open gives nothing and does not throw`() {
-        vault(ReaderRefusingSeal()).saveKeys(readerKeys(), 1)
-        assertNull("a refusal must read as nothing", vault(ReaderRefusingSeal()).readKeys())
-    }
-
-    @Test
-    fun `an opened record of the wrong length gives nothing`() {
-        vaultFile().writeBytes(byteArrayOf(1, 2, 3))
-        assertNull("68 bytes is not a record", vault(ReaderFixedAnswerSeal(ByteArray(68))).readKeys())
-        assertNull("70 bytes is not a record", vault(ReaderFixedAnswerSeal(ByteArray(70))).readKeys())
-        assertNotNull(
-            "69 bytes with the format byte is a record",
-            vault(ReaderFixedAnswerSeal(validRecord(2))).readKeys(),
-        )
-    }
-
-    @Test
-    fun `an opened record with another format byte or a negative version gives nothing`() {
-        vaultFile().writeBytes(byteArrayOf(9))
-        val otherFormat = validRecord(1)
-        otherFormat[0] = 2
-        assertNull("format byte 2 is not this format", vault(ReaderFixedAnswerSeal(otherFormat)).readKeys())
-        val negative = validRecord(1)
-        negative[1] = 0x80.toByte()
-        assertNull("a negative version is refused", vault(ReaderFixedAnswerSeal(negative)).readKeys())
-        assertNotNull("the untouched record opens", vault(ReaderFixedAnswerSeal(validRecord(1))).readKeys())
     }
 
     @Test

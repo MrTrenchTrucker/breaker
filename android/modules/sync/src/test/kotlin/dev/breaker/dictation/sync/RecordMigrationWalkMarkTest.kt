@@ -17,7 +17,7 @@ class RecordMigrationWalkMarkTest {
     fun `a walk that completed after a failure lists again, and a clean walk then stops listing`() {
         val rig = MigrationRig()
         rig.fake.version = 2
-        rig.items = listOf(migrationLive(clientId(1), 1, 0, MIGRATION_PLAIN))
+        rig.items = listOf(migrationLive(clientId(1), 1, 1, "frame-old"))
         rig.uploader.script(UploadOutcome.FAILED)
 
         rig.drain()

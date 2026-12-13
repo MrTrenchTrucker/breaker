@@ -22,11 +22,10 @@ import kotlinx.coroutines.sync.Mutex
  *    committed. A row is removed only after the uploader answered
  *    [UploadOutcome.CONFIRMED]; every other path leaves it queued.
  *
- * 2. **Every push is built the same way.** With no RecordKeys port, each push is built by
- *    [SyncBodyCodec.plainPush] from the stored row, at key_version 0: the body JSON object as padded
- *    base64, no cryptography, so the server can read the text (ADR-006). With a port, the R1 body
- *    bytes are sealed by the port at its current key version. A port that cannot seal stops the
- *    drain: nothing is ever pushed in plain form.
+ * 2. **Every push is built the same way, and only a sealed one.** The request-body bytes are sealed
+ *    by the RecordKeys port at its current key version. With no port at all - and with a port that
+ *    cannot seal - the drain stops and the rows stay queued, so nothing is ever pushed in plain
+ *    form.
  *
  * 3. **A retry never duplicates.** A retry sends the same client id (the
  *    transcription id) at the same key version. The server dedupes on the pair
@@ -69,17 +68,15 @@ class QueuedSyncService internal constructor(
         } else null
 
     private val drain = Mutex()
-    /** The key version the server refused with a 409, read and written only under [drain]. */
-    private val refusedVersion = RefusedKeyVersion()
 
     /** The push side of the drain: builds and sends one push row and says how the drain goes on. */
-    private val pushRow = PushRow(database, uploader, recordKeys, refusedVersion)
+    private val pushRow = PushRow(database, uploader, recordKeys)
 
     /** The re-seal pass that runs after the pull, or null without a pull transport or a port. */
-    private val migration: RecordMigration? = if (pullTransport != null && recordKeys != null) RecordMigration(pullTransport, database, uploader, recordKeys, refusedVersion) else null
+    private val migration: RecordMigration? = if (pullTransport != null && recordKeys != null) RecordMigration(pullTransport, database, uploader, recordKeys) else null
 
     /** The pending-sealed conversion that runs after the migration, or null without a transport or a port. */
-    private val pendingConversion: PendingConversion? = if (pendingTransport != null && recordKeys != null) PendingConversion(pendingTransport, database, uploader, recordKeys, refusedVersion) else null
+    private val pendingConversion: PendingConversion? = if (pendingTransport != null && recordKeys != null) PendingConversion(pendingTransport, database, uploader, recordKeys) else null
 
     /**
      * Queue [transcription] for the next push and return once it is committed.
@@ -145,16 +142,14 @@ class QueuedSyncService internal constructor(
      * the codec refuses its body): it is never removed and never ends the drain, and each drain
      * that reaches it counts it again.
      *
-     * A permanent refusal about the row itself (400 or 413) parks the row: it stays, is never
+     * A permanent refusal about the row itself (400, 413, or 409) parks the row: it stays, is never
      * retried, and the drain moves on. Its reason is stored, capped at
      * [PermanentRefusalException.REASON_MAX_LENGTH], and never contains row text;
      * [SyncReport.parked] counts the rows parked IN THIS DRAIN, the total is [parkedCount]. A
      * non-permanent refusal (401, 403, 429, 503, ...) stops the drain with FAILED, nothing
      * parked; a 429 puts its Retry-After seconds on the report.
      *
-     * [UploadOutcome.FAILED] stops the drain and keeps the row at the head of the queue, and so
-     * does a 409. With a port, a 409 is also remembered by key version: each later drain stops
-     * at once (one failure, no seal, no upload) until the port reports another version.
+     * [UploadOutcome.FAILED] stops the drain and keeps the row at the head of the queue.
      *
      * The drain walks only the rows queued when it started. The highest seq is read
      * once, after the probe answers and before the first row. A row queued during
@@ -212,14 +207,11 @@ class QueuedSyncService internal constructor(
                     PushRowResult.Skipped -> { skipped++; next = database.nextAfter(entry.seq); continue }
                     PushRowResult.NoKeys ->
                         return stopBecausePortHasNoKeys(pushed, skipped, parked, retryAfterSeconds)
-                    PushRowResult.KeyVersionRefused ->
-                        return stopBecauseKeyVersionRefused(pushed, skipped, parked, retryAfterSeconds)
                 }
                 when (outcome) {
                     UploadOutcome.CONFIRMED -> {
                         database.transaction { database.removeSeq(entry.seq) }
                         // A confirmed delete says nothing about a key version.
-                        if (entry.kind != SyncQueueSql.KIND_DELETE) refusedVersion.clear()
                         pushed++
                     }
                     UploadOutcome.UNREACHABLE -> return SyncReport(pushed, skipped, parked)

@@ -53,7 +53,7 @@ class GapHandoffFinishKeyVersionStoredTest {
 
     private class GapCredentials : CredentialVault {
         var lastVersion = -1
-        override fun saveKeys(keys: AccountKeys, keyVersion: Int) {
+        override fun saveKeys(keys: AccountKeys, keyVersion: Int, previous: dev.breaker.dictation.core.model.PreviousKeySlot) {
             lastVersion = keyVersion
         }
         override fun readKeys(): StoredAccountKeys? = null

@@ -26,9 +26,8 @@ enum class UploadOutcome {
  * This module has no HTTP client. The app supplies the uploader and its
  * transport: [upload] sends the [SyncPush] it is given to `POST /v1/sync` with
  * the user's token; [delete] calls `DELETE /v1/transcriptions/{clientId}` with
- * the user's token and no body. With no RecordKeys port the push is built by
- * SyncBodyCodec.plainPush at key_version 0, so its encrypted field holds the body as padded
- * base64 with no cryptography.
+ * the user's token and no body. With no RecordKeys port nothing reaches [upload]: the drain
+ * stops and the rows stay queued, so this interface is never handed a plain push.
  *
  * An implementation that throws is treated as [UploadOutcome.FAILED] by the queue.
  */

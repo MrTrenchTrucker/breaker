@@ -21,7 +21,6 @@ SYNC_MAIN = os.path.join(
 PORT_PATH = os.path.join(CORE_MAIN, "port", "RecordKeys.kt")
 RECORD_PATH = os.path.join(CORE_MAIN, "model", "SealedRecord.kt")
 SERVICE_PATH = os.path.join(SYNC_MAIN, "QueuedSyncService.kt")
-PLAIN_PATH = os.path.join(SYNC_MAIN, "PlainPush.kt")
 PUSH_ROW_PATH = os.path.join(SYNC_MAIN, "PushRow.kt")
 DECODER_PATH = os.path.join(SYNC_MAIN, "PendingSealedDecoder.kt")
 CONVERSION_PATH = os.path.join(SYNC_MAIN, "PendingConversion.kt")
@@ -42,10 +41,22 @@ def code_of(text):
 
 
 def sync_main_files():
-    names = sorted(n for n in os.listdir(SYNC_MAIN) if n.endswith(".kt"))
-    if not names:
+    """Every Kotlin source under the sync module's main tree, keyed by its path relative to it.
+
+    The walk is recursive on purpose. The first version listed one directory, so a source added one
+    level down was never read, and a pin over this corpus answered green while the thing it pinned
+    sat in a folder the walk had not entered. Keys are relative paths, so a top-level file keeps its
+    bare name and a nested one is read as "push/PlainAgain.kt".
+    """
+    found = {}
+    for base, _dirs, filenames in os.walk(SYNC_MAIN):
+        for name in filenames:
+            if name.endswith(".kt"):
+                rel = os.path.relpath(os.path.join(base, name), SYNC_MAIN)
+                found[rel] = os.path.join(base, name)
+    if not found:
         raise AssertionError("no sync main source found under " + SYNC_MAIN)
-    return {n: read_text(os.path.join(SYNC_MAIN, n)) for n in names}
+    return {rel: read_text(path) for rel, path in found.items()}
 
 
 def between(text, start, end):
@@ -99,7 +110,7 @@ class RecordKeysPinsTest(unittest.TestCase):
 
     def test_the_two_stop_functions_are_defined_once_each_and_called_from_the_service(self):
         files = sync_main_files()
-        for name in ("stopBecausePortHasNoKeys", "stopBecauseKeyVersionRefused"):
+        for name in ("stopBecausePortHasNoKeys",):
             definitions = sum(len(re.findall(r"\bfun %s\(" % name, code_of(t))) for t in files.values())
             self.assertEqual(1, definitions, name)
             self.assertEqual(0, len(re.findall(r"\bfun %s\(" % name, code_of(files["QueuedSyncService.kt"]))))
@@ -136,31 +147,51 @@ class RecordKeysPinsTest(unittest.TestCase):
                 found[name] = hits
         self.assertEqual({}, found)
 
-    # Permitted re-point (the manager confirmed the move): buildPush lives in PlainPush.kt, so the
-    # one plainPush is there, and the push of a row now lives in PushRow.kt, which holds the one call
-    # of buildPush on the null-port path. The service holds no buildPush at all.
-    def test_plain_push_is_called_once_and_only_on_the_null_port_path(self):
+    # Permitted re-point (the plain path is deleted): buildPush lived in
+    # PlainPush.kt and the push of a row lived in PushRow.kt, which held the one call of buildPush on
+    # the null-port path. That path is gone, so this pins the INVERSE of what it pinned before - no
+    # plainPush anywhere in the module, no buildPush anywhere in it, and the null branch of the push
+    # row reaches the existing no-keys stop instead of building anything.
+    def test_no_plain_push_is_reachable_from_the_null_port_path(self):
         sample = "// plainPush in a comment\n/* plainPush in a block */\nval x = SyncBodyCodec.plainPush(a, b)\n"
         self.assertEqual(1, code_of(sample).count("plainPush"), "control: comments must not count")
+        self.assertEqual(
+            1, code_of("SyncBodyCodec.plainPush(a, b)\n").count("plainPush"),
+            "control: a real call is one hit",
+        )
         files = sync_main_files()
-        total = sum(code_of(t).count("plainPush") for t in files.values())
-        self.assertEqual(1, total)
-        self.assertEqual(1, code_of(files["PlainPush.kt"]).count("plainPush"))
+        # Controls on the corpus itself, so a green cannot come from reading the wrong tree, or
+        # nothing: the push row is there, the walk found the whole module, and the sources it read
+        # really do use the codec.
+        self.assertIn("PushRow.kt", files, "control: the corpus holds PushRow.kt")
+        self.assertGreaterEqual(len(files), 30, "control: the corpus is the whole module")
+        self.assertGreater(
+            sum(code_of(t).count("SyncBodyCodec") for t in files.values()),
+            0,
+            "control: the corpus holds sources that use the codec",
+        )
+        # The inverse pins, module-wide, over the recursive corpus: no plain call and no plain
+        # builder anywhere, and the file that held the builder is gone.
+        self.assertEqual(0, sum(code_of(t).count("plainPush") for t in files.values()))
+        self.assertEqual(0, sum(code_of(t).count("buildPush(") for t in files.values()))
+        self.assertNotIn("PlainPush.kt", files, "the plain push file is gone with its call site")
         text = code_of(read_text(PUSH_ROW_PATH))
+        self.assertIn("PushRowResult.NoKeys", text)
+        self.assertEqual(0, text.count("buildPush("))
         self.assertEqual(0, text.count("plainPush"))
-        self.assertEqual(0, code_of(read_text(SERVICE_PATH)).count("buildPush("))
-        # The only function that holds it is buildPush, and the only call of buildPush sits between
-        # the "keys == null" test and its else branch.
-        self.assertEqual(1, text.count("buildPush(entry)"))
-        null_branch = between(text, "if (keys == null) {", "} else {")
-        self.assertIn("buildPush(entry)", null_branch)
-        start = text.index("if (keys == null) {")
-        port_branch = text[text.index("} else {", start):text.index("if (push == null) {", start)]
-        self.assertNotIn("plainPush", port_branch)
-        self.assertNotIn("buildPush(", port_branch)
-        plain = code_of(read_text(PLAIN_PATH))
-        build = plain[plain.index("internal fun buildPush(entry: QueueEntry): SyncPush? {"):]
-        self.assertIn("plainPush", build)
+        # The null branch, re-derived from its marker and bounded by what follows it. The slice is
+        # guarded so an empty one can never pass: it must be non-empty, it must reach the stop, and
+        # it must hold no uploader call.
+        guard = "if (keys == null"
+        self.assertIn(guard, text)
+        start = text.index(guard) + len(guard)
+        tail = text[start:]
+        end = tail.find("val push")
+        self.assertTrue(end >= 0, "control: the null branch has a measurable end")
+        null_branch = tail[:end]
+        self.assertTrue(null_branch.strip(), "control: the null branch is not empty")
+        self.assertIn("PushRowResult.NoKeys", null_branch)
+        self.assertNotIn("uploader.", null_branch)
 
     def test_the_migration_class_is_defined_once_and_called_once_from_the_service(self):
         files = sync_main_files()

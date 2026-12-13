@@ -18,6 +18,7 @@ enum class AuthFailureReason {
     KEY_UPLOAD_REFUSED,
     KEY_STORE_FAILED,
     REGISTRATION_CLOSED,
+    KEY_VERSION_REGRESSED,
 }
 
 /**
@@ -48,4 +49,6 @@ private fun sentenceFor(reason: AuthFailureReason): String = when (reason) {
     AuthFailureReason.KEY_UPLOAD_REFUSED -> "The account keys could not be set up."
     AuthFailureReason.KEY_STORE_FAILED -> "The account keys could not be stored on this phone."
     AuthFailureReason.REGISTRATION_CLOSED -> "Registration is closed."
+    AuthFailureReason.KEY_VERSION_REGRESSED ->
+        "This phone holds newer account keys than the server. Ask the server's owner to check the account."
 }

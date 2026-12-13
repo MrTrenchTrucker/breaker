@@ -63,6 +63,24 @@ class PullApplierTest {
             failure
         }
 
+    // ---- rule 2: the deliberate refusal of a plaintext row ----
+
+    /** A refusal is not an unreadable row, and it is counted by its own name. */
+    @Test
+    fun `a plaintext row refused while keys are held is refusedPlain and not unreadable`() {
+        val sink = RecordingPullSink()
+        val keys = FakeRecordKeys()
+        keys.openResult = SyncBodyCodec.encodeBody(aBody())
+        val report = PullApplier(sink, RecordingQueueProbe(), keys).apply(
+            anOkResult(aRecord(clientA, keyVersion = 0, encrypted = encryptedOf(aBody())), fullList = true),
+        )
+        assertEquals("android_sync: the deliberate refusal is not an unreadable row", 0, report.unreadable)
+        assertEquals("android_sync: the deliberate refusal is counted by its own name", 1, report.refusedPlain)
+        assertEquals("android_sync: nothing was stored from it", emptyList<String>(), sink.rowIds())
+        val keep = sink.retainKeeps().last()
+        assertTrue("android_sync: the refused row is still kept, so a full list does not prune it", keep.contains(clientA))
+    }
+
     // ---- rule 1 ----
 
     /** A failure here means a non-Ok outcome makes no call and returns an all-zero report. */

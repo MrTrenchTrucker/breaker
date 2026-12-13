@@ -5,6 +5,7 @@ import dev.breaker.dictation.core.model.AuthSession
 import dev.breaker.dictation.core.model.BoxPrivateKey
 import dev.breaker.dictation.core.model.CipherText
 import dev.breaker.dictation.core.model.DataEncryptionKey
+import dev.breaker.dictation.core.model.PreviousKeySlot
 import dev.breaker.dictation.core.model.EncryptedText
 import dev.breaker.dictation.core.model.KeyEncryptionKey
 import dev.breaker.dictation.core.model.SealedSignInPackage
@@ -146,21 +147,48 @@ class FakeCrypto : CryptoService {
  */
 class FakeCredentialVault : CredentialVault {
     val calls: MutableList<String> = mutableListOf()
+    /** The previous slot each saveKeys call was given, in call order. */
+    val previousSlots: MutableList<PreviousKeySlot> = mutableListOf()
+    /** A copy of the dek bytes each saveKeys call was handed, in call order, before the store copied them. */
+    val deksSeen: MutableList<ByteArray> = mutableListOf()
     var saveFailure: RuntimeException? = null
     var wipeFailure: RuntimeException? = null
     var trace: (String) -> Unit = { }
     private var dek: ByteArray? = null
     private var box: ByteArray? = null
     private var version: Int = -1
+    private var previousDek: ByteArray? = null
+    private var previousVersion: Int = -1
 
-    override fun saveKeys(keys: AccountKeys, keyVersion: Int) {
+    override fun saveKeys(keys: AccountKeys, keyVersion: Int, previous: dev.breaker.dictation.core.model.PreviousKeySlot) {
         calls += "saveKeys"
         trace("keys.saveKeys")
+        previousSlots += previous
+        deksSeen += keys.dek.bytes.copyOf()
         saveFailure?.let { throw it }
         dek = keys.dek.bytes.copyOf()
         box = keys.boxPrivateKey.copyBytes()
         version = keyVersion
+        when (previous) {
+            is PreviousKeySlot.Keep -> Unit
+            is PreviousKeySlot.Drop -> {
+                previousDek?.fill(0)
+                previousDek = null
+                previousVersion = -1
+            }
+            is PreviousKeySlot.Set -> {
+                previousDek?.fill(0)
+                previousDek = previous.bytes()
+                previousVersion = previous.version
+            }
+        }
     }
+
+    /** The held previous key version, or -1 when none is held. */
+    val previousVersionHeld: Int get() = previousVersion
+
+    /** A copy of the held previous key bytes, or null when none is held. */
+    fun previousDekCopy(): ByteArray? = previousDek?.copyOf()
 
     override fun readKeys(): StoredAccountKeys? {
         val heldDek = dek

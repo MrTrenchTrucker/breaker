@@ -27,7 +27,7 @@ class PendingConversionAbortedTest {
         val queue = RecordingQueueProbe()
         val uploader = CountingUploader()
         val transport = ThrowingTransport()
-        val conversion = PendingConversion(transport, queue, uploader, keys, RefusedKeyVersion())
+        val conversion = PendingConversion(transport, queue, uploader, keys)
 
         var thrown: Throwable? = null
         try {

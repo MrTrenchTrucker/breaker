@@ -26,7 +26,8 @@ import java.io.IOException
  * call, from that supplier, and neither is kept afterwards. The token is never cached on the
  * object.
  *
- * SyncBodyCodec.plainPush builds the SyncPush object; this class writes the envelope JSON itself:
+ * The sync codec builds the SyncPush object this class sends, sealed by the RecordKeys port; this
+ * class writes the envelope JSON itself:
  * exactly the keys client_id, key_version and encrypted (3 keys) when SyncPush.resave is null,
  * or those plus `"resave":true`/`"resave":false` as a bare literal when non-null. The server
  * parser (SyncPushBody.kt:23-44) refuses a 4th key holding null with MESSAGE_BODY_SHAPE.
@@ -69,6 +70,12 @@ internal class SyncHttpUploader(
         )
         return try {
             val reply: BytesReply = transport.send(call)
+            if (reply.status == 409) {
+                // ADR-039 update (proposed): the push reports the 409 as a refusal about this row, so
+                // the sync queue parks the row and the drain goes on, instead of stopping at the head
+                // row on every drain.
+                throw PermanentRefusalException(409, reasonFor(409))
+            }
             mapReply(reply.status, reply.headers)
         } catch (e: HttpRefusal) {
             // A refusal is the module saying the request or the reply broke one of its rules. It is
@@ -88,7 +95,7 @@ internal class SyncHttpUploader(
         400 -> throw PermanentRefusalException(400, reasonFor(status))
         401 -> UploadOutcome.FAILED
         403 -> UploadOutcome.FAILED
-        409 -> UploadOutcome.FAILED // ADR-039 Option 4: row stays queued, drain stops
+        409 -> UploadOutcome.FAILED // a delete answered 409: the row stays queued, the drain stops
         413 -> throw PermanentRefusalException(413, reasonFor(status))
         429 -> throw PermanentRefusalException(429, reasonFor(status), retryAfterSeconds = retryAfterSeconds(headers))
         else -> UploadOutcome.FAILED
@@ -113,6 +120,7 @@ internal class SyncHttpUploader(
     private fun reasonFor(status: Int): String = when (status) {
         400 -> "bad_request"
         413 -> "payload_too_large"
+        409 -> "conflict"
         else -> "refused"
     }
 

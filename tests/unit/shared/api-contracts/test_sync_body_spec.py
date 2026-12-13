@@ -145,7 +145,7 @@ class SyncBodySpecTest(unittest.TestCase):
         text = _read("decisions", "ADR-006-encryption.md")
         self.assertIn("amended 2026-10-21 (the sync body format)", text)
         self.assertIn("## Amendment 2026-10-21: the sync body format", text)
-        self.assertIn("### Planned for Phase 19, not built", text)
+        self.assertIn("### Planned for Phase 19, built in part", text)
         for n in range(1, 8):
             self.assertIsNotNone(re.search(r"(?m)^- P%d " % n, text), "P%d" % n)
 

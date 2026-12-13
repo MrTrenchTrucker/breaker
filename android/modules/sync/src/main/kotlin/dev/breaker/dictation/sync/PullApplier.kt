@@ -26,13 +26,23 @@ internal class PullApplier(
         var deleted = 0
         var refusedDelete = 0
         var unreadable = 0
+        var refusedPlain = 0
         var removedByPrune = 0
         var pruned = false
         val keep = mutableListOf<String>()
         if (result.outcome !is PullOutcome.Ok) {
+            // Named, because a positional ApplyReport call has already silently swapped a Boolean
+            // and an Int once on this file, and a defaulted parameter makes that possible.
             return ApplyReport(
-                stored, refusedByTombstone, skippedQueued, deleted,
-                unreadable, removedByPrune, pruned, refusedDelete,
+                stored = stored,
+                refusedByTombstone = refusedByTombstone,
+                skippedQueued = skippedQueued,
+                deleted = deleted,
+                unreadable = unreadable,
+                refusedPlain = refusedPlain,
+                removedByPrune = removedByPrune,
+                pruned = pruned,
+                refusedDelete = refusedDelete,
             )
         }
         for (record in result.outcome.records) {
@@ -56,8 +66,8 @@ internal class PullApplier(
                 }
                 val body = try {
                     PulledRowBody.read(record, keys)
-                } catch (failure: PulledRowException) {
-                    unreadable++
+                } catch (refused: PulledRowException) {
+                    if (refused.plainRefused) refusedPlain++ else unreadable++
                     continue
                 }
                 val transcription = try {
@@ -85,9 +95,17 @@ internal class PullApplier(
             removedByPrune = sink.retainOnly(allKeep)
             pruned = true
         }
+        // Named, for the reason given on the early return above.
         return ApplyReport(
-            stored, refusedByTombstone, skippedQueued, deleted,
-            unreadable, removedByPrune, pruned, refusedDelete,
+            stored = stored,
+            refusedByTombstone = refusedByTombstone,
+            skippedQueued = skippedQueued,
+            deleted = deleted,
+            unreadable = unreadable,
+            refusedPlain = refusedPlain,
+            removedByPrune = removedByPrune,
+            pruned = pruned,
+            refusedDelete = refusedDelete,
         )
     }
 

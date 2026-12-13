@@ -148,7 +148,7 @@ class QueuedSyncServiceDrainGuardTest {
                 return true
             }
         }
-        val service = QueuedSyncService(database = database, uploader = uploader, probe = probe)
+        val service = QueuedSyncService(database = database, uploader = uploader, probe = probe, recordKeys = AesRecordKeys())
         service.enqueue(aTranscription(clientId(1)))
 
         val thrown = thrownBy { service.pushPending() }

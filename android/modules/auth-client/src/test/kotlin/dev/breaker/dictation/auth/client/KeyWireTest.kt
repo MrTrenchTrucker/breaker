@@ -72,13 +72,16 @@ class KeyWireTest {
         assertEquals(30, thrown.retryAfterSeconds)
     }
 
+    // The regression refusal gets a sentence of its own, pinned here with
+    // the other new ones; the test name said four, the map now holds five.
     @Test
-    fun `the four new reasons carry their exact sentences`() {
+    fun `the new reasons carry their exact sentences`() {
         val expected = mapOf(
             AuthFailureReason.KEYS_UNREADABLE to "The account keys could not be opened.",
             AuthFailureReason.PUBLIC_KEY_MISMATCH to "The stored account key does not match its public key.",
             AuthFailureReason.KEY_UPLOAD_REFUSED to "The account keys could not be set up.",
             AuthFailureReason.KEY_STORE_FAILED to "The account keys could not be stored on this phone.",
+            AuthFailureReason.KEY_VERSION_REGRESSED to "This phone holds newer account keys than the server. Ask the server's owner to check the account.",
         )
         for ((reason, sentence) in expected) {
             val message = AuthFailure(reason).message ?: ""
@@ -89,10 +92,20 @@ class KeyWireTest {
         }
     }
 
+    // The regression gets its own refusal; the pin was the count 16, now the
+    // set of names, so the next addition shows up in the message as which reason appeared.
     @Test
     fun `every reason has its own non empty sentence`() {
         val reasons = AuthFailureReason.values()
-        assertEquals("number of reasons", 16, reasons.size)
+        val names = reasons.map { it.name }.toSet()
+        val expected = setOf(
+            "BAD_CREDENTIALS", "BAD_USERNAME", "NO_SUCH_ACCOUNT", "USERNAME_TAKEN", "WEAK_PASSWORD",
+            "SERVER_UNREACHABLE", "SERVER_ERROR", "UNREADABLE_REPLY", "BAD_SERVER_ADDRESS",
+            "RATE_LIMITED", "NAME_LOCKED", "KEYS_UNREADABLE", "PUBLIC_KEY_MISMATCH",
+            "KEY_UPLOAD_REFUSED", "KEY_STORE_FAILED", "REGISTRATION_CLOSED", "KEY_VERSION_REGRESSED",
+        )
+        assertEquals("a reason the pin does not hold", emptySet<String>(), names - expected)
+        assertEquals("a pin the reason set does not hold", emptySet<String>(), expected - names)
         val sentences = reasons.map { AuthFailure(it).message ?: "" }
         assertTrue("an empty sentence: " + sentences, sentences.all { it.isNotBlank() })
         assertEquals("distinct sentences", sentences.size, sentences.toSet().size)

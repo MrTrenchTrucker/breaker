@@ -46,38 +46,19 @@ class RecordKeysDeleteRowsTest {
         assertEquals("android_sync: the port is asked once, for the push only", 1, rig.log.count("version"))
     }
 
-    /** A failure here means a delete is held back by the 409 memory, or a confirmed delete clears it. */
+    /** A failure here means a delete 409 is not permanent: it stops the drain with one failure, parks nothing. */
     @Test
-    fun `a delete is sent while the 409 memory refuses the version and does not clear it`() {
+    fun `a delete 409 is one failure and parks nothing`() {
         rig.keys.version = 2
-        rig.queue(clientId(1))
-        rig.uploader.thenThrow(conflict())
-        val refused = rig.push()
-        assertEquals("android_sync: control: the 409 is one failure", SyncReport(0, 1, 0), refused)
-        rig.service.clearAll()
-        rig.service.enqueueDelete(clientId(2))
-        rig.uploader.deleteScript(UploadOutcome.CONFIRMED)
+        rig.service.enqueueDelete(clientId(1))
+        rig.uploader.thenThrowDelete(PermanentRefusalException(409, "key version conflict"))
 
         val report = rig.push()
 
-        assertEquals("android_sync: the delete is confirmed despite the 409", SyncReport(1, 0, 0), report)
-        assertEquals("android_sync: the delete was sent", listOf(clientId(2)), rig.uploader.deleted)
-        assertEquals("android_sync: no second upload", 1, rig.log.count("upload"))
-        assertEquals("android_sync: no second seal", 1, rig.log.count("seal"))
-        assertEquals("android_sync: the port was not asked for the delete", 1, rig.log.count("version"))
-        assertEquals("android_sync: the queue is empty", emptyList<String>(), rig.database.queuedIds())
-
-        rig.queue(clientId(3))
-        val after = rig.push()
-
-        assertEquals("android_sync: the memory still refuses version 2", SyncReport(0, 1, 0), after)
-        assertEquals("android_sync: still one upload", 1, rig.log.count("upload"))
-        assertEquals("android_sync: still one seal", 1, rig.log.count("seal"))
-        assertEquals(
-            "android_sync: the new push row stays queued",
-            listOf(clientId(3)),
-            rig.database.queuedIds(),
-        )
+        assertEquals("android_sync: delete 409 is one failure, no park", SyncReport(0, 1, 0), report)
+        assertEquals("android_sync: the delete was attempted", listOf(clientId(1)), rig.uploader.deleted)
+        assertEquals("android_sync: no row is parked", 0, rig.database.parkedCount())
+        assertEquals("android_sync: the delete row stays queued", listOf(clientId(1)), rig.database.queuedIds())
     }
 
     /** A failure here means a push is not sealed at the port version, or the delete is sealed or uploaded. */

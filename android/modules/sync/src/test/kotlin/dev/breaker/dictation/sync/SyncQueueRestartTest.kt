@@ -90,14 +90,21 @@ class SyncQueueRestartTest {
     @Test
     fun `a drain after reopening sends them with the same client ids`() {
         val first = open()
-        val firstService = QueuedSyncService(database = first, uploader = ScriptedUploader(), probe = ScriptedProbe(true))
+        // Enqueues only: this service never drains, so no port is wired and none is needed.
+        val firstService = QueuedSyncService(database = first, uploader = ScriptedUploader(), probe = ScriptedProbe(true), recordKeys = null)
         firstService.enqueue(aTranscription(clientId(1), source = TranscriptionSource.SERVER, createdAt = 900))
         firstService.enqueue(aTranscription(clientId(2), createdAt = 800))
         firstService.enqueue(aTranscription(clientId(3), createdAt = 700))
         first.close()
 
         val uploader = ScriptedUploader()
-        val service = QueuedSyncService(database = open(), uploader = uploader, probe = ScriptedProbe(true))
+        val keys = AesRecordKeys()
+        val service = QueuedSyncService(
+            database = open(),
+            uploader = uploader,
+            probe = ScriptedProbe(true),
+            recordKeys = keys,
+        )
         assertEquals("android_sync: the service must see the three stored entries", 3, service.pendingCount())
 
         val report = service.pushPending()
@@ -108,8 +115,10 @@ class SyncQueueRestartTest {
             listOf(clientId(1), clientId(2), clientId(3)),
             uploader.received.map { it.clientId },
         )
-        assertEquals("android_sync: the key version sent", listOf(0, 0, 0), uploader.received.map { it.keyVersion })
-        val bodies = uploader.received.map { SyncBodyCodec.decodePlain(it.encrypted) }
+        assertEquals("android_sync: the key version sent", listOf(1, 1, 1), uploader.received.map { it.keyVersion })
+        val bodies = uploader.received.map {
+            SyncBodyCodec.decodeBody(keys.open(it.clientId, it.keyVersion, it.encrypted)!!)
+        }
         assertEquals("android_sync: the creation times sent", listOf(900L, 800L, 700L), bodies.map { it.createdAtMs })
         assertEquals(
             "android_sync: the sources sent",

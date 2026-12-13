@@ -5,8 +5,10 @@ import dev.breaker.dictation.core.model.TranscriptionSource
 import dev.breaker.shared.api.sync.SyncBody
 import dev.breaker.shared.api.sync.SyncBodyCodec
 import dev.breaker.shared.api.sync.SyncSource
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -95,14 +97,19 @@ class RecordKeysServicePullTest {
             listOf(sealedId),
             pulled.keys.openCalls.map { it.clientId },
         )
-        val stored = pulled.sink.rows.map { it.row }.firstOrNull { it.id == plainId }
-        assertNotNull("android_sync: the plain row reached the sink", stored)
-        assertEquals(
-            "android_sync: the plain row is stored from its plain base64 text",
-            Transcription(
-                plainId, "plain words", TranscriptionSource.SERVER, "base.en", 900, 1_700_000_000_500L,
-            ),
-            stored,
+        // A client that holds keys must not apply a
+        // key_version 0 row, so the plain row is refused rather than stored. The refusal is
+        // deliberate, so it is counted as refusedPlain and not as unreadable, and the row's id stays
+        // in the keep set, so a full list does not prune the text that is still on the server.
+        assertNull(
+            "android_sync: the plain row was refused, not stored",
+            pulled.sink.rows.map { it.row }.firstOrNull { it.id == plainId },
+        )
+        val keeps = pulled.sink.retainKeeps().lastOrNull()
+        assertNotNull("android_sync: the pull reached a retain", keeps)
+        assertTrue(
+            "android_sync: the refused plain row is still kept, so a full list does not prune it",
+            keeps!!.contains(plainId),
         )
     }
 }

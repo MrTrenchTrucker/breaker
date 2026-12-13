@@ -21,13 +21,16 @@ class PermanentRefusalException(
         /** 413 body too large: the row itself is refused. Permanent. */
         const val PERMANENT_REFUSAL_413 = 413
 
+        /** 409 conflict: the server holds a newer key version; the row is parked permanently and the drain continues. */
+        const val CONFLICT_409 = 409
+
         /** 429 rate limited: not permanent; the drain stops and the report carries the Retry-After seconds. */
         const val RATE_LIMITED_429 = 429
 
         /** The module stores the reason text truncated to this many characters. */
         const val REASON_MAX_LENGTH = 200
 
-        /** True when [status] is a permanent refusal about the row itself (400 or 413). */
+        /** True when [status] is a permanent refusal about the row itself (400 or 413). 409 is handled separately in PushRow. */
         fun isPermanentRefusal(status: Int): Boolean =
             status == PERMANENT_REFUSAL_400 || status == PERMANENT_REFUSAL_413
 
