@@ -28,6 +28,9 @@ request/response types (ADR-017): the single contract both the Android client (`
   body. Any other value, the empty one included, answers 400
   `{"error":"unknown format"}` for any job that exists; the token, rate limit and
   unknown or expired job answers (401, 429, 404) come first.
+  A finished job (done or failed) answers 404 once its result window has
+  passed and a purge removes the row (a failed job at most about
+  60 seconds after the window ends).
 - `GET /health` — carries `status` (required) and the optional `uptime` only (whisper-server sends `uptime`).
 - (v1.1) `POST /v1/audio/transcriptions/stream` — SSE partial segments
 
