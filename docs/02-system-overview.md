@@ -78,5 +78,5 @@ shows only the logged-in user's transcriptions.
   term, so the rows shown still match what is typed.
 - **Retention:** transcriptions auto-delete after 3 months; audio deletes on job
   completion (F28).
-- **Queue:** transcription jobs are strict FIFO — one at a time, restart-safe (F23).
+- **Queue:** transcription jobs are strict FIFO — one at a time by default (`BREAKER_WHISPER_WORKERS=1`), admin may allow up to 16; never two jobs of one account at once; `queue_position` only when room is one (default), capped at 1000 ahead; restart-safe (F23, ADR-052).
 - **Roles:** first account = admin; the last admin cannot delete or be demoted (F33).

@@ -104,6 +104,9 @@ internal fun buildTranscriptionApi(
     val userRateLimit = config.userRateLimitPerMin?.let { cap ->
         UserRateLimit(cap, Clock.systemUTC())
     }
+    // The per-account poll rate limit: always present (default 120), fixed 60 s window per account,
+    // applied to session tokens on GET /v1/jobs/{job_id}.
+    val pollRateLimit = UserRateLimit(config.pollRateLimitPerMin, Clock.systemUTC())
     return TranscriptionApi(
         store,
         wakeWorker,
@@ -111,6 +114,7 @@ internal fun buildTranscriptionApi(
         tokenCheck = tokenCheck,
         limit = rateLimit,
         userLimit = userRateLimit,
+        pollLimit = pollRateLimit,
     )
 }
 
@@ -124,7 +128,7 @@ internal fun buildJobStore(
     db: SqliteDatabase,
     config: WhisperConfig,
     clock: Clock = Clock.systemUTC(),
-): JobStore = JobStore(db, clock, resultTtlMs = config.resultTtlSeconds * 1000L)
+): JobStore = JobStore(db, clock, resultTtlMs = config.resultTtlSeconds * 1000L, maxProcessing = config.workers)
 
 /**
  * Wires the purge loop main() runs beside the worker: it deletes the store's finished rows past their
@@ -162,7 +166,7 @@ fun main() {
             wordTimestamps = config.wordTimestamps,
         )
     )
-    val worker = QueueWorker(store, forwarder)
+    val worker = QueueWorker(store, forwarder, workers = config.workers)
     val purgeLoop = buildPurgeLoop(store)
     val api = buildTranscriptionApi(store, worker::wake, config, System::nanoTime)
 

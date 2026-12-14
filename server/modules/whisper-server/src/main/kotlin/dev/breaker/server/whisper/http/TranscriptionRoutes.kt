@@ -41,6 +41,7 @@ internal fun Route.transcriptionRoutes(
     tokenCheck: TokenCheck = FailClosedTokenCheck,
     limit: AgentRateLimit? = null,
     userLimit: UserRateLimit? = null,
+    pollLimit: UserRateLimit? = null,
 ) {
     post("/v1/audio/transcriptions") {
         // Auth first, before the upload is read: a refused token costs nothing but the header.
@@ -162,6 +163,18 @@ internal fun Route.transcriptionRoutes(
                 }
             }
         }
+        // Per-account poll rate limit (session tokens only): off when pollLimit is unset.
+        // Agent tokens keep their own limit and are NOT counted here.
+        if (account.kind != "agent") {
+            pollLimit?.let { lim ->
+                val result = lim.allow(account.accountId)
+                if (result is UserLimitResult.Refused) {
+                    call.response.headers.append("Retry-After", result.retryAfterSeconds.toString())
+                    respondError(call, HttpStatusCode.TooManyRequests, "rate limit exceeded")
+                    return@get
+                }
+            }
+        }
         // The format is read here but validated only once the job is known: a refused token
         // still answers 401 and an unknown id still answers 404, so a caller learns nothing
         // about formats from a job it cannot reach. A job that exists answers 400 for any
@@ -184,7 +197,10 @@ internal fun Route.transcriptionRoutes(
         }
         when (poll) {
             is JobPoll.Pending -> {
-                call.respondText("{\"status\":\"${poll.status.dbValue}\",\"result\":null}", ContentType.Application.Json, HttpStatusCode.OK)
+                // queue_position is present only while the job is queued (ADR-052).
+                val position = poll.position
+                val tail = if (position == null) "" else ",\"queue_position\":$position"
+                call.respondText("{\"status\":\"${poll.status.dbValue}\",\"result\":null$tail}", ContentType.Application.Json, HttpStatusCode.OK)
             }
             is JobPoll.Failed -> {
                 call.respondText("{\"status\":\"failed\",\"result\":null,\"error\":${escapeJsonString(poll.error)}}", ContentType.Application.Json, HttpStatusCode.OK)
