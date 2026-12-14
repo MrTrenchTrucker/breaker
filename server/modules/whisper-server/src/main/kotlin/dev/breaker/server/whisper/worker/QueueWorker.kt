@@ -54,7 +54,7 @@ class QueueWorker internal constructor(
                 retryingStoreCall("beginRetryAttempt", jobId) { store.beginRetryAttempt(jobId) }
             }
             isFirst = false
-            val outcome: ForwardOutcome = forwardOnce(ForwardRequest(jobId, claimed.audio, attempt))
+            val outcome: ForwardOutcome = forwardOnce(ForwardRequest(jobId, claimed.audio, attempt, claimed.language))
             val failureText: String = when (outcome) {
                 is ForwardOutcome.Success -> {
                     // Hold the result and retry only the write: a re-forward would run the service

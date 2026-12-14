@@ -18,7 +18,7 @@ internal class JobStore(
 
     private class Recovery(val failed: Int, val requeued: Int)
 
-    suspend fun enqueue(ownerAccountId: Long, audio: ByteArray): Long {
+    suspend fun enqueue(ownerAccountId: Long, audio: ByteArray, language: String? = null): Long {
         require(audio.isNotEmpty()) { "whisper-server: the audio is empty" }
         val nowMs = clock.millis()
         return db.transaction<Long> { connection ->
@@ -29,7 +29,15 @@ internal class JobStore(
                 statement.setBytes(4, audio)
                 statement.executeUpdate()
             }
-            readLastInsertId(connection)
+            val id = readLastInsertId(connection)
+            if (language != null) {
+                connection.prepareStatement(JobSql.INSERT_LANGUAGE).use { statement ->
+                    statement.setLong(1, id)
+                    statement.setString(2, language)
+                    statement.executeUpdate()
+                }
+            }
+            id
         }
     }
 
@@ -77,6 +85,7 @@ internal class JobStore(
                 statement.setString(5, JobStatus.PROCESSING.dbValue)
                 statement.executeUpdate()
             }
+            deleteLanguage(connection, jobId)
         }
         // Outside the transaction: the pragma cannot run inside one, and only after the
         // commit is the audio gone from the log file too.
@@ -96,6 +105,7 @@ internal class JobStore(
                 statement.setString(5, JobStatus.PROCESSING.dbValue)
                 statement.executeUpdate()
             }
+            deleteLanguage(connection, jobId)
         }
         db.checkpointTruncate()
     }
@@ -104,6 +114,7 @@ internal class JobStore(
         val nowMs = clock.millis()
         val recovery = db.transaction<Recovery> { connection ->
             val failed = failExhausted(connection, nowMs)
+            if (failed > 0) deleteLanguagesOfFinished(connection)
             val requeued = connection.prepareStatement(JobSql.REQUEUE_INTERRUPTED).use { statement ->
                 statement.setString(1, JobStatus.QUEUED.dbValue)
                 statement.setString(2, JobStatus.PROCESSING.dbValue)
@@ -235,7 +246,29 @@ internal class JobStore(
             check(statement.executeUpdate() == 1) { "whisper-server: the queued job could not be claimed" }
         }
         val job = checkNotNull(readJob(connection, id)) { "whisper-server: the claimed job could not be read back" }
-        return ClaimedJob(job, readAudio(connection, id))
+        return ClaimedJob(job, readAudio(connection, id), readLanguage(connection, id))
+    }
+
+    private fun readLanguage(connection: Connection, jobId: Long): String? =
+        connection.prepareStatement(JobSql.SELECT_LANGUAGE).use { statement ->
+            statement.setLong(1, jobId)
+            statement.executeQuery().use { rows -> if (rows.next()) rows.getString(1) else null }
+        }
+
+    // A finished job no longer needs its language: it was only kept for the forward.
+    private fun deleteLanguage(connection: Connection, jobId: Long) {
+        connection.prepareStatement(JobSql.DELETE_LANGUAGE).use { statement ->
+            statement.setLong(1, jobId)
+            statement.executeUpdate()
+        }
+    }
+
+    private fun deleteLanguagesOfFinished(connection: Connection) {
+        connection.prepareStatement(JobSql.DELETE_LANGUAGES_OF_FINISHED).use { statement ->
+            statement.setString(1, JobStatus.DONE.dbValue)
+            statement.setString(2, JobStatus.FAILED.dbValue)
+            statement.executeUpdate()
+        }
     }
 
     private fun failExhausted(connection: Connection, nowMs: Long): Int =

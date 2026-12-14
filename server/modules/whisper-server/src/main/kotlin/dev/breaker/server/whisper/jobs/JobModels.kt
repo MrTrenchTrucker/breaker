@@ -14,7 +14,8 @@ internal class Job(
     val finishedAt: Instant?,
 )
 
-internal class ClaimedJob(val job: Job, val audio: ByteArray) {
+/** [language] is the primary language subtag the caller asked for, or null to let the service detect it. */
+internal class ClaimedJob(val job: Job, val audio: ByteArray, val language: String? = null) {
     // Logs and failure messages must never carry the audio: only the id.
     override fun toString(): String = "ClaimedJob(id=${job.id})"
 }
