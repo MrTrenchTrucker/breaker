@@ -229,4 +229,79 @@ class SignInKeysTest {
         assertFalse("the message of CryptoRefused carries a digit", caught.message.orEmpty().any { it.isDigit() })
         assertTrue("CryptoRefused must carry no cause", caught.cause == null)
     }
+
+    /** ByteArray.withWiped zeros the array on normal and exception paths and returns the block result. */
+    @Test
+    fun `ByteArray withWiped zeros the array and returns the block result on normal path`() {
+        val array = ByteArray(32) { 0xAA.toByte() }
+        val result = array.withWiped { it[0] }
+        assertEquals("withWiped returns the block result", 0xAA.toByte(), result)
+        assertTrue("withWiped zeroes the array on normal path", array.all { it == 0.toByte() })
+    }
+
+    /** ByteArray.withWiped zeros the array on exception path too. */
+    @Test
+    fun `ByteArray withWiped zeros the array on exception path`() {
+        val array = ByteArray(32) { 0xBB.toByte() }
+        try {
+            array.withWiped { throw RuntimeException("test") }
+            fail("expected exception")
+        } catch (expected: RuntimeException) {
+            assertEquals("withWiped rethrows the exception unchanged", "test", expected.message)
+        }
+        assertTrue("withWiped zeroes the array on exception path", array.all { it == 0.toByte() })
+    }
+
+    /** DataEncryptionKey.withWiped calls wipe() on normal and exception paths and returns the block result. */
+    @Test
+    fun `DataEncryptionKey withWiped calls wipe and returns the block result on normal path`() {
+        val key = DataEncryptionKey(ByteArray(32) { 0xCC.toByte() })
+        val result = key.withWiped { it.bytes[0] }
+        assertEquals("withWiped returns the block result", 0xCC.toByte(), result)
+        assertTrue("withWiped zeroes the key bytes on normal path", key.bytes.all { it == 0.toByte() })
+    }
+
+    /** DataEncryptionKey.withWiped calls wipe() on exception path too. */
+    @Test
+    fun `DataEncryptionKey withWiped calls wipe on exception path`() {
+        val key = DataEncryptionKey(ByteArray(32) { 0xDD.toByte() })
+        try {
+            key.withWiped { throw RuntimeException("test") }
+            fail("expected exception")
+        } catch (expected: RuntimeException) {
+            assertEquals("withWiped rethrows the exception unchanged", "test", expected.message)
+        }
+        assertTrue("withWiped zeroes the key bytes on exception path", key.bytes.all { it == 0.toByte() })
+    }
+
+    /** A key built from an array owns its own copy: build from an array, zero the array, the key's bytes are intact. */
+    @Test
+    fun `a DataEncryptionKey built from an array owns its own copy`() {
+        val source = filled(32, 0x11)
+        val key = DataEncryptionKey(source)
+        source.fill(0x22.toByte())
+        assertArrayEquals("the key's bytes are intact after the source array is zeroed", filled(32, 0x11), key.bytes)
+    }
+
+    /** Wiping a key leaves the array it was built from untouched. */
+    @Test
+    fun `wiping a DataEncryptionKey leaves the array it was built from untouched`() {
+        val source = filled(32, 0x33)
+        val key = DataEncryptionKey(source)
+        key.wipe()
+        assertArrayEquals("wiping the key did not touch the source array", filled(32, 0x33), source)
+    }
+
+    /** Wiping AccountKeys leaves the arrays its keys were built from untouched. */
+    @Test
+    fun `AccountKeys wipe leaves the arrays its keys were built from untouched`() {
+        val dekSource = filled(32, 0x44)
+        val boxSource = filled(32, 0x55)
+        val dek = DataEncryptionKey(dekSource)
+        val box = BoxPrivateKey(boxSource)
+        val keys = AccountKeys(dek, box)
+        keys.wipe()
+        assertArrayEquals("AccountKeys wipe left the DEK source array untouched", filled(32, 0x44), dekSource)
+        assertArrayEquals("AccountKeys wipe left the box source array untouched", filled(32, 0x55), boxSource)
+    }
 }

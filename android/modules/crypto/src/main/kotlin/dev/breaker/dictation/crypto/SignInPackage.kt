@@ -4,6 +4,7 @@ import dev.breaker.dictation.core.model.AccountKeys
 import dev.breaker.dictation.core.model.BoxPrivateKey
 import dev.breaker.dictation.core.model.CryptoRefused
 import dev.breaker.dictation.core.model.DataEncryptionKey
+import dev.breaker.dictation.core.model.withWiped
 
 /**
  * The plaintext inside a sign-in package, and the one rule for reading it.
@@ -41,20 +42,19 @@ internal object SignInPackage {
         }
     }
 
-    /**
-     * Copy the two keys out of a [plaintext] that has already passed both checks.
+    /** Copy the two keys out of a [plaintext] that has already passed both checks.
      *
      * Both keys are exactly 32 bytes here, so building them cannot fail. The data-encryption
-     * key keeps the array it is given, so that array is the key and is not zeroed. The box
-     * private key makes its own copy, so the temporary one is zeroed in a `finally`.
+     * key makes its own copy, so the temporary one is zeroed. The box private key makes its
+     * own copy, so its temporary is zeroed too. Both temporaries are zeroed on every path.
      */
     private fun buildKeys(plaintext: ByteArray): AccountKeys {
         val dekBytes = plaintext.copyOfRange(1, 1 + KEY_BYTES)
         val boxBytes = plaintext.copyOfRange(1 + KEY_BYTES, SIZE_BYTES)
-        try {
-            return AccountKeys(DataEncryptionKey(dekBytes), BoxPrivateKey(boxBytes))
-        } finally {
-            boxBytes.fill(0)
+        return dekBytes.withWiped { dek ->
+            boxBytes.withWiped { box ->
+                AccountKeys(DataEncryptionKey(dek), BoxPrivateKey(box))
+            }
         }
     }
 }

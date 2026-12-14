@@ -9,6 +9,7 @@ import dev.breaker.dictation.core.model.KeyEncryptionKey
 import dev.breaker.dictation.core.model.SealedSignInPackage
 import dev.breaker.dictation.core.model.SignInPrivateKey
 import dev.breaker.dictation.core.model.WrappedDek
+import dev.breaker.dictation.core.model.withWiped
 import dev.breaker.dictation.core.port.CryptoService
 import java.util.Base64
 import javax.crypto.Cipher
@@ -77,7 +78,7 @@ class CryptoServiceImpl internal constructor(
                     input = wrapped.copyOfRange(GCM_NONCE_BYTES, wrapped.size),
                 )
                 // Exactly 60 bytes were checked above, so the opened key is exactly 32 bytes.
-                DataEncryptionKey(dekBytes)
+                return dekBytes.withWiped { DataEncryptionKey(it) }
             } finally {
                 kekBytes.fill(0)
             }

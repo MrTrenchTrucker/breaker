@@ -84,7 +84,7 @@ class AccountKeyServiceImpl internal constructor(
         refusingAnyFailure {
             val bytes = takeKeyBytes()
             try {
-                DataEncryptionKey(bytes.copyOf())
+                DataEncryptionKey(bytes)
             } finally {
                 bytes.fill(0)
             }
@@ -154,7 +154,7 @@ class AccountKeyServiceImpl internal constructor(
             val aad = previousDekVersionedAad(version)
             val opened = openKey(wrapped.bytes, newDek.bytes, aad)
             try {
-                DataEncryptionKey(opened.copyOf())
+                DataEncryptionKey(opened)
             } finally {
                 opened.fill(0)
             }
