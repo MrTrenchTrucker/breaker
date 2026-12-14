@@ -24,6 +24,7 @@ internal class ModelIdDownloadTest {
         background = background,
         main = main,
         notice = notice,
+        metered = { false },
     )
 
     @Test

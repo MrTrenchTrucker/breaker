@@ -33,6 +33,7 @@ internal class ModelDownloadEntryTest {
         background = background,
         main = main,
         notice = notice,
+        metered = { false },
     )
 
     private fun request(downloader: ModelDownloader) {
@@ -115,6 +116,7 @@ internal class ModelDownloadEntryTest {
             background = background,
             main = main,
             notice = notice,
+            metered = { false },
         )
         request(downloader)
         assertEquals("app: the failure is the answer", listOf<DownloadOutcome>(DownloadOutcome.Failed(ModelSentences.DOWNLOAD_FAILED)), outcomes)

@@ -343,6 +343,7 @@ dev.breaker.dictation.gates.LevelWiringGateTest
 dev.breaker.dictation.gates.ManifestGateTest
 dev.breaker.dictation.gates.ManifestQueriesGateTest
 dev.breaker.dictation.gates.MarkerPortWiringTest
+dev.breaker.dictation.gates.ModelMeteredWiringPinTest
 dev.breaker.dictation.gates.ModelProgressGateTest
 dev.breaker.dictation.gates.NavigationOnlyFromMenuTest
 dev.breaker.dictation.gates.NetworkConfigGateTest
@@ -1316,6 +1317,8 @@ dev.breaker.dictation.wiring.ModelDownloadNoticeSizeTest
 dev.breaker.dictation.wiring.ModelDownloaderDefaultLookupTest
 dev.breaker.dictation.wiring.ModelDownloaderProgressTest
 dev.breaker.dictation.wiring.ModelIdDownloadTest
+dev.breaker.dictation.wiring.ModelMeteredDefaultTest
+dev.breaker.dictation.wiring.ModelMeteredDownloadTest
 dev.breaker.dictation.wiring.ModelNoSpaceSentenceTest
 dev.breaker.dictation.wiring.ModelNoSpaceTest
 dev.breaker.dictation.wiring.ModelSelectWriteTest

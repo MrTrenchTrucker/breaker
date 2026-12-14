@@ -25,6 +25,7 @@ internal class ModelDownloadNoticeSizeTest {
         background = background,
         main = main,
         notice = notice,
+        metered = { false },
     )
 
     @Test
