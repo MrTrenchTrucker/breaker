@@ -15,7 +15,7 @@ import java.io.IOException
  *
  * [create] opens no engine. The stream opens the spotter itself in its start(). The stream is the same
  * single-slot word stream the speech engine uses, so the matcher downstream reads the heard words as it does
- * today. This class only builds the stream: nothing here downloads the keyword model, nothing turns spoken send
+ * today. This class only builds the stream: nothing here downloads the keyword model (the app does), nothing turns spoken send
  * on, and waking by voice while idle is not built.
  *
  * The public constructor opens the real spotter. It names the binding only inside a lambda, so this class loads
