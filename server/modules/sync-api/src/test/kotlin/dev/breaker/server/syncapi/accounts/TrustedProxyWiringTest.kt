@@ -70,12 +70,29 @@ internal class TrustedProxyWiringTest : TempDatabaseTest() {
         assertEquals("sync-api: the key stays the socket peer", parts[1], parts[0])
     }
 
-    // Register and salt must share the ONE counter store the module builds with the trusted list: a store built per
+    // Register, salt and login must share the ONE counter store the module builds with the trusted list: a store built per
     // route would not carry the list, so a forwarded client would be keyed by the proxy on that route.
     @Test
-    fun `the register route and the salt route are built with the shared counter store`() {
+    fun `the register, salt and login routes are built with the shared counter store`() {
         assertEquals("one counter store is built", 1, count("SyncApiApplication.kt", "RateLimitCounterStore("))
         assertEquals("the register route gets it", 1, count("SyncApiApplication.kt", "authRegisterRoute(accountStore, counterStore)"))
         assertEquals("the salt route gets it", 1, count("SyncApiApplication.kt", "authSaltRoute(accountStore, counterStore)"))
+        assertEquals("the login route gets it", 1, count("SyncApiApplication.kt", "authLoginRoute(accountStore, tokenStore, counterStore)"))
+    }
+
+    // Only the login route counts an IPv6 address by its /64 network; every other route keeps the address as it is.
+    @Test
+    fun `only the login route counts an IPv6 address by network`() {
+        val needle = Regex(Regex.escape("byNetwork = true"))
+        val authDir = File(sources, "auth")
+        val inAuth = authDir.walkTopDown()
+            .filter { it.isFile && it.name.endsWith(".kt") }
+            .sumOf { needle.findAll(it.readText()).count() }
+        assertEquals("the login route is the one caller that asks for the network key", 1, inAuth)
+        val elsewhere = sources.walkTopDown()
+            .filter { it.isFile && it.name.endsWith(".kt") && !it.absolutePath.startsWith(authDir.absolutePath) }
+            .sumOf { needle.findAll(it.readText()).count() }
+        assertEquals("no file outside auth asks for the network key", 0, elsewhere)
+        assertEquals("the enforcement passes the flag on", 1, count("auth/RateLimitEnforcement.kt", "peerAddress(call, byNetwork)"))
     }
 }

@@ -190,3 +190,20 @@ internal fun xffKey(peer: String, xffValues: List<String>, trusted: TrustedProxi
     }
     return peer
 }
+
+/**
+ * The key of [key] for a route that counts IPv6 addresses by network (ADR-041 Update "login"). An IPv6 literal
+ * becomes its first 64 bits: four groups of hexadecimal digits, lower case, no leading zeros, no compression, then
+ * "::/64". An IPv4 literal, an IPv4-mapped address (an [Inet4Address] once parsed) and any text that is not an IP
+ * literal are returned as they are. The text of a network key holds a slash, so it can never equal the key of a
+ * single address.
+ */
+internal fun networkKey(key: String): String {
+    val address = parseIpLiteral(key)
+    if (address == null || address is Inet4Address) return key
+    val bytes = address.address
+    val groups = (0..3).joinToString(":") { i ->
+        (((bytes[i * 2].toInt() and 0xFF) shl 8) or (bytes[i * 2 + 1].toInt() and 0xFF)).toString(16)
+    }
+    return "$groups::/64"
+}
