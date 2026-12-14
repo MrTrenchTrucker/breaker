@@ -10,6 +10,7 @@ import dev.breaker.dictation.core.model.SttMode
 import dev.breaker.dictation.core.model.SttRequest
 import dev.breaker.dictation.core.model.SttResult
 import dev.breaker.dictation.core.model.TranscriptionSource
+import dev.breaker.dictation.core.port.ConnectivityProbe
 import dev.breaker.dictation.core.port.Formatter
 import dev.breaker.dictation.core.port.SttEngine
 import dev.breaker.dictation.core.testing.FakeWavEncoder
@@ -65,9 +66,11 @@ class DictateUseCaseServerFailFallbackTest {
         formattingEnabled: Boolean = false,
         serverFormatter: Formatter = PassThroughFormatter,
         localFormatter: Formatter = PassThroughFormatter,
+        probe: ConnectivityProbe = ScriptedConnectivityProbe(reachable = true),
+        mode: SttMode = SttMode.AUTO,
     ) = DictateUseCase(
-        settings = InMemorySettingsStore(AppSettings(mode = SttMode.AUTO, formattingEnabled = formattingEnabled)),
-        probe = ScriptedConnectivityProbe(reachable = true),
+        settings = InMemorySettingsStore(AppSettings(mode = mode, formattingEnabled = formattingEnabled)),
+        probe = probe,
         localEngine = local,
         serverEngine = server,
         serverFormatter = serverFormatter,
@@ -200,5 +203,67 @@ class DictateUseCaseServerFailFallbackTest {
         assertEquals("core: a server success must not try the phone", 0, local.callCount)
         assertEquals(TranscriptionSource.SERVER, result.transcription.source)
         assertFalse("core: a server success must not set serverPathFailed", result.transcription.serverPathFailed)
+    }
+
+    @Test
+    fun `a failed auto server attempt invalidates the probe exactly once`() {
+        val probe = ScriptedConnectivityProbe(reachable = true)
+        val server = RecordingSttEngine.failing(SttError.SERVER_UNREACHABLE, "no answer")
+        val local = RecordingSttEngine.succeeding("phone words")
+        val result = autoUseCase(server = server, local = local, probe = probe).dictate(recording(), oneSecond)
+
+        assertTrue("core: must fall back to the phone, got $result", result is DictationResult.Success)
+        assertEquals("core: probe invalidate called exactly once after failed Auto attempt", 1, probe.invalidateCount)
+        assertEquals("core: server tried once", 1, server.callCount)
+    }
+
+    @Test
+    fun `a server success in auto does not invalidate the probe`() {
+        val probe = ScriptedConnectivityProbe(reachable = true)
+        val server = RecordingSttEngine.succeeding("server words")
+        val local = RecordingSttEngine.succeeding("phone words")
+        val result = autoUseCase(server = server, local = local, probe = probe).dictate(recording(), oneSecond)
+
+        assertTrue("core: server success must succeed, got $result", result is DictationResult.Success)
+        assertEquals("core: probe invalidate never called on server success", 0, probe.invalidateCount)
+    }
+
+    @Test
+    fun `a failed server attempt in server mode does not invalidate the probe`() {
+        val probe = ScriptedConnectivityProbe(reachable = true)
+        val server = RecordingSttEngine.failing(SttError.SERVER_UNREACHABLE, "no answer")
+        val local = RecordingSttEngine.succeeding("phone words")
+        val result = autoUseCase(server = server, local = local, probe = probe, mode = SttMode.SERVER).dictate(recording(), oneSecond)
+
+        assertTrue("core: server mode failure must stay a failure, got $result", result is DictationResult.Failure)
+        assertEquals("core: probe invalidate never called in server mode", 0, probe.invalidateCount)
+    }
+
+    @Test
+    fun `an interrupted server attempt does not invalidate the probe`() {
+        val probe = ScriptedConnectivityProbe(reachable = true)
+        val server = RecordingSttEngine("interrupted") {
+            Thread.currentThread().interrupt()
+            SttResult.failure(SttError.OTHER, "interrupted")
+        }
+        val local = RecordingSttEngine.succeeding("phone words")
+        val result = autoUseCase(server = server, local = local, probe = probe).dictate(recording(), oneSecond)
+
+        assertTrue("core: interrupted take must stay a failure, got $result", result is DictationResult.Failure)
+        assertEquals("core: probe invalidate never called on interrupted take", 0, probe.invalidateCount)
+    }
+
+    @Test
+    fun `a probe whose invalidate throws does not change the take`() {
+        val probe = object : ConnectivityProbe {
+            override fun isServerReachable(): Boolean = true
+            override fun invalidate() { throw RuntimeException("probe explode") }
+        }
+        val server = RecordingSttEngine.failing(SttError.SERVER_UNREACHABLE, "no answer")
+        val local = RecordingSttEngine.succeeding("phone words")
+        val result = autoUseCase(server = server, local = local, probe = probe).dictate(recording(), oneSecond)
+
+        assertTrue("core: throwing invalidate must not break the fallback, got $result", result is DictationResult.Success)
+        assertEquals("core: fallback text is the phone's", "phone words", (result as DictationResult.Success).transcription.text)
     }
 }

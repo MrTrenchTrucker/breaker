@@ -14,7 +14,7 @@ Whether the Local Server is reachable (TCP connect, 1.5 s timeout, and a 30 s ca
 
 ## Public Interface
 `TcpConnectivityProbe`, which implements `core.ConnectivityProbe`
-(`isServerReachable(): Boolean`), the only port this module implements.
+(`isServerReachable(): Boolean`, and `invalidate()`, which drops the cached answer), the only port this module implements.
 `android/app` constructs it as `TcpConnectivityProbe(serverUrlProvider, clock)`
 and its DI wiring binds it into `core.DictateUseCase` (ADR-001), which makes the
 routing decision itself from the probe's answer: which engine runs, the

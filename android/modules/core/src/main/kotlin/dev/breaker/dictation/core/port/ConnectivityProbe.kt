@@ -13,4 +13,11 @@ interface ConnectivityProbe {
      * a short window and can be asked to re-probe on demand.
      */
     fun isServerReachable(): Boolean
+
+    /**
+     * Drops the cached answer so the next [isServerReachable] dials again.
+     * The domain calls this after a server attempt failed.
+     * The default does nothing; a probe with no cache has nothing to drop.
+     */
+    fun invalidate() {}
 }

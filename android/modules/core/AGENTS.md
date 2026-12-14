@@ -18,7 +18,7 @@ modules implement, and the use cases that run a dictation.
 - `CommitOutcomeResult` — the value `TextCommitter` returns: the outcome plus a short reason
 - `HistoryStore` — `save(Transcription)`, `list(limit)`, `delete(id)`
 - `SettingsStore` — `load()`, `save(AppSettings)`, `recordServerLastGood(address)`
-- `ConnectivityProbe` — `isServerReachable(): Boolean` (TTL-cached)
+- `ConnectivityProbe` — `isServerReachable(): Boolean` (TTL-cached), `invalidate()` (drops the cached answer so the next question dials again; the default does nothing)
 - `PhraseTrigger` — `start(onPhrase)`, `stop()`, `isListening`; the callback gets a
   `PhraseEvent`. `PhraseEvent.Wake` carries nothing: the capture starts after the wake
   phrase, so there is nothing of it to trim. `PhraseEvent.Send` carries `trimBeforeMs`, the

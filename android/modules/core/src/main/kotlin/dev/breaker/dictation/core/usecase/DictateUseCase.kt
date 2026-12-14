@@ -255,6 +255,15 @@ class DictateUseCase(
             route to first
         }
 
+        // The server failed in AUTO; drop the probe's cached answer so the next take dials again.
+        if (first is SttResult.Failure && route.mayFallBack && !Thread.currentThread().isInterrupted) {
+            try {
+                probe.invalidate()
+            } catch (e: RuntimeException) {
+                // A probe that cannot drop its answer must never cost the take.
+            }
+        }
+
         return when (result) {
             is SttResult.Failure -> fail(transcribing, result.error, result.detail)
             is SttResult.Success -> {

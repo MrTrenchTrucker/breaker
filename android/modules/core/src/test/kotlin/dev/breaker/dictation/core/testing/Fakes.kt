@@ -36,10 +36,16 @@ import dev.breaker.dictation.core.port.WavEncoder
 class ScriptedConnectivityProbe(var reachable: Boolean = true) : ConnectivityProbe {
     var callCount: Int = 0
         private set
+    var invalidateCount: Int = 0
+        private set
 
     override fun isServerReachable(): Boolean {
         callCount++
         return reachable
+    }
+
+    override fun invalidate() {
+        invalidateCount++
     }
 }
 
