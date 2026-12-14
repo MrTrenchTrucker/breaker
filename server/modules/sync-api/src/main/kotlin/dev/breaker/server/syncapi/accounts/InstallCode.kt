@@ -2,6 +2,7 @@ package dev.breaker.server.syncapi.accounts
 
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermission
 import java.nio.file.attribute.PosixFilePermissions
@@ -34,7 +35,7 @@ internal object InstallCode {
     // Refuses (IllegalStateException) when the file exists but is unreadable,
     // too large, not owner-only, or not a well-formed code.
     fun read(path: Path): String? {
-        if (!Files.exists(path)) return null
+        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return null
         return readExisting(path)
     }
 
@@ -42,13 +43,18 @@ internal object InstallCode {
     // (createFile with the permission attribute, never create-then-chmod), then writes
     // the code. If the file appears first from another start, that file is read instead.
     fun loadOrCreate(path: Path, random: SecureRandom): String {
-        if (Files.exists(path)) {
+        if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
             return readExisting(path)
         }
         return createNew(path, random)
     }
 
+    // Checks in this order: regular file (a link is refused and never followed), size (the file is not
+    // read when it is too large), mode, then shape. The read itself is bounded and does not follow a link.
     private fun readExisting(path: Path): String {
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+            refuse(path, "does not exist or is not a regular file")
+        }
         val size = try {
             Files.size(path)
         } catch (_: IOException) {
@@ -59,9 +65,12 @@ internal object InstallCode {
         }
         checkOwnerOnly(path)
         val bytes = try {
-            Files.readAllBytes(path)
+            Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { it.readNBytes(MAX_FILE_BYTES + 1) }
         } catch (_: IOException) {
             refuse(path, "could not be read")
+        }
+        if (bytes.size > MAX_FILE_BYTES) {
+            refuse(path, "is larger than an install code and was not read")
         }
         return parseCode(path, bytes)
     }
