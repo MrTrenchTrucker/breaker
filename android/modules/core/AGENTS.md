@@ -248,6 +248,7 @@ thread's interrupt flag, which is what the re-arm restores:
 - Auto mode with a failed server attempt → one phone attempt on the same audio, recorded as the
   fallback; both failing → the server's reason; never server → phone → server, never in `SERVER`
   mode, never after an interrupt (`DictateUseCaseServerFailFallbackTest`, ADR-053).
+- After a failed Auto server attempt, when the phone has its own model, the use case skips the server for 5 minutes; after 3 failures in a row it stops choosing the server until a take in Server or Local mode or a change of the server address list; a success resets the count; the state is in memory only and the user is not told; with no phone model Auto keeps trying the server and nothing counts (`DictateUseCaseServerBackoffTest`, ADR-053).
 - Nothing from an on-device dictation reaches a cloud formatter, whatever the
   formatting setting says; the route decides, so automatic routing that fell back to
   the phone counts as on-device.
