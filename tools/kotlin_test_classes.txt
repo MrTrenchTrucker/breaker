@@ -1494,6 +1494,7 @@ dev.breaker.server.syncapi.accounts.RateLimitClockStepTest
 dev.breaker.server.syncapi.accounts.RateLimitCounterStoreEdgesTest
 dev.breaker.server.syncapi.accounts.RateLimitCounterStorePinsTest
 dev.breaker.server.syncapi.accounts.RateLimitCounterStoreTest
+dev.breaker.server.syncapi.accounts.RateLimitFullTableTest
 dev.breaker.server.syncapi.accounts.SigninAttemptStoreLockTest
 dev.breaker.server.syncapi.accounts.SigninAttemptStoreSweepTest
 dev.breaker.server.syncapi.accounts.SigninAttemptStoreTest
@@ -1583,9 +1584,11 @@ dev.breaker.server.syncapi.auth.LoginRequestToStringTest
 dev.breaker.server.syncapi.auth.RateLimitEnforcePortsTest
 dev.breaker.server.syncapi.auth.RateLimitEnforcementTest
 dev.breaker.server.syncapi.auth.RateLimitFailureCapPortsTest
+dev.breaker.server.syncapi.auth.RateLimitOpenRuleTest
 dev.breaker.server.syncapi.auth.RateLimitRespondTest
 dev.breaker.server.syncapi.auth.RateLimitRoutesTest
 dev.breaker.server.syncapi.auth.RateLimitSaltGlobalTest
+dev.breaker.server.syncapi.auth.RateLimitStoreDownTest
 dev.breaker.server.syncapi.auth.StoreGuardTest
 dev.breaker.server.syncapi.db.MigrationsTest
 dev.breaker.server.syncapi.db.PendingSealedStoreClearTest

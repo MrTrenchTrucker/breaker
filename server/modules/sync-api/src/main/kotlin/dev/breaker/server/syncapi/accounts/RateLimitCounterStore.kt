@@ -28,9 +28,8 @@ internal sealed class RateLimitResult {
  * Windows older than a minute are dropped by the sweep so the table cannot grow
  * with traffic (see runRateLimitCounterSweep).
  *
- * Mirrors [SigninAttemptStore]: row cap [DEFAULT_MAX_ROWS] with oldest-first
- * eviction; a full table of live counters answers for a new key without counting
- * it (never refuses a new key because the table is full).
+ * Row cap [DEFAULT_MAX_ROWS]. A full table first drops every row that is not live, then evicts the one oldest row
+ * that is not a global row, so a new key is always counted and never refused; a global row is never evicted.
  *
  * All of one transaction on the single database lane. The clock is injected:
  * tests pass their own fake [Clock] and never sleep.
@@ -163,7 +162,7 @@ internal class RateLimitCounterStore(
                     if (rows.next()) rows.getLong(1) else 0L
                 }
             }
-            if (rowCount >= maxRows) return // answer without counting, never refuse a new key
+            if (rowCount >= maxRows && !makeRoom(connection, nowMs)) return // nothing can be freed: answer without counting
             connection.prepareStatement(
                 "INSERT INTO rate_limit_counters (route, address, count, window_start_ms) VALUES (?, ?, 1, ?)",
             ).use { statement ->
@@ -195,6 +194,47 @@ internal class RateLimitCounterStore(
             }
         }
     }
+
+    /**
+     * Frees one row for a new key when the table is full, in this transaction. First every row that is not live is
+     * dropped: its window expired, or it started after the clock reading (the clock stepped back); global rows
+     * (address "*") are never dropped here, because a caller of this transaction may already hold one. If the table is
+     * still full, the one oldest row that is not a global row is evicted (ties go to the lower route and address). A
+     * global row is never evicted. Returns true when the table now has room for the new key, false when it has none
+     * (only global rows are left).
+     */
+    private fun makeRoom(connection: Connection, nowMs: Long): Boolean {
+        connection.prepareStatement(
+            "DELETE FROM rate_limit_counters WHERE address <> ? AND (window_start_ms <= ? OR window_start_ms > ?)",
+        ).use { statement ->
+            statement.setString(1, GLOBAL_ADDRESS)
+            statement.setLong(2, nowMs - WINDOW_MS)
+            statement.setLong(3, nowMs)
+            statement.executeUpdate()
+        }
+        if (countRows(connection) < maxRows) return true
+        val oldest: Pair<String, String> = connection.prepareStatement(
+            "SELECT route, address FROM rate_limit_counters WHERE address <> ? ORDER BY window_start_ms ASC, route ASC, address ASC LIMIT 1",
+        ).use { statement ->
+            statement.setString(1, GLOBAL_ADDRESS)
+            statement.executeQuery().use { rows ->
+                if (rows.next()) Pair(rows.getString(1), rows.getString(2)) else null
+            }
+        } ?: return false
+        connection.prepareStatement("DELETE FROM rate_limit_counters WHERE route = ? AND address = ?").use { statement ->
+            statement.setString(1, oldest.first)
+            statement.setString(2, oldest.second)
+            statement.executeUpdate()
+        }
+        return countRows(connection) < maxRows
+    }
+
+    private fun countRows(connection: Connection): Long =
+        connection.prepareStatement("SELECT count(*) FROM rate_limit_counters").use { statement ->
+            statement.executeQuery().use { rows ->
+                if (rows.next()) rows.getLong(1) else 0L
+            }
+        }
 
     /** Deletes counter rows whose fixed window has expired (older than WINDOW_MS). */
     internal suspend fun deleteStale() {

@@ -2,7 +2,8 @@ package dev.breaker.server.syncapi.transcriptions
 
 import dev.breaker.server.syncapi.accounts.RateLimitCounterStore
 import dev.breaker.server.syncapi.auth.enforceLimits
-import dev.breaker.server.syncapi.auth.respondRateLimited
+import dev.breaker.server.syncapi.auth.orGoOn
+import dev.breaker.server.syncapi.auth.respondLimitBlock
 import dev.breaker.server.syncapi.escapeJsonString
 import dev.breaker.server.syncapi.settings.ServerSettingsStore
 import dev.breaker.server.syncapi.tokens.TokenStore
@@ -45,9 +46,9 @@ internal fun Route.olderRoute(
                 switchOn = { settings.rateLimitsEnabled() },
                 addressOf = { "acct:$accountId" },
                 checkPair = { key -> counterStore.check(OLDER_ROUTE, key, OLDER_PER_ACCOUNT) },
-            )
+            ).orGoOn(failClosed = false)
             if (refused != null) {
-                respondRateLimited(call, refused)
+                respondLimitBlock(call, refused)
                 return@get
             }
         }

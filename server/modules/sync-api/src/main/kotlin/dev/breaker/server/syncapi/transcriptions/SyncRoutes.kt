@@ -2,7 +2,8 @@ package dev.breaker.server.syncapi.transcriptions
 
 import dev.breaker.server.syncapi.accounts.RateLimitCounterStore
 import dev.breaker.server.syncapi.auth.enforceLimits
-import dev.breaker.server.syncapi.auth.respondRateLimited
+import dev.breaker.server.syncapi.auth.orGoOn
+import dev.breaker.server.syncapi.auth.respondLimitBlock
 import dev.breaker.server.syncapi.escapeJsonString
 import dev.breaker.server.syncapi.settings.ServerSettingsStore
 import dev.breaker.server.syncapi.tokens.ResolvedToken
@@ -28,7 +29,7 @@ import kotlinx.coroutines.CancellationException
 // A store failure other than cancellation answers 503 with a fixed body; cancellation is rethrown.
 // POST /v1/sync is limited per account (ADR-041): right after the session check and before the body is read, one
 // counter for the key acct:<account id> (route sync, 600 per 60 s, no global counter), under the same admin switch
-// as the other limits. A switch or counter failure lets the request through; a cancellation is rethrown.
+// as the other limits. A switch that cannot be read counts as on; a counter check that fails lets the push go on and counts nothing; a cancellation is rethrown.
 // Null counterStore or settings means no limit: the module passes both; a test of the route alone can leave them out.
 internal const val SYNC_ROUTE = "sync"
 internal const val SYNC_PER_ACCOUNT: Int = 600
@@ -47,9 +48,9 @@ internal fun Application.syncRoutes(
                     switchOn = { settings.rateLimitsEnabled() },
                     addressOf = { "acct:$accountId" },
                     checkPair = { key -> counterStore.check(SYNC_ROUTE, key, SYNC_PER_ACCOUNT) },
-                )
+                ).orGoOn(failClosed = false)
                 if (refused != null) {
-                    respondRateLimited(call, refused)
+                    respondLimitBlock(call, refused)
                     return@post
                 }
             }
