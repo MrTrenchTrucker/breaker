@@ -25,6 +25,11 @@ import kotlinx.coroutines.channels.Channel
 // Shown when a step throws; a thrown exception's class name or message is never shown.
 private const val SPEECH_NOT_CONVERTED = "The speech could not be converted."
 
+// In Auto, after a failed server attempt the server is skipped for this long (5 minutes).
+private const val SERVER_SKIP_MS = 300_000L
+// In Auto, after this many failed server attempts in a row the server is no longer tried.
+private const val SERVER_STRIKE_LIMIT = 3
+
 /**
  * Runs one dictation from audio to text.
  *
@@ -63,6 +68,15 @@ private const val SPEECH_NOT_CONVERTED = "The speech could not be converted."
  * back: a user who asked for the server does not silently get a phone attempt.
  * The move only ever goes from the server to the phone, never the other way. A phone attempt is also
  * refused when its cap (`remainingPhoneMs`) has no time left, and then the server's failure is returned.
+ *
+ * ### When the server keeps failing in AUTO
+ *
+ * After a failed server attempt in AUTO, the server is skipped for five minutes:
+ * the phone takes the dictation, with no probe and no server call. After three
+ * failures in a row, AUTO stops choosing the server at all. A successful server
+ * attempt clears the count. A take in Server or Local mode clears it too, and so
+ * does a change to the server address list. The count is kept in memory only, so
+ * a restart begins at zero. The user is not told when the server is skipped.
  *
  * ### Formatting
  *
@@ -252,6 +266,7 @@ class DictateUseCase(
     /** The part of [dictate] that talks to adapters. */
     private fun transcribe(transcribing: DictationSession, audio: FloatArray): DictationResult {
         val config = settings.load()
+        noteConfig(config)
         val route = route(config.mode)
         val request = SttRequest(
             pcm = audio,
@@ -278,6 +293,13 @@ class DictateUseCase(
                 // A probe that cannot drop its answer must never cost the take.
             }
         }
+
+        // Auto server strikes: a failed server attempt counts, and a server success clears the count.
+        if (first is SttResult.Failure && route.mayFallBack && !Thread.currentThread().isInterrupted) {
+            serverStrikes++
+            lastStrikeAt = clock.nowEpochMillis()
+        }
+        if (first is SttResult.Success && route.mayFallBack) serverStrikes = 0
 
         return when (result) {
             is SttResult.Failure -> {
@@ -322,6 +344,30 @@ class DictateUseCase(
         }
 
     /**
+     * Notes the settings a take starts with. A take in Server or Local mode clears the server
+     * count, and so does an address list that differs from the one the previous take used.
+     * The first take only records the list.
+     */
+    private fun noteConfig(config: AppSettings) {
+        val before = lastAddresses
+        if (config.mode != SttMode.AUTO || (before != null && before != config.serverAddresses)) serverStrikes = 0
+        lastAddresses = config.serverAddresses
+    }
+
+    /**
+     * True when Auto should not try the server for this take. After three failures in a row
+     * the server is not tried until the count is cleared (see [noteConfig]). After one or two
+     * failures it is skipped for five minutes from the last failure. A clock that stepped back
+     * gives a negative age, which is not a skip.
+     */
+    private fun serverIsSkipped(): Boolean {
+        if (serverStrikes >= SERVER_STRIKE_LIMIT) return true
+        if (serverStrikes == 0) return false
+        val age = clock.nowEpochMillis() - lastStrikeAt
+        return age in 0 until SERVER_SKIP_MS
+    }
+
+    /**
      * Pick the engine for [mode]. In [SttMode.AUTO] the probe decides; in the
      * other two modes the choice is the user's and no probe is made.
      */
@@ -330,7 +376,9 @@ class DictateUseCase(
             SttMode.LOCAL -> Route(localEngine, TranscriptionSource.LOCAL, false)
             SttMode.SERVER -> Route(serverEngine, TranscriptionSource.SERVER, false)
             SttMode.AUTO ->
-                if (probe.isServerReachable()) {
+                if (serverIsSkipped()) {
+                    Route(localEngine, TranscriptionSource.LOCAL, true)
+                } else if (probe.isServerReachable()) {
                     Route(serverEngine, TranscriptionSource.SERVER, false, mayFallBack = true)
                 } else {
                     Route(localEngine, TranscriptionSource.LOCAL, true)
@@ -436,4 +484,10 @@ class DictateUseCase(
 
     /** The route a take ended on when AUTO's server attempt failed and the phone took over. */
     private val phoneAfterServerFailed = Route(localEngine, TranscriptionSource.LOCAL, fallback = true)
+
+    // Auto server strikes: failed server attempts in a row, the time of the last one, and the
+    // address list the previous take used. Kept in memory only.
+    private var serverStrikes = 0
+    private var lastStrikeAt = 0L
+    private var lastAddresses: List<String>? = null
 }

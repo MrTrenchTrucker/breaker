@@ -244,6 +244,7 @@ dev.breaker.dictation.core.usecase.DictateUseCaseFailedTextTest
 dev.breaker.dictation.core.usecase.DictateUseCaseFormattingTest
 dev.breaker.dictation.core.usecase.DictateUseCasePhoneCapTest
 dev.breaker.dictation.core.usecase.DictateUseCaseRefusedEntryTest
+dev.breaker.dictation.core.usecase.DictateUseCaseServerBackoffTest
 dev.breaker.dictation.core.usecase.DictateUseCaseServerFailFallbackTest
 dev.breaker.dictation.core.usecase.DictateUseCaseTest
 dev.breaker.dictation.core.usecase.DictateUseCaseTrimTest

@@ -35,3 +35,13 @@ The constructor and the ports do not change.
 Rules in: one phone attempt after any failed server attempt in Auto mode, recorded as a fallback (orange). The core card's "fallback decision belongs to the probe, made once" now holds only for which engine goes first.
 
 Rules out: retrying the server, re-probing in the middle of a take, and any phone-to-server move. A server failure in Server mode stays a failure. The driver may still wait the server budget before the phone starts. That budget is the server wait setting (default 10 s, 3 to 60 s allowed). The phone decode may use what is left of that wait plus 60 s, counted from the start of the failed server attempt, and no phone attempt starts once that time is gone. A user cancel interrupts the take, and an interrupted take gets no phone attempt. Marking the probe stale after a failed attempt is still left to the stt-server and transport modules.
+
+## Amendment (2026-12-14): a server that keeps failing
+
+In Auto mode only, after a failed server attempt the server is skipped for 5 minutes. After 3 failures in a row, Auto stops choosing the server until a take in Server or Local mode, or a change of the server address list, clears the stop. A success resets the count. The count covers the whole address list, not each address. The count and the stop are kept in memory only, so a restart tries the server again. A wall clock that steps back ends the 5 minutes early; it never clears or extends the stop.
+
+This is not a retry. It adds no second server attempt inside a take. It does not count Server mode, Local mode, an interrupted attempt, a take that skipped the server, or a probe answer that said no server. It saves no state and adds no new word on screen.
+
+The probe invalidate after a failed Auto attempt stays as built.
+
+Known limit: the user is not told that Auto has stopped using the server; the tile shows the same orange phone state as for any fallback, and whether and how to tell the user is left to the project owner.
