@@ -22,7 +22,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 
-/** Tests for [checkRateLimits] through a test route: fail-open, separate keys, global first. */
+/** Tests for [checkRateLimits] through a test route: fail closed, separate keys, global first. */
 internal class RateLimitEnforcementTest : TempDatabaseTest() {
 
     private lateinit var temp: TempDatabase
@@ -44,14 +44,9 @@ internal class RateLimitEnforcementTest : TempDatabaseTest() {
     private fun Application.limitedRoute(limitKey: String, perAddress: Int, global: Int) {
         routing {
             get("/check") {
-                val refused = checkRateLimits(call, store, settings, limitKey, perAddress, global)
-                if (refused != null) {
-                    call.response.header("Retry-After", refused.retryAfterSeconds.toString())
-                    call.respondText(
-                        "{\"error\":\"rate_limited\"}",
-                        ContentType.Application.Json,
-                        HttpStatusCode.TooManyRequests,
-                    )
+                val blocked = checkRateLimits(call, store, settings, limitKey, perAddress, global)
+                if (blocked != null) {
+                    respondLimitBlock(call, blocked)
                     return@get
                 }
                 call.respondText("ok", ContentType.Application.Json, HttpStatusCode.OK)
@@ -133,13 +128,13 @@ internal class RateLimitEnforcementTest : TempDatabaseTest() {
         assertEquals("global register count is 2", 2L, countOf("register", RateLimitCounterStore.GLOBAL_ADDRESS))
     }
 
-    // ---------- fail-open ----------
+    // ---------- fail closed ----------
 
     @Test
-    fun `a failing counter store fails open and the request proceeds`() {
+    fun `a failing counter store fails closed and the request answers 503`() {
         runBlocking { temp.db.close() }
-        // checkRateLimits catches the store exception and returns null → proceed.
-        assertEquals(HttpStatusCode.OK, oneRequest("register", 10, 120))
+        // checkRateLimits catches the store exception and returns StoreDown: the request does not go on.
+        assertEquals(HttpStatusCode.ServiceUnavailable, oneRequest("register", 10, 120))
     }
 
     // ---------- switch OFF ----------

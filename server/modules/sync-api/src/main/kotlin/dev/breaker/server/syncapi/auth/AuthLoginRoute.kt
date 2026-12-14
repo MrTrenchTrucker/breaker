@@ -54,7 +54,7 @@ internal fun Application.authLoginRoute(
                     byNetwork = true,
                 )
                 if (refused != null) {
-                    respondRateLimited(call, refused)
+                    respondLimitBlock(call, refused)
                     return@post
                 }
             }

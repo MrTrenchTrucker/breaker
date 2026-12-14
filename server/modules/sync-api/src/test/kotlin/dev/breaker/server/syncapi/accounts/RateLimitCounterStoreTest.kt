@@ -216,16 +216,23 @@ internal class RateLimitCounterStoreTest : TempDatabaseTest() {
     }
 
 
+    // A full table makes room for a new address by evicting its oldest non-global row, so the new address is counted.
     @Test
-    fun `a full table answers a new address without counting it and an existing address still counts`() = runBlocking {
+    fun `a full table counts a new address by evicting the oldest row and an existing address still counts`() = runBlocking {
         val small = RateLimitCounterStore(temp.db, Clock.fixed(Instant.ofEpochMilli(0), ZoneOffset.UTC), maxRows = 3)
         assertEquals("a", RateLimitResult.Allowed, small.checkPair("register", "a", 10, 120))
         assertEquals("b", RateLimitResult.Allowed, small.checkPair("register", "b", 10, 120))
         assertEquals("the table is full", 3L, rowCount())
-        repeat(20) { assertEquals("c passes uncounted $it", RateLimitResult.Allowed, small.checkPair("register", "c", 10, 120)) }
-        assertEquals("c has no row", -1L, countOf("register", "c"))
+        assertEquals("c is counted on a full table", RateLimitResult.Allowed, small.checkPair("register", "c", 10, 120))
+        assertEquals("c has a row with count 1 after its first call", 1L, countOf("register", "c"))
+        assertEquals("a is the oldest non-global row and is evicted", -1L, countOf("register", "a"))
+        assertEquals("the global row is never evicted", 3L, countOf("register", RateLimitCounterStore.GLOBAL_ADDRESS))
         assertEquals("the table did not grow", 3L, rowCount())
-        assertEquals("a is counted again", RateLimitResult.Allowed, small.checkPair("register", "a", 10, 120))
-        assertEquals("a counts 2", 2L, countOf("register", "a"))
+        repeat(9) { assertEquals("c counted again $it", RateLimitResult.Allowed, small.checkPair("register", "c", 10, 120)) }
+        assertEquals("c counts 10 after 10 calls", 10L, countOf("register", "c"))
+        assertEquals("b is an existing address and still counts", RateLimitResult.Allowed, small.checkPair("register", "b", 10, 120))
+        assertEquals("b counts 2", 2L, countOf("register", "b"))
+        assertEquals("the global row counts all 13 calls", 13L, countOf("register", RateLimitCounterStore.GLOBAL_ADDRESS))
+        assertEquals("the table still holds 3 rows", 3L, rowCount())
     }
 }

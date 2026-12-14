@@ -32,7 +32,7 @@ internal fun Route.authRegisterRoute(
         if (counterStore != null) {
             val refused = checkRateLimits(call, counterStore, store.settings, "register", REGISTER_PER_ADDRESS, REGISTER_GLOBAL)
             if (refused != null) {
-                respondRateLimited(call, refused)
+                respondLimitBlock(call, refused)
                 return@post
             }
         }
