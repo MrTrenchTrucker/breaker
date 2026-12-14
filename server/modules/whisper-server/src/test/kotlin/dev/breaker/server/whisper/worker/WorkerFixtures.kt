@@ -20,7 +20,7 @@ import kotlinx.coroutines.yield
 /** One scripted answer of the fake forwarder. */
 internal typealias ForwardStep = suspend (ForwardRequest) -> ForwardOutcome
 
-internal class RecordedCall(val jobId: Long, val attempt: Int, val audio: ByteArray)
+internal class RecordedCall(val jobId: Long, val attempt: Int, val audio: ByteArray, val language: String? = null)
 
 /**
  * Answers call number i with script[i], and every later call with [fallback]. All plain
@@ -46,7 +46,7 @@ internal class ScriptedForwarder(
     override suspend fun forward(request: ForwardRequest): ForwardOutcome {
         val index = recorded.size
         // A copy, so a later change of the array by the code under test cannot rewrite history.
-        recorded.add(RecordedCall(request.jobId, request.attempt, request.audio.copyOf()))
+        recorded.add(RecordedCall(request.jobId, request.attempt, request.audio.copyOf(), request.language))
         inFlight += 1
         if (inFlight > maxInFlight) {
             maxInFlight = inFlight
