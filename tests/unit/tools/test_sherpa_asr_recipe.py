@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""tools/sherpa-asr/Dockerfile recipe guards.
+
+The sherpa-asr recipe builds the ASR-only sherpa-onnx AAR for Android.
+This test reads the recipe as text and verifies the pins that make it
+reproducible and auditable. A guard only counts a line that Docker would
+run: comment lines are dropped before any check, and each check must sit
+in the same RUN instruction as the download or clone it protects.
+
+Guards (each a small function returning a problem string or None):
+- G1: the first FROM is exactly ubuntu:24.04 pinned by digest, AS builder
+- G2: the NDK download keeps its sha256 ARG and a live sha256sum -c check in the RUN that downloads it
+- G3: the command-line tools download keeps its sha256 ARG and a live sha256sum -c check in the RUN that downloads it
+- G4: the onnxruntime download keeps its sha256 ARG and a live sha256sum -c check in the RUN that downloads it
+- G5: the sherpa-onnx commit ARG, and a live git rev-parse HEAD comparison that exits 1, in the RUN that clones it
+
+Each guard has failing samples: an edited copy of the recipe that breaks one
+property (the ARG gone, the check gone, the check commented out, the check
+turned into a no-op, the check moved to another RUN), and the guard must
+return a problem. The real file produces none.
+
+Run: python3 -m unittest discover -s tests/unit/tools -t tests/unit/tools -p test_sherpa_asr_recipe.py
+"""
+
+import os
+import re
+import unittest
+
+REPO_ROOT = os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+)
+RECIPE_REL = "tools/sherpa-asr/Dockerfile"
+
+
+def _recipe_text():
+    path = os.path.join(REPO_ROOT, RECIPE_REL)
+    with open(path, encoding="utf-8") as handle:
+        return handle.read()
+
+
+# Expected pinned values (the base digest was read from the registry on 2026-12-14; the checksums are the ones the recipe carries)
+EXPECTED_FROM = "ubuntu:24.04@sha256:534baea6a22c03a63003dbc8dbe78fe34bc0d7e595d9a9dc9834884ff530eb55 AS builder"
+NDK_SHA256_ARG = "NDK_ZIP_SHA256=601246087a682d1944e1e16dd85bc6e49560fe8b6d61255be2829178c8ed15d9"
+CMDLINE_SHA256_ARG = "CMDLINE_TOOLS_SHA256=0877a1d048fe4a24efe2eff536ca4223f7adeb58648bb81909d33c446918cfa8"
+ONNXRUNTIME_SHA256_ARG = "ONNXRUNTIME_ZIP_SHA256=01518867f78241138b6aa25925802e843a4fa9085af8d303d49e35bbb52aff4d"
+SHERPA_COMMIT_ARG = "SHERPA_ONNX_COMMIT=11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf"
+
+# The checking command of each download, and the command that starts that download.
+NDK_CHECK = 'echo "${NDK_ZIP_SHA256}  /tmp/ndk.zip" | sha256sum -c -'
+NDK_DOWNLOAD = "curl -fL -o /tmp/ndk.zip"
+CMDLINE_CHECK = 'echo "${CMDLINE_TOOLS_SHA256}  /tmp/cmdline-tools.zip" | sha256sum -c -'
+CMDLINE_DOWNLOAD = "curl -fL -o /tmp/cmdline-tools.zip"
+ONNXRUNTIME_CHECK = 'echo "${ONNXRUNTIME_ZIP_SHA256}  /tmp/onnxruntime-android.zip" | sha256sum -c -'
+ONNXRUNTIME_DOWNLOAD = "curl -fL -o /tmp/onnxruntime-android.zip"
+# The commit check: clone, resolve HEAD, compare with the pinned commit, exit 1 on a difference.
+SHERPA_CLONE = "git clone"
+SHERPA_ACTUAL = 'actual="$(git rev-parse HEAD)"'
+SHERPA_IF = '&& if [ "$actual" != "${SHERPA_ONNX_COMMIT}" ]; then'
+SHERPA_EXIT = "exit 1;"
+
+
+# --- reading the recipe the way Docker does ---------------------------------
+
+def _live_lines(text):
+    """The recipe's lines without comment lines (a first non-blank character of #)."""
+    return [line for line in text.split("\n") if not line.lstrip().startswith("#")]
+
+
+def _run_blocks(text):
+    """Every RUN instruction as one string: the RUN line plus its backslash-continued lines, comments dropped."""
+    blocks = []
+    current = None
+    for line in _live_lines(text):
+        if current is not None:
+            current.append(line)
+            if not line.rstrip().endswith("\\"):
+                blocks.append("\n".join(current))
+                current = None
+        elif line.startswith("RUN "):
+            if line.rstrip().endswith("\\"):
+                current = [line]
+            else:
+                blocks.append(line)
+    if current:
+        blocks.append("\n".join(current))
+    return blocks
+
+
+def _arg_present(text, arg):
+    return any(line.strip() == "ARG " + arg for line in _live_lines(text))
+
+
+# --- guards ---------------------------------------------------------------
+
+def _from_problem(text):
+    """G1: FROM must be exactly the pinned base with digest."""
+    if not re.search(r'(?m)^FROM %s[ \t]*$' % re.escape(EXPECTED_FROM), text):
+        return "sherpa-asr: FROM must be the pinned base '%s'" % EXPECTED_FROM
+    return None
+
+
+def _download_problem(text, label, arg, download, check):
+    """The sha256 ARG is live, and one live RUN instruction holds both the download and its check."""
+    if not _arg_present(text, arg):
+        return "sherpa-asr: %s sha256 ARG missing or changed" % label
+    for block in _run_blocks(text):
+        if download in block and check in block:
+            return None
+    return "sherpa-asr: %s sha256sum check is not live in the RUN that downloads it" % label
+
+
+def _ndk_problem(text):
+    """G2: NDK."""
+    return _download_problem(text, "NDK", NDK_SHA256_ARG, NDK_DOWNLOAD, NDK_CHECK)
+
+
+def _cmdline_problem(text):
+    """G3: command-line tools."""
+    return _download_problem(text, "command-line tools", CMDLINE_SHA256_ARG, CMDLINE_DOWNLOAD, CMDLINE_CHECK)
+
+
+def _onnxruntime_problem(text):
+    """G4: onnxruntime."""
+    return _download_problem(text, "onnxruntime", ONNXRUNTIME_SHA256_ARG, ONNXRUNTIME_DOWNLOAD, ONNXRUNTIME_CHECK)
+
+
+def _sherpa_commit_problem(text):
+    """G5: the commit ARG is live, and the RUN that clones holds the resolve, the comparison and an exit 1 after it."""
+    if not _arg_present(text, SHERPA_COMMIT_ARG):
+        return "sherpa-asr: sherpa-onnx commit ARG missing or changed"
+    for block in _run_blocks(text):
+        if SHERPA_CLONE not in block or SHERPA_ACTUAL not in block:
+            continue
+        at = block.find(SHERPA_IF)
+        if at >= 0 and 0 < block.find(SHERPA_EXIT, at) - at < 300:
+            return None
+    return "sherpa-asr: the clone's HEAD comparison with the pinned commit, with an exit 1, is not live"
+
+
+ALL_GUARDS = (
+    _from_problem,
+    _ndk_problem,
+    _cmdline_problem,
+    _onnxruntime_problem,
+    _sherpa_commit_problem,
+)
+
+
+def _all_problems(text):
+    problems = []
+    for guard in ALL_GUARDS:
+        message = guard(text)
+        if message:
+            problems.append(message)
+    return problems
+
+
+# --- tests ----------------------------------------------------------------
+
+class SherpaAsrRecipeRealFile(unittest.TestCase):
+    """The real recipe file passes all guards."""
+
+    def test_real_recipe_is_clean(self):
+        problems = _all_problems(_recipe_text())
+        self.assertEqual([], problems, "real recipe: %r" % (problems,))
+
+
+class SherpaAsrRecipeReader(unittest.TestCase):
+    """The helpers read the recipe as Docker does."""
+
+    def test_a_comment_line_inside_a_run_is_dropped_and_the_run_continues(self):
+        text = "RUN a \\\n    # && hidden \\\n    && b\nRUN c\n"
+        self.assertEqual(["RUN a \\\n    && b", "RUN c"], _run_blocks(text))
+
+    def test_the_real_recipe_has_a_run_that_downloads_and_checks_each_file(self):
+        blocks = _run_blocks(_recipe_text())
+        for download, check in ((NDK_DOWNLOAD, NDK_CHECK), (CMDLINE_DOWNLOAD, CMDLINE_CHECK),
+                                (ONNXRUNTIME_DOWNLOAD, ONNXRUNTIME_CHECK)):
+            self.assertEqual(1, sum(1 for b in blocks if download in b and check in b), download)
+
+
+class SherpaAsrRecipeFailingSamples(unittest.TestCase):
+    """Each guard catches each way its property can be lost."""
+
+    def _mutate(self, old, new):
+        real = _recipe_text()
+        self.assertEqual(1, real.count(old), "the edit must match exactly once: " + old)
+        return real.replace(old, new, 1)
+
+    def _comment_out(self, needle):
+        """The real recipe with the one line holding [needle] turned into a comment line."""
+        lines = _recipe_text().split("\n")
+        hits = [i for i, line in enumerate(lines) if needle in line]
+        self.assertEqual(1, len(hits), "the line must be unique: " + needle)
+        indent = lines[hits[0]][: len(lines[hits[0]]) - len(lines[hits[0]].lstrip())]
+        lines[hits[0]] = indent + "# " + lines[hits[0]].lstrip()
+        return "\n".join(lines)
+
+    def _fails(self, guard, sample):
+        self.assertIsNotNone(guard(sample))
+        self.assertIn(guard(sample), _all_problems(sample))
+
+    # G1
+    def test_from_digest_dropped_fails(self):
+        self._fails(_from_problem, self._mutate("FROM %s" % EXPECTED_FROM, "FROM ubuntu:24.04 AS builder"))
+
+    def test_from_digest_changed_fails(self):
+        changed = EXPECTED_FROM.replace("530eb55", "530eb56")
+        self._fails(_from_problem, self._mutate("FROM %s" % EXPECTED_FROM, "FROM %s" % changed))
+
+    # G2 to G4: the three downloads
+    def _download_cases(self, guard, arg, check):
+        self._fails(guard, self._mutate("ARG %s\n" % arg, ""))
+        self._fails(guard, self._comment_out("ARG " + arg))
+        self._fails(guard, self._mutate(check, 'echo "SKIPPED"'))
+        self._fails(guard, self._mutate(check, check.replace("| sha256sum -c -", "| cat")))
+        self._fails(guard, self._comment_out(check))
+
+    def test_ndk_loses_its_check_in_every_way(self):
+        self._download_cases(_ndk_problem, NDK_SHA256_ARG, NDK_CHECK)
+
+    def test_cmdline_loses_its_check_in_every_way(self):
+        self._download_cases(_cmdline_problem, CMDLINE_SHA256_ARG, CMDLINE_CHECK)
+
+    def test_onnxruntime_loses_its_check_in_every_way(self):
+        self._download_cases(_onnxruntime_problem, ONNXRUNTIME_SHA256_ARG, ONNXRUNTIME_CHECK)
+
+    def test_a_check_moved_to_another_run_does_not_count(self):
+        real = _recipe_text()
+        line = [l for l in real.split("\n") if NDK_CHECK in l][0]
+        sample = real.replace(line, "    && true \\", 1) + "\nRUN " + NDK_CHECK + "\n"
+        self._fails(_ndk_problem, sample)
+
+    # G5: the commit check
+    def test_sherpa_commit_arg_removed_fails(self):
+        self._fails(_sherpa_commit_problem, self._mutate("ARG %s\n" % SHERPA_COMMIT_ARG, ""))
+
+    def test_sherpa_exit_commented_out_fails(self):
+        self._fails(_sherpa_commit_problem, self._comment_out("exit 1; \\"))
+
+    def test_sherpa_exit_turned_into_true_fails(self):
+        self._fails(_sherpa_commit_problem, self._mutate("exit 1; \\", "true; \\"))
+
+    def test_sherpa_comparison_commented_out_fails(self):
+        self._fails(_sherpa_commit_problem, self._comment_out(SHERPA_IF))
+
+    def test_sherpa_comparison_made_always_true_fails(self):
+        self._fails(_sherpa_commit_problem, self._mutate('"$actual" != "${SHERPA_ONNX_COMMIT}"', '"$actual" == "${SHERPA_ONNX_COMMIT}"'))
+
+    def test_sherpa_resolve_commented_out_fails(self):
+        self._fails(_sherpa_commit_problem, self._comment_out(SHERPA_ACTUAL))
+
+
+if __name__ == "__main__":
+    unittest.main()

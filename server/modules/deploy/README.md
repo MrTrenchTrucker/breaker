@@ -5,3 +5,20 @@ Thirteen scripts are built (`scripts/health-check.sh`, `scripts/release-tags.sh`
 Wires Breaker's own containers (whisper-server, sync-api, web-fe, training) onto the self-hosted server securely, and ships updates. One port is published, the proxy's (`images/proxy/`, ADR-055, proposed): the phone and the browser use one address, and the proxy forwards each path to the right service. It covers binding to the VPN interface only, plain HTTP on Local Server, API keys kept out of git, APK signing, and a git-pull deploy of tagged releases with rollback. No certificate handling in Breaker; TLS is the admin's choice through any reverse proxy (ADR-034). Training is defined once in the compose file behind two profiles, selected only with `BREAKER_TRAINING=on` in the env file. Built and tested (approved 2026-11-18, ADR-043; not run on a real server): the install script prints the first-admin install code once, at the end of install, only to a terminal with shell tracing off.
 
 Full module card, including how to run its tests: `AGENTS.md` in this folder.
+
+## Base images
+
+| Service | Base image |
+|---|---|
+| sync-api | eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a |
+| whisper-server | eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a |
+| web-fe | debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 |
+| proxy | debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 |
+| training | eclipse-temurin:25-jre@sha256:9d77fb5aea608a432ba5d27f56955e785b8f7f2f646672f702d1c662d4de556c (older digest, separate change) |
+| trainer-runner | python:3.14-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 |
+
+Two JRE digests on purpose: sync-api and whisper-server follow the digest of the `eclipse-temurin:25-jre` tag as it stood when they were pinned, and training keeps its older pinned digest. Bumping training is its own change, because that image is gated separately.
+
+To bump a base, read the index digest of its tag from the registry (the `Docker-Content-Digest` header of the tag's manifest), change the `FROM` line and the matching reference in `tests/unit/server/deploy/test_images.py` (or the trainer-runner test) together, and re-run the deploy unit tests.
+
+Packages installed with `apt-get` on top of a base are not version-pinned: a base digest fixes the archive's starting point only.

@@ -7,16 +7,17 @@
 # assemble depends on copyWebLibs (web-fe/build.gradle.kts:64-65), which writes
 # the vendored libraries to build/web/js/vendor/ (:41-50).
 #
-# Base tag: debian:trixie-slim. Decision D14 says only "Web FE = Debian
-# container" (docs/05-decisions-and-risks.md:73) without naming a release, so
-# the stable Debian slim is pinned explicitly; not 'latest'.
+# Base: debian:trixie-slim, pinned by digest (read 2026-12-14 from registry-1.docker.io,
+# the multi-arch index digest of the tag on that day, so the pin changes no bytes).
+# Decision D14 says "Web FE = Debian container" (docs/05-decisions-and-risks.md:73)
+# without naming a release; the stable Debian slim is the chosen base.
 #
 # No EXPOSE line: EXPOSE is documentation only, and the listening port is
 # published by the compose file (slice 1). The port itself is read from
 # BREAKER_WEB_FE_PORT at run time; the recipe carries no ARG for it, so
 # nothing dead is left behind.
 
-FROM debian:trixie-slim
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 
 # nginx-light from Debian's own archive, plus gettext-base for envsubst at
 # container start; installed and cleaned in one layer.

@@ -6,12 +6,14 @@
 # front of it (ADR-034).
 #   docker build -f server/modules/deploy/images/proxy/Dockerfile .
 #
-# Base tag: debian:trixie-slim, the same pinned base as web-fe; not 'latest'.
+# Base: debian:trixie-slim, pinned by digest (read 2026-12-14 from registry-1.docker.io,
+# the multi-arch index digest of the tag on that day, so the pin changes no bytes).
+# Same base as web-fe (ADR-055).
 #
 # No EXPOSE line: the compose file publishes the one port, read from
 # BREAKER_PROXY_PORT at run time.
 
-FROM debian:trixie-slim
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 
 # nginx-light from Debian's own archive, gettext-base for envsubst at container
 # start, and curl for the compose health check; installed and cleaned in one

@@ -60,11 +60,11 @@ OWNED_ROOTS = {
     'proxy': ('server/modules/deploy/images/proxy/',),
 }
 
-BASE_TAG = {
-    'sync-api': 'eclipse-temurin:25-jre',
-    'whisper-server': 'eclipse-temurin:25-jre',
-    'web-fe': 'debian:trixie-slim',
-    'proxy': 'debian:trixie-slim',
+BASE_REF = {
+    'sync-api': 'eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a',
+    'whisper-server': 'eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a',
+    'web-fe': 'debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0',
+    'proxy': 'debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0',
 }
 
 # The one named shared file web-fe serves, and the exact allow line that names
@@ -169,10 +169,10 @@ def run_blocks(text):
 # -- guards: each returns its own message, or None ----------------------------
 
 def _from_problem(service, text):
-    """G1: FROM must be the pinned base tag, never a moving tag."""
-    tag = BASE_TAG[service]
-    if not re.search(r'(?m)^FROM %s[ \t]*$' % re.escape(tag), text):
-        return "%s: FROM must be the pinned base '%s'" % (service, tag)
+    """G1: FROM must be the pinned base reference (tag@sha256:<64 hex>), never a moving tag."""
+    ref = BASE_REF[service]
+    if not re.search(r'(?m)^FROM %s[ \t]*$' % re.escape(ref), text):
+        return "%s: FROM must be the pinned base '%s'" % (service, ref)
     return None
 
 
@@ -716,7 +716,8 @@ class FiringControls(unittest.TestCase):
     def test_a_latest_base_tag_fails_the_from_guard(self):
         sample = self._mutate(
             dockerfile_rel('sync-api'),
-            'FROM eclipse-temurin:25-jre', 'FROM eclipse-temurin:latest')
+            'FROM ' + BASE_REF['sync-api'],
+            'FROM eclipse-temurin:latest')
         problems = self._dockerfile_problems('sync-api', sample)
         self.assertIn(_from_problem('sync-api', sample), problems)
 
@@ -756,9 +757,27 @@ class FiringControls(unittest.TestCase):
 
     def test_a_latest_debian_tag_fails_the_from_guard(self):
         sample = self._mutate(
-            dockerfile_rel('web-fe'), 'FROM debian:trixie-slim', 'FROM debian:latest')
+            dockerfile_rel('web-fe'),
+            'FROM ' + BASE_REF['web-fe'],
+            'FROM debian:latest')
         problems = self._dockerfile_problems('web-fe', sample)
         self.assertIn(_from_problem('web-fe', sample), problems)
+
+    def test_a_tag_without_digest_fails_the_from_guard(self):
+        sample = self._mutate(
+            dockerfile_rel('sync-api'),
+            'FROM ' + BASE_REF['sync-api'],
+            'FROM eclipse-temurin:25-jre')
+        problems = self._dockerfile_problems('sync-api', sample)
+        self.assertIn(_from_problem('sync-api', sample), problems)
+
+    def test_a_different_digest_fails_the_from_guard(self):
+        sample = self._mutate(
+            dockerfile_rel('sync-api'),
+            'FROM ' + BASE_REF['sync-api'],
+            'FROM ' + BASE_REF['sync-api'][:-1] + 'b')
+        problems = self._dockerfile_problems('sync-api', sample)
+        self.assertIn(_from_problem('sync-api', sample), problems)
 
     def test_a_foreign_copy_source_fails_the_copy_tree_guard(self):
         sample = self._mutate(
@@ -791,8 +810,8 @@ class FiringControls(unittest.TestCase):
     def test_a_baked_in_secret_default_fails_the_secret_env_guard(self):
         sample = self._mutate(
             dockerfile_rel('sync-api'),
-            'FROM eclipse-temurin:25-jre\n',
-            'FROM eclipse-temurin:25-jre\n'
+            'FROM ' + BASE_REF['sync-api'] + '\n',
+            'FROM ' + BASE_REF['sync-api'] + '\n'
             'ENV BREAKER_SYNC_API_SERVICE_KEY=change-me\n')
         problems = self._dockerfile_problems('sync-api', sample)
         self.assertIn(_secret_env_problem('sync-api', sample), problems)

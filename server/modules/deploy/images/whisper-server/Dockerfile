@@ -5,14 +5,16 @@
 #   ./gradlew :server:modules:whisper-server:installDist
 #   docker build -f server/modules/deploy/images/whisper-server/Dockerfile .
 #
-# Base tag: eclipse-temurin:25-jre. A JRE, not a JDK, because the service runs
+# Base: eclipse-temurin:25-jre, pinned by digest (read 2026-12-14 from registry-1.docker.io,
+# the multi-arch index digest of the tag on that day, so the pin changes no bytes).
+# A JRE, not a JDK, because the service runs
 # and never compiles. The 25 is the Java version the module targets:
 #   server/modules/whisper-server/build.gradle.kts:19-20
 #       sourceCompatibility / targetCompatibility = JavaVersion.VERSION_25
 #   server/modules/whisper-server/build.gradle.kts:25
 #       jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_25)
-# Pinned by explicit version, not 'latest' and not a digest; the build host
-# resolves the digest when it pins images.
+# training/Dockerfile pins an older digest of the same tag on purpose; bumping
+# that image is its own change.
 #
 # No EXPOSE line: EXPOSE is documentation only, and the listening port is
 # published by the compose file (slice 1). The port itself is read from
@@ -20,7 +22,7 @@
 # (WhisperConfig.kt refuses to start when the variable is unset), so the recipe
 # carries no ARG for it either, and the build driver needs no --build-arg.
 
-FROM eclipse-temurin:25-jre
+FROM eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a
 
 # curl is for the compose health check; installed and cleaned in one layer.
 RUN apt-get update \
