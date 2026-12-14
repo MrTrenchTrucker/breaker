@@ -5,6 +5,7 @@ import dev.breaker.dictation.core.model.TranscriptionSource
 import dev.breaker.dictation.core.port.Clock
 import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -20,7 +21,7 @@ import org.junit.Test
  * A tombstone whose reason is REMOTE or RETENTION is not a local delete: the
  * server made it, or the retention sweep made it, and a save does not undo it.
  *
- * The eight tests each run twice: on a fresh in-memory store and on a fresh
+ * The tests each run twice: on a fresh in-memory store and on a fresh
  * JVM twin on a fresh real-SQL engine, so a test that saves and deletes never
  * sees another test's rows.
  */
@@ -250,5 +251,31 @@ class StoreResaveClearsUserTombstoneTest {
             listOf("x" to "user"),
             database.newestTombstones(10).map { it.id to it.reason },
         )
+    }
+
+    @Test
+    fun `a resave that clears the user delete mark reports true`() {
+        onBothDatabases { store ->
+            store.save(aTranscription("x"))
+            assertTrue(store.delete("x"))
+            assertTrue(store.saveReportingResave(aTranscription("x")))
+        }
+    }
+
+    @Test
+    fun `a resave on an id with no mark reports false`() {
+        onBothDatabases { store ->
+            store.save(aTranscription("x"))
+            assertFalse(store.saveReportingResave(aTranscription("x")))
+        }
+    }
+
+    @Test
+    fun `a resave over a remote delete mark reports false`() {
+        onBothDatabases { store ->
+            store.save(aTranscription("x"))
+            assertTrue(store.applyRemoteDelete("x", now + 1))
+            assertFalse(store.saveReportingResave(aTranscription("x")))
+        }
     }
 }

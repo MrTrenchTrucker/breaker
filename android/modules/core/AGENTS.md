@@ -16,7 +16,7 @@ modules implement, and the use cases that run a dictation.
 - `Formatter` — `format(rawText): String` (turns a raw transcript into structured text)
 - `TextCommitter` — `commit(CommitRequest): CommitOutcomeResult` (accessibility insert or clipboard)
 - `CommitOutcomeResult` — the value `TextCommitter` returns: the outcome plus a short reason
-- `HistoryStore` — `save(Transcription)`, `list(limit)`, `delete(id)`
+- `HistoryStore` — `save(Transcription)`, `saveReportingResave(Transcription)`, `list(limit)`, `delete(id)`
 - `SettingsStore` — `load()`, `save(AppSettings)`, `recordServerLastGood(address)`
 - `ConnectivityProbe` — `isServerReachable(): Boolean` (TTL-cached), `invalidate()` (drops the cached answer so the next question dials again; the default does nothing)
 - `PhraseTrigger` — `start(onPhrase)`, `stop()`, `isListening`; the callback gets a

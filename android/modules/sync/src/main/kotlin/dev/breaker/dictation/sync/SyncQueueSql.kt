@@ -29,10 +29,21 @@ internal object SyncQueueSql {
             "run_token INTEGER NOT NULL" +
         ")"
 
+    /** The pending-resave marker table: one row per id the phone re-saved after it deleted the id
+     * itself. `client_id` alone: the mark is a flag, not a record, and it is consumed at the first
+     * push attempt whatever its outcome. */
+    const val TABLE_PENDING_RESAVE: String = "pending_resave"
+
+    /** The pending-resave marker table: one row per id to resave, `client_id` alone. Created with
+     * IF NOT EXISTS, so it touches no queue row and needs no ALTER migration. */
+    const val CREATE_PENDING_RESAVE: String =
+        "CREATE TABLE IF NOT EXISTS $TABLE_PENDING_RESAVE (client_id TEXT NOT NULL PRIMARY KEY)"
+
     /** Bumped only when a statement below changes in a way that needs a migration. Version 4 adds
      * the kind column to the queue. Version 3 added the cursor table. Version 5 adds the
-     * pending_save marker table (created_at information only, run_token compared by equality). */
-    const val SCHEMA_VERSION: Int = 5
+     * pending_save marker table (created_at information only, run_token compared by equality).
+     * Version 6 adds the pending_resave marker table (client_id alone). */
+    const val SCHEMA_VERSION: Int = 6
 
     /** The name the database is opened under, inside the app-private directory. */
     const val DATABASE_NAME: String = "breaker_sync.db"
@@ -77,7 +88,8 @@ internal object SyncQueueSql {
             "next_cursor TEXT NOT NULL)"
 
     /** Every statement that creates the schema, in the order it runs. */
-    val CREATE_ALL: List<String> = listOf(CREATE_QUEUE, CREATE_PULL_CURSOR, CREATE_PENDING_SAVE)
+    val CREATE_ALL: List<String> =
+        listOf(CREATE_QUEUE, CREATE_PULL_CURSOR, CREATE_PENDING_SAVE, CREATE_PENDING_RESAVE)
 
     /** The columns of a queue row, in the order the SELECT statements return them. */
     const val QUEUE_COLUMNS: String = "seq, client_id, text, source, model, duration_ms, created_at, kind"
@@ -221,6 +233,18 @@ internal object SyncQueueSql {
     /** Removes the marker for [client_id], or none when there is none. One bind at index 1. */
     const val CLEAR_PENDING_SAVE: String = "DELETE FROM $TABLE_PENDING_SAVE WHERE client_id = ?"
 
+    /** Marks [client_id] as needing a resave (insert-if-absent). One bind: the client id. */
+    const val MARK_PENDING_RESAVE: String =
+        "INSERT OR IGNORE INTO $TABLE_PENDING_RESAVE (client_id) VALUES (?)"
+
+    /** Removes the resave mark for [client_id] and reports whether one was there. One bind at index 1.
+     * The drain consumes the mark here, at the first push attempt whatever its outcome. */
+    const val TAKE_PENDING_RESAVE: String = "DELETE FROM $TABLE_PENDING_RESAVE WHERE client_id = ?"
+
+    /** Removes the resave mark for [client_id], or none when there is none. One bind at index 1.
+     * A queued delete clears the mark here: the delete wins and a stale mark must not survive it. */
+    const val CLEAR_PENDING_RESAVE: String = "DELETE FROM $TABLE_PENDING_RESAVE WHERE client_id = ?"
+
     /** Page 1 of the pending-save markers, oldest first (by client id), at most [limit].
      * Returns client_id and run_token so the walk can compare each marker's token with this
      * process's token by equality. One bind: the limit. */
@@ -235,15 +259,23 @@ internal object SyncQueueSql {
     /** Removes every row from the pending_save table. */
     const val DELETE_ALL_PENDING_SAVE: String = "DELETE FROM $TABLE_PENDING_SAVE"
 
+    /** Removes every row from the pending_resave table. */
+    const val DELETE_ALL_PENDING_RESAVE: String = "DELETE FROM $TABLE_PENDING_RESAVE"
+
     /** The ONE shared list of sign-out clear statements. BOTH implementations — SqliteSyncQueueDatabase
      * (the Android adapter) and JdbcSyncQueueDatabase (the JVM twin) — iterate this list in `clearAll`,
      * in this order, so neither holds clear SQL of its own and a statement added here clears in both.
-     * Order: the queue first, then the pending-save markers. */
-    val CLEAR_ALL_STATEMENTS: List<String> = listOf(DELETE_ALL_QUEUE, DELETE_ALL_PENDING_SAVE)
+     * Order: the queue first, then the pending-save markers, then the pending-resave markers. */
+    val CLEAR_ALL_STATEMENTS: List<String> = listOf(DELETE_ALL_QUEUE, DELETE_ALL_PENDING_SAVE, DELETE_ALL_PENDING_RESAVE)
 
     /** Migration from schema version 4 to 5: adds the pending_save marker table. It is the same
      * CREATE TABLE IF NOT EXISTS text (now with the run_token column), so it cannot touch a queue
      * row and running it twice is harmless. MIGRATE_V4_TO_V5 is still CREATE_PENDING_SAVE: no
      * extra migration step. */
     const val MIGRATE_V4_TO_V5: String = CREATE_PENDING_SAVE
+
+    /** Migration from schema version 5 to 6: adds the pending_resave marker table. It is the same
+     * CREATE TABLE IF NOT EXISTS text, so it cannot touch a queue row and running it twice is
+     * harmless. MIGRATE_V5_TO_V6 is still CREATE_PENDING_RESAVE: no extra migration step. */
+    const val MIGRATE_V5_TO_V6: String = CREATE_PENDING_RESAVE
 }

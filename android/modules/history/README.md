@@ -76,7 +76,9 @@ pull; the sync module will call it only after a finished full list.
 - `SqliteHistoryStore`, built only through `SqliteHistoryStore.create(context, clock)`.
   It implements `core.HistoryStore` and `core.PullSink` and exposes `purgeExpired(): PurgeReport`,
   `sweepExpiredTombstones(): Int`, `pendingTombstoneIds(limit)`, `pendingTombstoneIdsAfter(lastId, limit)`
-  and `clearAllTombstones()`.
+  and `clearAllTombstones()`. `saveReportingResave` is public too: it is the HistoryStore default
+  overridden here, and answers whether the save cleared the user's own delete mark (a re-save of an id
+  deleted on this phone).
 - `PurgeReport`, what `purgeExpired()` returns.
 
 Everything else is internal, including the store's other methods

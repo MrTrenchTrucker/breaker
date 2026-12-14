@@ -43,6 +43,29 @@ internal fun runOnUpgrade(exec: (sql: String) -> Unit, oldVersion: Int, newVersi
             exec(SyncQueueSql.MIGRATE_V3_TO_V4)
             exec(SyncQueueSql.MIGRATE_V4_TO_V5)
         }
+        oldVersion == 5 && newVersion == 6 -> exec(SyncQueueSql.MIGRATE_V5_TO_V6)
+        oldVersion == 4 && newVersion == 6 -> {
+            exec(SyncQueueSql.MIGRATE_V4_TO_V5)
+            exec(SyncQueueSql.MIGRATE_V5_TO_V6)
+        }
+        oldVersion == 3 && newVersion == 6 -> {
+            exec(SyncQueueSql.MIGRATE_V3_TO_V4)
+            exec(SyncQueueSql.MIGRATE_V4_TO_V5)
+            exec(SyncQueueSql.MIGRATE_V5_TO_V6)
+        }
+        oldVersion == 2 && newVersion == 6 -> {
+            exec(SyncQueueSql.MIGRATE_V2_TO_V3)
+            exec(SyncQueueSql.MIGRATE_V3_TO_V4)
+            exec(SyncQueueSql.MIGRATE_V4_TO_V5)
+            exec(SyncQueueSql.MIGRATE_V5_TO_V6)
+        }
+        oldVersion == 1 && newVersion == 6 -> {
+            exec(SyncQueueSql.MIGRATE_V1_TO_V2)
+            exec(SyncQueueSql.MIGRATE_V2_TO_V3)
+            exec(SyncQueueSql.MIGRATE_V3_TO_V4)
+            exec(SyncQueueSql.MIGRATE_V4_TO_V5)
+            exec(SyncQueueSql.MIGRATE_V5_TO_V6)
+        }
         else -> {
             // No other upgrade path exists yet. The queue table is never dropped here: it holds
             // transcriptions that have not been sent yet.

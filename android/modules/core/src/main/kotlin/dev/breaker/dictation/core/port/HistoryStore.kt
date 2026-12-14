@@ -13,6 +13,16 @@ interface HistoryStore {
     /** Save [transcription], replacing any existing row with the same id. */
     fun save(transcription: Transcription)
 
+    /**
+     * Saves like [save] and returns true when the save also cleared the user's
+     * own delete mark of that id (the id was deleted on this phone and is now
+     * saved again); the default reports false.
+     */
+    fun saveReportingResave(transcription: Transcription): Boolean {
+        save(transcription)
+        return false
+    }
+
     /** The [limit] most recent transcriptions, newest first. */
     fun list(limit: Int): List<Transcription>
 

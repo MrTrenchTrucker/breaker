@@ -84,6 +84,15 @@ internal class JdbcSyncQueueDatabase(private val sqlite: DesktopSqlite) : SyncQu
             }
         }
 
+    override fun markResave(clientId: String): Boolean =
+        sqlite.exec(SyncQueueSql.MARK_PENDING_RESAVE, clientId) > 0
+
+    override fun takeResave(clientId: String): Boolean =
+        sqlite.exec(SyncQueueSql.TAKE_PENDING_RESAVE, clientId) > 0
+
+    override fun clearResave(clientId: String): Boolean =
+        sqlite.exec(SyncQueueSql.CLEAR_PENDING_RESAVE, clientId) > 0
+
     override fun count(): Int = (sqlite.query(SyncQueueSql.COUNT_QUEUE).single()[0] as Long).toInt()
 
     override fun parkedCount(): Int = (sqlite.query(SyncQueueSql.COUNT_PARKED).single()[0] as Long).toInt()

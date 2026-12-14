@@ -2,6 +2,7 @@ package dev.breaker.dictation.sync
 
 import dev.breaker.dictation.core.model.SyncReport
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
 
@@ -64,5 +65,25 @@ class QueuedSyncServiceDrainRetryTest {
             rig.uploader.received.map { it.keyVersion },
         )
         assertEquals("android_sync: the retry must empty the queue", 0, rig.service.pendingCount())
+    }
+
+    /** A failure here means the resave flag rides a retry, so the server sees the re-save flag twice. */
+    @Test
+    fun `the resave flag rides the first attempt only and the retry sends none`() {
+        val rig = ServiceRig()
+        rig.service.enqueue(aTranscription(clientId(1)), true)
+        rig.uploader.script(UploadOutcome.FAILED)
+
+        val first = rig.push()
+        val second = rig.push()
+
+        assertEquals("android_sync: the first call must fail once", SyncReport(0, 1), first)
+        assertEquals("android_sync: the retry must push the entry", SyncReport(1, 0), second)
+        assertEquals(
+            "android_sync: the first attempt must carry the resave flag",
+            true,
+            rig.uploader.received[0].resave,
+        )
+        assertNull("android_sync: the retry must carry no resave flag", rig.uploader.received[1].resave)
     }
 }

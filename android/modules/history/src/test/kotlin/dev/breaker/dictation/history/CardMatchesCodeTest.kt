@@ -148,7 +148,7 @@ class CardMatchesCodeTest {
             sortedSetOf(
                 "applyRemoteDelete", "applyRemoteRow", "clearAllTombstones", "delete", "list",
                 "pendingTombstoneIds", "pendingTombstoneIdsAfter", "purgeExpired", "retainOnly", "rowById", "save",
-                "sweepExpiredTombstones",
+                "saveReportingResave", "sweepExpiredTombstones",
             ),
             publicMethods.map { it.name }.toSortedSet(),
         )

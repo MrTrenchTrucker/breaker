@@ -56,13 +56,15 @@ class SyncingHistoryStore(
                 markerWriteFailures.incrementAndGet()
             }
         }
-        // The save is committed first. If it throws, this exception propagates unchanged and
+        // The save is committed first and reports whether it cleared the user's own delete
+        // tombstone — the resave signal. If it throws, this exception propagates unchanged and
         // nothing is enqueued: a failed save never reaches the sync queue.
-        inner.save(transcription)
-        // The save already happened. If the queue refuses the row, the save stands: the text
-        // is saved locally and this failure is swallowed instead of undoing or failing the save.
+        val resave = inner.saveReportingResave(transcription)
+        // The save already happened. The resave signal rides this enqueue. If the queue refuses
+        // the row, the save stands: the text is saved locally and this failure is swallowed
+        // instead of undoing or failing the save.
         try {
-            syncService.enqueue(transcription)
+            syncService.enqueue(transcription, resave)
             // On enqueue success, clear the marker — but only when sync is on. A release build
             // (syncOn = false) does no marker write and no marker clear at all. If the clear
             // throws, the marker stays and the next start re-queues the row once (idempotent).

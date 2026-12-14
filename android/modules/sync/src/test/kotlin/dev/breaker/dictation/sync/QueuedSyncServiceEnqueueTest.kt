@@ -176,4 +176,19 @@ class QueuedSyncServiceEnqueueTest {
         assertEquals("android_sync: the re-enqueued delete moved to the tail", clientId(81), tail.clientId)
         assertEquals("android_sync: the tail row is a delete", SyncQueueSql.KIND_DELETE, tail.kind)
     }
+
+    /** A failure here means the delete leaves the mark behind, so a mark outlives the row it belongs to. */
+    @Test
+    fun `a delete clears the resave mark of the same id`() {
+        rig.service.enqueue(aTranscription(clientId(10), text = "saved after the phone deleted it"), true)
+
+        rig.service.enqueueDelete(clientId(10))
+
+        assertFalse("android_sync: the delete must clear the resave mark", rig.database.takeResave(clientId(10)))
+        assertEquals(
+            "android_sync: the delete row is what stays queued",
+            listOf(clientId(10)),
+            rig.database.queuedIds(),
+        )
+    }
 }

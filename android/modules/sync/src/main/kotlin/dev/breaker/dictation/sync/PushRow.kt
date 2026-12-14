@@ -51,8 +51,10 @@ internal class PushRow(
         if (push == null) {
             return PushRowResult.Skipped
         }
+        // The resave mark rides this first push attempt and is consumed here whatever the outcome.
+        val marked = database.takeResave(entry.clientId)
         return try {
-            PushRowResult.Done(uploader.upload(push), null)
+            PushRowResult.Done(uploader.upload(if (marked) push.copy(resave = true) else push), null)
         } catch (e: PermanentRefusalException) {
             if (PermanentRefusalException.isPermanentRefusal(e.status) || e.status == PermanentRefusalException.CONFLICT_409) {
                 // A permanent refusal about this row (400, 413) or a 409 conflict: park it and keep its reason.

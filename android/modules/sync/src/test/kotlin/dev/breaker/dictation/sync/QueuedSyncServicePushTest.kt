@@ -5,6 +5,7 @@ import dev.breaker.dictation.core.model.TranscriptionSource
 import dev.breaker.shared.api.sync.SyncBodyCodec
 import dev.breaker.shared.api.sync.SyncSource
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -97,5 +98,30 @@ class QueuedSyncServicePushTest {
             listOf(rig.keys!!.currentKeyVersion(), rig.keys!!.currentKeyVersion()),
             rig.uploader.received.map { it.keyVersion },
         )
+    }
+
+    /** A failure here means the re-save flag never reaches the push, so the server drops the phone's own re-save. */
+    @Test
+    fun `a resave enqueue sends the push with the resave flag`() {
+        rig.service.enqueue(aTranscription(clientId(1)), true)
+
+        val report = rig.push()
+
+        assertEquals("android_sync: one entry must give SyncReport(1, 0)", SyncReport(1, 0), report)
+        assertEquals(
+            "android_sync: the resave enqueue must send the resave flag",
+            true,
+            rig.uploader.received.single().resave,
+        )
+    }
+
+    /** A failure here means a plain enqueue sends the resave flag, marking every save as a re-save. */
+    @Test
+    fun `a plain enqueue sends no resave flag`() {
+        rig.queue(clientId(1))
+
+        rig.push()
+
+        assertNull("android_sync: a plain enqueue sends no resave flag", rig.uploader.received.single().resave)
     }
 }

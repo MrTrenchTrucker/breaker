@@ -87,29 +87,12 @@ class QueuedSyncService internal constructor(
      * propagates unchanged and leaves no partial row.
      */
     override fun enqueue(transcription: Transcription) {
-        val source = when (transcription.source) {
-            TranscriptionSource.LOCAL -> SyncSource.LOCAL.wire
-            TranscriptionSource.SERVER -> SyncSource.SERVER.wire
-        }
-        database.transaction {
-            // Resave rule: if an existing row with this id is parked, unpark and replace it
-            // in one atomic step, keeping its seq so it re-enters the normal drain. A live
-            // (not parked) row keeps its first copy unchanged (INSERT OR IGNORE below).
-            val parked = database.parkedReason(transcription.id)
-            if (parked != null) {
-                database.resaveRow(
-                    clientId = transcription.id, text = transcription.text, source = source,
-                    model = transcription.model, durationMs = transcription.durationMs,
-                    createdAtMs = transcription.createdAt,
-                )
-            } else if (!database.replaceQueuedDeleteWithSave(clientId = transcription.id, text = transcription.text, source = source, model = transcription.model, durationMs = transcription.durationMs, createdAtMs = transcription.createdAt)) {
-                database.insertIfAbsent(
-                    clientId = transcription.id, text = transcription.text, source = source,
-                    model = transcription.model, durationMs = transcription.durationMs,
-                    createdAtMs = transcription.createdAt, kind = SyncQueueSql.KIND_SAVE,
-                )
-            }
-        }
+        enqueueRow(database, transcription, resaveAfterLocalDelete = false)
+    }
+
+    // The resave mark and the row are written in one transaction; see enqueueRow.
+    override fun enqueue(transcription: Transcription, resaveAfterLocalDelete: Boolean) {
+        enqueueRow(database, transcription, resaveAfterLocalDelete)
     }
 
     /**
@@ -128,6 +111,8 @@ class QueuedSyncService internal constructor(
             // Remove the queued SAVE of this id first (rule 2), then insert the delete row.
             database.remove(clientId)
             database.insertDeleteIfAbsent(clientId)
+            // A delete clears this id's resave mark too, so no mark outlives its row.
+            database.clearResave(clientId)
         }
     }
 

@@ -69,8 +69,8 @@ class PullTriggerTest {
 
     /**
      * The port is null unless a test needs a real push. `QueuedSyncService` switches its own-record
-     * migration on only when a pull transport AND a port are wired (QueuedSyncService.kt:78), and
-     * that migration runs after the pull (:233) with one list request of its own
+     * migration on only when a pull transport AND a port are wired (QueuedSyncService.kt:76), and
+     * that migration runs after the pull (:211) with one list request of its own
      * (RecordMigration.kt:75). A test about the pull trigger wants the migration off and says so;
      * a test whose push is under test names a real port and counts the migration's list with the
      * drain's own.
@@ -305,7 +305,7 @@ class PullTriggerTest {
         ))
         val sink = RecordingPullSink()
         // A real port: the uploader is what answers UNREACHABLE here, and that early return skips
-        // the pull and the migration together (QueuedSyncService.kt:224), so no request is made.
+        // the pull and the migration together (QueuedSyncService.kt:202), so no request is made.
         val subject = service(database = database, uploader = uploader, transport = transport, sink = sink, recordKeys = AesRecordKeys())
 
         val report = subject.pushPending()
@@ -329,7 +329,7 @@ class PullTriggerTest {
         ))
         val sink = RecordingPullSink()
         // A real port: the uploader is what answers FAILED here, and that early return skips the
-        // pull and the migration together (QueuedSyncService.kt:225), so no request is made.
+        // pull and the migration together (QueuedSyncService.kt:203), so no request is made.
         val subject = service(database = database, uploader = uploader, transport = transport, sink = sink, recordKeys = AesRecordKeys())
 
         val report = subject.pushPending()
