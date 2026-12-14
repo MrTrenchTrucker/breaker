@@ -122,7 +122,7 @@ class TileCoordinator(
         if (!armed || yield.yieldRunning()) return
         micTakeHold.clear()
         lastFailed = false
-        sendPushed = false; cancelledDuringBegin = beginPending
+        sendPushed = false; cancelledDuringBegin = beginPending; if (!beginPending) generation += 1
         lastCommit = null; lastLocalFallback = false
         guarded { tile.clearNotice() }
         // The runner is still recording until the cancel below has run, so the session is given here.
@@ -204,7 +204,7 @@ class TileCoordinator(
     /** The microphone ended a take with a device failure: transcribe, save and copy it, then show one sentence; False when the tile does not take the cut. Main thread only. */
     fun onTakeFailed(): Boolean {
         if (failureBarrier()) return false
-        if (!armed || sendPushed || portCalls.sessionNow() != DictationState.RECORDING) return false
+        if (!armed || sendPushed || beginPending || portCalls.sessionNow() != DictationState.RECORDING) return false
         sendPushed = true
         push()
         if (!deviceFailure.start()) {

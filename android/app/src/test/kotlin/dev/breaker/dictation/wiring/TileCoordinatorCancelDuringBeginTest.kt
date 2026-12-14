@@ -161,22 +161,25 @@ class TileCoordinatorCancelDuringBeginTest {
         )
         coordinator.onArmedChanged(true)
 
-        // The begin runs; its settle is queued on main and is NOT drained yet.
+        // The begin runs and its settle is applied (main is drained) before the failure, so the tile shows
+        // the recording face and no begin is pending when the cut is taken.
         coordinator.onBegin()
         background.runAll()
+        main.drain()
 
         assertTrue("app: the device-failure cut must be taken", coordinator.onTakeFailed())
-        // The barrier is the guard that can refuse a cancel while a begin is pending. The yield guard cannot,
-        // because a taken yield and a pending begin never coexist. The queued device-failure block is not run.
+        // The barrier is up once the failure is taken, which now needs the begin to have settled first (a
+        // pending begin refuses the cut). A cancel the barrier refuses leaves the failure's settle to paint.
         assertTrue("app: the device-failure barrier must be up", coordinator.deviceFailure.running())
         val before: Int = tile.states.size
 
         coordinator.onCancel()
         assertEquals("app: a refused cancel must not reach the take", 0, take.cancelCalls)
 
+        background.runAll()
         main.drain()
         assertTrue(
-            "app: the accepted begin must still repaint the tile after a refused cancel",
+            "app: the device failure's sentence must still be painted after a refused cancel",
             tile.states.size > before,
         )
     }

@@ -1413,6 +1413,7 @@ dev.breaker.dictation.wiring.ThemeModeOrDefaultTest
 dev.breaker.dictation.wiring.TileCancelEndToEndTest
 dev.breaker.dictation.wiring.TileCoordinatorBarrierTest
 dev.breaker.dictation.wiring.TileCoordinatorCancelDuringBeginTest
+dev.breaker.dictation.wiring.TileCoordinatorCancelDuringFinishTest
 dev.breaker.dictation.wiring.TileCoordinatorCancelInterruptTest
 dev.breaker.dictation.wiring.TileCoordinatorDeviceFailureRaceTest
 dev.breaker.dictation.wiring.TileCoordinatorDeviceFailureTest

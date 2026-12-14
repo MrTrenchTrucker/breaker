@@ -21,7 +21,9 @@ internal class TileCoordinatorDeviceFailureRaceTest {
         val rig = driveRace(settled = false)
         rig.coordinator.onTap()
         assertTrue("device: the device failure is still running before the second mic call", rig.coordinator.deviceFailure.running())
-        assertEquals("device: the face is armed again before the second mic call", TileState.ARMED, rig.tile.states.last())
+        // The begin now settles before the failure is taken (a pending begin refuses the cut), so while the failure
+        // runs the face is SENDING; it used to read armed because the begin's answer landed after the failure started.
+        assertEquals("device: the face shows the failure being transcribed before the second mic call", TileState.SENDING, rig.tile.states.last())
         assertEquals("device: only the first mic call has reached the take", 1, rig.take.beginCalls)
         assertEquals("device: no begin is queued before the second mic call", 0, rig.background.pending)
         rig.coordinator.onBegin()
@@ -45,6 +47,18 @@ internal class TileCoordinatorDeviceFailureRaceTest {
         assertEquals("device: the next mic call starts a take once the failure has settled", 2, rig.take.beginCalls)
     }
 
+    @Test
+    fun `a device failure landing while the begin is still pending is not taken, and is taken once the begin has settled`() {
+        val rig = TileRig()
+        rig.coordinator.onBegin()
+        rig.background.runAll()
+        assertFalse("device: the cut is not taken while the begin is still pending", rig.coordinator.onTakeFailed())
+        assertFalse("device: no device failure runs while the begin is pending", rig.coordinator.deviceFailure.running())
+        assertEquals("device: nothing new is queued on the background while the begin is pending", 0, rig.background.pending)
+        rig.main.drain()
+        assertTrue("device: the cut is taken once the begin has settled", rig.coordinator.onTakeFailed())
+    }
+
     /**
      * Builds a rig and drives the shared first part in a fixed order: the take records, its begin answers
      * failed, the microphone fails, and the failure's finish runs. With [settled] the failure's answer is
@@ -56,6 +70,7 @@ internal class TileCoordinatorDeviceFailureRaceTest {
         rig.take.beginResult = BeginResult.Failed(FAILED_SENTENCE)
         rig.coordinator.onBegin()
         rig.background.runAll()
+        rig.main.drain()
         assertTrue("device: the cut is taken while the take records", rig.coordinator.onTakeFailed())
         rig.main.drain()
         rig.background.runAll()
