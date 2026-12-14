@@ -35,6 +35,7 @@ internal class ModelNoSpaceTest {
             background = background,
             main = main,
             notice = sink,
+            metered = { false },
         )
         downloader.requestDownload { answers.add(it) }
         background.runAll()
@@ -126,6 +127,7 @@ internal class ModelNoSpaceTest {
             background = background,
             main = main,
             notice = notifications,
+            metered = { false },
         )
         val answers: MutableList<DownloadOutcome> = ArrayList()
         downloader.requestDownload { answers.add(it) }

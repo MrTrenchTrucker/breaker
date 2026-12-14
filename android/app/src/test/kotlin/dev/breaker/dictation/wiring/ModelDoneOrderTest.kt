@@ -69,6 +69,7 @@ internal class ModelDoneOrderTest {
             background = background,
             main = main,
             notice = notice,
+            metered = { false },
         )
 
         fun runAll() {

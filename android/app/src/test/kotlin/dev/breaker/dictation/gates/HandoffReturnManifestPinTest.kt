@@ -20,6 +20,8 @@ internal class HandoffReturnManifestPinTest {
         "android.permission.SYSTEM_ALERT_WINDOW",
         // The install permission is in the app for the approved updater install path.
         "android.permission.REQUEST_INSTALL_PACKAGES",
+        // The network state permission lets a model download ask first on mobile data (issue #718).
+        "android.permission.ACCESS_NETWORK_STATE",
     )
 
     // The one queries element of the app manifest (one intent, one action), a copy of the one in ManifestGateTest.kt.

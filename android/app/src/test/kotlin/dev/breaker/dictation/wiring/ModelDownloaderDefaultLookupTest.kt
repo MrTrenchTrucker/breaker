@@ -19,6 +19,7 @@ internal class ModelDownloaderDefaultLookupTest {
             background = background,
             main = main,
             notice = ModelRecordingNotice(),
+            metered = { false },
         )
         downloader.requestDownload()
         background.runAll()

@@ -73,6 +73,7 @@ private class DownloadRig(val port: ScriptedProgressPort) {
         background = background,
         main = main,
         notice = notice,
+        metered = { false },
     )
 
     fun request() {
