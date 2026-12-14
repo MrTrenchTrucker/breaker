@@ -43,10 +43,11 @@ Login/register, the session vault port (the token is stored through it; the Andr
   come back null, this module hands the fresh KEK to crypto to bootstrap
   them (`POST /v1/auth/keys`) (built behind `keyPorts`, one derivation, keys stored before the
   session, nothing stored on failure; the app passes the ports in its composition root through
-  `wiring/AccountKeyPortsWiring.kt`) — see crypto's card — and also triggers the
-  plaintext-transcription migration (ADR-006, a `key_version` 0 → 1 replace)
-  for any account that synced data before it had a DEK (planned, not built: it needs crypto's record
-  keys and sync's sealed rows). The app shows "this
+  `wiring/AccountKeyPortsWiring.kt`) — see crypto's card. The plaintext-transcription
+  migration (ADR-006, a `key_version` 0 → current replace for an account that synced data before it
+  had a DEK) is not done here: sync's own-record migration (`RecordMigration`, one bounded pass after
+  each drain) re-seals those rows with crypto's record keys once the keys are stored (built; see
+  sync's card). The app shows "this
   account was reset on \<date\>" when `reset_at` is a timestamp this device
   has not shown before, and "keys last changed on \<date\>" when `rekeyed_at`
   is, each on its own, so a routine password change never re-announces an old
@@ -193,7 +194,5 @@ agents, not required: an outside contributor may write the code themselves
     and nothing acts on it.
   - The notices "this account was reset on \<date\>" and "keys last changed on \<date\>": the login
     decoder reads `reset_at` and `rekeyed_at`, and nothing shows them.
-  - The plaintext-transcription migration (`key_version` 0 → 1): needs record keys in crypto and sealed
-    rows in sync (issues #18 and #19).
   - The website half of the sign-in hand-off is built but switched off (ADR-036, web-fe); the phone and
     server halves are built.
