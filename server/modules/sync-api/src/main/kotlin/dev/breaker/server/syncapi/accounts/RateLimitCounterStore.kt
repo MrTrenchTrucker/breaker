@@ -23,6 +23,7 @@ internal sealed class RateLimitResult {
  * A refused request is not added to the count and does not move the window start.
  * When [WINDOW_MS] have passed since the window start the next request opens a
  * new window with count 1.
+ * A window that starts later than the clock (the clock stepped back) is opened anew the same way.
  *
  * Windows older than a minute are dropped by the sweep so the table cannot grow
  * with traffic (see runRateLimitCounterSweep).
@@ -56,8 +57,14 @@ internal class RateLimitCounterStore(
         const val GLOBAL_ADDRESS: String = "*"
     }
 
-    /** The source address of [call]: the socket peer, or the client a listed proxy forwarded for (see [xffKey]). */
-    internal fun peerAddress(call: ApplicationCall): String = peerOf(call)
+    /**
+     * The source address of [call]: the socket peer, or the client a listed proxy forwarded for (see [xffKey]).
+     * With [byNetwork] an IPv6 address is counted as its /64 network (see [networkKey]); the other routes leave it false.
+     */
+    internal fun peerAddress(call: ApplicationCall, byNetwork: Boolean = false): String {
+        val key = peerOf(call)
+        return if (byNetwork) networkKey(key) else key
+    }
 
     /** One check of the single key ([route], [address]) against [cap]: counts it, or refuses it. */
     suspend fun check(route: String, address: String, cap: Int): RateLimitResult =
@@ -113,6 +120,7 @@ internal class RateLimitCounterStore(
     /**
      * Returns a Refused if [existing] would exceed [cap] in the current window,
      * else null. An absent or expired row never refuses.
+     * A window that starts after [nowMs] (the clock stepped back) counts as expired.
      */
     private fun checkCaps(
         nowMs: Long,
@@ -121,7 +129,7 @@ internal class RateLimitCounterStore(
     ): RateLimitResult.Refused? {
         if (existing == null) return null
         val (count, windowStart) = existing
-        if (nowMs - windowStart >= WINDOW_MS) return null // expired, treat as absent
+        if (nowMs < windowStart || nowMs - windowStart >= WINDOW_MS) return null // expired or clock stepped back, treat as absent
         if (count + 1 > cap.toLong()) {
             val timeLeftMs = WINDOW_MS - (nowMs - windowStart)
             val retryAfter = ((timeLeftMs + 999) / 1000).coerceAtLeast(1)
@@ -166,7 +174,7 @@ internal class RateLimitCounterStore(
             }
         } else {
             val (count, windowStart) = existing
-            if (nowMs - windowStart >= WINDOW_MS) {
+            if (nowMs < windowStart || nowMs - windowStart >= WINDOW_MS) {
                 connection.prepareStatement(
                     "UPDATE rate_limit_counters SET count = 1, window_start_ms = ? WHERE route = ? AND address = ?",
                 ).use { statement ->

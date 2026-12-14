@@ -58,6 +58,14 @@ fun main() {
         if (!existed) System.err.println("sync-api: install code generated")
     }
     val counterStore = RateLimitCounterStore(db, accountStore.clock)
+    // One start line when the proxy list is empty and the limits are on. The admin switch is read once, here: turning
+    // it on later does not print. A failed read counts as on: a warning that was not needed costs less than none.
+    val limitsOn = try {
+        runBlocking { accountStore.settings.rateLimitsEnabled() }
+    } catch (_: Exception) {
+        true
+    }
+    proxyListNotice(config.trustedProxies, limitsOn)?.let { System.err.println(it) }
     val tokenStore = TokenStore(db)
     val pendingSealedStore = PendingSealedStore(db)
     val transcriptionStore = TranscriptionStore(db)

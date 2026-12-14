@@ -532,6 +532,29 @@ paths:
                example:
                  error: "locked"
                  message: "Too many wrong tries. Try again later."
+        "429":
+          description: >-
+            Too many sign-in tries from this source address (20) or from all
+            addresses together (240) inside the fixed 60 second window. The
+            limit runs before the body is read, so it is the same for a known
+            and an unknown username and for a malformed body. The body is fixed
+            and holds no number, key or address; Retry-After says how long to
+            wait. A refused request is not counted. This is separate from the
+            per-name wrong-password lock (423).
+          headers:
+            Retry-After:
+              description: Whole seconds left in the window, rounded up, minimum 1, at most 3600
+              schema:
+                type: integer
+                minimum: 1
+                maximum: 3600
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "rate_limited"
+                message: "Too many requests."
         "413":
           description: Request entity too large
           content:

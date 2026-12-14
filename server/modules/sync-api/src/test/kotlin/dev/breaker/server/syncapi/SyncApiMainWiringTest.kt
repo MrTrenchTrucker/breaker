@@ -59,6 +59,19 @@ class SyncApiMainWiringTest {
         assertTrue("the wrapped private key must never appear in the main file", !text.contains("wrappedBoxPrivkey"))
     }
 
+    // A source pin: main asks for the proxy-list start notice once, and reads the admin switch once for it.
+    @Test
+    fun `main asks for the proxy list notice once and reads the admin switch`() {
+        assertTrue("the source file must exist: ${mainFile.absolutePath}", mainFile.isFile)
+        val text = mainFile.readText()
+        assertEquals(
+            "the notice is asked once with the list and the switch",
+            1,
+            Regex(Regex.escape("proxyListNotice(config.trustedProxies, limitsOn)")).findAll(text).count(),
+        )
+        assertEquals("the admin switch is read once", 1, Regex(Regex.escape("rateLimitsEnabled()")).findAll(text).count())
+    }
+
     // A source pin: the store the intake route writes to is built from the real database, once, and passed in
     // the internal module call pinned above. The behaviour is tested in PendingSealedIntakeRouteTest.
     @Test

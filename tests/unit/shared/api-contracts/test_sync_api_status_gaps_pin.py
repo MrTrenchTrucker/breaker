@@ -59,9 +59,9 @@ class SyncApiStatusGapsPinTest(unittest.TestCase):
     def test_login_status_gap(self):
         responses = self.paths["/v1/auth/login"]["post"].get("responses", {})
         self.assertEqual(set(responses.keys()),
-                         {"200", "400", "401", "413", "423", "503"},
+                         {"200", "400", "401", "413", "423", "429", "503"},
                          "login (POST /v1/auth/login) must answer exactly "
-                         "200/400/401/413/423/503")
+                         "200/400/401/413/423/429/503")
 
     def test_revokeAgentToken_status_gap(self):
         responses = self.paths["/v1/admin/agent-tokens/{id}"]["delete"].get("responses", {})

@@ -28,6 +28,7 @@ internal const val MAX_RETRY_AFTER_SECONDS: Int = 3600
  * the address (or the global backstop) is over its cap. When refused, this helper
  * does NOT answer the response itself — the caller answers 429 with Retry-After
  * and the fixed body.
+ * [byNetwork] counts an IPv6 source address as its /64 network; only the login route sets it.
  */
 internal suspend fun checkRateLimits(
     call: ApplicationCall,
@@ -36,9 +37,10 @@ internal suspend fun checkRateLimits(
     route: String,
     perAddressCap: Int,
     globalCap: Int,
+    byNetwork: Boolean = false,
 ): RateLimitResult.Refused? = enforceLimits(
     switchOn = { settings.rateLimitsEnabled() },
-    addressOf = { counterStore.peerAddress(call) },
+    addressOf = { counterStore.peerAddress(call, byNetwork) },
     checkPair = { address -> counterStore.checkPair(route, address, perAddressCap, globalCap) },
 )
 
