@@ -1119,5 +1119,60 @@ class ServerModulesWhisperServerContractTest(contract_support.ModuleContractTest
         )
 
 
+    def _worker_count_problems(self, source_text):
+        """Empty list == main gives the worker the configured worker count (ADR-052).
+
+        Reads the comment-scanned source. main binds `val <cfg> = WhisperConfig.fromEnv(` and
+        `val <worker> = QueueWorker(...)`; that call must carry the named argument
+        `workers = <cfg>.workers`. Without it the store allows N jobs but one loop runs them.
+        """
+        problems = []
+        code = _scan_kotlin(source_text, keep_strings=False)
+        main_decl = re.search(r"(?m)^fun\s+main\s*\(", code)
+        if not main_decl:
+            return ["main is missing"]
+        brace = code.find("{", main_decl.end())
+        body = code[brace + 1:_close_of(code, brace)]
+        cfg = re.search(r"(?m)^[ \t]*val\s+(\w+)\s*=\s*WhisperConfig\.fromEnv\s*\(", body)
+        if not cfg:
+            return ["main does not bind `val <config> = WhisperConfig.fromEnv(`"]
+        call = re.search(r"(?m)^[ \t]*val\s+\w+\s*=\s*QueueWorker\s*\(", body)
+        if not call:
+            return ["main does not bind `val <worker> = QueueWorker(`"]
+        open_idx = call.end() - 1
+        args = _top_level_args(body[open_idx + 1:_close_of(body, open_idx)])
+        wanted = "workers=%s.workers" % cfg.group(1)
+        if not any(re.sub(r"\s+", "", a) == wanted for a in args):
+            problems.append(
+                "main's QueueWorker( call must pass `workers = %s.workers` (ADR-052), got %r"
+                % (cfg.group(1), [a.strip() for a in args])
+            )
+        return problems
+
+    def test_the_real_main_passes_the_worker_count(self):
+        """Green on the tip: main's QueueWorker gets the configured worker count."""
+        problems = self._worker_count_problems(self._real_source())
+        assert problems == [], "whisper-server contract: %r" % (problems,)
+
+    def test_a_main_without_the_worker_count_fails_the_check(self):
+        """Control: dropping the argument is reported."""
+        real_source = self._real_source()
+        sample = real_source.replace(", workers = config.workers)", ")", 1)
+        assert sample != real_source, "the sample must differ from the real source"
+        problems = self._worker_count_problems(sample)
+        assert problems and "workers = config.workers" in problems[0], (
+            "whisper-server contract: a QueueWorker without the worker count must be reported, "
+            "got %r" % (problems,)
+        )
+
+    def test_a_main_with_a_fixed_worker_count_fails_the_check(self):
+        """Control: a literal count instead of the configured one is reported."""
+        real_source = self._real_source()
+        sample = real_source.replace("workers = config.workers)", "workers = 1)", 1)
+        assert sample != real_source, "the sample must differ from the real source"
+        problems = self._worker_count_problems(sample)
+        assert problems, "whisper-server contract: a fixed worker count must be reported"
+
+
 if __name__ == "__main__":
     unittest.main()

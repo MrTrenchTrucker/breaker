@@ -240,7 +240,7 @@ class ConformanceTest(unittest.TestCase):
         kotlin_side = copy.deepcopy(self.kotlin)
         kotlin_side["Job"]["fields"] = [
             ("status", "String", False), ("result", "TranscriptionResult", True),
-            ("error", "String", True)
+            ("error", "String", True), ("queue_position", "Int", True)
         ]
         with self.assertRaises(AssertionError) as ctx:
             compare_fields("Job", spec_schema, kotlin_side["Job"],

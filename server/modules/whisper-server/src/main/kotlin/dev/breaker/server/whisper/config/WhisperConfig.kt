@@ -23,8 +23,15 @@ package dev.breaker.server.whisper.config
  *   parse to a whole number in 1..10000 (requests per minute per account, applied to
  *   session and agent tokens alike); blank, zero, negative, non-number or above 10000
  *   refuses at start naming the variable
+ * - BREAKER_WHISPER_POLL_RATE_LIMIT_PER_MIN: optional, default 120; a present value must
+ *   parse to a whole number in 1..10000 (requests per minute per account, applied to
+ *   session tokens on GET /v1/jobs/{job_id}); blank, zero, negative, non-number or above
+ *   10000 refuses at start naming the variable; ABSENT means the default 120, NOT off.
  * - BREAKER_WHISPER_WORD_TIMESTAMPS: optional, default false; a present value must be true or
  *   false (trimmed, case-insensitive); anything else refuses at start naming the variable
+ * - BREAKER_WHISPER_WORKERS: optional, default 1; a present value must be a whole number in 1..16
+ *   (trimmed): how many jobs may be processing at once, never two of one account (ADR-052); blank,
+ *   zero, negative, non-number or above 16 refuses at start naming the variable
  *
  * Parsing rules:
  * - Missing/bad BREAKER_WHISPER_PORT refuses with a message naming BREAKER_WHISPER_PORT
@@ -57,13 +64,16 @@ data class WhisperConfig(
     val syncApiBaseUrl: String = "",
     val syncApiServiceKey: String = "",
     val wordTimestamps: Boolean = false,
+    val workers: Int = 1,
+    val pollRateLimitPerMin: Int = DEFAULT_POLL_RATE_LIMIT,
 ) {
     // The generated data-class toString would print the service key: it never appears in text.
     override fun toString(): String =
         "WhisperConfig(bindAddress=$bindAddress, port=$port, databasePath=$databasePath, " +
             "forwarderBaseUrl=$forwarderBaseUrl, resultTtlSeconds=$resultTtlSeconds, " +
             "agentRateLimitPerMin=$agentRateLimitPerMin, userRateLimitPerMin=$userRateLimitPerMin, " +
-            "syncApiBaseUrl=$syncApiBaseUrl, syncApiServiceKey=<redacted>, wordTimestamps=$wordTimestamps)"
+            "syncApiBaseUrl=$syncApiBaseUrl, syncApiServiceKey=<redacted>, wordTimestamps=$wordTimestamps, " +
+            "workers=$workers, pollRateLimitPerMin=$pollRateLimitPerMin)"
 
     companion object {
         const val ENV_HOST = "BREAKER_WHISPER_HOST"
@@ -77,6 +87,8 @@ data class WhisperConfig(
         const val ENV_AGENT_RATE_LIMIT = "BREAKER_WHISPER_AGENT_RATE_LIMIT_PER_MIN"
         const val ENV_USER_RATE_LIMIT = "BREAKER_WHISPER_USER_RATE_LIMIT_PER_MIN"
         const val ENV_WORD_TIMESTAMPS = "BREAKER_WHISPER_WORD_TIMESTAMPS"
+        const val ENV_WORKERS = "BREAKER_WHISPER_WORKERS"
+        const val ENV_POLL_RATE_LIMIT = "BREAKER_WHISPER_POLL_RATE_LIMIT_PER_MIN"
         const val DEFAULT_HOST = "127.0.0.1"
         const val DEFAULT_RESULT_TTL_SECONDS = 600
         private const val MIN_RESULT_TTL_SECONDS = 1
@@ -86,8 +98,15 @@ data class WhisperConfig(
         private const val MIN_USER_RATE_LIMIT = 1
         private const val MAX_USER_RATE_LIMIT = 10_000
 
+        private const val MIN_WORKERS = 1
+        private const val MAX_WORKERS = 16
+
         private const val MIN_PORT = 1
         private const val MAX_PORT = 65535
+
+        private const val DEFAULT_POLL_RATE_LIMIT = 120
+        private const val MIN_POLL_RATE_LIMIT = 1
+        private const val MAX_POLL_RATE_LIMIT = 10_000
 
         /**
          * The service key from exactly one of [ENV_SYNC_API_SERVICE_KEY] (the key) and
@@ -206,6 +225,27 @@ data class WhisperConfig(
                 parsed
             }
 
+            val pollRateLimitRaw = env[ENV_POLL_RATE_LIMIT]
+            val pollRateLimitPerMin = if (pollRateLimitRaw == null) {
+                DEFAULT_POLL_RATE_LIMIT
+            } else {
+                val parsed = pollRateLimitRaw.trim().toIntOrNull()
+                    ?: throw IllegalStateException(
+                "$ENV_POLL_RATE_LIMIT is not a number: $pollRateLimitRaw"
+            )
+                if (parsed < MIN_POLL_RATE_LIMIT) {
+                    throw IllegalStateException(
+                        "$ENV_POLL_RATE_LIMIT must be at least $MIN_POLL_RATE_LIMIT: $pollRateLimitRaw"
+                    )
+                }
+                if (parsed > MAX_POLL_RATE_LIMIT) {
+                    throw IllegalStateException(
+                        "$ENV_POLL_RATE_LIMIT must be at most $MAX_POLL_RATE_LIMIT: $pollRateLimitRaw"
+                    )
+                }
+                parsed
+            }
+
             val wordTimestampsRaw = env[ENV_WORD_TIMESTAMPS]
             val wordTimestamps = if (wordTimestampsRaw == null) {
                 false
@@ -217,6 +257,18 @@ data class WhisperConfig(
                         "$ENV_WORD_TIMESTAMPS must be true or false: $wordTimestampsRaw"
                     )
                 }
+            }
+
+            val workersRaw = env[ENV_WORKERS]
+            val workers = if (workersRaw == null) {
+                MIN_WORKERS
+            } else {
+                val parsed = workersRaw.trim().toIntOrNull()
+                    ?: throw IllegalStateException("$ENV_WORKERS is not a whole number: $workersRaw")
+                if (parsed !in MIN_WORKERS..MAX_WORKERS) {
+                    throw IllegalStateException("$ENV_WORKERS must be from $MIN_WORKERS to $MAX_WORKERS: $workersRaw")
+                }
+                parsed
             }
 
             val syncApiUrl = env[ENV_SYNC_API_URL]
@@ -244,6 +296,8 @@ data class WhisperConfig(
                 syncApiBaseUrl = syncApiUrl,
                 syncApiServiceKey = syncApiServiceKey,
                 wordTimestamps = wordTimestamps,
+                workers = workers,
+                pollRateLimitPerMin = pollRateLimitPerMin,
             )
         }
     }

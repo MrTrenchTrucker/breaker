@@ -14,7 +14,10 @@ itself; it queues, shapes the contract, and proxies.
 - `POST /v1/audio/transcriptions` — multipart `file` (audio bytes; this module checks no format, the downstream service decides), optional `model` (ignored),
   optional `language` (forwarded; see HTTP front) → `202 { job_id, status: "queued" }`
 - `GET /v1/jobs/{job_id}?format=json|srt|vtt` → `{ status: queued|processing|done|failed, result:
-  { text, segments[], language } | null }`, plus a `words[]` member in the result when word
+  { text, segments[], language } | null }`; a queued job also carries `queue_position` (an integer of
+  at least 1: one plus the queued jobs of every account created before it; present only while queued
+  and only when the room is one, and absent when more than 1,000 are ahead and in every other state,
+  ADR-052), plus a `words[]` member in the result when word
   timestamps are on and the reply carried any. `format=srt` or `format=vtt` on a done job answers a
   SubRip or WebVTT body (`application/x-subrip; charset=utf-8` or `text/vtt; charset=utf-8`) instead of
   JSON; on a job that is not done it answers the same JSON status body as without `format`. A value
@@ -44,7 +47,7 @@ itself; it queues, shapes the contract, and proxies.
   dictation endpoint (leave it alone; don't wire it in here).
 - **Formatting is NOT this module's job** — the app calls the existing
   `/v1/chat/completions` endpoint separately (see `android/modules/format`).
-- Concurrency: this module's own queue + single worker is what prevents
+- Concurrency: this module's own queue + worker (one job at a time by default) is what prevents
   concurrent callers (multiple users, plus any agent tokens per F27) from
   hammering the downstream engine at once — that is the reason this module
   exists as its own container instead of as a patch to Whisper X (F23).
@@ -69,10 +72,26 @@ itself; it queues, shapes the contract, and proxies.
 **FIFO transcription queue (F23):** the transcription service is CPU-bound —
 concurrent requests would contend. A queue serializes jobs:
 - `POST /v1/audio/transcriptions` → enqueue → `{ job_id, status: "queued" }` (`job_id` is a JSON string).
-- A single worker processes one job at a time (strict FIFO, fair across users),
+- By default a single worker processes one job at a time (strict FIFO, fair across users),
   forwarding the uploaded audio bytes unchanged (this module does not check or convert the format or the sample rate) to the **admin-configured
   transcription service** (F26) — Docker network, IP, or external URL. The
   worker never starts the next job until the active one returns.
+- Worker count (ADR-052, accepted): `BREAKER_WHISPER_WORKERS`, optional, default 1, a whole number
+  from 1 to 16 (trimmed); anything else refuses the start and names the variable. With N above 1,
+  `QueueWorker.run()` recovers interrupted jobs once, then runs N loops that share one wake channel
+  (a loop that claims a job wakes a peer). `JobStore.claimNext` (one `BEGIN IMMEDIATE` transaction)
+  refuses a claim while N jobs are processing, and otherwise takes the oldest queued job whose
+  account has no job processing: never two jobs of one account at once, each account's jobs start in
+  the order they were sent, and a later job of another account may go ahead of a busy account's
+  job. With 1 the claim is exactly the old one. The forwarder may then get up to N calls at once.
+  `queue_position` is reported only with one worker (then the claim is plain creation order and the count
+  is exact) and reads at most 1,001 rows (`JobStore.positionCap`, 1,000): more ahead than that answers no
+  position.
+- Poll rate limit (ADR-052 decision 7, built): `GET /v1/jobs/{job_id}` counts a SESSION token's polls per
+  account (`BREAKER_WHISPER_POLL_RATE_LIMIT_PER_MIN`, optional, default 120, whole number 1..10000, a bad
+  value refuses the start and names the variable; absent means 120, not off), fixed 60 s window keyed by
+  accountId, 429 with `Retry-After`, counters in memory. Agent tokens keep their own limit and are not
+  counted here.
 - `GET /v1/jobs/{job_id}` → `{ status: queued|processing|done|failed, result }`.
 - Jobs persist in SQLite → restart-safe (no queued audio lost).
 - No priority in v1; the job size cap is built, per-user rate limits are built (T18).
@@ -186,7 +205,8 @@ agents, not required: an outside contributor may write the code themselves
 - It runs as a distribution: `./gradlew :server:modules:whisper-server:installDist` builds `build/install/whisper-server/`, entry `dev.breaker.server.whisper.WhisperServerKt`; the deploy images copy that tree. Main blocks until shutdown: the HTTP engine and the worker loop are daemon threads, so main must not return while the service is up.
 - The link from whisper-server to sync-api is an HTTP contract, not an import. whisper-server asks sync-api over HTTP whether a token is live, through the two internal token-check routes and a service key. No code imports sync-api, so no sync-api entry is listed under Depends On, and modules.toml lists none.
   The sealing hand-off to sync-api (ADR-018) is unshipped (Phase 19/20). ADR-018's amendment of 2026-10-20 chooses no transport; a new ADR decides the transport when that phase is ordered.
-- FIFO: never start the next job until the active one returns; retry 3× at 10 s.
+- FIFO: with the default worker count, never start the next job until the active one returns; with
+  N workers, never two jobs of one account at once (ADR-052); retry 3× at 10 s.
 - Written in Kotlin on the JVM with Ktor, compiled against api-contracts' Kotlin types (ADR-017).
 - The seal step only ever runs for an agent-token job, and only seals a copy
   — it never replaces the plaintext result the requester itself polls for
