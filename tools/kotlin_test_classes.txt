@@ -338,6 +338,8 @@ dev.breaker.dictation.gates.InfoScreensHookGateTest
 dev.breaker.dictation.gates.InstallCodeLeakGateTest
 dev.breaker.dictation.gates.KeptTakeNotPersistedTest
 dev.breaker.dictation.gates.KeystoreSessionKeyGateTest
+dev.breaker.dictation.gates.KeywordDownloadPinsTest
+dev.breaker.dictation.gates.KeywordDownloadWiringGateTest
 dev.breaker.dictation.gates.LateHookMarkGateTest
 dev.breaker.dictation.gates.LauncherIconGateTest
 dev.breaker.dictation.gates.LauncherScrollGateTest
@@ -671,6 +673,7 @@ dev.breaker.dictation.stt.ondevice.JdkHttpOpenerLoopbackTest
 dev.breaker.dictation.stt.ondevice.KeywordChooserTest
 dev.breaker.dictation.stt.ondevice.KeywordHitStreamRestartTimesTest
 dev.breaker.dictation.stt.ondevice.KeywordHitStreamTest
+dev.breaker.dictation.stt.ondevice.KeywordModelInstallTest
 dev.breaker.dictation.stt.ondevice.KeywordModelLoaderTest
 dev.breaker.dictation.stt.ondevice.KeywordModelSourceTest
 dev.breaker.dictation.stt.ondevice.KeywordProfileTest
@@ -1300,7 +1303,11 @@ dev.breaker.dictation.wiring.KeyboardTileShowGuardTest
 dev.breaker.dictation.wiring.KeyboardTileWiringSeamTest
 dev.breaker.dictation.wiring.KeyboardTileWiringTest
 dev.breaker.dictation.wiring.KeysClearingSessionVaultTest
+dev.breaker.dictation.wiring.KeywordAutoDownloadOffSwitchTest
+dev.breaker.dictation.wiring.KeywordAutoDownloadTest
+dev.breaker.dictation.wiring.KeywordDownloadCancelTest
 dev.breaker.dictation.wiring.KeywordLoadWiringTest
+dev.breaker.dictation.wiring.KeywordNeverAsksOnMobileDataTest
 dev.breaker.dictation.wiring.KeywordPhraseSourceFactoryTest
 dev.breaker.dictation.wiring.KeywordPhraseSourceTest
 dev.breaker.dictation.wiring.KeywordSpokenSendTest

@@ -122,6 +122,7 @@ class ModelDownloader(
     private val main: MainPost,
     private val notice: ModelDownloadNotice,
     private val metered: () -> Boolean = { true }, // no reading counts as metered: ask first
+    private val askOnMetered: Boolean = true, // false: a metered reading only refuses and never keeps a yes
 ) {
     private val running = AtomicBoolean(false)
     private val active = AtomicReference<Any?>(null)
@@ -177,11 +178,11 @@ class ModelDownloader(
             finish(DownloadOutcome.Failed(ModelSentences.DOWNLOAD_FAILED), onFinished)
             return
         }
-        if (!allowMetered && meteredNow() && asked.getAndSet(null) != token.id) {
-            asked.set(token.id)
+        if (!allowMetered && meteredNow() && (!askOnMetered || asked.getAndSet(null) != token.id)) {
+            if (askOnMetered) asked.set(token.id)
             active.set(null)
             running.set(false)
-            try {
+            if (askOnMetered) try {
                 notice.failed(ModelSentences.meteredFor(entry.sizeMb))
             } catch (e: Exception) {
                 // The notice could not be shown; the answer is still given.

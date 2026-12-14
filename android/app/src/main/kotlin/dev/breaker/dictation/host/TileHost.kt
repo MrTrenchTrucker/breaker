@@ -187,6 +187,7 @@ internal class TileHost(
         notice = forwardingNotice,
         metered = appMeteredNow(context),
     )
+    private val keyword = KeywordHost(context, root.modelStore, modelBackground, main) { root.settingsStore.load().wakeListening }
     private val modelDeletion = ModelDeletion(
         StoreModelDelete(root.modelStore, { root.settingsStore.load().modelSize }, { downloader.downloadingId() }),
         modelBackground,
@@ -214,12 +215,12 @@ internal class TileHost(
         }
     }
 
-    /** Shows the tile when the service goes on and hides it when it goes off. The sensor starts when the
-     * service goes on; a shake reaches the coordinator only while the Wake Gesture switch is on. Any thread. */
+    /** Shows the tile when the service goes on, hides it when it goes off; the shake sensor runs while it is on (Wake Gesture switch). Any thread. */
     fun onArmedChanged(armed: Boolean) {
         main.post { if (armed) gesture.start { if (wakeGate.mayShake()) toCoordinator { it.onShake() } } else gesture.stop() }
         main.post { if (armed) displayWatch.start() else displayWatch.stop() }
         toCoordinator { it.onArmedChanged(armed) }
+        main.post { if (armed) keyword.maybeStart() }
     }
 
     /** Shows the tile again when the switch is on, for a tile that could not be shown before. Any thread. */
@@ -229,12 +230,12 @@ internal class TileHost(
 
     /** Starts the download of the speech model the settings select. Call it on the main thread. */
     fun requestDownload() {
-        downloader.requestDownload()
+        downloader.requestDownload(keyword.afterSpeech {})
     }
 
     /** Starts the download of the model [id], answering [onFinished] when it ends. Call it on the main thread. */
     fun requestDownload(id: String, onFinished: (DownloadOutcome) -> Unit = {}) {
-        downloader.requestDownload(id, onFinished)
+        downloader.requestDownload(id, keyword.afterSpeech(onFinished))
     }
 
     /** The id of the model downloading now, or null when no download runs. */
