@@ -33,6 +33,8 @@ data class DownstreamConfig(
 
 internal const val MAX_FORWARDER_RESPONSE_BYTES: Int = 1024 * 1024
 
+private val USABLE_FORWARD_LANGUAGE = Regex("^[a-z]{2,3}$")
+
 // Private size-limited body subscriber that cancels subscription once the response
 // would exceed MAX_FORWARDER_RESPONSE_BYTES.
 private class LimitedBodySubscriber(private val limit: Int) : HttpResponse.BodySubscriber<ByteArray?> {
@@ -88,8 +90,13 @@ class HttpTranscriptionForwarder(
 
     override suspend fun forward(request: ForwardRequest): ForwardOutcome {
         if (request.audio.isEmpty()) return ForwardOutcome.Failure("whisper-server: the audio is empty")
+        // The store only ever holds 2 or 3 lower-case letters; anything else must never reach the
+        // multipart body, where a line break could forge another part.
+        if (request.language != null && !USABLE_FORWARD_LANGUAGE.matches(request.language)) {
+            return ForwardOutcome.Failure("whisper-server: the job language is not usable")
+        }
         val boundary = "----Breaker${UUID.randomUUID()}"
-        val body = buildMultipartBody(boundary, request.audio)
+        val body = buildMultipartBody(boundary, request.audio, request.language)
         val requestBuilder = HttpRequest.newBuilder()
             .uri(URI.create("${config.baseUrl.trimEnd('/')}/v1/audio/transcriptions"))
             .timeout(config.requestTimeout)
@@ -174,7 +181,7 @@ class HttpTranscriptionForwarder(
             continuation.invokeOnCancellation { future.cancel(true) }
         }
 
-    private fun buildMultipartBody(boundary: String, audio: ByteArray): ByteArray {
+    private fun buildMultipartBody(boundary: String, audio: ByteArray, language: String?): ByteArray {
         val output = ByteArrayOutputStream()
         val writer = output.bufferedWriter(Charsets.UTF_8)
         writer.write("--$boundary\r\n")
@@ -193,6 +200,14 @@ class HttpTranscriptionForwarder(
         writer.write("Content-Disposition: form-data; name=\"response_format\"\r\n")
         writer.write("\r\n")
         writer.write("verbose_json\r\n")
+        // Only when the caller asked for a language: without the part the service detects it.
+        if (language != null) {
+            writer.write("--$boundary\r\n")
+            writer.write("Content-Disposition: form-data; name=\"language\"\r\n")
+            writer.write("\r\n")
+            writer.write(language)
+            writer.write("\r\n")
+        }
         if (config.wordTimestamps) {
             writer.write("--$boundary\r\n")
             writer.write("Content-Disposition: form-data; name=\"timestamp_granularities[]\"\r\n")

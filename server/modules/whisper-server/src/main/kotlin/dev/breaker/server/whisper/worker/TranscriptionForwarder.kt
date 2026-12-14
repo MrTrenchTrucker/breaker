@@ -8,8 +8,8 @@ fun interface TranscriptionForwarder {
     suspend fun forward(request: ForwardRequest): ForwardOutcome
 }
 
-/** One call to the transcription service; [attempt] counts from 1. */
-class ForwardRequest(val jobId: Long, val audio: ByteArray, val attempt: Int) {
+/** One call to the transcription service; [attempt] counts from 1; [language] is null to let the service detect it. */
+class ForwardRequest(val jobId: Long, val audio: ByteArray, val attempt: Int, val language: String? = null) {
     // The audio must never reach a log line or a failure message through string conversion.
     override fun toString(): String = "ForwardRequest(jobId=$jobId, attempt=$attempt)"
 }
