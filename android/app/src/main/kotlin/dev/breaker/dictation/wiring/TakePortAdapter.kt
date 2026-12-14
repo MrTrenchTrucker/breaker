@@ -23,4 +23,8 @@ class TakePortAdapter(private val runner: DictationRunner) : TakePort {
     override fun resetAfterTaken() {
         runner.resetAfterTaken()
     }
+
+    override fun keptState(): KeptState = runner.keptState()
+
+    override fun retryKept(): FinishResult = runner.retryKept()
 }

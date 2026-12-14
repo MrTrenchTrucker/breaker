@@ -158,4 +158,8 @@ internal class PhraseTakePort(
     override fun resetAfterTaken() {
         handler.stop(); inner.resetAfterTaken()
     }
+
+    override fun keptState(): KeptState = inner.keptState()
+
+    override fun retryKept(): FinishResult = inner.retryKept()
 }

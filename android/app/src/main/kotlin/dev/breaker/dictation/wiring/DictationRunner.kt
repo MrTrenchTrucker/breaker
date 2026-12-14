@@ -4,7 +4,6 @@ import dev.breaker.dictation.core.model.DictationResult
 import dev.breaker.dictation.core.model.DictationSession
 import dev.breaker.dictation.core.model.DictationState
 import dev.breaker.dictation.core.model.Transcription
-import dev.breaker.dictation.core.port.AudioListener
 import dev.breaker.dictation.core.port.AudioSource
 import dev.breaker.dictation.core.usecase.DictateUseCase
 import dev.breaker.dictation.core.usecase.SendUseCase
@@ -76,6 +75,10 @@ class DictationRunner(
     private val capture: ReportingMicSource?,
     private val takeStart: TakeStartRecorder? = null,
 ) {
+    /** The kept failed take, set by the component right after construction (the constructor stays as the signature gate pins it). */
+    internal var kept: KeptTake? = null
+    /** True in Auto mode with no phone model to take over; a failed take then says so (issue #718). */
+    internal val noPhoneModel = AtomicReference<() -> Boolean> { false }
     private val session = AtomicReference(DictationSession())
     private val lastTranscription = AtomicReference<Transcription?>(null)
     private val sendInFlight = AtomicBoolean(false)
@@ -102,6 +105,7 @@ class DictationRunner(
         }
         val recording = idle.arm().startRecording()
         if (!session.compareAndSet(idle, recording)) return BeginResult.Refused(RunnerSentences.BUSY)
+        kept?.clear()  // a newer take replaces the kept one: old audio is never sent by a new recording
         payOwedStop()
         capture?.rearm()
         try {
@@ -127,17 +131,17 @@ class DictationRunner(
      * the dictation is dropped, so the next [begin] starts clean. When the use case gives up before it
      * reached the audio stop, the audio is stopped here, so the microphone is never left running.
      */
-    fun finish(trimBeforeMs: Long? = null): FinishResult {
+    fun finish(trimBeforeMs: Long? = null, retry: FloatArray? = null): FinishResult {
         val current = session.get()
         if (current.state != DictationState.RECORDING) return FinishResult.Failed(RunnerSentences.NOT_LISTENING)
         capture?.markStopRequested()
         val stopTracker = StopTrackingAudio(audio)
         val result = try {
-            dictate.stopCapture(current, stopTracker, trimBeforeMs)
+            if (retry != null) dictate.dictate(current, retry) else dictate.stopCapture(current, stopTracker, trimBeforeMs)
         } catch (e: Exception) {
             // Nothing was transcribed, so the dictation is over. A use case that gave up before it
             // reached the audio stop left the microphone running, so it is stopped here, once.
-            if (!stopTracker.reached) stopQuietly()
+            if (retry == null && !stopTracker.reached) stopQuietly()
             session.set(DictationSession())
             lastTranscription.set(null)
             stopOwed.set(false)
@@ -148,14 +152,36 @@ class DictationRunner(
             is DictationResult.Success -> {
                 if (!session.compareAndSet(current, result.session)) return endedElsewhere()
                 lastTranscription.set(result.transcription)
+                if (retry != null) kept?.clear()  // before the send: a sent retry leaves nothing kept
                 FinishResult.ReadyToSend(result.transcription)
             }
             is DictationResult.Failure -> {
                 if (!session.compareAndSet(current, result.session.cancel())) return endedElsewhere()
                 lastTranscription.set(null)
                 takeStart?.clear()
-                FinishResult.Failed(result.detail ?: RunnerSentences.NOTHING_HEARD)
+                FinishResult.Failed(failureLine(result.detail, result.error, try { noPhoneModel.get()() } catch (e: Exception) { false }))
             }
+        }
+    }
+
+    /** Whether the audio of the last failed take is kept for a retry. */
+    fun keptState(): KeptState = kept?.state() ?: KeptState.NONE
+
+    /** Drops the kept take and overwrites it (sign-out). */
+    fun clearKept() { kept?.clear() }
+
+    /** Sends the kept audio again as [finish] sends a take; blocks. A failed retry keeps the same audio. */
+    fun retryKept(): FinishResult {
+        val audioKept: FloatArray = kept?.beginRetry() ?: return FinishResult.Failed(RunnerSentences.NOT_LISTENING)
+        try {
+            val idle = session.get()
+            if (idle.state != DictationState.IDLE || !session.compareAndSet(idle, idle.arm().startRecording())) {
+                return FinishResult.Failed(RunnerSentences.BUSY)
+            }
+            takeStart?.capture()
+            return finish(retry = audioKept)
+        } finally {
+            kept?.endRetry()
         }
     }
 
@@ -185,6 +211,7 @@ class DictationRunner(
 
     /** Drops the dictation: stops the capture, throws the audio and the text away. The service stays armed. */
     fun cancel() {
+        kept?.clear()  // a cancel, a switch-off and a service end all drop what was kept
         capture?.markStopRequested()
         val current = session.get()
         if (current.state != DictationState.IDLE) {
@@ -263,25 +290,6 @@ class DictationRunner(
             audio.stop()
         } catch (e: Exception) {
             // The capture is being dropped; a stop that fails has nothing more to give.
-        }
-    }
-}
-
-/** Passes every call to [inner] and notes that [stop] was called, even when that stop threw. */
-private class StopTrackingAudio(private val inner: AudioSource) : AudioSource {
-    private val stopCalled = AtomicBoolean(false)
-
-    /** True once [stop] has been called. */
-    val reached: Boolean
-        get() = stopCalled.get()
-
-    override fun start(listener: AudioListener) = inner.start(listener)
-
-    override fun stop() {
-        try {
-            inner.stop()
-        } finally {
-            stopCalled.set(true)
         }
     }
 }

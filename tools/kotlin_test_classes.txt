@@ -239,6 +239,7 @@ dev.breaker.dictation.core.port.PullSinkPortTest
 dev.breaker.dictation.core.port.WordStreamFakeTest
 dev.breaker.dictation.core.usecase.DictateUseCaseAdapterFailureTest
 dev.breaker.dictation.core.usecase.DictateUseCaseCaptureChannelTest
+dev.breaker.dictation.core.usecase.DictateUseCaseFailedAudioTest
 dev.breaker.dictation.core.usecase.DictateUseCaseFailedTextTest
 dev.breaker.dictation.core.usecase.DictateUseCaseFormattingTest
 dev.breaker.dictation.core.usecase.DictateUseCasePhoneCapTest
@@ -335,6 +336,7 @@ dev.breaker.dictation.gates.HostGateTest
 dev.breaker.dictation.gates.IconLaunchOnceGateTest
 dev.breaker.dictation.gates.InfoScreensHookGateTest
 dev.breaker.dictation.gates.InstallCodeLeakGateTest
+dev.breaker.dictation.gates.KeptTakeNotPersistedTest
 dev.breaker.dictation.gates.KeystoreSessionKeyGateTest
 dev.breaker.dictation.gates.LateHookMarkGateTest
 dev.breaker.dictation.gates.LauncherIconGateTest
@@ -363,6 +365,8 @@ dev.breaker.dictation.gates.ProbeShortcutGateTest
 dev.breaker.dictation.gates.ProbeShowHideGateTest
 dev.breaker.dictation.gates.PullTransportNotWiredGateTest
 dev.breaker.dictation.gates.RecognizerSwapGateTest
+dev.breaker.dictation.gates.RecordGateInputsPinTest
+dev.breaker.dictation.gates.RecordGateWiringGateTest
 dev.breaker.dictation.gates.RefHolderAtomicMoveGateTest
 dev.breaker.dictation.gates.RefusalRoutingGateTest
 dev.breaker.dictation.gates.RefusalWiringGateTest
@@ -1282,6 +1286,8 @@ dev.breaker.dictation.wiring.InstallNonceTest
 dev.breaker.dictation.wiring.InstallStatusRuleTest
 dev.breaker.dictation.wiring.InstallerPortProgressTest
 dev.breaker.dictation.wiring.IsNightTest
+dev.breaker.dictation.wiring.KeptTakeRunnerTest
+dev.breaker.dictation.wiring.KeptTakeTest
 dev.breaker.dictation.wiring.KeyboardCloseReleaseTest
 dev.breaker.dictation.wiring.KeyboardReevaluationTest
 dev.breaker.dictation.wiring.KeyboardSwitchOffReleaseTest
@@ -1324,6 +1330,7 @@ dev.breaker.dictation.wiring.ModelNoSpaceTest
 dev.breaker.dictation.wiring.ModelSelectWriteTest
 dev.breaker.dictation.wiring.ModelSentencesProgressTest
 dev.breaker.dictation.wiring.ModelSupportTest
+dev.breaker.dictation.wiring.NoPhoneModelLineTest
 dev.breaker.dictation.wiring.NoiseFloorTest
 dev.breaker.dictation.wiring.NoopPortsTest
 dev.breaker.dictation.wiring.NoticeClearingTilePortTest
@@ -1347,6 +1354,9 @@ dev.breaker.dictation.wiring.ReaderCredentialFileVaultRefusalsTest
 dev.breaker.dictation.wiring.ReaderCredentialFileVaultTest
 dev.breaker.dictation.wiring.ReaderSignInReturnStoreRulesTest
 dev.breaker.dictation.wiring.RebuiltTest
+dev.breaker.dictation.wiring.RecordReadinessRecentServerTest
+dev.breaker.dictation.wiring.RecordReadinessTest
+dev.breaker.dictation.wiring.RecordRefusalTapTest
 dev.breaker.dictation.wiring.RootBackgroundReachesFlowTest
 dev.breaker.dictation.wiring.SaveBackfillAnomalyTest
 dev.breaker.dictation.wiring.SaveBackfillWalkWiringTest
@@ -1434,6 +1444,7 @@ dev.breaker.dictation.wiring.TileCoordinatorYieldSendRaceTest
 dev.breaker.dictation.wiring.TileEmptyTakeRealRunnerTest
 dev.breaker.dictation.wiring.TileStateMapLocalFallbackTest
 dev.breaker.dictation.wiring.TileStateMapTest
+dev.breaker.dictation.wiring.TileTapRouteTest
 dev.breaker.dictation.wiring.TokenOnceSharedTest
 dev.breaker.dictation.wiring.UnavailableSlotsTest
 dev.breaker.dictation.wiring.UpdateKeyListEdgeTest

@@ -76,7 +76,7 @@ class SettingsLauncherActivity : android.app.Activity(), ModelDownloadNotice {
             owner = app.tileHost.takeOwner, busy = app.tileHost.micBusy,
             background = app.tileHost.takeWorker,
             main = MainLooperPost(),
-            modelReady = { modelReady.isReady() },
+            modelReady = { modelReady.isReady() }, refusal = { app.tileHost.recordReady.refusal() },
             onFinishResult = { result ->
                 onFinishResultFor(app.compositionRoot.sessionLive, result) },
             phrase = app.phraseHandler,
@@ -131,7 +131,7 @@ class SettingsLauncherActivity : android.app.Activity(), ModelDownloadNotice {
             onFinished = { done.markDone(); recreate() },
             offeredModels = { dev.breaker.dictation.wiring.offeredSpeechModels() },
             modelReadyFor = { id -> modelReady.isReadyFor(id) },
-            onDownloadModelId = firstRunDownloadById(app),
+            onDownloadModelId = firstRunDownloadById(app), onLater = { done.markDone(); recreate() },
         )
         firstRunView = view
         firstRunShown = true

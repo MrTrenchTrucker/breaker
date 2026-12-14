@@ -27,7 +27,7 @@ internal class FirstRunModelWiringGateTest {
         "FIRST_RUN_PASSES_THE_MODEL_ARGUMENTS_IN_ORDER",
         activity,
         Regex(
-            """\bcreateFirstRunView\(\s*this,\s*ACCESSIBILITY_SERVICE_COMPONENT,\s*modelReady\s*=\s*modelReady::isReady,\s*downloadLine\s*=\s*\{\s*downloadSentence\s*\},\s*modelDownloadMb\s*=\s*\{\s*selectedModelMb\s*\(\s*app\s*\)\s*\},\s*onDownloadModel\s*=\s*app\s*\.\s*tileHost::requestDownload,\s*settings\s*=\s*app\s*\.\s*settingsStore,\s*onFinished\s*=\s*\{\s*done\s*\.\s*markDone\s*\(\s*\)\s*;?\s*recreate\s*\(\s*\)\s*\},\s*offeredModels\s*=\s*\{\s*dev\s*\.\s*breaker\s*\.\s*dictation\s*\.\s*wiring\s*\.\s*offeredSpeechModels\s*\(\s*\)\s*\},\s*modelReadyFor\s*=\s*\{\s*id\s*->\s*modelReady\s*\.\s*isReadyFor\s*\(\s*id\s*\)\s*\},\s*onDownloadModelId\s*=\s*firstRunDownloadById\s*\(\s*app\s*\)\s*,?\s*\)""",
+            """\bcreateFirstRunView\(\s*this,\s*ACCESSIBILITY_SERVICE_COMPONENT,\s*modelReady\s*=\s*modelReady::isReady,\s*downloadLine\s*=\s*\{\s*downloadSentence\s*\},\s*modelDownloadMb\s*=\s*\{\s*selectedModelMb\s*\(\s*app\s*\)\s*\},\s*onDownloadModel\s*=\s*app\s*\.\s*tileHost::requestDownload,\s*settings\s*=\s*app\s*\.\s*settingsStore,\s*onFinished\s*=\s*\{\s*done\s*\.\s*markDone\s*\(\s*\)\s*;?\s*recreate\s*\(\s*\)\s*\},\s*offeredModels\s*=\s*\{\s*dev\s*\.\s*breaker\s*\.\s*dictation\s*\.\s*wiring\s*\.\s*offeredSpeechModels\s*\(\s*\)\s*\},\s*modelReadyFor\s*=\s*\{\s*id\s*->\s*modelReady\s*\.\s*isReadyFor\s*\(\s*id\s*\)\s*\},\s*onDownloadModelId\s*=\s*firstRunDownloadById\s*\(\s*app\s*\)\s*,\s*onLater\s*=\s*\{\s*done\s*\.\s*markDone\s*\(\s*\)\s*;?\s*recreate\s*\(\s*\)\s*\}\s*,?\s*\)""",
         ),
     )
 
@@ -61,6 +61,8 @@ internal class FirstRunModelWiringGateTest {
         Sample("FIRST_RUN_PASSES_THE_MODEL_ARGUMENTS_IN_ORDER", activity, "offeredModels = { dev.breaker.dictation.wiring.offeredSpeechModels() }", "offeredModels = { emptyList() }"),
         Sample("FIRST_RUN_PASSES_THE_MODEL_ARGUMENTS_IN_ORDER", activity, "modelReadyFor = { id -> modelReady.isReadyFor(id) }", "modelReadyFor = { false }"),
         Sample("FIRST_RUN_PASSES_THE_MODEL_ARGUMENTS_IN_ORDER", activity, "onDownloadModelId = firstRunDownloadById(app)", "onDownloadModelId = { }"),
+        Sample("FIRST_RUN_PASSES_THE_MODEL_ARGUMENTS_IN_ORDER", activity, "onLater = { done.markDone(); recreate() }", "onLater = { recreate() }"),
+        Sample("FIRST_RUN_PASSES_THE_MODEL_ARGUMENTS_IN_ORDER", activity, "firstRunDownloadById(app), onLater = { done.markDone(); recreate() },", "firstRunDownloadById(app),"),
         Sample(
             "FIRST_RUN_PASSES_THE_MODEL_ARGUMENTS_IN_ORDER",
             activity,

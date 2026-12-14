@@ -185,6 +185,7 @@ modules implement, and the use cases that run a dictation.
   Constructor: `DictateUseCase(settings, probe, localEngine, serverEngine, serverFormatter,
   wavEncoder, clock, ids, localFormatter, remainingPhoneMs)`, the primary, with no defaults. A nine-parameter secondary passes `{ null }` for callers with no cap: `DictateUseCaseFormattingTest` forbids any default parameter, so the second constructor is what keeps the nine-parameter callers compiling. `remainingPhoneMs` (`() -> Long?`) is the cap on the phone attempt after a server failure in AUTO: null is no cap, zero or less refuses the phone attempt and returns the server's failure; it is read only on that branch. `serverFormatter` was `formatter`; `localFormatter`
   is new and required, with no default, so a caller has to decide what runs on the phone.
+  `onFailedAudio` is an optional hook, unset by default: when a take's transcription fails it is called with the audio of that take (the same array, no copy) so a caller can keep it for one retry; a hook that throws never changes the failure answer. Pinned by `DictateUseCaseFailedAudioTest`.
   A move the state machine
   refuses is a wiring bug and throws; anything an adapter throws after that comes back
   as a `DictationResult.Failure` (`SttError.OTHER`, the detail is the one fixed sentence

@@ -118,9 +118,7 @@ class BreakerCompositionRoot(
 ) {
 
     /**
-     * The session-live flag the app owns and Home reads through a reader. Built here from the seed when not given.
-     * The seed read is lazy: construction builds nothing; the first read of this value seeds the state from the
-     * stored session (a fresh install answers false).
+     * The session-live flag the app owns and Home reads through a reader: built here from the seed when not given; the seed read is lazy, so construction builds nothing and the first read seeds it from the stored session (a fresh install answers false).
      */
     val sessionLive: SessionLiveState by lazy { sessionLiveState ?: SessionLiveState(sessionLiveFrom(addressedSession)) }
 
@@ -191,8 +189,7 @@ class BreakerCompositionRoot(
     internal val serverAddressStatus: () -> dev.breaker.dictation.ui.screen.settings.ServerAddressStatus get() = effectiveAddress.serverAddressStatus
 
     /**
-     * Re-probes the configured server now, replacing a cached answer, on the root's own background
-     * (the one sign-in uses): the probe dials, so it never runs on the caller's thread in the app.
+     * Re-probes the configured server now, replacing a cached answer, on the root's own background (the one sign-in uses): the probe dials, so it never runs on the caller's thread.
      */
     fun refreshProbeInBackground() {
         background.submit { probe.refresh() }
@@ -236,9 +233,8 @@ class BreakerCompositionRoot(
     val addressedSession: () -> AddressedSession? = { serverAuth.currentAddressedSession() }
 
     /**
-     * The engine's address and key of one request, read together from the one addressed session. The
-     * provider is called once for each request and nothing is kept. It is a lambda: nothing is built at
-     * construction.
+     * The engine's address and key of one request, read together from the one addressed session. The provider is
+     * called once for each request and nothing is kept; it is a lambda, so nothing is built at construction.
      */
     private val serverTarget: () -> ServerTarget = { serverTargetOf(addressedSession, serverUrl, { settingsStore.load().serverWaitSeconds }) }
 
@@ -253,6 +249,8 @@ class BreakerCompositionRoot(
 
     /** Takes a device failure, with the fallback that the take end runs. Set by the tile host. */
     var onDeviceFailure: ((() -> Unit) -> Unit)? = null
+    /** True in Auto mode with no phone model to take over (issue #718). Set by the tile host. */ var noPhoneModelHint: (() -> Boolean)? = null
+    /** True in Auto or Server mode with no phone model: a failed take is then kept in memory for one retry. Set by the tile host. */ var keepNoModelTakeHint: (() -> Boolean)? = null
     /** The spoken-send slot, bound to the phrase handler by the tile host. */ val phraseSlot: PhraseSlot = PhraseSlot()
 
     val serverWait = ServerWaitHolder { SystemClockAdapter.nowEpochMillis() }
@@ -278,6 +276,8 @@ class BreakerCompositionRoot(
             onDeviceFailure = { fallback -> onDeviceFailure?.invoke(fallback) ?: fallback() },
             phrase = phraseSlot,
             serverWait = serverWait,
+            noPhoneModel = { noPhoneModelHint?.invoke() == true },
+            keepNoModelTake = { keepNoModelTakeHint?.invoke() == true },
         )
     }
 }

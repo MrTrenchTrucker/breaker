@@ -24,7 +24,7 @@ fun appTextCommitter(context: Context): TextCommitter = CommitServices.create(co
 
 /**
  * Whether the phone's active network is metered now (mobile data, or a network the user marked metered), read
- * each time it is asked (issue #718). No reading, or no network, counts as metered. Needs ACCESS_NETWORK_STATE.
+ * each time it is asked (ADR-054 D). No reading, or no network, counts as metered. Needs ACCESS_NETWORK_STATE.
  */
 fun appMeteredNow(context: Context): () -> Boolean = {
     context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered ?: true

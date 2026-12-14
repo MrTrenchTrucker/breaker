@@ -81,11 +81,20 @@ interface TakePort {
 
     /** Moves a taken take from SENDING to IDLE without stopping the audio again. */
     fun resetAfterTaken()
+
+    /** Whether the audio of the last failed take is kept for a retry. A port that does not override this keeps nothing. */
+    fun keptState(): KeptState = KeptState.NONE
+
+    /** Sends the kept audio again, the way [finish] sends a take. A port that does not override this cannot retry. */
+    fun retryKept(): FinishResult = FinishResult.Failed(RunnerSentences.NOT_LISTENING)
 }
 
 /** Whether the speech model the settings select is installed and unpacked. */
 interface ModelReady {
     fun isReady(): Boolean
+
+    /** The sentence a refused begin shows, or null when a take may begin. The default is the model sentence. */
+    fun refusal(): String? = if (isReady()) null else ModelSentences.NO_MODEL
 }
 
 /** The notifications that tell the user what the tile cannot. */

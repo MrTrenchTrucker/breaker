@@ -106,4 +106,8 @@ internal class OwnedTakePort(
         owner.settled()
         inner.resetAfterTaken()
     }
+
+    override fun keptState(): KeptState = inner.keptState()
+
+    override fun retryKept(): FinishResult = inner.retryKept()
 }
