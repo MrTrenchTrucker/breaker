@@ -181,4 +181,25 @@ class TcpConnectivityProbeCachedAnswerTest : ProbePoolIsolation() {
             connector.hosts,
         )
     }
+
+    @Test
+    fun `invalidate clears the cached answer so the next isServerReachable dials again`() {
+        val connector = RecordingConnector(
+            script = listOf(ProbeOutcome.CONNECTED, ProbeOutcome.REFUSED),
+        )
+        val probe = probe(connector)
+
+        // Seed a reachable answer via refresh
+        assertTrue(cardFailure("refresh caches entry 1 as reachable"), probe.refresh())
+        assertTrue(cardFailure("cachedAnswer returns the measured value"), probe.cachedAnswer(entry1) == true)
+        val dialsAfterRefresh = connector.callCount
+
+        // Invalidate drops the cache
+        probe.invalidate()
+        assertNull(cardFailure("invalidate makes cachedAnswer null"), probe.cachedAnswer(entry1))
+
+        // Next isServerReachable dials again
+        assertFalse(cardFailure("isServerReachable after invalidate dials and gets REFUSED"), probe.isServerReachable())
+        assertEquals(cardFailure("the dial after invalidate counts as a new dial"), dialsAfterRefresh + 1, connector.callCount)
+    }
 }

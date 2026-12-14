@@ -131,6 +131,14 @@ class TcpConnectivityProbe internal constructor(
     }
 
     /**
+     * Drops the cached answer so the next [isServerReachable] dials again.
+     * The domain calls this after a server attempt failed.
+     */
+    override fun invalidate() {
+        cache = null
+    }
+
+    /**
      * Answers whether one stored entry [address] is reachable, on the same terms as
      * [isServerReachable]: a measured answer inside [CACHE_TTL_MS] is served without a dial,
      * a cold one dials under [CONNECT_TIMEOUT_MS] and is cached.
