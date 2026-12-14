@@ -1633,6 +1633,7 @@ dev.breaker.server.syncapi.servicecheck.ServiceCheckCancellationTest
 dev.breaker.server.syncapi.servicecheck.ServiceCheckClosedDatabaseTest
 dev.breaker.server.syncapi.servicecheck.ServiceCheckRoutesTest
 dev.breaker.server.syncapi.servicecheck.ServiceCheckSourceScanTest
+dev.breaker.server.syncapi.servicecheck.ServiceKeyFileLinkTest
 dev.breaker.server.syncapi.servicecheck.ServiceKeyFileRaceTest
 dev.breaker.server.syncapi.servicecheck.ServiceKeyFileTest
 dev.breaker.server.syncapi.servicecheck.ServiceKeyTest
