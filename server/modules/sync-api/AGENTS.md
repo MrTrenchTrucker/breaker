@@ -373,8 +373,8 @@ A route or job marked Planned, not built below is not installed on main yet.
   timeout, any other status or any exception is `"up": false`, never a 500. The answer is cached for about 10 seconds,
   failures too, and callers who arrive together share one probe, so a user cannot make sync-api hammer whisper-server.
   Clock and probe are injected ports (`StatusProbe`), so the tests need no socket and no sleep; one wiring test reaches
-  the route through `syncApiModule` and one runs the real probe against a closed local port. NOT built: the rate limit
-  on this route (ADR-041 step c is not on main; the route takes it when that step lands); the deploy setting is
+  the route through `syncApiModule` and one runs the real probe against a closed local port. No rate limit on this route,
+  on purpose: the cache and the shared probe above bound it, and ADR-041 covers the open routes only. The deploy setting is
   built (the compose service address of whisper-server and the internal network are set by the deploy compose file).
 - `GET/PUT /v1/admin/transcription-service` — **admin-only**: read/update the
   configured transcription endpoint (name, base URL, optional API key, enabled) (F26).
