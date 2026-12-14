@@ -210,6 +210,25 @@ internal class SqliteSyncQueueDatabase(context: Context) : SyncQueueDatabase {
             }
         }
 
+    override fun markResave(clientId: String): Boolean =
+        helper.writableDatabase.compileStatement(SyncQueueSql.MARK_PENDING_RESAVE).use { statement ->
+            statement.bindString(1, clientId)
+            // executeInsert returns -1 when OR IGNORE skipped the row.
+            statement.executeInsert() != -1L
+        }
+
+    override fun takeResave(clientId: String): Boolean =
+        helper.writableDatabase.compileStatement(SyncQueueSql.TAKE_PENDING_RESAVE).use { statement ->
+            statement.bindString(1, clientId)
+            statement.executeUpdateDelete() > 0
+        }
+
+    override fun clearResave(clientId: String): Boolean =
+        helper.writableDatabase.compileStatement(SyncQueueSql.CLEAR_PENDING_RESAVE).use { statement ->
+            statement.bindString(1, clientId)
+            statement.executeUpdateDelete() > 0
+        }
+
     override fun <T> transaction(block: () -> T): T {
         val database = helper.writableDatabase
         database.beginTransaction()

@@ -53,6 +53,18 @@ class DatabaseAgreementTest {
             answers.add(if (db.tailSeq() > 0L) "tail>0" else "tail=0")
         }
 
+        fun markResave(id: String) {
+            answers.add("markResave $id=${db.markResave(id)}")
+        }
+
+        fun takeResave(id: String) {
+            answers.add("takeResave $id=${db.takeResave(id)}")
+        }
+
+        fun clearResave(id: String) {
+            answers.add("clearResave $id=${db.clearResave(id)}")
+        }
+
         count()
         head()
         insert("a", "a first", 500L)
@@ -97,6 +109,20 @@ class DatabaseAgreementTest {
         tail()
         remove("z")
         tail()
+        markResave("r1")
+        markResave("r1")
+        takeResave("r1")
+        takeResave("r1")
+        clearResave("r2")
+        markResave("r2")
+        clearResave("r2")
+        // Sign-out clears the queue and both marker tables; both twins must answer alike.
+        db.markResave("r3")
+        db.markPendingSave("r3", 9L)
+        db.clearAll()
+        answers.add("clearAll count=${db.count()}")
+        answers.add("clearAll pendingSave=${db.pendingSaveIds(1000, null).size}")
+        answers.add("clearAll resave=${db.takeResave("r3")}")
         return answers
     }
 
@@ -134,6 +160,16 @@ class DatabaseAgreementTest {
         "tail>0",
         "remove z=true",
         "tail=0",
+        "markResave r1=true",
+        "markResave r1=false",
+        "takeResave r1=true",
+        "takeResave r1=false",
+        "clearResave r2=false",
+        "markResave r2=true",
+        "clearResave r2=true",
+        "clearAll count=0",
+        "clearAll pendingSave=0",
+        "clearAll resave=false",
     )
 
     /** A failure here means the double and the SQLite twin disagree, or one of them answers wrongly at some step. */
@@ -147,8 +183,8 @@ class DatabaseAgreementTest {
             sqlite.close()
         }
 
-        assertEquals("android_sync: the in-memory double must answer 33 steps", 33, memoryAnswers.size)
-        assertEquals("android_sync: the SQLite twin must answer 33 steps", 33, sqliteAnswers.size)
+        assertEquals("android_sync: the in-memory double must answer 43 steps", 43, memoryAnswers.size)
+        assertEquals("android_sync: the SQLite twin must answer 43 steps", 43, sqliteAnswers.size)
         for (step in expected.indices) {
             assertEquals(
                 "android_sync: the in-memory double answered wrongly at step ${step + 1}",

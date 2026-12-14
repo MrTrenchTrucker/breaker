@@ -61,11 +61,71 @@ class SyncQueueMigratorRecordingExecTest {
     }
 
     @Test
+    fun `5 to 6 executes exactly MIGRATE_V5_TO_V6`() {
+        assertEquals(
+            "android_sync: the 5->6 branch must run MIGRATE_V5_TO_V6 (the pending_resave CREATE)",
+            listOf(SyncQueueSql.MIGRATE_V5_TO_V6),
+            recorded(5, 6),
+        )
+    }
+
+    @Test
+    fun `4 to 6 executes V4_TO_V5 then V5_TO_V6 in order`() {
+        assertEquals(
+            "android_sync: the 4->6 branch must run V4_TO_V5 then V5_TO_V6 in order",
+            listOf(SyncQueueSql.MIGRATE_V4_TO_V5, SyncQueueSql.MIGRATE_V5_TO_V6),
+            recorded(4, 6),
+        )
+    }
+
+    @Test
+    fun `3 to 6 executes V3_TO_V4 then V4_TO_V5 then V5_TO_V6 in order`() {
+        assertEquals(
+            "android_sync: the 3->6 branch must run V3_TO_V4, V4_TO_V5, V5_TO_V6 in order",
+            listOf(
+                SyncQueueSql.MIGRATE_V3_TO_V4,
+                SyncQueueSql.MIGRATE_V4_TO_V5,
+                SyncQueueSql.MIGRATE_V5_TO_V6,
+            ),
+            recorded(3, 6),
+        )
+    }
+
+    @Test
+    fun `2 to 6 executes V2_TO_V3 then V3_TO_V4 then V4_TO_V5 then V5_TO_V6 in order`() {
+        assertEquals(
+            "android_sync: the 2->6 branch must run V2_TO_V3, V3_TO_V4, V4_TO_V5, V5_TO_V6 in order",
+            listOf(
+                SyncQueueSql.MIGRATE_V2_TO_V3,
+                SyncQueueSql.MIGRATE_V3_TO_V4,
+                SyncQueueSql.MIGRATE_V4_TO_V5,
+                SyncQueueSql.MIGRATE_V5_TO_V6,
+            ),
+            recorded(2, 6),
+        )
+    }
+
+    @Test
+    fun `1 to 6 executes V1_TO_V2 then V2_TO_V3 then V3_TO_V4 then V4_TO_V5 then V5_TO_V6 in order`() {
+        assertEquals(
+            "android_sync: the 1->6 branch must run V1_TO_V2, V2_TO_V3, V3_TO_V4, V4_TO_V5, V5_TO_V6 in order",
+            listOf(
+                SyncQueueSql.MIGRATE_V1_TO_V2,
+                SyncQueueSql.MIGRATE_V2_TO_V3,
+                SyncQueueSql.MIGRATE_V3_TO_V4,
+                SyncQueueSql.MIGRATE_V4_TO_V5,
+                SyncQueueSql.MIGRATE_V5_TO_V6,
+            ),
+            recorded(1, 6),
+        )
+    }
+
+    @Test
     fun `an unknown upgrade path executes nothing`() {
         assertEquals(
             "android_sync: no other upgrade path exists; the dispatch must run no statement",
             emptyList<String>(),
-            recorded(5, 6),
+            recorded(6, 7),
         )
     }
 }

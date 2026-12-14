@@ -90,6 +90,18 @@ internal interface SyncQueueDatabase : PullCursorPort, QueueProbe {
      * run token so the walk can compare tokens by equality. No text is read, nothing changed. */
     fun pendingSaveIds(limit: Int, after: String?): List<PendingSaveMarker>
 
+    /** Marks [clientId] as needing a resave (insert-if-absent). True when a mark was added. */
+    fun markResave(clientId: String): Boolean
+
+    /** Removes the resave mark for [clientId] and reports whether one was there. The drain consumes
+     * the mark here, at the first push attempt whatever its outcome; a retry never carries it. */
+    fun takeResave(clientId: String): Boolean
+
+    /** Removes the resave mark for [clientId], or none when there is none. True when a mark was
+     * removed. A queued delete clears the mark here: the delete wins and a stale mark must not
+     * survive it. */
+    fun clearResave(clientId: String): Boolean
+
     /** How many rows are queued and not parked, waiting to be sent. Parked rows are excluded. */
     fun count(): Int
 

@@ -73,13 +73,23 @@ class SqliteHistoryStore internal constructor(
      * whose reason is another kind of delete is left in place.
      */
     override fun save(transcription: Transcription) {
+        saveReportingResave(transcription)
+    }
+
+    /**
+     * Saves like [save] and reports whether this save cleared the user's own
+     * delete mark of the id: true when a USER tombstone was removed in the same
+     * transaction, false on a first save or when the tombstone is another reason.
+     */
+    override fun saveReportingResave(transcription: Transcription): Boolean {
         val row = TranscriptionRow.of(transcription)
-        database.transaction {
+        val cleared = database.transaction {
             database.save(row)
             // The clear is part of this same transaction: a failure in either
             // the row or the clear takes both back.
             database.deleteTombstoneByIdAndReason(row.id, Tombstone.Reason.USER)
         }
+        return cleared > 0
     }
 
     /**

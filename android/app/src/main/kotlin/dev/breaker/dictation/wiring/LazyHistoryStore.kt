@@ -19,6 +19,8 @@ class LazyHistoryStore(private val supplier: () -> HistoryStore) : HistoryStore 
 
     override fun save(transcription: Transcription) = store.save(transcription)
 
+    override fun saveReportingResave(transcription: Transcription): Boolean = store.saveReportingResave(transcription)
+
     override fun list(limit: Int): List<Transcription> = store.list(limit)
 
     override fun delete(id: String): Boolean = store.delete(id)

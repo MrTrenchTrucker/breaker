@@ -21,6 +21,15 @@ interface SyncService {
     /** Queue [transcription] for the next push. */
     fun enqueue(transcription: Transcription)
 
+    /** Queue [transcription] for the next push, marking it as a re-save: the phone deleted this
+     *  id itself and is saving it again, so the push must carry the resave flag and let the server
+     *  re-accept it. The mark rides the first push attempt only and is consumed there. The default
+     *  delegates to the single-argument call, so an implementer that does not override this carries
+     *  no resave flag. */
+    fun enqueue(transcription: Transcription, resaveAfterLocalDelete: Boolean) {
+        enqueue(transcription)
+    }
+
     /** Queue the deletion of the transcription [clientId] for the next push.
      *
      * Removes any queued row of that id (parked or not) first, then inserts the delete row at the

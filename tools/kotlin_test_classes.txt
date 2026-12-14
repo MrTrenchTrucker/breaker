@@ -844,6 +844,7 @@ dev.breaker.dictation.sync.PendingConversionSkipTest
 dev.breaker.dictation.sync.PendingConversionStopTest
 dev.breaker.dictation.sync.PendingConversionTest
 dev.breaker.dictation.sync.PendingCountParkedRowsTest
+dev.breaker.dictation.sync.PendingResaveMigrationTest
 dev.breaker.dictation.sync.PendingSaveAccessorsTest
 dev.breaker.dictation.sync.PendingSaveClearAfterEnqueueFailureTest
 dev.breaker.dictation.sync.PendingSaveClearAllTest
@@ -1410,6 +1411,7 @@ dev.breaker.dictation.wiring.SyncWorkerRetryAfterStepsTest
 dev.breaker.dictation.wiring.SyncWorkerRetryAfterTest
 dev.breaker.dictation.wiring.SyncWorkerTest
 dev.breaker.dictation.wiring.SyncingHistoryStoreMarkerTest
+dev.breaker.dictation.wiring.SyncingHistoryStoreResaveTest
 dev.breaker.dictation.wiring.SyncingHistoryStoreTest
 dev.breaker.dictation.wiring.TakeChainTest
 dev.breaker.dictation.wiring.TakeOwnerMarkTest

@@ -38,7 +38,7 @@ a full list. A failing pull never crashes the worker and never saves a cursor; t
 A local delete goes by the DELETE route, and a save after the phone's own delete carries `resave` on
 its first push.
 
-Code anchors on main: `sync/PullCycle.kt:14`, `sync/PullRun.kt:28`, `sync/PullLoop.kt:57`, `sync/PullApplier.kt:15` (a pulled delete reaches history's `applyRemoteDelete` at `:46`, before the `isQueued` check at `:49`), the cursor store and `isQueued` in `sync/SyncQueueDatabase.kt:108,112,115-121`, and the queued delete row at `sync/SqliteSyncQueueDatabase.kt:58`, which the drain sends with `uploader.delete` (`sync/QueuedSyncService.kt:185-189`).
+Code anchors on main: `sync/PullCycle.kt:14`, `sync/PullRun.kt:28`, `sync/PullLoop.kt:57`, `sync/PullApplier.kt:15` (a pulled delete reaches history's `applyRemoteDelete` at `:46`, before the `isQueued` check at `:49`), the cursor store and `isQueued` in `sync/SyncQueueDatabase.kt:108,112,115-121`, and the queued delete row at `sync/SqliteSyncQueueDatabase.kt:58`, which the drain sends with `uploader.delete` (`sync/QueuedSyncService.kt:166`).
 
 ## Not built yet
 

@@ -101,4 +101,17 @@ class NullPortDrainTest {
         assertEquals("android_sync: the uploader is asked to delete", listOf(clientId(1)), rig.uploader.deleted)
         assertEquals("android_sync: nothing was pushed as a save", 0, rig.uploader.received.size)
     }
+
+    /** A failure here means a stopped drain consumes the resave mark, so the re-save is never flagged. */
+    @Test
+    fun `a drain that sends nothing does not consume the resave mark`() {
+        val rig = ServiceRig(sealed = false)
+        rig.service.enqueue(aTranscription(clientId(1)), true)
+
+        val report = rig.push()
+
+        assertEquals("android_sync: nothing is pushed, one row is counted", SyncReport(0, 1, 0), report)
+        assertTrue("android_sync: the uploader is never called", rig.uploader.received.isEmpty())
+        assertTrue("android_sync: the resave mark survives a stopped drain", rig.database.takeResave(clientId(1)))
+    }
 }

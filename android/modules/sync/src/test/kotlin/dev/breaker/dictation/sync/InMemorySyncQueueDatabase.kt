@@ -69,6 +69,9 @@ internal class InMemorySyncQueueDatabase(private val log: CallLog = CallLog()) :
     /** The pending-save markers: client id -> run token. Insert-if-absent semantics. */
     private val pendingSaves = mutableMapOf<String, Long>()
 
+    /** The pending-resave marks: client ids needing a resave. Insert-if-absent semantics. */
+    private val pendingResaves = mutableSetOf<String>()
+
     /** Makes the next insert fail with [cause]; with [afterWriting] the row is stored first. */
     fun failNextInsert(cause: RuntimeException, afterWriting: Boolean = true) {
         plannedInsert = PlannedWrite(cause, afterWriting)
@@ -149,6 +152,8 @@ internal class InMemorySyncQueueDatabase(private val log: CallLog = CallLog()) :
         log.add("clearAll")
         entries.clear()
         parkedReasons.clear()
+        pendingSaves.clear()
+        pendingResaves.clear()
     }
 
     override fun remove(clientId: String): Boolean {
@@ -235,6 +240,12 @@ internal class InMemorySyncQueueDatabase(private val log: CallLog = CallLog()) :
             .sortedBy { it.key }
             .take(limit)
             .map { PendingSaveMarker(it.key, it.value) }
+
+    override fun markResave(clientId: String): Boolean = pendingResaves.add(clientId)
+
+    override fun takeResave(clientId: String): Boolean = pendingResaves.remove(clientId)
+
+    override fun clearResave(clientId: String): Boolean = pendingResaves.remove(clientId)
 
     /** True when a row with [clientId] is in the queue table. Parked rows count. */
     override fun isQueued(clientId: String): Boolean = entries.any { it.clientId == clientId }
