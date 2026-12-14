@@ -17,6 +17,7 @@ internal sealed class UserLimitResult {
  * Thread-safe: all state moves through a single AtomicReference compare-and-set loop
  * (monitor locks are banned by [SourceScanTest]). Applies to every live account (session
  * and agent alike). One counter per account id, counted by the upload route only (POST /v1/audio/transcriptions).
+ * A second instance of this class is used for the poll limiter (GET /v1/jobs/{job_id}), keyed by accountId.
  *
  * Fixed 60 000 ms window starting at the first counted request of the key. Within the
  * window up to [cap] requests are allowed; the next is refused. A refused request is not

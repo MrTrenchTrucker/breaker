@@ -3,6 +3,8 @@
 **Status:** accepted
 **Date:** 2026-09-29
 
+Amended by ADR-052: one worker is the default; an admin may allow more, never two jobs of one account at once.
+
 ## Context
 CPU Whisper is single-request-per-core; concurrent requests would thrash it.
 Multiple users (and agent tokens) share the server.

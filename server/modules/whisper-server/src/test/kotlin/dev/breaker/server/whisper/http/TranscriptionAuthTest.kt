@@ -196,7 +196,7 @@ internal class TranscriptionAuthTest {
             assertEquals(202, enqueued.status.value)
             val polled = client.get("/v1/jobs/1") { header("Authorization", "Bearer token-a") }
             assertEquals(200, polled.status.value)
-            assertEquals("""{"status":"queued","result":null}""", polled.bodyAsText())
+            assertEquals("""{"status":"queued","result":null,"queue_position":1}""", polled.bodyAsText())
         }
         assertEquals("the enqueue calls use, the poll calls peek", listOf("use", "peek"), check.ops)
     }

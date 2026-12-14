@@ -234,11 +234,13 @@ paths:
                 error: "unavailable"
         "429":
           description: >-
-            Too many requests. Only agent tokens are limited, and only when the admin sets
-            BREAKER_WHISPER_AGENT_RATE_LIMIT_PER_MIN: more requests than that number from one
-            token inside a fixed 60 second window. Both routes share one counter per token. A
-            token that fails the check is 401 first and is never counted. Retry-After says how
-            long to wait.
+            Too many requests. Agent tokens are limited by
+            BREAKER_WHISPER_AGENT_RATE_LIMIT_PER_MIN (both routes share one counter
+            per token). Session tokens are limited on the poll route by
+            BREAKER_WHISPER_POLL_RATE_LIMIT_PER_MIN (default 120): more requests
+            than that number from one account inside a fixed 60 second window.
+            A token that fails the check is 401 first and is never counted.
+            Retry-After says how long to wait.
           headers:
             Retry-After:
               description: Whole seconds left in the window, rounded up, minimum 1
@@ -3859,6 +3861,16 @@ components:
             This is the contract's failure-reason field: whisper-server
             surfaces failures as failed with a clear error, and the
             stt-server client reads it into SttResult.failure.
+        queue_position:
+          type: integer
+          minimum: 1
+          description: >-
+            The job's place in the queue while status is "queued" and the room is
+            one (default, BREAKER_WHISPER_WORKERS unset or 1): 1 is next,
+            counted over the queued jobs of every account created before it.
+            Capped at 1000 jobs ahead — more than that and the position is
+            omitted. Present only while the job is queued and the room is one
+            (ADR-052).
     TranscriptionResult:
       type: object
       required:
