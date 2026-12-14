@@ -4,6 +4,7 @@ import dev.breaker.dictation.core.model.AccountKeys
 import dev.breaker.dictation.core.model.BoxPrivateKey
 import dev.breaker.dictation.core.model.DataEncryptionKey
 import dev.breaker.dictation.core.model.StoredAccountKeys
+import dev.breaker.dictation.core.model.withWiped
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -92,12 +93,9 @@ internal fun parsePlainRecord(plain: ByteArray): StoredAccountKeys? {
         val held: StoredAccountKeys = if (previousBytes == null) {
             StoredAccountKeys(built, version)
         } else {
-            StoredAccountKeys(
-                built,
-                version,
-                DataEncryptionKey(previousBytes),
-                previousVersion,
-            )
+            DataEncryptionKey(previousBytes).withWiped { previousKey ->
+                StoredAccountKeys(built, version, previousKey, previousVersion)
+            }
         }
         return held
     } finally {

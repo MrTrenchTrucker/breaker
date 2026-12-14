@@ -40,10 +40,10 @@ class StoredAccountKeys(
             "A previous key version cannot be negative"
         }
         this.keys = AccountKeys(
-            DataEncryptionKey(keys.dek.bytes.copyOf()),
-            BoxPrivateKey(keys.boxPrivateKey.copyBytes()),
+            DataEncryptionKey(keys.dek.bytes),
+            keys.boxPrivateKey.copyBytes().withWiped { BoxPrivateKey(it) },
         )
-        this.previousDek = previousDek?.let { DataEncryptionKey(it.bytes.copyOf()) }
+        this.previousDek = previousDek?.let { DataEncryptionKey(it.bytes) }
     }
 
     /** True when a previous data key is held. */

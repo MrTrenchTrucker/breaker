@@ -35,13 +35,16 @@ class CipherText(val ciphertext: ByteArray, val nonce: ByteArray, val tag: ByteA
         "CipherText(${ciphertext.size} bytes, nonce=${nonce.size}, tag=${tag.size})"
 }
 
-/** Data-encryption key. Held in memory only. wipe() zeroes bytes. */
-class DataEncryptionKey(val bytes: ByteArray) {
+/** Data-encryption key. Held in memory only. The key owns its copy and never keeps the caller's array. */
+class DataEncryptionKey(bytes: ByteArray) {
     init {
         require(bytes.isNotEmpty()) { "A data-encryption key cannot be empty" }
     }
 
-    /** wipe() zeros key bytes. Called by AccountKeys.wipe(); nothing calls it on session end. */
+    /** The key's bytes. This is a copy; the caller's array is never retained. */
+    val bytes: ByteArray = bytes.copyOf()
+
+    /** wipe() zeros the key's own copy. Called by AccountKeys.wipe(); nothing calls it on session end. */
     fun wipe() = bytes.fill(0)
 
     /** Never prints the key. */
@@ -57,6 +60,34 @@ class WrappedDek(val bytes: ByteArray, val salt: ByteArray) {
 
     /** Never prints the key. */
     override fun toString(): String = "WrappedDek(${bytes.size} bytes, salt=${salt.size})"
+}
+
+/**
+ * Run [block] with [array], then zero [array] in a finally block.
+ * The array is zeroed on every path, including when [block] throws.
+ * Use for temporary key material that must not stay resident.
+ * @return the result of [block].
+ */
+public inline fun <R> ByteArray.withWiped(block: (ByteArray) -> R): R {
+    try {
+        return block(this)
+    } finally {
+        this.fill(0)
+    }
+}
+
+/**
+ * Run [block] with [key], then call [key.wipe()] in a finally block.
+ * The key's bytes are zeroed on every path, including when [block] throws.
+ * Use for a temporary [DataEncryptionKey] that must not stay resident.
+ * @return the result of [block].
+ */
+public inline fun <R> DataEncryptionKey.withWiped(block: (DataEncryptionKey) -> R): R {
+    try {
+        return block(this)
+    } finally {
+        this.wipe()
+    }
 }
 
 /**

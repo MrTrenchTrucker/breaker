@@ -5,6 +5,7 @@ import dev.breaker.dictation.core.model.BoxPrivateKey
 import dev.breaker.dictation.core.model.DataEncryptionKey
 import dev.breaker.dictation.core.model.PreviousKeySlot
 import dev.breaker.dictation.core.model.StoredAccountKeys
+import dev.breaker.dictation.core.model.withWiped
 import dev.breaker.dictation.core.port.CredentialVault
 import java.io.File
 import java.io.FileOutputStream
@@ -102,7 +103,9 @@ internal class CredentialFileVault(
             written = if (slot.version == ABSENT_VERSION) {
                 StoredAccountKeys(keys, keyVersion)
             } else {
-                StoredAccountKeys(keys, keyVersion, DataEncryptionKey(slot.bytes), slot.version)
+                DataEncryptionKey(slot.bytes).withWiped { slotKey ->
+                    StoredAccountKeys(keys, keyVersion, slotKey, slot.version)
+                }
             }
             plain[0] = FORMAT.toByte()
             for (i in 0 until VERSION_BYTES) {
