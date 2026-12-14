@@ -33,10 +33,19 @@ paths:
                   description: The audio file to transcribe (WAV, MP3, etc.)
                 model:
                   type: string
-                  description: The model to use for transcription (optional)
+                  description: >-
+                    Optional and ignored: the configured transcription service model serves
+                    every job.
                 language:
                   type: string
-                  description: The language of the audio (optional, e.g. "en")
+                  description: >-
+                    Optional language of the audio, a language tag such as "en", "yue" or
+                    "en-US": 2 or 3 ASCII letters, optionally followed by any number of
+                    subtags of 1 to 8 letters or digits. Surrounding space is trimmed; only
+                    the primary subtag, in lower case, is forwarded to the transcription
+                    service. Absent, blank or "auto" (any case) sends no language, so the
+                    service detects it. Any other value also means detect (no 400 for
+                    language).
             example:
               file: "examples/golden.wav"
               model: "whisper-large-v3"
@@ -52,7 +61,9 @@ paths:
                 job_id: "12345"
                 status: "queued"
         "400":
-          description: The upload's audio file part is missing, or the part is empty
+          description: >-
+            The upload's audio file part is missing, or the part is empty ("the file part is
+            required").
           content:
             application/json:
               schema:
