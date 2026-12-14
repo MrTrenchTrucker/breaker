@@ -157,6 +157,24 @@ internal class JobStore(
         return cleared
     }
 
+    // Deletes every finished row (done or failed) whose finish time is at least the result window
+    // old, judged with the same cutoff fetch uses. Queued and processing rows are never touched.
+    // AUTOINCREMENT keeps a deleted id from ever being handed out again; secure_delete zeroes the
+    // freed pages and the checkpoint empties the log, so a deleted result leaves no copy behind.
+    suspend fun purgeFinished(): Int {
+        val nowMs = clock.millis()
+        val deleted = db.transaction<Int> { connection ->
+            connection.prepareStatement(JobSql.DELETE_FINISHED).use { statement ->
+                statement.setString(1, JobStatus.DONE.dbValue)
+                statement.setString(2, JobStatus.FAILED.dbValue)
+                statement.setLong(3, JobPolicy.resultWindowCutoffMs(nowMs, resultTtlMs))
+                statement.executeUpdate()
+            }
+        }
+        if (deleted > 0) db.checkpointTruncate()
+        return deleted
+    }
+
     suspend fun get(jobId: Long): Job? = db.transaction<Job?> { connection -> readJob(connection, jobId) }
 
     private fun fetchInTransaction(

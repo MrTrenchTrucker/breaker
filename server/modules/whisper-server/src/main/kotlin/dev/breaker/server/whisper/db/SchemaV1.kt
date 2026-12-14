@@ -11,8 +11,8 @@ internal object SchemaV1 {
     // The CHECK on audio makes "audio exists only while the job is queued or
     // processing" a property of the schema (ADR-010): a finished job cannot keep
     // audio even through a bug. The result is cleared by a later fetch or purge
-    // but never exists before the job is done. Only soft states are used: nothing
-    // is deleted from this table in this version.
+    // but never exists before the job is done. A finished row is deleted
+    // whole once its result window has passed (JobStore.purgeFinished).
     private val createJobs: String = """
         CREATE TABLE jobs (
           id                INTEGER PRIMARY KEY AUTOINCREMENT,

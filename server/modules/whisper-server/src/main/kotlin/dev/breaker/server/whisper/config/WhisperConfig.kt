@@ -11,7 +11,11 @@ package dev.breaker.server.whisper.config
  * - BREAKER_WHISPER_RESULT_TTL_S: optional, default 600 (seconds), accepted range 1..86400; a
  *   present but blank/negative/unparseable value refuses
  * - BREAKER_WHISPER_SYNC_API_URL: required, must be non-blank, http/https + host
- * - BREAKER_WHISPER_SYNC_API_SERVICE_KEY: required, must be non-blank
+ * - BREAKER_WHISPER_SYNC_API_SERVICE_KEY: the service key itself; exactly one of it and
+ *   BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE must be set, and a present value must be non-blank
+ * - BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE: the path of the key file sync-api makes; read once
+ *   here with sync-api's own rules (ServiceKeyFileReader): owner-only, at most 44 bytes, exactly 43
+ *   URL-safe characters with one trailing newline allowed
  * - BREAKER_WHISPER_AGENT_RATE_LIMIT_PER_MIN: optional, off when absent; a present value must
  *   parse to a whole number in 1..10000 (requests per minute per agent token); blank, zero,
  *   negative, non-number or above 10000 refuses at start naming the variable
@@ -54,6 +58,13 @@ data class WhisperConfig(
     val syncApiServiceKey: String = "",
     val wordTimestamps: Boolean = false,
 ) {
+    // The generated data-class toString would print the service key: it never appears in text.
+    override fun toString(): String =
+        "WhisperConfig(bindAddress=$bindAddress, port=$port, databasePath=$databasePath, " +
+            "forwarderBaseUrl=$forwarderBaseUrl, resultTtlSeconds=$resultTtlSeconds, " +
+            "agentRateLimitPerMin=$agentRateLimitPerMin, userRateLimitPerMin=$userRateLimitPerMin, " +
+            "syncApiBaseUrl=$syncApiBaseUrl, syncApiServiceKey=<redacted>, wordTimestamps=$wordTimestamps)"
+
     companion object {
         const val ENV_HOST = "BREAKER_WHISPER_HOST"
         const val ENV_PORT = "BREAKER_WHISPER_PORT"
@@ -62,6 +73,7 @@ data class WhisperConfig(
         const val ENV_RESULT_TTL = "BREAKER_WHISPER_RESULT_TTL_S"
         const val ENV_SYNC_API_URL = "BREAKER_WHISPER_SYNC_API_URL"
         const val ENV_SYNC_API_SERVICE_KEY = "BREAKER_WHISPER_SYNC_API_SERVICE_KEY"
+        const val ENV_SYNC_API_SERVICE_KEY_FILE = "BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE"
         const val ENV_AGENT_RATE_LIMIT = "BREAKER_WHISPER_AGENT_RATE_LIMIT_PER_MIN"
         const val ENV_USER_RATE_LIMIT = "BREAKER_WHISPER_USER_RATE_LIMIT_PER_MIN"
         const val ENV_WORD_TIMESTAMPS = "BREAKER_WHISPER_WORD_TIMESTAMPS"
@@ -76,6 +88,29 @@ data class WhisperConfig(
 
         private const val MIN_PORT = 1
         private const val MAX_PORT = 65535
+
+        /**
+         * The service key from exactly one of [ENV_SYNC_API_SERVICE_KEY] (the key) and
+         * [ENV_SYNC_API_SERVICE_KEY_FILE] (the key file sync-api makes). Neither or both refuses,
+         * naming both; no refusal ever carries the key.
+         */
+        private fun readServiceKey(env: Map<String, String>): String {
+            val key = env[ENV_SYNC_API_SERVICE_KEY]
+            val file = env[ENV_SYNC_API_SERVICE_KEY_FILE]
+            if (key != null && file != null) {
+                throw IllegalStateException(
+                    "$ENV_SYNC_API_SERVICE_KEY and $ENV_SYNC_API_SERVICE_KEY_FILE are both set; set only one",
+                )
+            }
+            if (file != null) {
+                if (file.isBlank()) throw IllegalStateException("$ENV_SYNC_API_SERVICE_KEY_FILE is set but blank")
+                return ServiceKeyFileReader.read(ENV_SYNC_API_SERVICE_KEY_FILE, java.nio.file.Paths.get(file))
+            }
+            return key?.takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException(
+                    "$ENV_SYNC_API_SERVICE_KEY is not set (set it or $ENV_SYNC_API_SERVICE_KEY_FILE)",
+                )
+        }
 
         /**
          * Reads the configuration from the environment.
@@ -196,9 +231,7 @@ data class WhisperConfig(
                 throw IllegalStateException("$ENV_SYNC_API_URL must have an http or https scheme and a host, got scheme: ${syncApiUri.scheme}")
             }
 
-            val syncApiServiceKey = env[ENV_SYNC_API_SERVICE_KEY]
-                ?.takeIf { it.isNotBlank() }
-                ?: throw IllegalStateException("$ENV_SYNC_API_SERVICE_KEY is not set")
+            val syncApiServiceKey = readServiceKey(env)
 
             return WhisperConfig(
                 bindAddress,
