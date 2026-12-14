@@ -41,6 +41,7 @@ class KeyboardTileInFlightTermsTest {
         r.take.sessionState = DictationState.RECORDING
         r.coordinator.onBegin()
         r.background.runAll()
+        r.main.drain()
         return r
     }
 
