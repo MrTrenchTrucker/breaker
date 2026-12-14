@@ -22,14 +22,15 @@ internal class ShakeTriggerGateTest {
     private val trigger: Regex = Regex("""\bgesture\s*\.\s*start\s*\{\s*(?:if\s*\(\s*wakeGate\s*\.\s*mayShake\s*\(\s*\)\s*\)\s*)?toCoordinator\s*\{\s*it\s*\.\s*onShake\s*\(\s*\)\s*\}\s*\}""")
     private val triggerStart: Regex = Regex("""\bgesture\s*\.\s*start\s*\{""")
     private val beginCall: Regex = Regex("""\bit\s*\.\s*onBegin\s*\(\s*\)""")
+    private val wakeCallback: Regex = Regex("""\bonWake\s*=\s*\{\s*toCoordinator\s*\{\s*it\s*\.\s*onShake\s*\(\s*\)\s*;\s*it\s*\.\s*onBegin\s*\(\s*\)\s*;""")
     private val tapCallback: Regex = Regex("""\bonBegin\s*=\s*\{\s*toCoordinator\s*\{\s*it\s*\.\s*onBegin\s*\(\s*\)\s*\}\s*\}""")
 
     private val rules: List<Rule> = listOf(
         Rule("THE_SHAKE_TRIGGER_ONLY_SHOWS") { code ->
             triggerStart.findAll(code).count() == 1 && trigger.findAll(code).count() == 1
         },
-        Rule("THE_TAP_IS_THE_ONLY_BEGIN") { code ->
-            beginCall.findAll(code).count() == 1 && tapCallback.findAll(code).count() == 1
+        Rule("THE_TAP_AND_THE_VOICE_WAKE_ARE_THE_ONLY_BEGINS") { code ->
+            beginCall.findAll(code).count() == 2 && tapCallback.findAll(code).count() == 1 && wakeCallback.findAll(code).count() == 1
         },
     )
 
@@ -37,9 +38,10 @@ internal class ShakeTriggerGateTest {
         Sample("THE_SHAKE_TRIGGER_ONLY_SHOWS", "gesture.start { if (wakeGate.mayShake()) toCoordinator { it.onShake() } }", "gesture.start { toCoordinator { it.onBegin() } }"),
         Sample("THE_SHAKE_TRIGGER_ONLY_SHOWS", "gesture.start { if (wakeGate.mayShake()) toCoordinator { it.onShake() } }", "gesture.start { toCoordinator { it.onShake(); it.onBegin() } }"),
         Sample("THE_SHAKE_TRIGGER_ONLY_SHOWS", "gesture.start { if (wakeGate.mayShake()) toCoordinator { it.onShake() } }", "gesture.start { if (wakeGate.mayShake()) toCoordinator { it.onShake() } }\n        gesture.start { toCoordinator { it.onBegin() } }"),
-        Sample("THE_TAP_IS_THE_ONLY_BEGIN", "onBegin = { toCoordinator { it.onBegin() } }", "onBegin = { toCoordinator { it.onShake() } }"),
-        Sample("THE_TAP_IS_THE_ONLY_BEGIN", "onBegin = { toCoordinator { it.onBegin() } }", "onBegin = { toCoordinator { it.onBegin() } }\n    private val extra = { toCoordinator { it.onBegin() } }"),
-        Sample("THE_TAP_IS_THE_ONLY_BEGIN", "gesture.start { if (wakeGate.mayShake()) toCoordinator { it.onShake() } }", "gesture.start { toCoordinator { it.onBegin() } }"),
+        Sample("THE_TAP_AND_THE_VOICE_WAKE_ARE_THE_ONLY_BEGINS", "onBegin = { toCoordinator { it.onBegin() } }", "onBegin = { toCoordinator { it.onShake() } }"),
+        Sample("THE_TAP_AND_THE_VOICE_WAKE_ARE_THE_ONLY_BEGINS", "onBegin = { toCoordinator { it.onBegin() } }", "onBegin = { toCoordinator { it.onBegin() } }\n    private val extra = { toCoordinator { it.onBegin() } }"),
+        Sample("THE_TAP_AND_THE_VOICE_WAKE_ARE_THE_ONLY_BEGINS", "gesture.start { if (wakeGate.mayShake()) toCoordinator { it.onShake() } }", "gesture.start { toCoordinator { it.onBegin() } }"),
+        Sample("THE_TAP_AND_THE_VOICE_WAKE_ARE_THE_ONLY_BEGINS", "onWake = { toCoordinator { it.onShake(); it.onBegin(); wake.nudge() } }", "onWake = { toCoordinator { it.onShake(); wake.nudge() } }"),
     )
 
     private val quiet: List<Quiet> = listOf(
@@ -106,7 +108,7 @@ internal class ShakeTriggerGateTest {
     @Test
     fun `a sample whose target text is missing fails by name`() {
         val thrown = assertThrows("app: a missing target must fail", IllegalStateException::class.java) {
-            edited(Sample("THE_TAP_IS_THE_ONLY_BEGIN", "no such text", "x"))
+            edited(Sample("THE_TAP_AND_THE_VOICE_WAKE_ARE_THE_ONLY_BEGINS", "no such text", "x"))
         }
         assertTrue("app: the failure must name the lost text, got ${thrown.message}", thrown.message!!.contains("no such text"))
     }

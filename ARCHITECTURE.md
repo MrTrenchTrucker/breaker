@@ -458,9 +458,11 @@ ends it.
   until the wake phrase starts a normal recording. The Voice control switch
   (Settings, off by default) turns the wake phrase and the send phrase on or off
   together: off, neither is heard and touch is the only way. Built: the send phrase
-  during a take. Not built yet: the wake phrase while idle, and the idle microphone
-  listening it needs. Android shows its microphone
-  indicator the whole time (ADR-022, amended 2026-10-09).
+  during a take, and the wake phrase while idle with the idle microphone listening
+  it needs (ADR-056, accepted; unit-tested on the JVM, not tried on a phone). The
+  row says listening may stop while the phone sleeps. A take started by the wake
+  phrase has no time limit and may be sent by voice, with no extra setting. Android
+  shows its microphone indicator the whole time (ADR-022, amended 2026-10-09).
 - **Microphone sharing (F37):** Breaker never competes for the microphone. When
   any other app or a phone call wants it, Breaker releases it at once, with no
   prompt and no retry while it is in use. Wake listening comes back only after

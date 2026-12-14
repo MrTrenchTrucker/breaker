@@ -37,7 +37,7 @@ class VoiceControlRowTest {
         assertEquals("app: the Voice control row has the wrong label", "Voice control", row.label)
         assertEquals(
             "app: the Voice control row has the wrong help line",
-            "Off: touch only. On: also the spoken wake and send phrases.",
+            "Off: touch only. On: also the spoken wake and send phrases. While it is on, the microphone listens for \"Breaker Breaker\", Android shows its microphone dot, and it uses more battery. Listening may stop while the phone sleeps. Nothing is kept until you say it.",
             row.help,
         )
     }
