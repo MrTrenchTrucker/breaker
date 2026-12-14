@@ -19,13 +19,23 @@ internal class TilePortCalls(
         }
 
 
-    fun isModelReady(): Boolean =
+    /** The sentence a refused begin shows, or null when a take may begin; a gate that throws refuses with the model sentence. */
+    fun refusal(): String? =
         try {
-            modelReady.isReady()
+            modelReady.refusal()
+        } catch (e: Exception) {
+            ModelSentences.NO_MODEL
+        }
+
+
+
+    /** True when the last failed take's audio is kept for a retry; a port that throws answers false. */
+    fun keptNow(): Boolean =
+        try {
+            take.keptState() == KeptState.KEPT
         } catch (e: Exception) {
             false
         }
-
 
     /** True when [block] was handed to the background; a background that refuses is not an exception here. */
     fun submit(block: () -> Unit): Boolean =

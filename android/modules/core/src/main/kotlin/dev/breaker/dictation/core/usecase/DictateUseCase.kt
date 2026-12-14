@@ -120,6 +120,21 @@ class DictateUseCase(
      */
     private val captured = Channel<FloatArray>(Channel.UNLIMITED)
 
+    /**
+     * Offered the audio of a take whose transcription failed, so a caller can keep it for a retry. It is
+     * called on the take's thread with the same array the attempt used (no copy); a hook that throws never
+     * costs the take. Unset, nothing is offered and nothing changes.
+     */
+    var onFailedAudio: ((FloatArray) -> Unit)? = null
+
+    private fun offerFailedAudio(audio: FloatArray) {
+        try {
+            onFailedAudio?.invoke(audio)
+        } catch (e: RuntimeException) {
+            // A hook that cannot keep the audio must never cost the take its failure answer.
+        }
+    }
+
     private val captureListener = AudioListener { samples ->
         // The capture thread hands a frame in and moves on; it never waits on the
         // drain and never loses a frame while the channel is open.
@@ -265,7 +280,10 @@ class DictateUseCase(
         }
 
         return when (result) {
-            is SttResult.Failure -> fail(transcribing, result.error, result.detail)
+            is SttResult.Failure -> {
+                offerFailedAudio(audio)
+                fail(transcribing, result.error, result.detail)
+            }
             is SttResult.Success -> {
                 val text = formatted(result.text, taken, config)
                 val transcription = Transcription(

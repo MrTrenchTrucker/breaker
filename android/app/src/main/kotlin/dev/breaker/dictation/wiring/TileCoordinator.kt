@@ -42,7 +42,6 @@ class TileCoordinator(
     private var beginPending: Boolean = false
     private val micTakeHold = MicTakeHold { sendPushed = true; yield.onTakeMicTaken() }
 
-
     private var pushed: TileState = TileState.IDLE
     private var generation: Int = 0
     /** The keyboard tile's session gate and anchor, driven by [onKeyboardReading]. Kept separate to stay within the line cap; it names no Android type. */
@@ -80,7 +79,7 @@ class TileCoordinator(
         if (armed) arm() else disarm()
     }
 
-    /** The microphone on an armed tile was tapped: start a take, if the speech model is there. */
+    /** The microphone on an armed tile was tapped: start a take, if the record gate allows one (ADR-054). */
     fun onBegin() {
         if (failureBarrier()) return
         if (!armed || (!tileShown && !tileShowGuard.isClosed) || beginPending || yield.yieldRunning() ||
@@ -88,11 +87,11 @@ class TileCoordinator(
         val wasSent: Boolean = pushed == TileState.SENT || pushed == TileState.SENT_LOCAL
         lastCommit = null; lastLocalFallback = false
         if (tileShowGuard.onBegin { shown -> tileShown = (shown == TileShow.SHOWN); if (shown == TileShow.SHOWN) push() } || !tileShown) return
-        if (!portCalls.isModelReady()) {
+        val refused: String? = portCalls.refusal()
+        if (refused != null) {
             if (wasSent) push()
-            guarded { modelNotice.showMissing() }
-            // The notification may be switched off for the app, so the tile says it too.
-            guarded { tile.showNotice(ModelSentences.NO_MODEL) }
+            if (refused == ModelSentences.NO_MODEL) guarded { modelNotice.showMissing() }
+            guarded { tile.showNotice(refused) }  // the notification may be off for the app, so the tile says it too
             return
         }
         beginPending = true; cancelledDuringBegin = false
@@ -130,14 +129,14 @@ class TileCoordinator(
         portCalls.interruptThenSubmit { guarded { take.cancel() } }
     }
     /** The user ended the take: finish, transcribe and send it. A repeat before the tile shows sending is ignored. */
-    fun onSend() {
+    fun onSend(retry: Boolean = false) {
         if (failureBarrier()) return
         if (!armed || sendPushed) return
         sendPushed = true
         push()
         val epoch: Int = generation
         val queued: Boolean = portCalls.submit {
-            val end: TakeEnd = finisher.finishTake()
+            val end: TakeEnd = finisher.finishTake(retry)
             main.post { if (epoch == generation) settle(end) }
         }
         if (!queued) fail(RunnerSentences.COULD_NOT_FINISH)
@@ -149,10 +148,11 @@ class TileCoordinator(
             onBegin()
             return
         }
+        if (lastFailed && armed && retryTapUsed(portCalls.keptNow(), { portCalls.refusal() }, { s -> guarded { tile.showNotice(s) } }) { lastFailed = false; guarded { tile.clearNotice() }; onSend(true) }) return
         lastFailed = false
         guarded { tile.clearNotice() }
         if (armed) push()
-        val route: String? = if (portCalls.isModelReady()) null else ROUTE_MODEL_VALUE
+        val route: String? = if (portCalls.refusal() == ModelSentences.NO_MODEL) ROUTE_MODEL_VALUE else null
         guarded { opener.openLauncher(route) }
     }
 

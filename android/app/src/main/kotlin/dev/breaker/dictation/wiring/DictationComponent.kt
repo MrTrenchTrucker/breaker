@@ -68,6 +68,10 @@ class DictationComponent(
      * production passes the real holder is pinned by `ServerWaitWiringGateTest`.
      */
     serverWait: ServerWaitHolder = ServerWaitHolder { 0L },
+    /** True in Auto mode with no phone model to take over; the runner adds it to a failed take's line. */
+    private val noPhoneModel: () -> Boolean = { false },
+    /** True when a take that fails with no phone model (Auto or Server mode) is kept in memory for one retry. */
+    private val keepNoModelTake: () -> Boolean = { false },
 ) : AutoCloseable {
 
     private val runnerHolder = AtomicReference<DictationRunner?>(null)
@@ -93,6 +97,8 @@ class DictationComponent(
             localFormatter = localFormatter,
             remainingPhoneMs = serverWait::remainingMs,
         )
+        val kept = KeptTake({ clock.nowEpochMillis() }, { settings.load().mode })
+        dictate.onFailedAudio = { audio -> if (keepNoModelTake()) kept.keep(audio) }
         val built = DictationRunner(
             dictate,
             SendUseCase(committer, history),
@@ -138,6 +144,8 @@ class DictationComponent(
                 override fun clear() { TakeStartAnchor.clear() }
             },
         )
+        built.kept = kept
+        built.noPhoneModel.set(noPhoneModel)
         runnerHolder.set(built)
         runner = built
         controller.setEndedListener { runnerHolder.get()?.onServiceEnded(); phrase.onTakeEnded() }

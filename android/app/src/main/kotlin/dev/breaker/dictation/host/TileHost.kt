@@ -24,6 +24,7 @@ import dev.breaker.dictation.wiring.NoticeClearingTilePort
 import dev.breaker.dictation.wiring.Opener
 import dev.breaker.dictation.wiring.OwnedTakePort
 import dev.breaker.dictation.wiring.StoreModelReady
+import dev.breaker.dictation.wiring.RecordReady
 import dev.breaker.dictation.wiring.appMeteredNow
 import dev.breaker.dictation.wiring.TakeOwner
 import dev.breaker.dictation.wiring.TakeOwnerKind
@@ -120,13 +121,23 @@ internal class TileHost(
     /** The one microphone release watcher for the app, built on first use from the application context. */
     private val releaseWatcher: MicReleaseWatcher by lazy { appReleaseWatcher(context) }
 
+    /** The record gate of the tile and the Home mic (ADR-054): one instance, read on every tap; it never dials. */
+    internal val recordReady: RecordReady = RecordReady(
+        StoreModelReady(root.modelStore, selectedId),
+        mode = { root.settingsStore.load().mode },
+        serverAddressSet = { root.serverUrl().isNotBlank() },
+        serverAnsweredUp = { root.probe.cachedAnswer(root.serverUrl()) == true },
+        signedIn = { root.sessionLive.liveNow() },
+        onRefused = { root.refreshProbeInBackground() },
+    )
+
     private val coordinator: TileCoordinator by lazy {
         val c = TileCoordinator(
             noticePort,
             main,
             takeWorker,
             tileSpokenTake(OwnedTakePort(TakePortAdapter(root.dictation.runner), takeOwner, TakeOwnerKind.TILE), phrase) { toCoordinator { it.onSend() } },
-            StoreModelReady(root.modelStore, selectedId),
+            recordReady,
             notifications,
             this,
             appTakenClipboard(context),
@@ -148,6 +159,8 @@ internal class TileHost(
         root.onMicTaken = { val m = takeOwner.mark(); toCoordinator { takeOwner.settledIf(m); it.onTakeMicTaken() } }
         root.onDeviceFailure = { fallback -> val m = takeOwner.mark(); toCoordinator { takeOwner.settledIf(m); if (!it.onTakeFailed()) fallback() } }
         root.levelSink = compositeLevelSink
+        root.noPhoneModelHint = { recordReady.noPhoneModelInAuto() }
+        root.keepNoModelTakeHint = { recordReady.noPhoneModelOutsideLocal() }
         // Voice control: the spoken send reads the switch at each take, through the slot the phrase handler is bound to.
         root.phraseSlot.setVoiceControl { root.settingsStore.load().wakeListening }
         compositeLevelSink.add(LevelFeed(noticePort, main) { root.dictation.runner.sessionState == DictationState.RECORDING })

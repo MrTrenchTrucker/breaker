@@ -69,7 +69,7 @@ internal fun buildHomeEntry(
             onSignOut = signOutAction(
                 authService = app.compositionRoot.authService,
                 sessionLive = app.compositionRoot.sessionLive,
-                clearAll = { app.clearQueueAndTombstones() },
+                clearAll = { app.compositionRoot.dictation.runner.clearKept(); app.clearQueueAndTombstones() },
                 refresh = { (homeView() as? dev.breaker.dictation.ui.HomeControl)?.refresh() ?: Unit },
                 pushForSignout = { app.signOutPush() },
             ),

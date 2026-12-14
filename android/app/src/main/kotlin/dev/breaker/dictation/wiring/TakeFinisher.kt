@@ -16,16 +16,19 @@ internal sealed class TakeEnd {
 /** The background side of a finish: finishes the take and, when there is text, sends it once. */
 internal class TakeFinisher(private val take: TakePort) {
 
-    /** Runs on the background: finishes the take and, when there is text, sends it once. */
-    fun finishTake(): TakeEnd {
+    /**
+     * Runs on the background: finishes the take and, when there is text, sends it once. With [retry] it sends
+     * the kept audio of the last failed take again, through the same path.
+     */
+    fun finishTake(retry: Boolean = false): TakeEnd {
         val finished: FinishResult = try {
-            take.finish()
+            if (retry) take.retryKept() else take.finish()
         } catch (e: Exception) {
             return dropTake(RunnerSentences.COULD_NOT_FINISH)
         }
         return when (finished) {
             is FinishResult.Failed ->
-                if (finished.sentence == EMPTY_TAKE_SENTENCE) TakeEnd.Back else TakeEnd.Failure(finished.sentence)
+                if (finished.sentence == EMPTY_TAKE_SENTENCE) TakeEnd.Back else TakeEnd.Failure(keptLine(finished.sentence))
             is FinishResult.ReadyToSend -> sendText(finished)
         }
     }
@@ -48,6 +51,14 @@ internal class TakeFinisher(private val take: TakePort) {
             else -> TakeEnd.Failure(sent.outcome.detail?.takeIf { it.isNotBlank() } ?: RunnerSentences.COULD_NOT_FINISH)
         }
     }
+
+    /** The line a failed take shows: the retry line when its audio is kept, the too-long line when it was not, else [sentence]. */
+    private fun keptLine(sentence: String): String =
+        when (try { take.keptState() } catch (e: Exception) { KeptState.NONE }) {
+            KeptState.KEPT -> KeptSentences.KEPT
+            KeptState.TOO_LONG -> KeptSentences.TOO_LONG
+            KeptState.NONE -> sentence
+        }
 
     /** A take that threw is dropped, so the next begin starts clean. */
     private fun dropTake(sentence: String): TakeEnd {
