@@ -42,7 +42,7 @@ internal object SettingsTexts {
 
     /** The Voice control switch: the label, and the line that says what each state does. */
     const val VOICE_LABEL = "Voice control"
-    const val VOICE_HELP = "Off: touch only. On: also the spoken wake and send phrases."
+    const val VOICE_HELP = "Off: touch only. On: also the spoken wake and send phrases. While it is on, the microphone listens for \"Breaker Breaker\", Android shows its microphone dot, and it uses more battery. Listening may stop while the phone sleeps. Nothing is kept until you say it."
 
     /** The model and server block: its heading and the rows that hold the values. */
     const val VALUES_HEADING = "Model and server"

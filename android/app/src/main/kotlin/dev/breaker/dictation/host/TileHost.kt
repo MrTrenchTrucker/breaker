@@ -32,6 +32,7 @@ import dev.breaker.dictation.wiring.TakePortAdapter
 import dev.breaker.dictation.wiring.PhraseSendHandler
 import dev.breaker.dictation.wiring.TileCoordinator
 import dev.breaker.dictation.wiring.keywordPhraseSource
+import dev.breaker.dictation.wiring.WakeListening
 import dev.breaker.dictation.wiring.phraseHandlerFor
 import dev.breaker.dictation.wiring.tileSpokenTake
 import dev.breaker.dictation.wiring.WakeGestureGate
@@ -115,6 +116,9 @@ internal class TileHost(
     /** The one spoken-send handler of the app, made on first use over the take worker; the root's slot is bound to it then. */
     internal val phrase: PhraseSendHandler by lazy { phraseHandlerFor(takeWorker, main, keywordPhraseSource(root.modelStore, context.filesDir)).also { root.phraseSlot.bind(it) } }
 
+    /** Idle "Breaker Breaker" wake listening (ADR-056), off unless Voice control is on; a wake shows the tile and begins a take. */
+    internal val wake: WakeListening by lazy { wakeListeningFor(context, root, takeWorker, main, phrase, onWake = { toCoordinator { it.onShake(); it.onBegin(); wake.nudge() } }).also { keyword.onDone = { wake.nudge() } } }
+
     /** The composite level sink: the tile's feed is already there; the Home mic adds its own. */
     private val compositeLevelSink = CompositeLevelSink()
 
@@ -155,8 +159,8 @@ internal class TileHost(
     internal val micBusy: MicBusyPort by lazy { MicBusyPortForwarder(coordinator.yield) }
 
     init {
-        root.onTakeEnded = { val m = takeOwner.mark(); toCoordinator { takeOwner.settledIf(m); it.onTakeEnded() } }
-        root.onMicTaken = { val m = takeOwner.mark(); toCoordinator { takeOwner.settledIf(m); it.onTakeMicTaken() } }
+        root.onTakeEnded = { val m = takeOwner.mark(); wake.nudge(); toCoordinator { takeOwner.settledIf(m); it.onTakeEnded() } }
+        root.onMicTaken = { val m = takeOwner.mark(); wake.yieldForTake(); toCoordinator { takeOwner.settledIf(m); it.onTakeMicTaken() } }
         root.onDeviceFailure = { fallback -> val m = takeOwner.mark(); toCoordinator { takeOwner.settledIf(m); if (!it.onTakeFailed()) fallback() } }
         root.levelSink = compositeLevelSink
         root.noPhoneModelHint = { recordReady.noPhoneModelInAuto() }
@@ -221,6 +225,12 @@ internal class TileHost(
         main.post { if (armed) displayWatch.start() else displayWatch.stop() }
         toCoordinator { it.onArmedChanged(armed) }
         main.post { if (armed) keyword.maybeStart() }
+        wake.onArmedChanged(armed)
+    }
+
+    /** The Voice control switch was saved as [on]: check idle listening again, and fetch the keyword model when it is missing. Main thread. */
+    fun onWakeSwitchChanged(on: Boolean) {
+        wake.nudge(); if (on) keyword.maybeStart()
     }
 
     /** Shows the tile again when the switch is on, for a tile that could not be shown before. Any thread. */
@@ -278,23 +288,5 @@ internal class TileHost(
 
     private fun toCoordinator(block: (TileCoordinator) -> Unit) {
         main.post { block(coordinator) }
-    }
-}
-
-/**
- * The one listener of model deletes. Its owner sets it and clears it; a delete answers whatever is set at the
- * time of the answer, and nothing once it is cleared, so no view or activity is kept after its owner lets go.
- */
-internal class DeleteListenerSlot {
-    private var listener: ((Boolean) -> Unit)? = null
-
-    /** Replaces the listener; null clears it. */
-    fun set(next: ((Boolean) -> Unit)?) {
-        listener = next
-    }
-
-    /** Answers the listener, when one is set, with whether the model's files were removed. */
-    fun answer(removed: Boolean) {
-        listener?.invoke(removed)
     }
 }

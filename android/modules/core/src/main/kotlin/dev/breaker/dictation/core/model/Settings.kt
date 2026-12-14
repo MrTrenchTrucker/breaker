@@ -58,10 +58,10 @@ data class TilePosition(val x: Float, val y: Float) {
  * once. It is bookkeeping for the set-up walk-through, not a user setting: the
  * Settings screen never shows it, and no Settings control changes it.
  *
- * [wakeListening] is the Voice control switch: on, the wake phrase and the send phrase ("and I'm gone") are heard
- * during a take; off, neither phrase is heard and touch is the only way (F10, ARCHITECTURE section 8). It is off by
- * default on a fresh install and in a file written before it existed. The app reads it at each take. Waking by voice
- * while Breaker is idle is not wired yet (issue #16).
+ * [wakeListening] is the Voice control switch: on, the wake phrase is heard while Breaker is armed and idle and the
+ * send phrase ("and I'm gone") during a take; off, neither phrase is heard and touch is the only way (F10, ARCHITECTURE
+ * section 8). It is off by default on a fresh install and in a file written before it existed. The app reads it for
+ * idle wake listening (ADR-056) and at each take and each report of the spoken send.
  *
  * Defaults match the documented behaviour: server-primary routing, the small
  * on-device model, the model preloaded so a wake phrase can start a dictation

@@ -99,7 +99,7 @@ modules implement, and the use cases that run a dictation.
   serverWaitSeconds)`,
   `SttMode`, `ThemeMode`, `TilePosition`
   `microphoneAsked` is bookkeeping: whether the system microphone prompt was shown once. It is not a user setting.
-  `wakeListening` is the one Voice control switch (the Settings row "Voice control", F10): on, the wake phrase and the send phrase are heard during a take; off by default. The app's phrase wiring reads it at each take; waking by voice while Breaker is idle is not wired yet (issue #16).
+  `wakeListening` is the one Voice control switch (the Settings row "Voice control", F10): on, the wake phrase is heard while Breaker is armed and idle and the send phrase during a take; off by default. The app reads it for idle wake listening (ADR-056) and at each take and each report of the spoken send.
   `serverUrl` is entry 1 of `serverAddresses`, the ordered 1-3 list whose order is probe priority;
   `serverLastGood` is the address that answered last, written by the probe thread. The two new fields
   sit LAST so positional construction still compiles. `serverWaitSeconds` (Int, 3..60, default 10: the
