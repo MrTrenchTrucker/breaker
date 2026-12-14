@@ -16,9 +16,9 @@ internal class MigrationCounts(
 
 /**
  * Replaces the account's own records that are stored below the port's current key version, one
- * bounded pass after each drain. Each record goes through [RecordKeys.reseal], so the plaintext
- * never reaches this class, and the result is pushed at the same client id by the same uploader
- * the drain uses (the server swaps the record atomically).
+ * bounded pass after each drain, including the plaintext rows of key version 0. Each record goes
+ * through [RecordKeys.reseal], so the plaintext never reaches this class, and the result is pushed
+ * at the same client id by the same uploader the drain uses (the server swaps the record atomically).
  *
  * The listing is a full one made with [PullLoop] and the stored pull cursor is neither read nor
  * written. A pass handles at most [MAX_ATTEMPTS] records, walks them in ascending change order and
@@ -79,7 +79,7 @@ internal class RecordMigration(
             val recordVersion = record.keyVersion
             val text = record.encrypted
             if (!record.deleted && recordVersion != null && text != null &&
-                recordVersion >= 1 && recordVersion < version && !queue.isQueued(record.clientId)
+                recordVersion >= 0 && recordVersion < version && !queue.isQueued(record.clientId)
             ) {
                 if (!attempt(record.clientId, recordVersion, text)) {
                     cursor = done
