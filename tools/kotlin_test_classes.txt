@@ -1492,6 +1492,7 @@ dev.breaker.server.syncapi.accounts.AccountStoreSwitchTest
 dev.breaker.server.syncapi.accounts.AccountStoreTimingDecoyTest
 dev.breaker.server.syncapi.accounts.AccountsSourceScanTest
 dev.breaker.server.syncapi.accounts.AuthVerifierTest
+dev.breaker.server.syncapi.accounts.InstallCodeLinkTest
 dev.breaker.server.syncapi.accounts.InstallCodeTest
 dev.breaker.server.syncapi.accounts.KdfBoundsTest
 dev.breaker.server.syncapi.accounts.NetworkKeyTest
