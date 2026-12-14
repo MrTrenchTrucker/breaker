@@ -103,6 +103,11 @@ migration (`RecordMigration.kt`) re-encrypts older rows via the port (Option 3).
 is wired whenever sync is on. `SyncReport` shows the parked count (the same additive field ADR-038
 approved). A delete removes a parked row (ADR-038 rule 8). Nothing retries a parked row automatically.
 A delete answered 409 is still `FAILED` (not parked).
+This stop is latent against today's server: its delete route answers only 204, 400, 401, 403 and
+503, never 409, so the case needs a proxy that rewrites a status or a later server change. Parking
+the delete row would not be safe: a 409 means the server did not apply the delete, and nothing
+retries a parked row (ADR-038 rule 8), so the record would stay alive on the server and on other
+devices. Revisit when the server can answer a delete with 409.
 
 ADR-038's remaining-gap text, the sync card and the sync README are updated to reflect that a 409
 now parks the row and the drain continues. The queue behaviour for a 409 is tested (new tests in
