@@ -7,7 +7,7 @@
 
 ## Context
 On-device models download over the network and are parsed by sherpa-onnx —
-Security Review's #3983 finding makes a tampered model a memory-corruption primitive [2].
+Security Review's finding on upstream sherpa-onnx issue #3983 makes a tampered model a memory-corruption primitive [2].
 The user wants the model available from the Breaker container for first-run
 download.
 
