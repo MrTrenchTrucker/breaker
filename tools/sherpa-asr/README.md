@@ -56,6 +56,17 @@ Checks, each printed as PASS/FAIL with a reason:
 
 Exit code is 1 if any check fails.
 
+## Known residuals
+
+(a) `sdkmanager` at Dockerfile lines 86–87 installs `platforms;android-34` and
+`build-tools;34.0.0` by version; the SDK repository offers this recipe no
+checksum to verify, so the packages are pinned by version only.
+
+(b) The sherpa-onnx native scripts and the Gradle build run from the upstream
+repository's own files at the pinned commit (the ARG at line 114); they resolve
+their dependencies there and are not vendored here. Reason for both: vendoring
+is a separate decision.
+
 ## Published release
 
 GitHub release `sherpa-onnx-asr-v1.13.8-r2`, file
