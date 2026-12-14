@@ -205,3 +205,8 @@ class QueueWorker internal constructor(
         const val MAX_STORE_ATTEMPTS: Int = 10
     }
 }
+
+/** Logs one line from the purge loop (class name only, no message). */
+internal fun logWorkerLine(line: String) {
+    Logger.getLogger("dev.breaker.server.whisper.worker.QueueWorker").warning(line)
+}
