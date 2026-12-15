@@ -11,8 +11,6 @@ internal class ApplyReport(
     val deleted: Int,
     val unreadable: Int,
     val refusedPlain: Int,
-    val removedByPrune: Int,
-    val pruned: Boolean,
     val refusedDelete: Int = 0,
 ) {
     override fun toString(): String =
@@ -22,7 +20,5 @@ internal class ApplyReport(
             "skippedQueued=$skippedQueued, " +
             "deleted=$deleted, " +
             "unreadable=$unreadable, " +
-            "refusedPlain=$refusedPlain, " +
-            "removedByPrune=$removedByPrune, " +
-            "pruned=$pruned)"
+            "refusedPlain=$refusedPlain)"
 }

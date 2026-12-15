@@ -2,6 +2,7 @@ package dev.breaker.dictation
 
 import dev.breaker.dictation.audio.MicSource
 import dev.breaker.dictation.audio.Pcm16WavEncoder
+import dev.breaker.dictation.auth.client.AccountChangeGuard
 import dev.breaker.dictation.auth.client.AddressedSession
 import dev.breaker.dictation.auth.client.AuthHttp
 import dev.breaker.dictation.auth.client.HandoffFinish
@@ -31,15 +32,10 @@ import dev.breaker.dictation.stt.ondevice.OnDeviceSttEngine
 import dev.breaker.dictation.stt.server.ServerTarget
 import dev.breaker.dictation.stt.server.SttServerEngine
 import dev.breaker.dictation.transport.TcpConnectivityProbe
-import dev.breaker.dictation.wiring.AesSessionSeal
 import dev.breaker.dictation.wiring.Background
-import dev.breaker.dictation.wiring.CREDENTIAL_VAULT_PURPOSE
-import dev.breaker.dictation.wiring.CredentialFileVault
 import dev.breaker.dictation.wiring.DictationComponent
-import dev.breaker.dictation.wiring.FileSessionVault
 import dev.breaker.dictation.wiring.HandoffReturnFlow
 import dev.breaker.dictation.wiring.InlineBackground
-import dev.breaker.dictation.wiring.KeysClearingSessionVault
 import dev.breaker.dictation.wiring.LazyHistoryStore
 import dev.breaker.dictation.wiring.LevelSink
 import dev.breaker.dictation.wiring.PhraseSlot
@@ -52,17 +48,20 @@ import dev.breaker.dictation.wiring.UuidIdSource
 import dev.breaker.dictation.wiring.accountKeyPorts
 import dev.breaker.dictation.wiring.appDeviceName
 import dev.breaker.dictation.wiring.appMicSource
-import dev.breaker.dictation.wiring.authSessionFile
 import dev.breaker.dictation.wiring.buildAuthService
-import dev.breaker.dictation.wiring.credentialsFile
+import dev.breaker.dictation.wiring.credentialVaultWiring
+import dev.breaker.dictation.wiring.deferredAccountChangeGuard
 import dev.breaker.dictation.wiring.defaultAuthHttp
 import dev.breaker.dictation.wiring.defaultCryptoService
 import dev.breaker.dictation.wiring.defaultExchangeHttp
 import dev.breaker.dictation.wiring.defaultKeyDerivation
 import dev.breaker.dictation.wiring.defaultLogoutHttp
 import dev.breaker.dictation.wiring.defaultSessionKey
+import dev.breaker.dictation.wiring.refuseSecondGuardSet
 import dev.breaker.dictation.wiring.sessionLiveFrom
+import dev.breaker.dictation.wiring.sessionVaultWiring
 import dev.breaker.dictation.wiring.serverTargetOf
+import dev.breaker.dictation.wiring.unsetAccountChangeGuard
 import java.io.File
 import javax.crypto.SecretKey
 
@@ -196,21 +195,21 @@ class BreakerCompositionRoot(
     }
 
     /** The sealed account keys file, built on first use. */
-    internal val credentialVault: CredentialVault by lazy {
-        CredentialFileVault(credentialsFile(filesDir), AesSessionSeal(CREDENTIAL_VAULT_PURPOSE, keySupplier))
-    }
+    internal val credentialVault: CredentialVault by lazy { credentialVaultWiring(filesDir, keySupplier) }
 
     /** The one session vault: the sealed session file, and a clear that also wipes the account keys. */
-    private val sessionVault: SessionVault by lazy {
-        KeysClearingSessionVault(
-            FileSessionVault(authSessionFile(filesDir), AesSessionSeal(keySupplier)),
-            credentialVault,
-        )
-    }
+    private val sessionVault: SessionVault by lazy { sessionVaultWiring(filesDir, keySupplier, credentialVault) }
+
+    /** The guard provider: the app sets it once before the first sign-in; unset, it refuses the sign-in. The refusals live in the wiring package. */
+    internal var accountChangeGuard: () -> AccountChangeGuard = unsetAccountChangeGuard
+        set(value) { if (field !== unsetAccountChangeGuard) refuseSecondGuardSet(); field = value }
+
+    private val guardDelegate: AccountChangeGuard = deferredAccountChangeGuard { accountChangeGuard() }
+    internal val previousIdentity = { serverAuth.previousIdentity() } // the start-up finish reads it
 
     /** The one auth service, built on first use over the stored address provider and the factories. */
     private val serverAuth: ServerAuthService by lazy {
-        buildAuthService(serverUrl, sessionVault, authHttp(serverUrl), keyDerivation(), accountKeyPorts(credentialVault, cryptoService()))
+        buildAuthService(serverUrl, sessionVault, authHttp(serverUrl), keyDerivation(), accountKeyPorts(credentialVault, cryptoService()), accountChangeGuard = guardDelegate)
     }
 
     /** The hand-off finish, built on the first return over its own exchange and logout transports. */
@@ -223,6 +222,7 @@ class BreakerCompositionRoot(
             credentialVault,
             sessionVault,
             deviceName = ::appDeviceName,
+            guard = guardDelegate,
         )
     }
 

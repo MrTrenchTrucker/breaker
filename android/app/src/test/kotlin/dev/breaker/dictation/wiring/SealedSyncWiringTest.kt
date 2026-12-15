@@ -70,7 +70,7 @@ class SealedSyncWiringTest {
     private val body = SyncBody("ten four good buddy", SyncSource.LOCAL, "small.en", 1_200, 1_700_000_000_000L)
 
     private fun session(): AddressedSession =
-        AddressedSession(BASE, AuthSession("u1", "user", "token-a", UserRole.USER, setOf(TokenScope.TRANSCRIBE)))
+        AddressedSession(BASE, AuthSession("u1", "user", "token-a", UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L))
 
     /** Answers every request with one canned reply and keeps the requests. No network. */
     private class FakeTransport(private val reply: BytesReply) : HttpTransport {

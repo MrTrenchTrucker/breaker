@@ -20,12 +20,12 @@ class AuthServicePortTest {
         val service = object : AuthService {
             override fun register(username: String, password: CharArray): AuthSession {
                 // The first account registered is an admin; the server decides.
-                stored = AuthSession("u-1", username, "tok", UserRole.ADMIN, setOf(TokenScope.ADMIN))
+                stored = AuthSession("u-1", username, "tok", UserRole.ADMIN, setOf(TokenScope.ADMIN), 1L)
                 return stored!!
             }
 
             override fun login(username: String, password: CharArray): AuthSession {
-                stored = AuthSession("u-2", username, "tok-2", UserRole.USER, setOf(TokenScope.TRANSCRIBE))
+                stored = AuthSession("u-2", username, "tok-2", UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L)
                 return stored!!
             }
 
@@ -64,12 +64,12 @@ class AuthServicePortTest {
         override fun register(username: String, password: CharArray): AuthSession {
             registeredUsername = username
             registeredPassword = password
-            session = AuthSession("u-1", username, "tok", UserRole.ADMIN, setOf(TokenScope.ADMIN))
+            session = AuthSession("u-1", username, "tok", UserRole.ADMIN, setOf(TokenScope.ADMIN), 1L)
             return session!!
         }
 
         override fun login(username: String, password: CharArray): AuthSession =
-            AuthSession("u-2", username, "tok-2", UserRole.USER, setOf(TokenScope.TRANSCRIBE))
+            AuthSession("u-2", username, "tok-2", UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L)
 
         override fun logout() {
             session = null

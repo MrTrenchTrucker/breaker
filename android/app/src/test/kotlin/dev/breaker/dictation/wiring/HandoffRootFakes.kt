@@ -98,7 +98,7 @@ internal fun hrLoginHttp(): HrHttp {
     val salt: String = Base64.getEncoder().encodeToString(ByteArray(16))
     val saltBody = """{"salt":"$salt","kdf_params":""" +
         """{"memory_kib":65536,"iterations":3,"parallelism":1},"kdf_version":1}"""
-    val loginBody = """{"token":"tok-1","role":"admin","key_version":0}"""
+    val loginBody = """{"token":"tok-1","role":"admin","key_version":0,"account_id":1}"""
     return HrHttp { url ->
         when {
             url.contains("/v1/auth/salt") -> AuthHttpReply(200, saltBody.toByteArray())

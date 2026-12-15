@@ -1,6 +1,8 @@
 package dev.breaker.dictation.wiring
 
+import dev.breaker.dictation.auth.client.PreviousIdentity
 import dev.breaker.dictation.host.runBoundedOnOwnThread
+import java.io.File
 
 /**
  * Backfill pre-existing tombstones so each one has a delete queued.
@@ -128,9 +130,94 @@ fun finishClearIfNeeded(
     return true
 }
 
+/** Finish an interrupted sign-in clear: when the sign-in marker is set, clear the sync queue, the
+ * pull cursor, the history rows and tombstones, write the owner from the stored session, then remove
+ * the marker. Returns true when it did the clear — the caller must then skip the backfill. When the
+ * marker is not set it does nothing and returns false.
+ *
+ * A crash in the middle leaves the marker set: the next start finishes the clear. The owner is
+ * written from the stored session's account id; a session that is absent or of unknown identity
+ * clears the owner file so it reads as absent. A record that cannot be read throws: the marker
+ * stays set, the owner is not guessed, and the next start tries again (fail-closed).
+ */
+fun finishSignInClearIfNeeded(
+    signInMarkerIsSet: () -> Boolean,
+    clearQueue: () -> Unit,
+    clearCursor: () -> Unit,
+    clearRows: () -> Unit,
+    clearTombstones: () -> Unit,
+    readStoredAccountId: () -> Long?,
+    writeOwner: (Long) -> Unit,
+    clearOwner: () -> Unit,
+    clearMarker: () -> Unit,
+): Boolean {
+    if (!signInMarkerIsSet()) return false
+    clearQueue()
+    clearCursor()
+    clearRows()
+    clearTombstones()
+    val stored = try {
+        readStoredAccountId()
+    } catch (readFailure: Exception) {
+        return false
+    }
+    if (stored != null) {
+        writeOwner(stored)
+    } else {
+        clearOwner()
+    }
+    clearMarker()
+    return true
+}
+
 /** Runs the backfill only when sync is allowed; with sync off no queue file is touched at all. */
 internal fun runBackfillWhenAllowed(syncOn: Boolean, backfill: () -> Unit): Boolean {
     if (!syncOn) return false
     backfill()
     return true
+}
+
+/**
+ * The start-up finishes in one call: the interrupted sign-in clear first, then the interrupted
+ * sign-out clear. The sign-in finish is fail-closed: a stored record that cannot be read leaves its
+ * marker set, the owner is not guessed and the backfill is skipped, and the next start tries again.
+ * Returns true when the backfill must be skipped: a clear finished, or a marker is still set. The
+ * owner file is the one beside the markers, built from [filesDir].
+ */
+fun finishStartUpClears(
+    markers: ClearMarkers,
+    filesDir: File,
+    previousIdentity: () -> PreviousIdentity,
+    clearQueue: () -> Unit,
+    clearCursor: () -> Unit,
+    clearRows: () -> Unit,
+    clearTombstones: () -> Unit,
+): Boolean {
+    val ownerFile = LocalOwnerFile(File(filesDir, LocalOwnerFile.FILE_NAME))
+    val signInFinished = try {
+        finishSignInClearIfNeeded(
+            signInMarkerIsSet = { markers.signInClearMarkerIsSet() },
+            clearQueue = clearQueue,
+            clearCursor = clearCursor,
+            clearRows = clearRows,
+            clearTombstones = clearTombstones,
+            readStoredAccountId = {
+                val identity = previousIdentity()
+                if (identity is PreviousIdentity.Known) identity.accountId else null
+            },
+            writeOwner = { accountId -> ownerFile.write(accountId) },
+            clearOwner = { ownerFile.clear() },
+            clearMarker = { markers.clearSignInClearMarker() },
+        )
+    } catch (failure: Exception) {
+        false
+    }
+    val signOutFinished = finishClearIfNeeded(
+        clearMarkerIsSet = { markers.signOutClearMarkerIsSet() },
+        clearQueue = clearQueue,
+        clearTombstones = clearTombstones,
+        clearPullCursor = clearCursor,
+        clearMarker = { markers.clearSignOutClearMarker() },
+    )
+    return signOutFinished || signInFinished || markers.signInClearMarkerIsSet()
 }

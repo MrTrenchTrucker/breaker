@@ -125,7 +125,7 @@ internal fun Application.authLoginRoute(
                     when (issued) {
                         is IssueResult.Issued -> {
                             call.respondText(
-                                buildLoginResponse(result.role.dbValue, issued.token.secret.reveal(), keys),
+                                buildLoginResponse(result.accountId, result.role.dbValue, issued.token.secret.reveal(), keys),
                                 ContentType.Application.Json,
                                 HttpStatusCode.OK,
                             )

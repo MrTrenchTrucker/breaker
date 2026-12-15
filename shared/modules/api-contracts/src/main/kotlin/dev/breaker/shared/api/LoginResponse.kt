@@ -16,10 +16,14 @@ data class LoginResponse(
     val prevWrappedDek: String?,
     val resetAt: String?,
     val rekeyedAt: String?,
+    val accountId: Long,
 ) {
     init {
         require(keyVersion >= 0) {
             "keyVersion must be non-negative"
+        }
+        require(accountId >= 1) {
+            "accountId must be at least 1"
         }
     }
 

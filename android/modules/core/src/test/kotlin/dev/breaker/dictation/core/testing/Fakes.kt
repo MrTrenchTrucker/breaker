@@ -154,14 +154,6 @@ class FakePullSink(var answer: Boolean = true, var removedCount: Int = 0) : Pull
         rows += row
         return rowAnswer
     }
-
-    /** Every keep set handed to retainOnly, in call order. */
-    val retained: MutableList<Set<String>> = mutableListOf()
-
-    override fun retainOnly(keep: Set<String>): Int {
-        retained += keep
-        return removedCount
-    }
 }
 
 /** A committer that returns a fixed outcome and records the text it was given. */

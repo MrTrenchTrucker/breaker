@@ -111,7 +111,7 @@ class ServerSessionHardeningTest {
     @Test
     fun `no previous session means no revoke request`() {
         val noEndpoint = SessionRecord.encode(
-            AuthSession("ada", "ada", "tok-ftp", UserRole.USER, setOf(TokenScope.TRANSCRIBE)),
+            AuthSession("ada", "ada", "tok-ftp", UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L),
             "ftp://old.example",
         )
         for (previous in listOf<String?>(null, "not a record", noEndpoint)) {

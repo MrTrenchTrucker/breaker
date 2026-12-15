@@ -128,7 +128,7 @@ class AccountKeyLoginKeysTest {
     }
 
     private fun keylessLoginBody(token: String): String =
-        """{"token":"$token","role":"admin","key_version":0}"""
+        """{"token":"$token","role":"admin","key_version":0,"account_id":1}"""
 
     private fun keyedLoginBody(
         token: String,
@@ -138,7 +138,7 @@ class AccountKeyLoginKeysTest {
         version: Int,
     ): String =
         """{"token":"$token","role":"admin","wrapped_dek":"${base64(dek)}",""" +
-            """"wrapped_box_privkey":"${base64(box)}","box_pubkey":"${base64(pub)}","key_version":$version}"""
+            """"wrapped_box_privkey":"${base64(box)}","box_pubkey":"${base64(pub)}","key_version":$version,"account_id":1}"""
 
     private fun base64(bytes: ByteArray): String = Base64.getEncoder().encodeToString(bytes)
 

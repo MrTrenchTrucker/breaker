@@ -146,8 +146,8 @@ class CardMatchesCodeTest {
             .filter { Modifier.isPublic(it.modifiers) && !it.isSynthetic && '$' !in it.name }
         assertEquals(
             sortedSetOf(
-                "applyRemoteDelete", "applyRemoteRow", "clearAllTombstones", "delete", "list",
-                "pendingTombstoneIds", "pendingTombstoneIdsAfter", "purgeExpired", "retainOnly", "rowById", "save",
+                "applyRemoteDelete", "applyRemoteRow", "clearAll", "clearAllTombstones", "delete", "list",
+                "pendingTombstoneIds", "pendingTombstoneIdsAfter", "purgeExpired", "rowById", "save",
                 "saveReportingResave", "sweepExpiredTombstones",
             ),
             publicMethods.map { it.name }.toSortedSet(),

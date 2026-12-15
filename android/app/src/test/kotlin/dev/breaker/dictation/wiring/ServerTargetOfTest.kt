@@ -38,7 +38,7 @@ class ServerTargetOfTest {
     private val bearerText = "bearer-text-for-the-target-test"
 
     private fun addressed(base: String): AddressedSession =
-        AddressedSession(base, AuthSession("id-1", "user", bearerText, UserRole.USER, setOf(TokenScope.TRANSCRIBE)))
+        AddressedSession(base, AuthSession("id-1", "user", bearerText, UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L))
 
     @Test
     fun `a session at the saved address gives its base and its bearer`() {
@@ -99,6 +99,7 @@ class ServerTargetOfTest {
             keyDerivation = { TargetPathKeys() },
             keySupplier = { SecretKeySpec(ByteArray(32) { 3 }, "AES") },
         )
+        .also { it.accountChangeGuard = { NoOpAccountChangeGuard() } }
         val saved: () -> String = { root.settingsStore.load().serverUrl }
         root.settingsStore.save(AppSettings().copy(serverUrl = "https://first.test"))
         root.authService.login("user", "a-very-long-password".toCharArray())
@@ -120,7 +121,7 @@ private class TargetPathHttp : AuthHttp {
         val salt = Base64.getEncoder().encodeToString(ByteArray(16))
         val saltBody = """{"salt":"$salt","kdf_params":""" +
             """{"memory_kib":65536,"iterations":3,"parallelism":1},"kdf_version":1}"""
-        val loginBody = """{"token":"tok-7","role":"admin","key_version":0}"""
+        val loginBody = """{"token":"tok-7","role":"admin","key_version":0,"account_id":1}"""
         return if (request.url.contains("/v1/auth/salt")) AuthHttpReply(200, saltBody.toByteArray())
         else AuthHttpReply(200, loginBody.toByteArray())
     }

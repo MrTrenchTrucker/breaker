@@ -273,6 +273,30 @@ class ServerLoginFailureTest {
     }
 
     @Test
+    fun `a login reply with no account_id gives account_id_missing`() {
+        val rig = Rig()
+        rig.answerSaltOk()
+        rig.http.answer(200, "{\"token\":\"tok-1\",\"role\":\"user\",\"key_version\":0}")
+        assertEquals(AuthFailureReason.ACCOUNT_ID_MISSING, loginReason(rig))
+        assertEquals(emptyList<String>(), rig.vault.calls)
+    }
+
+    @Test
+    fun `a login reply with a corrupt account_id stays unreadable reply`() {
+        for (body in listOf(
+            "{\"token\":\"tok-1\",\"role\":\"user\",\"key_version\":0,\"account_id\":null}",
+            "{\"token\":\"tok-1\",\"role\":\"user\",\"key_version\":0,\"account_id\":\"7\"}",
+            "{\"token\":\"tok-1\",\"role\":\"user\",\"key_version\":0,\"account_id\":0}",
+        )) {
+            val rig = Rig()
+            rig.answerSaltOk()
+            rig.http.answer(200, body)
+            assertEquals(AuthFailureReason.UNREADABLE_REPLY, loginReason(rig))
+            assertEquals(emptyList<String>(), rig.vault.calls)
+        }
+    }
+
+    @Test
     fun `the derived keys are wiped after every failure once the derivation has run`() {
         val scripts = listOf<(Rig) -> Unit>(
             { rig -> rig.answerSaltOk(); rig.http.answer(401) },

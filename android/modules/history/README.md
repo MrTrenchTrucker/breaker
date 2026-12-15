@@ -66,10 +66,12 @@ clears the local tombstone, so the row is live again; and a remote delete is app
 saved the same id again, and a remote tombstone is held across a local re-save, because the server wins
 for a delete made on another device.
 History stays the only module that writes the local store; the sync module's PullApplier calls
-the PullSink methods. `retainOnly`, the PullSink call for the prune after a full list, removes every
-local row whose id is not in the set it is given, in one transaction, writes no tombstone and
-answers how many rows it removed; a row removed that way returns with the next incremental
-pull; the sync module will call it only after a finished full list.
+the PullSink methods. A full list removes nothing: absence from the list is not evidence of deletion,
+so this store has no delete-by-omission path; every deletion arrives as a delete record applied by
+`applyRemoteDelete`. The one call that removes every row is `clearAll`, the account-change clear: the
+app's guard calls it when a different account signs in; it removes every live row of every source in
+one transaction, writes no tombstone and answers how many rows it removed. It is not on the PullSink
+port, and the sync module's PullApplier never calls it.
 
 ## Public surface
 

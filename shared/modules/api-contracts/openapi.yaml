@@ -512,6 +512,7 @@ paths:
                 prev_wrapped_dek: null
                 reset_at: null
                 rekeyed_at: null
+                account_id: 1
         "401":
           description: Bad credentials
           content:
@@ -4042,6 +4043,7 @@ components:
         - token
         - role
         - key_version
+        - account_id
       properties:
         token:
           type: string
@@ -4076,6 +4078,11 @@ components:
           type: string
           nullable: true
           description: The account's last-rekey timestamp, or null
+        account_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The account's numeric id
     KdfParams:
       type: object
       required:

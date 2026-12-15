@@ -117,7 +117,7 @@ class ServerLoginTest {
         rig.answerLoginOk(bearer = "tok-ada")
         val session = rig.service().login("ada", testPassword())
         assertEquals(
-            AuthSession("ada", "ada", "tok-ada", UserRole.USER, setOf(TokenScope.TRANSCRIBE)),
+            AuthSession("ada", "ada", "tok-ada", UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L),
             session,
         )
     }
@@ -133,7 +133,7 @@ class ServerLoginTest {
         assertEquals(listOf(emptyList<String>(), emptyList<String>()), vaultSeen)
         assertEquals(listOf("load", "save"), rig.vault.calls)
         assertEquals(
-            "{\"user_id\":\"ada\",\"username\":\"ada\",\"token\":\"tok-ada\",\"role\":\"user\",\"scopes\":[\"transcribe\"],\"server\":\"https://box.example\"}",
+            "{\"user_id\":\"ada\",\"username\":\"ada\",\"token\":\"tok-ada\",\"role\":\"user\",\"scopes\":[\"transcribe\"],\"server\":\"https://box.example\",\"account_id\":1}",
             rig.vault.stored,
         )
     }
@@ -147,11 +147,11 @@ class ServerLoginTest {
             "{\"token\":\"tok-ada\",\"role\":\"user\",\"key_version\":4," +
                 "\"wrapped_dek\":\"AAAA\",\"wrapped_box_privkey\":\"BBBB\",\"box_pubkey\":\"CCCC\"," +
                 "\"prev_wrapped_dek\":\"DDDD\",\"reset_at\":\"2026-01-01T00:00:00Z\"," +
-                "\"rekeyed_at\":\"2026-01-02T00:00:00Z\"}",
+                "\"rekeyed_at\":\"2026-01-02T00:00:00Z\",\"account_id\":1}",
         )
         rig.service().login("ada", testPassword())
         assertEquals(
-            "{\"user_id\":\"ada\",\"username\":\"ada\",\"token\":\"tok-ada\",\"role\":\"user\",\"scopes\":[\"transcribe\"],\"server\":\"https://box.example\"}",
+            "{\"user_id\":\"ada\",\"username\":\"ada\",\"token\":\"tok-ada\",\"role\":\"user\",\"scopes\":[\"transcribe\"],\"server\":\"https://box.example\",\"account_id\":1}",
             rig.vault.stored,
         )
     }

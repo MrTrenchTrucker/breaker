@@ -13,7 +13,7 @@ import org.junit.Test
 
 /** The one call that returns the address read now and the stored session together, or null. */
 class ServerAddressedSessionTest {
-    private val ada = AuthSession("ada", "ada", "tok-out", UserRole.USER, setOf(TokenScope.TRANSCRIBE))
+    private val ada = AuthSession("ada", "ada", "tok-out", UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L)
 
     private fun rigOf(record: String?, address: String = BASE_URL): Rig {
         val rig = Rig()

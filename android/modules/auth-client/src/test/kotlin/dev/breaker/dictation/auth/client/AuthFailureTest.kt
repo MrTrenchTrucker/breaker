@@ -24,6 +24,7 @@ class AuthFailureTest {
         AuthFailureReason.KEY_STORE_FAILED to "The account keys could not be stored on this phone.",
         AuthFailureReason.REGISTRATION_CLOSED to "Registration is closed.",
         AuthFailureReason.KEY_VERSION_REGRESSED to "This phone holds newer account keys than the server. Ask the server's owner to check the account.",
+        AuthFailureReason.ACCOUNT_ID_MISSING to "The server did not say which account this sign-in belongs to.",
     )
 
     @Test
@@ -34,11 +35,11 @@ class AuthFailureTest {
     }
 
     // The pin lists every entry of AuthFailureReason, in the enum
-    // order. Seven entries before, seventeen now, and the new one is named here so the count moves
-    // because a reason was added and not because a number was nudged. KEY_VERSION_REGRESSED is the
-    // account outcome of the version cross-check: the server went backwards, so the phone refuses.
+    // order. Seven entries before, eighteen now, and the new one is named here so the count moves
+    // because a reason was added and not because a number was nudged. ACCOUNT_ID_MISSING is the
+    // newest: a login reply that never said which account the sign-in belongs to, so the phone refuses.
     @Test
-    fun `the failure has exactly seventeen reasons one for each account outcome`() {
+    fun `the failure has exactly eighteen reasons one for each account outcome`() {
         assertEquals(
             "the failure reasons changed",
             listOf(
@@ -59,6 +60,7 @@ class AuthFailureTest {
                 "KEY_STORE_FAILED",
                 "REGISTRATION_CLOSED",
                 "KEY_VERSION_REGRESSED",
+                "ACCOUNT_ID_MISSING",
             ),
             AuthFailureReason.entries.map { it.name },
         )

@@ -1,8 +1,7 @@
 # ADR-035: Several devices per account; the server is the source of truth
 
 **Status:** accepted; the sync routes and the change feed are built on the server; the phone's pull and
-merge pieces are built and wired: PullRun (#441), PullSink (#442), applyRemoteRow (#444), retainOnly
-(#445), the pull cursor store (#446), isQueued/queuedIds (#447), PullApplier (#448) and PullCycle (#450);
+merge pieces are built and wired: PullRun (#441), PullSink (#442), applyRemoteRow (#444), the pull cursor store (#446), isQueued/queuedIds (#447), PullApplier (#448) and PullCycle (#450);
 the clear-store write is built too (#449). The pull is wired (#521): when sync is on, the app runs a pull
 after each push drain; release builds have sync off, so no pull runs there. The
 phone's side of the sign-in hand-off is built; the purge is built on the server; the points still open are
@@ -95,7 +94,7 @@ On 2026-11-01 the project owner confirmed the design and ordered this update: "B
   leaves deleted rows out are built too. The `since` parameter, the page object, the 400 answer and the 410
   answer of `GET /v1/transcriptions` are built. The write of the pulled number and the purge of delete records
   are built on the server. Built and wired (#521): PullRun (#441), PullSink
-  (#442), applyRemoteRow (#444), retainOnly (#445), the pull cursor store (#446), isQueued/queuedIds (#447),
+  (#442), applyRemoteRow (#444), the pull cursor store (#446), isQueued/queuedIds (#447),
   PullApplier (#448) and PullCycle (#450). The clear-store write (#449) is built and mounted on the server.
   When sync is on, the app runs a pull after each push drain; release builds have sync off. The device name
   column on the session row is built (migration 4); the app now sends the platform's manufacturer and model as the name and the device list is
@@ -146,23 +145,19 @@ on the server. The word "feed" means the answer of `GET /v1/transcriptions` when
 - **The answer.** The answer is an object `{items, next, more}`. A page holds at most 100 records and 4 MiB, and one record always fits. There is no limit parameter. The client asks again with `since` set to `next` for as long as `more` is true. With no `since` the answer holds live rows only, and the head is read in the same transaction as the rows. Reason: fixed limits keep one answer small, and a client that loops on `next` always ends at the head. Built on server.
 - **The delete record.** A delete record holds the client id, its change number, `deleted` true and the stored time of the delete. It has no key version and no body. A delete is sent by `DELETE /v1/transcriptions/{client_id}`. That route answers 204 for an applied delete, a repeat and an unknown id, so a queued delete is never refused for good. An applied delete takes a NEW change number, so every other device sees it after its last pull. The tombstone in point 4 is the phone's local mark of a delete, and the call that carries it to the server is this route. Built on server.
 - **The purge.** The purge runs inside the pull and nowhere else. A delete record leaves only by the floor rule: the floor is the lowest pulled number over the account's live session rows, and a record at or below the floor goes, because every live device has seen it. A session that never sent `since` has no pulled number and holds the purge until it ends (30 days idle, sign-out or revoke). The website page must send `since` set to `next` on every call after its first list, so it stops holding the purge. A pull stores the smaller of `since` and the head as the session's number, never a number above the head. Reason: a bad cursor can then never let the purge pass records a device did not receive.
-- **Who makes delete records.** Two writes make delete records: a clear-store write, and the server's scheduled TTL expiry job. The job turns each live row older than the TTL (by `stored_at_ms`, the time of the row's last write) into a delete record: a new change number, body cleared, deleted set. It runs on a daily schedule and not inside a pull, selects live rows only, and never raises `purged_through`: only the floor purge does. (amended 2026-11-10: An account with no live session keeps its delete records until a session exists and pulls; growth is bounded by that account's own expired rows, one delete record per expired row. The job starts one hour after each server start and then every 24 hours; a server restarted more often than hourly never runs it; deploys are rare.) Reason for delete records and not a silent drop: a device that pulls with `since` would keep a silently dropped row and could push it back with a fresh `stored_at`, which would renew the TTL, while a delete record rides the rule that a push of an already deleted id is answered 204 with no write. A reset of the account drops the rows outright and revokes every session, so no cursor survives it and no delete record is needed. After a full list (no `since`), the phone removes the local rows that are not in the answer and are not waiting in its own push queue. Reason: a phone that was revoked and signed in again would otherwise keep rows the server dropped. Decided; the phone prune is built (`retainOnly`, `PullApplier.kt:79-83`, `SqliteHistoryStore.kt:284-290`).
+- **Who makes delete records.** Two writes make delete records: a clear-store write, and the server's scheduled TTL expiry job. The job turns each live row older than the TTL (by `stored_at_ms`, the time of the row's last write) into a delete record: a new change number, body cleared, deleted set. It runs on a daily schedule and not inside a pull, selects live rows only, and never raises `purged_through`: only the floor purge does. (amended 2026-11-10: An account with no live session keeps its delete records until a session exists and pulls; growth is bounded by that account's own expired rows, one delete record per expired row. The job starts one hour after each server start and then every 24 hours; a server restarted more often than hourly never runs it; deploys are rare.) Reason for delete records and not a silent drop: a device that pulls with `since` would keep a silently dropped row and could push it back with a fresh `stored_at`, which would renew the TTL, while a delete record rides the rule that a push of an already deleted id is answered 204 with no write. A reset of the account drops the rows outright and revokes every session, so no cursor survives it and no delete record is needed. After a full list (no `since`), the phone removes NOTHING: absence from the list is not evidence of deletion. Every deletion the phone must act on reaches it as a delete record - the clear-store write and the scheduled TTL expiry both make them, deliberately, so a device can never miss one (above) - and a delete record is applied by `applyRemoteDelete`, which removes the row and holds a REMOTE tombstone in one transaction. A local row therefore goes only on evidence: the user's own delete, a server delete record, or the local retention purge. A phone that was revoked and signed in again keeps its own notes: they are the person's own text on the person's own phone, and dropping them on a server-triggered omission would be a deletion with no security gain. A phone on which a DIFFERENT account signs in clears the previous account's rows before the first pull (the account-change rule, which adds its own sentence to this ADR). (Amended 2026-12-13: the prune and `PullSink.retainOnly` are REMOVED. `PullApplier.kt` no longer prunes; `SqliteHistoryStore.kt` no longer has a delete-by-omission path.)
 - **A push of a deleted id.** A push of a client id that is already deleted is answered 204 with no write and no change number. The one exception is the optional boolean `resave` on the push body. The phone is to set it only on the first push of an id that the phone itself deleted and then saved again, and never on a retry. Not built on the phone: every push the phone sends today leaves `resave` out (see the amendment of 2026-12-06; the phone-side resave is tracked in issue #763). Reason: the real stale case is a lost 204 that is retried after another device deleted the row, and bringing the row back would break point 4, which says a row deleted anywhere does not come back from another device. The mark keeps the other rule, that a local save after a local delete makes the row live again. Built on server.
 
 ## Decided details of the phone pull (sync 1C)
 
 The Decision above says what the phone's pull does. This section records the details decided afterwards,
-all of them Decided. PullRun (#441), PullSink (#442), applyRemoteRow (#444), retainOnly (#445), the pull
-cursor store (#446), isQueued/queuedIds (#447), PullApplier (#448) and PullCycle (#450) are built. The
+all of them Decided. PullRun (#441), PullSink (#442), applyRemoteRow (#444), the pull cursor store (#446), isQueued/queuedIds (#447), PullApplier (#448) and PullCycle (#450) are built. The
 pull is wired (#521): when sync is on, the app runs a pull after each push drain; release builds have sync
 off, so no pull runs there.
 
 - **The port.** A new core port in core/port, one interface that history implements and sync calls,
   wired by the app; history stays the ONLY writer of the local store; sync never gets the whole history
-  store. Three calls: apply a pulled live row, apply a remote delete (client id, deleted at), and later
-  retain only the ids for the prune after a full list (sync passes the ids still waiting in its push
-  queue). The names are decided by the manager: the interface PullSink; the calls applyRemoteRow,
-  applyRemoteDelete (it exists in history and keeps its name) and retainOnly.
+  store. Two calls: apply a pulled live row, and apply a remote delete (client id, deleted at). The third call, retainOnly for the prune after a full list, is REMOVED; a full list removes nothing. The names are decided by the manager: the interface PullSink; the calls applyRemoteRow and applyRemoteDelete (it exists in history and keeps its name).
 
 - **Where the cursor lives.** In the sync module's own SQLite file next to the push queue; one opaque
   string, never parsed or built; advanced only when a whole pull ended (more is false), per the sync card
@@ -173,7 +168,7 @@ off, so no pull runs there.
   never writes the "account-0" form (that is only what the server accepts). Later pulls send the stored
   next unchanged, page after page while more is true. A 410 or a 400 drops the stored cursor and lists
   again without since, ONCE per pull; a second refusal stops the pull and counts one failure, no loop.
-  After a full list the prune runs.
+  After a full list nothing is removed.
 
 - **The merge of a pulled live row with the same client id.** (a) a local tombstone of any reason: the
   row is NOT stored and the tombstone stays (ADR-035 point 4); the case of reviving a row from another
@@ -253,9 +248,7 @@ Decided by the manager inside the opaque-cursor rule; the project owner has not 
   skips live rows. Putting the head only at the end loses a delete made between
   two pages: the final next would jump past its delete record.
 
-- **The phone is unchanged.** The prune after a full list uses the union of ALL
-  pages of that list and only runs when the list finished (noted for the prune
-  piece).
+- **The phone is unchanged.** Nothing is removed after a full list; the prune is gone, so there is no union-of-pages step and no finished-list condition to meet.
 
 - **When a list cursor is valid (Q1, Q6).** Only when `1 <= position < head`: the
   server never issues position 0 or a position equal to the head (a non-final page
@@ -322,8 +315,7 @@ of an id it deleted itself and then saved again, so that the server brings the r
 the mark. The phone never sets it: every `SyncPush` it builds passes `resave = null` (`RecordKeyPush.kt`,
 `RecordMigration.kt`, `PendingConversion.kt` in the sync module). While the delete is still queued, nothing
 is lost, because the save replaces the queued delete (`replaceQueuedDeleteWithSave`). Once the delete has
-reached the server, the save of that id is answered 204 with no write, the row lives on this phone only, and
-the next full-list prune (`retainOnly`) removes it with no tombstone. The history screen's Undo does not
+reached the server, the save of that id is answered 204 with no write, the row lives on this phone only; nothing removes it, because the prune is gone and a full list removes nothing. The history screen's Undo does not
 reach this case, because it holds back the delete until its window ends. A real re-save of the same id does,
 such as a re-run send. Building the mark crosses history (`save` would have to report that it cleared a USER
 tombstone), the app's `SyncingHistoryStore` and the sync queue. It is left as its own piece of work, tracked in issue #763.

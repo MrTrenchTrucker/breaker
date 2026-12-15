@@ -12,7 +12,7 @@ import org.junit.Test
 
 /** A session is only returned, and only signed out, at the server address it was made with. */
 class ServerAddressRequirementTest {
-    private val ada = AuthSession("ada", "ada", "tok-out", UserRole.USER, setOf(TokenScope.TRANSCRIBE))
+    private val ada = AuthSession("ada", "ada", "tok-out", UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L)
 
     private fun rigWithStoredSession(address: String): Rig {
         val rig = Rig()

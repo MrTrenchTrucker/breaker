@@ -148,7 +148,7 @@ class ServerDevicesTest {
     fun `a stored address with a query answers null when no endpoint can be built`() {
         val query = "https://box.example/?x"
         val record = "{\"user_id\":\"ada\",\"username\":\"ada\",\"token\":\"tok-out\",\"role\":\"user\"," +
-            "\"scopes\":[\"transcribe\"],\"server\":\"" + query + "\"}"
+            "\"scopes\":[\"transcribe\"],\"server\":\"" + query + "\",\"account_id\":1}"
         val rig = Rig()
         rig.vault.stored = record
         rig.base = query

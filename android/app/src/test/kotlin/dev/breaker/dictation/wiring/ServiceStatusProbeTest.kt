@@ -22,7 +22,7 @@ class ServiceStatusProbeTest {
     private val base = "https://server.test"
 
     private fun sessionOf(base: String = "https://server.test", token: String = "token-a"): AddressedSession =
-        AddressedSession(base, AuthSession("u1", "user", token, UserRole.USER, setOf(TokenScope.TRANSCRIBE)))
+        AddressedSession(base, AuthSession("u1", "user", token, UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L))
 
     private fun probe(
         transport: FakeStatusTransport,

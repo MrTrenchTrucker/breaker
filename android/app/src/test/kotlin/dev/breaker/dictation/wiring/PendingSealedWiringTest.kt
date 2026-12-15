@@ -30,7 +30,7 @@ class PendingSealedWiringTest {
     }
 
     private fun session(base: String = BASE): AddressedSession =
-        AddressedSession(base, AuthSession("u1", "user", TOKEN, UserRole.USER, setOf(TokenScope.TRANSCRIBE)))
+        AddressedSession(base, AuthSession("u1", "user", TOKEN, UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L))
 
     private class FakeTransport : HttpTransport {
         val requests = mutableListOf<CallRequest>()

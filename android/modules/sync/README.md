@@ -30,8 +30,8 @@ The pull (ADR-035) is wired. `QueuedSyncService` builds a `PullTrigger` when the
 `PullTransport` and a `PullSink` (the app's `wiring/PullChainWiring.kt` builds `PullHttpTransport`),
 and `pushPending` runs one pull cycle after a finished drain, under the same drain mutex. PullRun
 (sync/PullRun.kt, #441) runs one pull (a 410 lists again once); PullSink (core/port/PullSink.kt, #442)
-is the port history implements, with applyRemoteRow (#444), applyRemoteDelete (#442) and retainOnly
-(#445) in history/SqliteHistoryStore.kt; the pull cursor store (#446) and isQueued/queuedIds (#447) in
+is the port history implements, with applyRemoteRow (#444) and applyRemoteDelete (#442)
+in history/SqliteHistoryStore.kt; the pull cursor store (#446) and isQueued/queuedIds (#447) in
 sync/SyncQueueDatabase.kt; PullApplier (sync/PullApplier.kt, #448); PullCycle (sync/PullCycle.kt,
 #450), which reads the stored cursor, pulls, applies, then saves the cursor, and pulls once more after
 a full list. A failing pull never crashes the worker and never saves a cursor; the next drain retries.

@@ -121,7 +121,7 @@ class UpdaterWiringTest {
     }
 
     private fun session(role: UserRole): AddressedSession =
-        AddressedSession("https://server.test", AuthSession("user-1", "someone", "token-1", role, emptySet()))
+        AddressedSession("https://server.test", AuthSession("user-1", "someone", "token-1", role, emptySet(), 1L))
 
     private fun manifestReply(code: Int): BytesReply = BytesReply(200, manifestBody(code))
 

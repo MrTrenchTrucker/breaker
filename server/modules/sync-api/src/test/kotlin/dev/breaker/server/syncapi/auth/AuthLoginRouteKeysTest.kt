@@ -148,14 +148,14 @@ internal class AuthLoginRouteKeysTest : AuthKeysRouteTestBase() {
     }
 
     @Test
-    fun `the nine member names appear once each in the documented order`() {
+    fun `the ten member names appear once each in the documented order`() {
         val id = register("alice", 1)
         storeBase(id)
         presetPrev(temp, id, KeyPatterns.prevWrappedDek())
         val body = okBody("alice", 1)
         val names = listOf(
             "token", "role", "wrapped_dek", "wrapped_box_privkey", "box_pubkey",
-            "key_version", "prev_wrapped_dek", "reset_at", "rekeyed_at",
+            "key_version", "prev_wrapped_dek", "reset_at", "rekeyed_at", "account_id",
         )
         var previous = -1
         for (name in names) {

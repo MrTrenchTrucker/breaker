@@ -243,6 +243,24 @@ class SqliteHistoryStore internal constructor(
     fun clearAllTombstones() = database.transaction { database.deleteAllTombstones() }
 
     /**
+     * Remove every stored row, of every source, for the account-change clear. It writes no
+     * tombstone: these rows are the previous account's, not deletes the server should hear about.
+     * Returns how many rows went. It is not a PullSink call and no pull path calls it; the app's
+     * account-change guard is its only caller.
+     *
+     * Two steps, both on statements this module already pins: the rows created before the far end
+     * of time go in one delete, then any row left (one stamped at that very end, which is not
+     * "before" it) goes by id, read raw so a row of a source this build does not know goes too.
+     */
+    fun clearAll(): Int = database.transaction {
+        var removed = database.deleteCreatedBefore(Long.MAX_VALUE)
+        for (row in database.newest(Int.MAX_VALUE)) {
+            if (database.deleteById(row.id)) removed++
+        }
+        removed
+    }
+
+    /**
      * Apply a delete that was made elsewhere — on the web front end, or on
      * another device — and keep a tombstone so the delete still reaches
      * everyone else (F34).
@@ -290,19 +308,6 @@ class SqliteHistoryStore internal constructor(
             database.save(TranscriptionRow.of(row))
             true
         }
-    }
-
-    /**
-     * After a finished full list (no since), keep exactly [keep] and remove every other
-     * local row. No tombstone is written for a removed row; tombstones already held stay.
-     * One transaction: a failure removes nothing. Returns how many rows were removed.
-     */
-    override fun retainOnly(keep: Set<String>): Int = database.transaction {
-        var removed = 0
-        for (id in database.allIds()) {
-            if (id !in keep && database.deleteById(id)) removed++
-        }
-        removed
     }
 
     /** How many transcriptions are on file, tombstones excluded. */

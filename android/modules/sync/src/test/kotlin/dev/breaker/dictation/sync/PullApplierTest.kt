@@ -77,8 +77,6 @@ class PullApplierTest {
         assertEquals("android_sync: the deliberate refusal is not an unreadable row", 0, report.unreadable)
         assertEquals("android_sync: the deliberate refusal is counted by its own name", 1, report.refusedPlain)
         assertEquals("android_sync: nothing was stored from it", emptyList<String>(), sink.rowIds())
-        val keep = sink.retainKeeps().last()
-        assertTrue("android_sync: the refused row is still kept, so a full list does not prune it", keep.contains(clientA))
     }
 
     // ---- rule 1 ----
@@ -94,13 +92,8 @@ class PullApplierTest {
         assertEquals("android_sync: not ok means zero skippedQueued", 0, report.skippedQueued)
         assertEquals("android_sync: not ok means zero deleted", 0, report.deleted)
         assertEquals("android_sync: not ok means zero unreadable", 0, report.unreadable)
-        assertEquals("android_sync: not ok means zero removedByPrune", 0, report.removedByPrune)
-        assertEquals("android_sync: not ok means pruned false", false, report.pruned)
         assertEquals("android_sync: not ok touches the sink never", emptyList<String>(), sink.rowIds())
         assertEquals("android_sync: not ok touches the probe never", 0, probe.isQueuedCalls)
-        // Accept control: an Ok outcome with no records still prunes when fullList.
-        val okEmpty = applier(sink, probe).apply(anOkResult(fullList = true))
-        assertEquals("android_sync: accept control: ok empty full list prunes", true, okEmpty.pruned)
     }
 
     /** A failure here means every not-ok outcome kind is treated alike. */
@@ -118,7 +111,6 @@ class PullApplierTest {
         for (outcome in outcomes) {
             val report = applier(sink, probe).apply(PullRunResult(outcome, fullList = true))
             assertEquals("android_sync: $outcome is all zero", 0, report.stored)
-            assertEquals("android_sync: $outcome pruned false", false, report.pruned)
         }
         assertEquals("android_sync: no call across all not-ok kinds", 0, sink.rowIds().size)
         assertEquals("android_sync: probe never touched", 0, probe.isQueuedCalls)
@@ -142,7 +134,6 @@ class PullApplierTest {
         val report = applier(sink, probe).apply(anOkResult(record, fullList = false))
         assertEquals("android_sync: a stored row counts stored", 1, report.stored)
         assertEquals("android_sync: the row id reaches the sink", listOf(clientA), sink.rowIds())
-        assertEquals("android_sync: no prune when not full list", false, report.pruned)
         // Accept control: a second readable row is stored too.
         val sink2 = RecordingPullSink()
         val probe2 = RecordingQueueProbe()

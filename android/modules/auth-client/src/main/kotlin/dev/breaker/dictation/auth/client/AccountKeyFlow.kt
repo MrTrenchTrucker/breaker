@@ -32,7 +32,12 @@ import java.util.Base64
  * Every key object the flow makes is wiped and every byte array it holds is zeroed on every path.
  * No failure text carries a key, a wrapped byte, a key version or a token.
  */
-internal class AccountKeyFlow(private val ports: AccountKeyPorts) {
+internal class AccountKeyFlow(
+    private val ports: AccountKeyPorts,
+    private val guard: AccountChangeGuard? = null,
+    private val newAccountId: Long = 0L,
+    private val previousOf: () -> PreviousIdentity = { PreviousIdentity.None },
+) {
 
     /**
      * The bound: the record already on disk against the key version the server answered with.
@@ -283,6 +288,9 @@ internal class AccountKeyFlow(private val ports: AccountKeyPorts) {
      */
     private fun store(keys: AccountKeys, keyVersion: Int, previous: PreviousKeySlot) {
         try {
+            if (guard != null) {
+                guard.beforeStore(newAccountId, previousOf())
+            }
             ports.credentials.saveKeys(keys, keyVersion, previous)
         } catch (storeFailure: Exception) {
             throw AuthFailure(AuthFailureReason.KEY_STORE_FAILED)

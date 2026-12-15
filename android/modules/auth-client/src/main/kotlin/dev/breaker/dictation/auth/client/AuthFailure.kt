@@ -19,6 +19,7 @@ enum class AuthFailureReason {
     KEY_STORE_FAILED,
     REGISTRATION_CLOSED,
     KEY_VERSION_REGRESSED,
+    ACCOUNT_ID_MISSING,
 }
 
 /**
@@ -51,4 +52,6 @@ private fun sentenceFor(reason: AuthFailureReason): String = when (reason) {
     AuthFailureReason.REGISTRATION_CLOSED -> "Registration is closed."
     AuthFailureReason.KEY_VERSION_REGRESSED ->
         "This phone holds newer account keys than the server. Ask the server's owner to check the account."
+    AuthFailureReason.ACCOUNT_ID_MISSING ->
+        "The server did not say which account this sign-in belongs to."
 }

@@ -25,6 +25,7 @@ internal class ServerAuthServiceOps(
     private val registerParams: KdfParams,
     private val keyPorts: AccountKeyPorts? = null,
     private val serverAddresses: () -> List<String> = { listOf(baseUrl()) },
+    private val guard: AccountChangeGuard? = null,
 ) {
 
     /**
@@ -59,12 +60,40 @@ internal class ServerAuthServiceOps(
         if (!AccountRules.isLongEnough(password)) throw AuthFailure(AuthFailureReason.WEAK_PASSWORD)
         val salt = saltSource()
         if (salt.size != AccountRules.SALT_BYTES) throw KdfRefused(KdfRefusal.BAD_SALT_LENGTH)
-        val session = withDerived(password, salt, registerParams) { verifier, kek ->
-            postRegister(registerUrl, username, salt, verifier, installCode)
-            settleKeys(base, username, verifier, kek, salt, loginReply(base, username, verifier))
+        val session = try {
+            withDerived(password, salt, registerParams) { verifier, kek ->
+                postRegister(registerUrl, username, salt, verifier, installCode)
+                settleKeys(base, username, verifier, kek, salt, loginReply(base, username, verifier))
+            }
+        } catch (settleFailure: Exception) {
+            if (guard != null && guard.beforeStoreEntered) {
+                try {
+                    guard.abandon()
+                } catch (abandonFailure: Exception) {
+                    // the original failure is what propagates; abandon must not mask it
+                }
+            }
+            throw settleFailure
         }
-        revokePrevious()
-        storeSession(base, session)
+        try {
+            revokePrevious()
+            storeSession(base, session)
+        } catch (storeFailure: Exception) {
+            if (guard != null && guard.beforeStoreEntered) {
+                try {
+                    guard.abandon()
+                } catch (abandonFailure: Exception) {
+                    // the original failure is what propagates; abandon must not mask it
+                }
+            }
+            throw storeFailure
+        }
+        try {
+            guard?.commit()
+        } catch (commitFailure: Exception) {
+            // A failed commit must not undo a stored sign-in: the marker stays set and the
+            // start-up finish heals it (owner := the stored Known session id).
+        }
         return session
     }
 
@@ -81,11 +110,39 @@ internal class ServerAuthServiceOps(
             AccountRules.OUTPUT_LENGTH,
             reply.kdfVersion,
         )
-        val session = withDerived(password, salt, params) { verifier, kek ->
-            settleKeys(base, username, verifier, kek, salt, loginReply(base, username, verifier))
+        val session = try {
+            withDerived(password, salt, params) { verifier, kek ->
+                settleKeys(base, username, verifier, kek, salt, loginReply(base, username, verifier))
+            }
+        } catch (settleFailure: Exception) {
+            if (guard != null && guard.beforeStoreEntered) {
+                try {
+                    guard.abandon()
+                } catch (abandonFailure: Exception) {
+                    // the original failure is what propagates; abandon must not mask it
+                }
+            }
+            throw settleFailure
         }
-        revokePrevious()
-        storeSession(base, session)
+        try {
+            revokePrevious()
+            storeSession(base, session)
+        } catch (storeFailure: Exception) {
+            if (guard != null && guard.beforeStoreEntered) {
+                try {
+                    guard.abandon()
+                } catch (abandonFailure: Exception) {
+                    // the original failure is what propagates; abandon must not mask it
+                }
+            }
+            throw storeFailure
+        }
+        try {
+            guard?.commit()
+        } catch (commitFailure: Exception) {
+            // A failed commit must not undo a stored sign-in: the marker stays set and the
+            // start-up finish heals it (owner := the stored Known session id).
+        }
         return session
     }
 
@@ -195,7 +252,7 @@ internal class ServerAuthServiceOps(
         val session = ServerAuthReplies.session(username, first)
         var current = first.token
         try {
-            val settled = AccountKeyFlow(ports).settle(
+            val settled = AccountKeyFlow(ports, guard, first.accountId, { readPreviousIdentity(vault) }).settle(
                 kek,
                 salt,
                 first,

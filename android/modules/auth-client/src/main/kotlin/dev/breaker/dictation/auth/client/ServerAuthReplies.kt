@@ -60,7 +60,7 @@ internal object ServerAuthReplies {
     fun session(username: String, login: LoginResponse): AuthSession {
         if (login.token.isBlank()) throw AuthFailure(AuthFailureReason.UNREADABLE_REPLY)
         val role = roleOf(login.role)
-        return AuthSession(username, username, login.token, role, AccountRules.scopesFor(role))
+        return AuthSession(username, username, login.token, role, AccountRules.scopesFor(role), login.accountId)
     }
 
     /** The device list reply: 200 is decoded, 401 means the token was refused, any other status
@@ -90,7 +90,12 @@ internal object ServerAuthReplies {
         try {
             AuthDecoder.parseLogin(text(reply))
         } catch (malformedLogin: AuthDecodeException) {
-            throw AuthFailure(AuthFailureReason.UNREADABLE_REPLY)
+            val reason = if (malformedLogin.family == "ACCOUNT_ID_MISSING") {
+                AuthFailureReason.ACCOUNT_ID_MISSING
+            } else {
+                AuthFailureReason.UNREADABLE_REPLY
+            }
+            throw AuthFailure(reason)
         }
 
     private fun parsedKeys(reply: AuthHttpReply): Int =

@@ -64,6 +64,7 @@ class CredentialToStringTest {
             prevWrappedDek = prevDekValue,
             resetAt = "2024-01-01",
             rekeyedAt = null,
+            accountId = 1,
         )
         val s = resp.toString()
         assertFalse("token must not print: $s", s.contains(sampleValue))

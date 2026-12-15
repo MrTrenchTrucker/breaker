@@ -143,6 +143,35 @@ class ReaderHandoffFinishFailurePathTest {
     }
 
     @Test
+    fun `onHandoff logs out and stores nothing when the answer has no account_id`() {
+        // A valid answer with the account_id member absent: parseExchange refuses it, the finish
+        // logs out the named session and stores nothing. A pin; the exchange path is unchanged.
+        val address = ReaderFinishAddressProvider()
+        val http = ReaderFinishAuthHttp()
+        http.exchangeBody = exchangeBody().replace(",\"account_id\":1", "")
+        val crypto = ReaderFinishCrypto()
+        val credentials = ReaderFinishCredentialVault()
+        val sessions = ReaderFinishSessionVault()
+        val finish = HandoffFinish(
+            { address.get() },
+            { http.sendExchange(it) },
+            { http.sendLogout(it) },
+            crypto,
+            credentials,
+            sessions,
+        )
+        val receipt = finish.onHandoff(HANDOFF_CODE, wipingAttempt())
+        assertEquals(HandoffReceipt.NOT_FINISHED, receipt)
+        assertEquals("the session the answer named is logged out once", 1, http.logoutRequests.size)
+        assertTrue(
+            "the logout revokes the session the answer named",
+            http.logoutRequests[0].headers.any { it.second == "Bearer $SESSION_TEXT_43" },
+        )
+        assertEquals("no keys are stored", 0, credentials.saveCalls)
+        assertEquals("no session is stored", 0, sessions.saveCalls)
+    }
+
+    @Test
     fun `onHandoff sends nothing when the address gives no exchange endpoint`() {
         val address = ReaderFinishAddressProvider().apply { base = "ftp://box.example" }
         val http = ReaderFinishAuthHttp()

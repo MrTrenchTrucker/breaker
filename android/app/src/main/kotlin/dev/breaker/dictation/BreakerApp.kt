@@ -27,6 +27,7 @@ import dev.breaker.dictation.sync.SyncUploader
 import dev.breaker.dictation.wiring.olderRowsTransport
 import dev.breaker.dictation.wiring.ArmedSwitch
 import dev.breaker.dictation.wiring.Background
+import dev.breaker.dictation.wiring.ClearMarkers
 import dev.breaker.dictation.wiring.FileOffStore
 import dev.breaker.dictation.wiring.PhraseSendHandler
 import dev.breaker.dictation.wiring.SyncAttention
@@ -39,6 +40,8 @@ import dev.breaker.dictation.wiring.runSaveBackfill
 import dev.breaker.dictation.wiring.backfillAllUserTombstonesChecked
 import dev.breaker.dictation.wiring.boundedPush
 import dev.breaker.dictation.wiring.finishClearIfNeeded
+import dev.breaker.dictation.wiring.finishStartUpClears
+import dev.breaker.dictation.wiring.localAccountChangeGuard
 import dev.breaker.dictation.wiring.appMicSource
 import dev.breaker.dictation.wiring.appTextCommitter
 import dev.breaker.dictation.wiring.pullTransport
@@ -117,7 +120,9 @@ class BreakerApp : android.app.Application() {
 
     /** The worker: drains the queue after every save, at app start and on its backoff timer. */
     private val syncWorker: SyncWorker by lazy {
-        buildSyncWorker(syncService, syncBackground, syncScheduler(syncBackground), { compositionRoot.addressedSession()?.session },
+        // D6: while a sign-in clear is in flight the gate reads null, so no pull or push runs over
+        // the half-cleared state; commit/abandon clears the marker and the session reads again.
+        buildSyncWorker(syncService, syncBackground, syncScheduler(syncBackground), clearMarkers.sessionGate { compositionRoot.addressedSession()?.session },
             pendingCount = { syncService.pendingCount() }, attention = syncAttention)
     }
 
@@ -137,27 +142,20 @@ class BreakerApp : android.app.Application() {
 
     /** Clear the sync queue and the history tombstones together: one call site, used by sign-out. */
     internal fun clearQueueAndTombstones() {
-        setClearMarker()
+        clearMarkers.setSignOutClearMarker()
         syncService.clearAll()
         history.clearAllTombstones()
         syncService.clearPullCursor()
-        clearClearMarker()
+        clearMarkers.clearSignOutClearMarker()
     }
 
-    private val CLEAR_MARKER_FILE_NAME = "signout-clear-marker"
+    /** The sign-out and sign-in clear markers, one plain file each; see ClearMarkers. */
+    private val clearMarkers = ClearMarkers(filesDir)
 
-    private fun clearMarkerFile(): File = File(filesDir, CLEAR_MARKER_FILE_NAME)
-
-    /** Set first: a start-up that finds this flag set finishes the clear and skips the backfill. */
-    private fun setClearMarker() {
-        clearMarkerFile().writeText("")
+    /** The one account-change guard: the markers, the sync clears and the history clears over the app's files. */
+    private val accountChangeGuard: dev.breaker.dictation.auth.client.AccountChangeGuard by lazy {
+        localAccountChangeGuard(filesDir, clearMarkers, { syncService.clearAll() }, { syncService.clearPullCursor() }, { history.clearAll() }, { history.clearAllTombstones() })
     }
-
-    private fun clearClearMarker() {
-        clearMarkerFile().delete()
-    }
-
-    private fun clearMarkerIsSet(): Boolean = clearMarkerFile().exists()
 
     /** Best-effort push of pending deletes before sign-out, bounded to 5 s. pushPending runs on its
      * own worker thread with Future.get(5, SECONDS); on timeout it is abandoned and sign-out moves
@@ -195,7 +193,7 @@ class BreakerApp : android.app.Application() {
             committer = textCommitter,
             micSource = realMicSource,
             background = OneShotBackground(),
-        )
+        ).also { it.accountChangeGuard = { accountChangeGuard } }
     }
 
     /** One status refresh per Settings open: coalesced, bounded, drawn once on the main thread. */
@@ -236,15 +234,17 @@ class BreakerApp : android.app.Application() {
         scheduleAppStartPurge(
             purgeScope,
             purge = {
-                // Crash-safe sign-out clear: if a previous sign-out died mid-clear, finish the clear
-                // (queue + tombstones + pull cursor) and remove the marker, then skip the backfill
-                // this start so no delete is re-queued over a tombstone being cleared.
-                val clearFinished = finishClearIfNeeded(
-                    clearMarkerIsSet = ::clearMarkerIsSet,
+                // Crash-safe clears: if a previous sign-out or sign-in died mid-clear, finish it
+                // (queue, cursor, rows, tombstones, owner) and remove its marker, then skip the
+                // backfill this start so no delete is re-queued over a tombstone being cleared.
+                val clearFinished = finishStartUpClears(
+                    markers = clearMarkers,
+                    filesDir = filesDir,
+                    previousIdentity = compositionRoot.previousIdentity,
                     clearQueue = { syncService.clearAll() },
+                    clearCursor = { syncService.clearPullCursor() },
+                    clearRows = { history.clearAll() },
                     clearTombstones = { history.clearAllTombstones() },
-                    clearPullCursor = { syncService.clearPullCursor() },
-                    clearMarker = ::clearClearMarker,
                 )
                 // Start-up purge + backfill, in one port-taking function: the guard decides the purge,
                 // and the backfill runs only when sync is on and no clear just finished. The logic

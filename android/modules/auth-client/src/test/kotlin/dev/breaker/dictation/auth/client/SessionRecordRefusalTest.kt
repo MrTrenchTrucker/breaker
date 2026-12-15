@@ -115,11 +115,11 @@ class SessionRecordRefusalTest {
 
     @Test
     fun `decode accepts an empty scope array`() {
-        val text = edit("[\"transcribe\"]", "[]")
+        val text = "{\"user_id\":\"u-1\",\"username\":\"alice\",\"token\":\"tok\",\"role\":\"user\",\"scopes\":[],\"server\":\"https://h.example\",\"account_id\":1}"
         val stored = SessionRecord.decode(text) ?: throw AssertionError("an empty scope set was refused")
         assertEquals(
             "an empty scope set is a valid session",
-            AuthSession("u-1", "alice", "tok", UserRole.USER, emptySet()),
+            AuthSession("u-1", "alice", "tok", UserRole.USER, emptySet(), 1L),
             stored.session,
         )
         assertEquals("the server changed", "https://h.example", stored.server)
@@ -128,11 +128,11 @@ class SessionRecordRefusalTest {
     @Test
     fun `decode accepts the six keys in any order`() {
         val text = "{\"server\":\"https://h.example\",\"scopes\":[\"transcribe\"],\"role\":\"user\"," +
-            "\"token\":\"tok\",\"username\":\"alice\",\"user_id\":\"u-1\"}"
+            "\"token\":\"tok\",\"username\":\"alice\",\"user_id\":\"u-1\",\"account_id\":1}"
         val stored = SessionRecord.decode(text) ?: throw AssertionError("a reordered record was refused")
         assertEquals(
             "key order does not matter on decode",
-            AuthSession("u-1", "alice", "tok", UserRole.USER, setOf(TokenScope.TRANSCRIBE)),
+            AuthSession("u-1", "alice", "tok", UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L),
             stored.session,
         )
         assertEquals("the server changed", "https://h.example", stored.server)

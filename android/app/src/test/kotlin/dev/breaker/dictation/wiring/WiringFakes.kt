@@ -1,5 +1,7 @@
 package dev.breaker.dictation.wiring
 
+import dev.breaker.dictation.auth.client.AccountChangeGuard
+import dev.breaker.dictation.auth.client.PreviousIdentity
 import dev.breaker.dictation.audio.MicSource
 import dev.breaker.dictation.core.model.AppSettings
 import dev.breaker.dictation.core.model.CommitOutcome
@@ -267,4 +269,17 @@ internal class Rig(
         speak()
         runner.finish()
     }
+}
+
+/** A guard that changes and records nothing, so harness tests that build a root directly keep
+ * signing in under the fail-closed default. */
+internal class NoOpAccountChangeGuard : AccountChangeGuard {
+    override val beforeStoreEntered: Boolean = false
+
+    override fun beforeStore(newAccountId: Long, previous: PreviousIdentity) {
+        // Records nothing: the harness tests that use it are not about the guard.
+    }
+
+    override fun commit() {}
+    override fun abandon() {}
 }

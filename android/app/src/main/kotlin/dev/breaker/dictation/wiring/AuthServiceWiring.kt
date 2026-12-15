@@ -1,9 +1,12 @@
 package dev.breaker.dictation.wiring
 
+import dev.breaker.dictation.auth.client.AccountChangeGuard
 import dev.breaker.dictation.auth.client.AccountKeyPorts
 import dev.breaker.dictation.auth.client.AuthHttp
+import dev.breaker.dictation.auth.client.PreviousIdentity
 import dev.breaker.dictation.auth.client.ServerAuthService
 import dev.breaker.dictation.auth.client.SessionVault
+import dev.breaker.dictation.core.port.CredentialVault
 import dev.breaker.dictation.core.port.CryptoService
 import dev.breaker.dictation.core.port.KeyDerivation
 import dev.breaker.dictation.crypto.CryptoServiceImpl
@@ -76,6 +79,7 @@ internal fun credentialsFile(filesDir: File): File = File(filesDir, "credentials
 /**
  * Builds the auth service over the given address provider, session vault, transport, key
  * derivation and account key ports. The address provider is read by the service on every call.
+ * The account-change guard is handed on when given; the service runs it before the keys are stored.
  */
 internal fun buildAuthService(
     baseUrl: () -> String,
@@ -83,10 +87,60 @@ internal fun buildAuthService(
     http: AuthHttp,
     keyDerivation: KeyDerivation,
     keyPorts: AccountKeyPorts?,
+    accountChangeGuard: AccountChangeGuard? = null,
 ): ServerAuthService = ServerAuthService(
     baseUrl,
     http,
     keyDerivation,
     vault,
     keyPorts,
+    guard = accountChangeGuard,
 )
+
+/** The sealed account keys file, built on first use: the credential vault over the keystore key. */
+internal fun credentialVaultWiring(filesDir: File, keySupplier: () -> SecretKey): CredentialVault =
+    CredentialFileVault(credentialsFile(filesDir), AesSessionSeal(CREDENTIAL_VAULT_PURPOSE, keySupplier))
+
+/** The one session vault: the sealed session file, and a clear that also wipes the account keys. */
+internal fun sessionVaultWiring(filesDir: File, keySupplier: () -> SecretKey, credentialVault: CredentialVault): SessionVault =
+    KeysClearingSessionVault(
+        FileSessionVault(authSessionFile(filesDir), AesSessionSeal(keySupplier)),
+        credentialVault,
+    )
+
+/**
+ * Wraps the guard provider so the auth services hold a guard that reads the provider at first
+ * use, inside the store attempt: an unwired provider refuses the sign-in through the existing
+ * key-store failure, it never crashes the app and never skips the clear.
+ */
+internal fun deferredAccountChangeGuard(readGuard: () -> AccountChangeGuard): AccountChangeGuard =
+    object : AccountChangeGuard {
+        private var delegateResolved = false
+        private val delegate by lazy { readGuard().also { delegateResolved = true } }
+
+        override val beforeStoreEntered: Boolean
+            get() = delegateResolved && delegate.beforeStoreEntered
+
+        override fun beforeStore(newAccountId: Long, previous: PreviousIdentity) {
+            delegate.beforeStore(newAccountId, previous)
+        }
+
+        override fun commit() {
+            delegate.commit()
+        }
+
+        override fun abandon() {
+            delegate.abandon()
+        }
+    }
+
+/** The fail-closed guard provider: while the app has not set one, reading it refuses the sign-in
+ * through the existing key-store failure. The app replaces it once, before the first sign-in.
+ * It lives here, not in the root, because the root gates allow no error calls and no literals. */
+internal val unsetAccountChangeGuard: () -> AccountChangeGuard = {
+    error("account-change guard provider not wired")
+}
+
+/** Refuses a second assignment of the guard provider: the provider is set once. */
+internal fun refuseSecondGuardSet(): Nothing =
+    error("the account-change guard provider is set once")

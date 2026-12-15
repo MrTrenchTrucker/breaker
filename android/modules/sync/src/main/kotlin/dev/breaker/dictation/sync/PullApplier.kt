@@ -9,9 +9,9 @@ import dev.breaker.shared.api.sync.SyncBodyCodec
 import dev.breaker.shared.api.sync.SyncBodyException
 import dev.breaker.shared.api.sync.SyncSource
 
-/** Applies one pull result to the PullSink port: deletes always, live rows unless queued,
- * and one prune after a finished full list. PullCycle calls it. The incremental pull
- * that follows a prune is made by PullCycle. */
+/** Applies one pull result to the PullSink port: deletes always, live rows unless queued.
+ * PullCycle calls it. A row is removed only by evidence - the user's own delete, a server
+ * delete record, or the local retention purge - never for being absent from a list. */
 internal class PullApplier(
     private val sink: PullSink,
     private val queue: QueueProbe,
@@ -27,9 +27,6 @@ internal class PullApplier(
         var refusedDelete = 0
         var unreadable = 0
         var refusedPlain = 0
-        var removedByPrune = 0
-        var pruned = false
-        val keep = mutableListOf<String>()
         if (result.outcome !is PullOutcome.Ok) {
             // Named, because a positional ApplyReport call has already silently swapped a Boolean
             // and an Int once on this file, and a defaulted parameter makes that possible.
@@ -40,8 +37,6 @@ internal class PullApplier(
                 deleted = deleted,
                 unreadable = unreadable,
                 refusedPlain = refusedPlain,
-                removedByPrune = removedByPrune,
-                pruned = pruned,
                 refusedDelete = refusedDelete,
             )
         }
@@ -59,7 +54,6 @@ internal class PullApplier(
                     refusedDelete++
                 }
             } else {
-                keep.add(record.clientId)
                 if (queue.isQueued(record.clientId)) {
                     skippedQueued++
                     continue
@@ -90,11 +84,6 @@ internal class PullApplier(
                 }
             }
         }
-        if (result.fullList) {
-            val allKeep = (keep + queue.queuedIds()).toSet()
-            removedByPrune = sink.retainOnly(allKeep)
-            pruned = true
-        }
         // Named, for the reason given on the early return above.
         return ApplyReport(
             stored = stored,
@@ -103,8 +92,6 @@ internal class PullApplier(
             deleted = deleted,
             unreadable = unreadable,
             refusedPlain = refusedPlain,
-            removedByPrune = removedByPrune,
-            pruned = pruned,
             refusedDelete = refusedDelete,
         )
     }

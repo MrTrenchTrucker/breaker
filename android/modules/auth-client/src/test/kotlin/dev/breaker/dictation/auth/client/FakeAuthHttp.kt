@@ -26,7 +26,7 @@ internal fun testPassword(): CharArray = TEST_PHRASE_TEXT.toCharArray()
 /** A stored session record for the user ada, with the token tok-out. */
 internal const val ADA_RECORD =
     "{\"user_id\":\"ada\",\"username\":\"ada\",\"token\":\"tok-out\",\"role\":\"user\"," +
-        "\"scopes\":[\"transcribe\"],\"server\":\"" + BASE_URL + "\"}"
+        "\"scopes\":[\"transcribe\"],\"server\":\"" + BASE_URL + "\",\"account_id\":1}"
 
 /**
  * Scripted HTTP port for the account-service tests. Each call to [send] takes the next answer the
@@ -93,7 +93,7 @@ fun saltReplyBody(
 
 /** A login reply body with the token and the role, and no wrapped keys. */
 fun loginReplyBody(bearer: String, role: String): String =
-    "{\"token\":\"" + bearer + "\",\"role\":\"" + role + "\",\"key_version\":0}"
+    "{\"token\":\"" + bearer + "\",\"role\":\"" + role + "\",\"key_version\":0,\"account_id\":1}"
 
 /** One service wired to its fakes. A test may change the base address, the salt and the vault. */
 class Rig {

@@ -21,14 +21,14 @@ import org.junit.Test
  * accepted a stored text equal to the current text even when that text was no longer configured.
  */
 class ServerAddressMembershipTest {
-    private val ada = AuthSession("ada", "ada", "tok-out", UserRole.USER, setOf(TokenScope.TRANSCRIBE))
+    private val ada = AuthSession("ada", "ada", "tok-out", UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L)
     private val home = "https://box.example"
     private val road = "https://road.example"
 
     /** A stored record for [server], in the shape [SessionRecord] encodes. */
     private fun record(server: String): String =
         "{\"user_id\":\"ada\",\"username\":\"ada\",\"token\":\"tok-out\",\"role\":\"user\"," +
-            "\"scopes\":[\"transcribe\"],\"server\":\"" + server + "\"}"
+            "\"scopes\":[\"transcribe\"],\"server\":\"" + server + "\",\"account_id\":1}"
 
     /** A service over a Rig's fakes, with the list seam passed explicitly. */
     private fun service(rig: Rig, base: String, entries: List<String>): ServerAuthService =
