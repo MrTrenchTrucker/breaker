@@ -204,7 +204,7 @@ agents, not required: an outside contributor may write the code themselves
   host checks are unchanged.
 - It runs as a distribution: `./gradlew :server:modules:whisper-server:installDist` builds `build/install/whisper-server/`, entry `dev.breaker.server.whisper.WhisperServerKt`; the deploy images copy that tree. Main blocks until shutdown: the HTTP engine and the worker loop are daemon threads, so main must not return while the service is up.
 - The link from whisper-server to sync-api is an HTTP contract, not an import. whisper-server asks sync-api over HTTP whether a token is live, through the two internal token-check routes and a service key. No code imports sync-api, so no sync-api entry is listed under Depends On, and modules.toml lists none.
-  The sealing hand-off to sync-api (ADR-018) is unshipped (Phase 19/20). ADR-018's amendment of 2026-10-20 chooses no transport; a new ADR decides the transport when that phase is ordered.
+  The sealing hand-off to sync-api (ADR-018) is unshipped (Phase 19/20). ADR-018's amendment of 2026-10-20 chooses no transport; a new ADR decides the transport when that phase is ordered. The forward to sync-api is built; its transport is ADR-060.
 - FIFO: with the default worker count, never start the next job until the active one returns; with
   N workers, never two jobs of one account at once (ADR-052); retry 3× at 10 s.
 - Written in Kotlin on the JVM with Ktor, compiled against api-contracts' Kotlin types (ADR-017).
@@ -227,14 +227,15 @@ agents, not required: an outside contributor may write the code themselves
   is never copied in, it can carry a path or a key - and frees the single slot instead of
   looping. A `CancellationException` is always rethrown first (it is a shutdown, not a store
   The one place this module logs is `worker/QueueWorker.kt`: the store-failure line and,
-  through its function `logWorkerLine`, the purge-failure line, each carrying only the
-  exception class name - never the exception message, the audio or the result.
+  through its function `logWorkerLine`, the purge-failure line and the sealed-forward count lines;
+  each failure line carries only the exception class name - never the exception message, the audio or the result.
   `SourceScanTest` allows `Logger` in that one file only (it is still reported
   in every other main file) and `QueueWorkerLoggingTest` pins what the line may contain.
   `QueueWorkerStoreExhaustionTest` pins the bound: a claim that never recovers is attempted
   exactly ten times and the slot is freed; a complete that never recovers fails the job with the
   plain reason. Reason: a store failure that stalls the queue without a trace is worse than one
   minimal line, and one that holds the slot forever is worse than a failed job.
+- A 403 from sync-api keeps the sealed copies and alarms at most once an hour (the first alarm at once). A copy older than the retention is dropped and counted. The sealed forward logs counts only.
 
 ## Forwarder contract
 - A forwarder must bound its own call: it must not make an unbounded HTTP request.
@@ -257,6 +258,9 @@ agents, not required: an outside contributor may write the code themselves
 - A token that is empty, or holds a character outside visible ASCII, is answered `NotLive` without a call.
 - **Service key from a file (built).** `BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE` names the key file sync-api makes at first start (sync-api's `ServiceKeyFile`); whisper-server only reads it, never makes, changes or removes it. `config/ServiceKeyFileReader.kt` keeps sync-api's read rules as a copy (no module imports another): a file larger than 44 bytes is refused without being read, a file whose mode gives group or others any bit is refused (so are a file system without POSIX permissions and a missing file), a symbolic link is refused, and the text must be exactly 43 characters of the URL-safe base64 alphabet with one trailing newline allowed. Exactly one of `BREAKER_WHISPER_SYNC_API_SERVICE_KEY` and `..._FILE` must be set: neither or both refuses the start and names both. Every refusal names the variable and the path, never the key text, and `WhisperConfig.toString()` prints `<redacted>` for the key. The file is read once at start: after a key rotation (delete sync-api's file and restart sync-api) whisper-server must be restarted too. Because the file is owner-only, the deploy must run whisper-server as the uid that owns it (a deploy concern, not this module's). `WhisperConfigServiceKeyFileTest` pins it.
 - The call is bounded: 3 s to connect and 5 s in total, and the 5 s cover the answer body as well as the headers; the answer body is read up to 4096 bytes, more is `Unavailable`. Every failure of the call except a cancel of the caller is `Unavailable`. When the total deadline fires, the body subscriber cancels itself and closes the connection so the exchange is not left open (BUILT). The token and the key are never logged or put in an error text.
+
+- **Sealed forward settings (built).** `BREAKER_WHISPER_SEALED_RETENTION_S` (optional, default 86400, whole seconds 60 to 604800) keeps an undelivered sealed copy for that long, and `BREAKER_WHISPER_SEALED_RETRY_S` (optional, default 30, whole seconds 1 to 3600) is the wait between passes. A value outside its range refuses the start and names the variable.
+- The sealed forward runs as a child of the worker job. It reads the outbox oldest first and calls `POST /internal/v1/pending-sealed` on sync-api with the service key, one request at a time, and logs counts only.
 
 ## HTTP front
 
