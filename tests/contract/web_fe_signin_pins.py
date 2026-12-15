@@ -37,6 +37,9 @@ TEST_SIDE = [
 ]
 RUNNER_FILES = sorted([
     "admin-panel.test.mjs",
+    "admin-health-net.test.mjs",
+    "admin-health-view.test.mjs",
+    "admin-health.test.mjs",
     "admin-settings-net.test.mjs",
     "admin-settings-view.test.mjs",
     "admin-settings.test.mjs",

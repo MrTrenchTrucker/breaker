@@ -10,7 +10,7 @@ const IDS = [
   'nav-history', 'nav-devices', 'nav-admin', 'nav-login', 'nav-logout', 'site-banner', 'site-who',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'register-card',
   'history-root', 'devices-root', 'download-root', 'register-root', 'reset-root',
-  'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root',
+  'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-git-tag-root',
 ];
 const ORIGIN = 'http://breaker.lan:8080';
 
@@ -309,7 +309,7 @@ test('an admin sees the admin link, and #admin mounts the panel into its five ro
   assert.deepEqual(visible(page.el), ['admin']);
   const mount = page.rec.mounted.find((m) => m.name === 'admin');
   assert.equal(mount.token, sessionText);
-  assert.deepEqual(Object.keys(mount.root).sort(), ['settings', 'status', 'store', 'tokens', 'users']);
+  assert.deepEqual(Object.keys(mount.root).sort(), ['gitTag', 'settings', 'status', 'store', 'tokens', 'users']);
   assert.equal(mount.root.users, page.el['admin-users-root']);
   assert.equal(mount.root.status, page.el['admin-status']);
   assert.equal(page.rec.refreshed, 1);
@@ -320,7 +320,7 @@ test('leaving the admin view empties all five admin roots', async () => {
   await page.signIn();
   await page.navigate('#admin');
   await page.navigate('#devices');
-  for (const id of ['admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root']) {
+  for (const id of ['admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-git-tag-root']) {
     assert.equal(page.el[id].children.length, 0, id);
   }
 });
