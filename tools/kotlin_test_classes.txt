@@ -1284,6 +1284,9 @@ dev.breaker.dictation.wiring.HomeTakeWiringMainPostPinTest
 dev.breaker.dictation.wiring.HomeTakeWiringObserverPinTest
 dev.breaker.dictation.wiring.HomeTakeWiringTeardownPinTest
 dev.breaker.dictation.wiring.HomeTakeWiringTest
+dev.breaker.dictation.wiring.HttpTrainingServerPinsTest
+dev.breaker.dictation.wiring.HttpTrainingServerReplyTest
+dev.breaker.dictation.wiring.HttpTrainingServerTest
 dev.breaker.dictation.wiring.IconLaunchOnceTest
 dev.breaker.dictation.wiring.IconLaunchRefusedTest
 dev.breaker.dictation.wiring.InsetsHeightNightTest
@@ -1459,6 +1462,7 @@ dev.breaker.dictation.wiring.TileStateMapLocalFallbackTest
 dev.breaker.dictation.wiring.TileStateMapTest
 dev.breaker.dictation.wiring.TileTapRouteTest
 dev.breaker.dictation.wiring.TokenOnceSharedTest
+dev.breaker.dictation.wiring.TrainingReplyJsonTest
 dev.breaker.dictation.wiring.UnavailableSlotsTest
 dev.breaker.dictation.wiring.UpdateKeyListEdgeTest
 dev.breaker.dictation.wiring.UpdateKeyListTest
