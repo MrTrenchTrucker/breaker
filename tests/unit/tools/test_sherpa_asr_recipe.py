@@ -16,6 +16,8 @@ Guards (each a small function returning a problem string or None):
 - G6: the platform download keeps its sha256 ARG and a live sha256sum -c check in the RUN that downloads it
 - G7: the build-tools download keeps its sha256 ARG and a live sha256sum -c check in the RUN that downloads it
 - G8: the recipe installs no SDK packages via sdkmanager; the packages are vendored as checked downloads
+- G9: the Gradle distribution hash ARG and the printf that writes distributionSha256Sum sit before the gradlew RUN
+- G10: the verification-metadata.xml COPY sits before the gradlew RUN
 
 Each guard has failing samples: an edited copy of the recipe that breaks one
 property (the ARG gone, the check gone, the check commented out, the check
@@ -49,6 +51,12 @@ ONNXRUNTIME_SHA256_ARG = "ONNXRUNTIME_ZIP_SHA256=01518867f78241138b6aa25925802e8
 SHERPA_COMMIT_ARG = "SHERPA_ONNX_COMMIT=11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf"
 PLATFORM_SHA256_ARG = "PLATFORM_ZIP_SHA256=16fdb74c55e59ae3ef52def135aec713508467bd56d7dabcd8c9be31fa8b20f3"
 BUILDTOOLS_SHA256_ARG = "BUILDTOOLS_ZIP_SHA256=e858c4b60069d0431051b225d384413b1643e1289b00a4825aed347f25bd510f"
+# The Gradle distribution hash, written into gradle-wrapper.properties by the printf RUN below.
+GRADLE_DISTRIBUTION_SHA256_ARG = "GRADLE_DISTRIBUTION_SHA256=9631d53cf3e74bfa726893aee1f8994fee4e060c401335946dba2156f440f24c"
+GRADLE_ARG_LINE = "ARG " + GRADLE_DISTRIBUTION_SHA256_ARG
+GRADLE_PRINTF_RUN = "RUN printf 'distributionSha256Sum=%s\\n' \"${GRADLE_DISTRIBUTION_SHA256}\" >> gradle/wrapper/gradle-wrapper.properties"
+GRADLE_METADATA_COPY = "COPY verification-metadata.xml /src/android/SherpaOnnxAar/gradle/verification-metadata.xml"
+GRADLEW_RUN = "RUN ./gradlew :sherpa_onnx:assembleRelease --no-daemon"
 
 # The checking command of each download, and the command that starts that download.
 NDK_CHECK = 'echo "${NDK_ZIP_SHA256}  /tmp/ndk.zip" | sha256sum -c -'
@@ -167,6 +175,41 @@ def _sdkmanager_install_problem(text):
     return None
 
 
+def _gradle_distribution_problem(text):
+    """G9: the Gradle distribution hash ARG and the printf that writes it sit before the gradlew RUN."""
+    live = _live_lines(text)
+    if not any(line.strip() == GRADLE_ARG_LINE for line in live):
+        return "sherpa-asr: GRADLE_DISTRIBUTION_SHA256 ARG missing or changed"
+    printf_hits = [line for line in live if line.strip() == GRADLE_PRINTF_RUN]
+    if len(printf_hits) != 1:
+        return "sherpa-asr: the distributionSha256Sum printf RUN is missing, duplicated, or changed"
+    gradlew_idx = next((i for i, line in enumerate(live) if line.strip() == GRADLEW_RUN), None)
+    if gradlew_idx is None:
+        return "sherpa-asr: the gradlew RUN is missing"
+    arg_idx = next(i for i, line in enumerate(live) if line.strip() == GRADLE_ARG_LINE)
+    printf_idx = next(i for i, line in enumerate(live) if line.strip() == GRADLE_PRINTF_RUN)
+    if arg_idx > gradlew_idx:
+        return "sherpa-asr: the GRADLE_DISTRIBUTION_SHA256 ARG sits after the gradlew RUN"
+    if printf_idx > gradlew_idx:
+        return "sherpa-asr: the distributionSha256Sum printf RUN sits after the gradlew RUN"
+    return None
+
+
+def _gradle_metadata_copy_problem(text):
+    """G10: the verification-metadata.xml COPY sits before the gradlew RUN."""
+    live = _live_lines(text)
+    copy_hits = [line for line in live if line.strip() == GRADLE_METADATA_COPY]
+    if len(copy_hits) != 1:
+        return "sherpa-asr: the verification-metadata.xml COPY is missing, duplicated, or changed"
+    gradlew_idx = next((i for i, line in enumerate(live) if line.strip() == GRADLEW_RUN), None)
+    if gradlew_idx is None:
+        return "sherpa-asr: the gradlew RUN is missing"
+    copy_idx = next(i for i, line in enumerate(live) if line.strip() == GRADLE_METADATA_COPY)
+    if copy_idx > gradlew_idx:
+        return "sherpa-asr: the verification-metadata.xml COPY sits after the gradlew RUN"
+    return None
+
+
 ALL_GUARDS = (
     _from_problem,
     _ndk_problem,
@@ -176,6 +219,8 @@ ALL_GUARDS = (
     _platform_problem,
     _buildtools_problem,
     _sdkmanager_install_problem,
+    _gradle_distribution_problem,
+    _gradle_metadata_copy_problem,
 )
 
 
@@ -232,6 +277,17 @@ class SherpaAsrRecipeFailingSamples(unittest.TestCase):
     def _fails(self, guard, sample):
         self.assertIsNotNone(guard(sample))
         self.assertIn(guard(sample), _all_problems(sample))
+
+    def _move_line_after(self, needle, anchor):
+        """The real recipe with the one line holding [needle] moved to just after the line holding [anchor]."""
+        lines = _recipe_text().split("\n")
+        hits = [i for i, line in enumerate(lines) if needle in line]
+        self.assertEqual(1, len(hits), "the line must be unique: " + needle)
+        line = lines.pop(hits[0])
+        anchor_hits = [i for i, l in enumerate(lines) if anchor in l]
+        self.assertEqual(1, len(anchor_hits), "the anchor must be unique: " + anchor)
+        lines.insert(anchor_hits[0] + 1, line)
+        return "\n".join(lines)
 
     # G1
     def test_from_digest_dropped_fails(self):
@@ -295,6 +351,39 @@ class SherpaAsrRecipeFailingSamples(unittest.TestCase):
 
     def test_sherpa_resolve_commented_out_fails(self):
         self._fails(_sherpa_commit_problem, self._comment_out(SHERPA_ACTUAL))
+
+    # G9: the Gradle distribution hash
+    def test_real_recipe_gradle_distribution_pins_are_in_order(self):
+        self.assertIsNone(_gradle_distribution_problem(_recipe_text()))
+
+    def test_gradle_distribution_arg_dropped_fails(self):
+        self._fails(_gradle_distribution_problem, self._mutate(GRADLE_ARG_LINE + "\n", ""))
+
+    def test_gradle_distribution_arg_one_digit_changed_fails(self):
+        changed = GRADLE_DISTRIBUTION_SHA256_ARG[:-1] + "0"
+        self._fails(_gradle_distribution_problem, self._mutate(GRADLE_ARG_LINE, "ARG " + changed))
+
+    def test_gradle_printf_run_dropped_fails(self):
+        self._fails(_gradle_distribution_problem, self._mutate(GRADLE_PRINTF_RUN + "\n", ""))
+
+    def test_gradle_printf_run_commented_out_fails(self):
+        self._fails(_gradle_distribution_problem, self._comment_out("distributionSha256Sum="))
+
+    def test_gradle_printf_moved_after_gradlew_fails(self):
+        self._fails(_gradle_distribution_problem, self._move_line_after(GRADLE_PRINTF_RUN, GRADLEW_RUN))
+
+    # G10: the verification-metadata COPY
+    def test_real_recipe_gradle_metadata_copy_is_in_order(self):
+        self.assertIsNone(_gradle_metadata_copy_problem(_recipe_text()))
+
+    def test_gradle_metadata_copy_dropped_fails(self):
+        self._fails(_gradle_metadata_copy_problem, self._mutate(GRADLE_METADATA_COPY + "\n", ""))
+
+    def test_gradle_metadata_copy_moved_after_gradlew_fails(self):
+        self._fails(_gradle_metadata_copy_problem, self._move_line_after(GRADLE_METADATA_COPY, GRADLEW_RUN))
+
+    def test_gradle_metadata_copy_points_at_another_path_fails(self):
+        self._fails(_gradle_metadata_copy_problem, self._mutate(GRADLE_METADATA_COPY, "COPY verification-metadata.xml /src/android/SherpaOnnxAar/gradle/other.xml"))
 
 
 if __name__ == "__main__":

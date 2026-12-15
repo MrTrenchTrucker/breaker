@@ -188,6 +188,16 @@ RUN mkdir -p android/SherpaOnnxAar/sherpa_onnx/src/main/jniLibs/arm64-v8a \
          android/SherpaOnnxAar/sherpa_onnx/src/main/jniLibs/x86_64/
 
 WORKDIR /src/android/SherpaOnnxAar
+# Pin the Gradle distribution and dependency set by hash. Both pins come from
+# this recipe, not from upstream. The wrapper refuses a distribution that does
+# not match its own hash (GRADLE_DISTRIBUTION_SHA256); Gradle refuses any
+# download that does not match verification-metadata.xml. The metadata is TRUST
+# ON FIRST USE, generated on 2026-12-15 by `--write-verification-metadata sha256
+# --refresh-dependencies`; it must be regenerated when the pinned sherpa-onnx
+# commit or the Gradle project's dependencies change.
+ARG GRADLE_DISTRIBUTION_SHA256=9631d53cf3e74bfa726893aee1f8994fee4e060c401335946dba2156f440f24c
+COPY verification-metadata.xml /src/android/SherpaOnnxAar/gradle/verification-metadata.xml
+RUN printf 'distributionSha256Sum=%s\n' "${GRADLE_DISTRIBUTION_SHA256}" >> gradle/wrapper/gradle-wrapper.properties
 RUN ./gradlew :sherpa_onnx:assembleRelease --no-daemon
 
 # --- licence/NOTICE bundle -------------------------------------------------------

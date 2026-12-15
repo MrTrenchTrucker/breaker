@@ -63,11 +63,15 @@ downloaded from Google's Android repository and checked by sha1 and sha256 in
 the Dockerfile, so each is pinned by version and verified by checksum.
 
 The sherpa-onnx native scripts and the Gradle build run from the upstream
-repository's own files at the pinned commit (the ARG at line 114); they resolve
-their dependencies there and are not vendored here. The native build's CMake
-dependencies each carry a SHA-256 in upstream's own CMake files; the Gradle
-side resolves exact versions without hash verification. Vendoring is a separate
-decision.
+repository's own files at the pinned commit (the SHERPA_ONNX_COMMIT ARG);
+they resolve their dependencies there and are not vendored here. The native
+build's CMake dependencies each carry a SHA-256 in upstream's own CMake files.
+The Gradle side is now hash-checked as well: a verification-metadata.xml file
+pins every dependency Gradle downloads by SHA-256, and the wrapper distribution
+is pinned by distributionSha256Sum. That metadata is trusted on first use. It
+records what Gradle downloaded on 2026-12-15; it is not a signature check, and
+a later change upstream makes the build refuse until the file is regenerated.
+Vendoring is a separate decision.
 
 ## Published release
 
