@@ -1464,6 +1464,8 @@ dev.breaker.dictation.wiring.UpdateKeyListEdgeTest
 dev.breaker.dictation.wiring.UpdateKeyListTest
 dev.breaker.dictation.wiring.UpdateTimesStoreTest
 dev.breaker.dictation.wiring.UpdaterWiringTest
+dev.breaker.dictation.wiring.UserModelInstallPinsTest
+dev.breaker.dictation.wiring.UserModelInstallTest
 dev.breaker.dictation.wiring.VoiceControlPhraseTest
 dev.breaker.dictation.wiring.VoiceControlSlotTest
 dev.breaker.dictation.wiring.WakeGestureGateTest
