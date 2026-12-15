@@ -58,14 +58,16 @@ Exit code is 1 if any check fails.
 
 ## Known residuals
 
-(a) `sdkmanager` at Dockerfile lines 86–87 installs `platforms;android-34` and
-`build-tools;34.0.0` by version; the SDK repository offers this recipe no
-checksum to verify, so the packages are pinned by version only.
+The two SDK packages (`platforms;android-34` and `build-tools;34.0.0`) are
+downloaded from Google's Android repository and checked by sha1 and sha256 in
+the Dockerfile, so each is pinned by version and verified by checksum.
 
-(b) The sherpa-onnx native scripts and the Gradle build run from the upstream
+The sherpa-onnx native scripts and the Gradle build run from the upstream
 repository's own files at the pinned commit (the ARG at line 114); they resolve
-their dependencies there and are not vendored here. Reason for both: vendoring
-is a separate decision.
+their dependencies there and are not vendored here. The native build's CMake
+dependencies each carry a SHA-256 in upstream's own CMake files; the Gradle
+side resolves exact versions without hash verification. Vendoring is a separate
+decision.
 
 ## Published release
 

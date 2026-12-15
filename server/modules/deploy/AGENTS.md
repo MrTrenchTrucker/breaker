@@ -142,6 +142,8 @@ The whisper service key enters whisper-server as an environment VALUE, so `docke
 
 No secrets in the code base, not even the dev signing key; the key lives outside the repo. The CI "Secret scan" job runs gitleaks with `.github/gitleaks.toml` (default rules plus exact-value allowlists), and the Python-tier secrets gate (`tests/unit/server/deploy/test_secrets_gate.py`) fails on a tracked secret-looking basename, a private-key block header, Java keystore magic bytes, or a gitleaks config that drops the defaults or allowlists key material.
 
+The base images are pinned by digest and the apt packages on top are deliberately not version-pinned: the digest fixes the release, apt adds that release's current security fixes; a per-line version would break the build whenever Debian drops a superseded version, and a dated snapshot would freeze the security fixes out.
+
 Still unconfirmed: the BuildKit build-context listing (no buildx on the builder yet); the first server-host build checks it.
 
 ## Invariants
