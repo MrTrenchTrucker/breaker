@@ -115,6 +115,22 @@ class ServerAuthService(
         }
 
     /**
+     * Completes an admin reset: a person whose account was reset sets a new password with the
+     * one-time reset code, and the account bootstraps keys exactly like a new account (ADR-018).
+     * No stored session is needed and none is required. The reset code is a credential and
+     * travels as a parameter only: it is never stored, never printed and never placed in a
+     * failure text. The lock is the same as in [register] and [login]; both the code and the
+     * password arrays are wiped after use, as in [changePassword].
+     */
+    fun completeReset(username: String, resetCode: CharArray, newPassword: CharArray): AuthSession =
+        try {
+            lock.withLock { ops.doCompleteReset(username, resetCode, newPassword) }
+        } finally {
+            resetCode.fill('\u0000')
+            newPassword.fill('\u0000')
+        }
+
+    /**
      * The stored session together with the address read now, or null when there is no readable
      * record or the stored address is not one of the configured server addresses. The address is
      * read once, inside the lock, only when a record was loaded and decoded, and is the one

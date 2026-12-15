@@ -539,4 +539,72 @@ internal class ServerAuthServiceOps(
             throw AuthFailure(reason)
         }
 
+    /**
+     * The complete-reset flow: a person whose account was reset sets a new password with the
+     * one-time reset code. No stored session is needed and none is read: the request goes to the
+     * complete-reset route with no bearer. The reset code is a credential and travels as a
+     * parameter only: it is never stored, never printed and never placed in a failure text; it
+     * is turned into text exactly once, where it crosses into the request. The new password is
+     * derived against a fresh salt and the account bootstraps keys exactly like a new account
+     * (ADR-018) through the existing key flow. The 200 reply is login-shaped and settles like a
+     * login; the one fixed 401 is [AuthFailureReason.COMPLETE_RESET_REFUSED]. Both the code and
+     * the password arrays are wiped on every path.
+     */
+    internal fun doCompleteReset(username: String, resetCode: CharArray, newPassword: CharArray): AuthSession =
+        try {
+            requireUsername(username)
+            if (!AccountRules.isLongEnough(newPassword)) throw AuthFailure(AuthFailureReason.WEAK_PASSWORD)
+            val base = baseUrl()
+            val url = resolve(base, AccountRules.COMPLETE_RESET_PATH)
+            val salt = saltSource()
+            if (salt.size != AccountRules.SALT_BYTES) throw KdfRefused(KdfRefusal.BAD_SALT_LENGTH)
+            // The one conversion of the code array, where it crosses into the request; the text
+            // is transient and the array is wiped below on every path.
+            val codeText = String(resetCode)
+            val session = try {
+                withDerived(newPassword, salt, registerParams) { verifier, kek ->
+                    val body = RequestEncoder.encodeCompleteReset(
+                        username, codeText,
+                        Base64.getEncoder().encodeToString(salt),
+                        registerParams.memoryKib, registerParams.iterations,
+                        registerParams.parallelism, AccountRules.KDF_VERSION, verifier,
+                    )
+                    val login = ServerAuthReplies.completeReset(jsonPost(url, body))
+                    settleKeys(base, username, verifier, kek, salt, login)
+                }
+            } catch (settleFailure: Exception) {
+                if (guard != null && guard.beforeStoreEntered) {
+                    try {
+                        guard.abandon()
+                    } catch (abandonFailure: Exception) {
+                        // the original failure is what propagates; abandon must not mask it
+                    }
+                }
+                throw settleFailure
+            }
+            try {
+                revokePrevious()
+                storeSession(base, session)
+            } catch (storeFailure: Exception) {
+                if (guard != null && guard.beforeStoreEntered) {
+                    try {
+                        guard.abandon()
+                    } catch (abandonFailure: Exception) {
+                        // the original failure is what propagates; abandon must not mask it
+                    }
+                }
+                throw storeFailure
+            }
+            try {
+                guard?.commit()
+            } catch (commitFailure: Exception) {
+                // A failed commit must not undo a stored sign-in: the marker stays set and the
+                // start-up finish heals it (owner := the stored Known session id).
+            }
+            session
+        } finally {
+            resetCode.fill('\u0000')
+            newPassword.fill('\u0000')
+        }
+
 }

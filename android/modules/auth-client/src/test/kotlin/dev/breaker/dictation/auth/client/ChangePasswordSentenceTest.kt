@@ -6,11 +6,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
 
-/** The fixed sentence of the new reason, and its place as the newest entry. */
+/** The fixed sentence of the reason, and its place directly before the complete-reset reason. */
 class ChangePasswordSentenceTest {
     @Test
-    fun `the new reason is the newest entry`() {
-        assertSame(AuthFailureReason.PASSWORD_CHANGE_REFUSED, AuthFailureReason.entries.last())
+    fun `the reason sits directly before the complete-reset reason`() {
+        val entries = AuthFailureReason.entries
+        assertSame(AuthFailureReason.PASSWORD_CHANGE_REFUSED, entries[entries.indexOf(AuthFailureReason.COMPLETE_RESET_REFUSED) - 1])
     }
 
     @Test

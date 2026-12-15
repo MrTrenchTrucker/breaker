@@ -186,6 +186,47 @@ internal object RequestEncoder {
         return body.encodeToByteArray()
     }
 
+    /**
+     * The body of completing an admin reset: the six required members in the order the server's
+     * parse code names them. The salt and the verifier travel as their standard padded base64
+     * texts, the username and the reset code as escaped strings, the KDF counts as plain
+     * integers. kdf_version passes the same guard as registration. The reset code belongs to the
+     * caller, which zeroes the array it came from; the texts here are Strings and cannot be
+     * zeroed. Callers validate the values; this function formats.
+     */
+    fun encodeCompleteReset(
+        username: String,
+        resetCode: String,
+        saltText: String,
+        memoryKib: Int,
+        iterations: Int,
+        parallelism: Int,
+        kdfVersion: Int,
+        authVerifierText: String,
+    ): ByteArray {
+        val body = buildString {
+            append("{")
+            append("\"username\":")
+            append(jsonStr(username))
+            append(",\"reset_code\":")
+            append(jsonStr(resetCode))
+            append(",\"salt\":")
+            append(jsonStr(saltText))
+            append(",\"kdf_params\":{\"memory_kib\":")
+            append(memoryKib)
+            append(",\"iterations\":")
+            append(iterations)
+            append(",\"parallelism\":")
+            append(parallelism)
+            append("},\"kdf_version\":")
+            append(refuseInvalidVersion(kdfVersion))
+            append(",\"auth_verifier\":")
+            append(jsonStr(authVerifierText))
+            append("}")
+        }
+        return body.encodeToByteArray()
+    }
+
     // Register carries kdf_version; a value other than 1 is refused before any wire byte.
     private fun refuseInvalidVersion(v: Int): String =
         if (v == KdfGuard.ALLOWED_VERSION) v.toString() else throw KdfRefused(KdfRefusal.UNSUPPORTED_VERSION)

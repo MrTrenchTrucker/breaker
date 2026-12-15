@@ -74,6 +74,24 @@ internal object ServerAuthReplies {
         else -> throw AuthFailure(AuthFailureReason.SERVER_ERROR)
     }
 
+    /**
+     * The complete-reset reply: 200 is the login-shaped success; 401 is the one fixed credential
+     * refusal (unknown or malformed username, wrong, malformed, expired or used code, account
+     * not waiting, or a refused key store); 429 is rate limited; 403, 400 and 413 are states
+     * this phone cannot legitimately cause, so each is a server error; any other status is a
+     * server error. There is no 423 here: the reset code is not the account name, so the
+     * lockout never applies to this route.
+     */
+    fun completeReset(reply: AuthHttpReply): LoginResponse = when (reply.status) {
+        200 -> parsedCompleteReset(reply)
+        401 -> throw AuthFailure(AuthFailureReason.COMPLETE_RESET_REFUSED)
+        429 -> throw AuthFailure(AuthFailureReason.RATE_LIMITED, retryAfterSeconds(reply.headers))
+        400 -> throw AuthFailure(AuthFailureReason.SERVER_ERROR)
+        403 -> throw AuthFailure(AuthFailureReason.SERVER_ERROR)
+        413 -> throw AuthFailure(AuthFailureReason.SERVER_ERROR)
+        else -> throw AuthFailure(AuthFailureReason.SERVER_ERROR)
+    }
+
     /** The session for a parsed login reply. A blank token or an unknown role is an unreadable reply. */
     fun session(username: String, login: LoginResponse): AuthSession {
         if (login.token.isBlank()) throw AuthFailure(AuthFailureReason.UNREADABLE_REPLY)
@@ -128,6 +146,18 @@ internal object ServerAuthReplies {
             AuthDecoder.changePasswordReply(text(reply))
         } catch (malformedChange: AuthDecodeException) {
             throw AuthFailure(AuthFailureReason.UNREADABLE_REPLY)
+        }
+
+    private fun parsedCompleteReset(reply: AuthHttpReply): LoginResponse =
+        try {
+            AuthDecoder.completeResetReply(text(reply))
+        } catch (malformedReset: AuthDecodeException) {
+            val reason = if (malformedReset.family == "ACCOUNT_ID_MISSING") {
+                AuthFailureReason.ACCOUNT_ID_MISSING
+            } else {
+                AuthFailureReason.UNREADABLE_REPLY
+            }
+            throw AuthFailure(reason)
         }
 
     private fun roleOf(name: String): UserRole = when (name) {

@@ -26,6 +26,7 @@ internal object AccountRules {
     const val DEVICES_PATH = "/v1/auth/devices"
     const val KEYS_PATH = "/v1/auth/keys"
     const val CHANGE_PASSWORD_PATH = "/v1/auth/change-password"
+    const val COMPLETE_RESET_PATH = "/v1/auth/complete-reset"
 
     private const val HTTPS_PREFIX = "https://"
     private const val HTTP_PREFIX = "http://"
