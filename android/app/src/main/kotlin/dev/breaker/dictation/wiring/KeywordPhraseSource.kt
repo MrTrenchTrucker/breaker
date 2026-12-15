@@ -19,7 +19,7 @@ import java.io.File
  * the take then runs exactly as it runs with [NoPhraseStream]. Nothing is thrown into the take: an
  * Exception or a LinkageError from either step is an answer of null. The spoken send is active only when
  * a keyword model is installed: a user model that checks out is used when there is one, else the shipped
- * model. Nothing downloads or installs a user model yet. The send is also off unless Voice control is on
+ * model. The install bridge (UserModelInstall) writes that folder; nothing downloads a user model yet. The send is also off unless Voice control is on
  * (the phrase handler reads that switch at each take), and idle wake listening (ADR-056) asks the same source for its
  * idle stream.
  *
@@ -51,6 +51,12 @@ internal const val KEYWORDS_FOLDER: String = "keywords"
 internal const val USER_KEYWORDS_FOLDER: String = "user-keywords"
 
 /**
+ * The user keyword store of the app under [filesDir]. The keyword source reads it and the user model install writes
+ * it, and both ask here, so they cannot name two folders.
+ */
+internal fun userKeywordStore(filesDir: File): UserKeywordStore = UserKeywordStore(File(filesDir, USER_KEYWORDS_FOLDER))
+
+/**
  * The keyword load of the app: the user keyword model when it checks out, else the shipped model in [store].
  *
  * The chooser asks the user loader first; that loader never throws, so the answer is the user model when it is
@@ -74,7 +80,7 @@ internal fun keywordLoad(store: LocalModelStore, userKeywords: UserKeywordStore)
  */
 internal fun keywordPhraseSource(store: LocalModelStore, filesDir: File): PhraseStreamSource {
     val writer = PrivateKeywordsFileWriter(File(filesDir, KEYWORDS_FOLDER))
-    val userKeywords = UserKeywordStore(File(filesDir, USER_KEYWORDS_FOLDER))
+    val userKeywords = userKeywordStore(filesDir)
     return KeywordPhraseSource(
         load = keywordLoad(store, userKeywords),
         create = { model -> SherpaOnnxKeywordStreamFactory(writer).create(model) },
