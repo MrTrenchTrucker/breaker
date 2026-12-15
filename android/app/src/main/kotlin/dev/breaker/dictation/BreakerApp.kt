@@ -39,7 +39,9 @@ import dev.breaker.dictation.wiring.attach
 import dev.breaker.dictation.wiring.runSaveBackfill
 import dev.breaker.dictation.wiring.backfillAllUserTombstonesChecked
 import dev.breaker.dictation.wiring.boundedPush
-import dev.breaker.dictation.wiring.finishClearIfNeeded
+import dev.breaker.dictation.wiring.clearTrainingData
+import dev.breaker.dictation.wiring.removeInstalledModel
+import dev.breaker.dictation.wiring.signOutClear
 import dev.breaker.dictation.wiring.finishStartUpClears
 import dev.breaker.dictation.wiring.localAccountChangeGuard
 import dev.breaker.dictation.wiring.appMicSource
@@ -140,13 +142,9 @@ class BreakerApp : android.app.Application() {
     /** The app's history: the plain store in release, the decorated store in debug. */
     val historyStore: HistoryStore get() = if (syncOn) decoratedHistoryStore else history
 
-    /** Clear the sync queue and the history tombstones together: one call site, used by sign-out. */
+    /** Clear the sync queue, the history tombstones and the installed user model together: one call site, used by sign-out. */
     internal fun clearQueueAndTombstones() {
-        clearMarkers.setSignOutClearMarker()
-        syncService.clearAll()
-        history.clearAllTombstones()
-        syncService.clearPullCursor()
-        clearMarkers.clearSignOutClearMarker()
+        signOutClear(clearMarkers, { syncService.clearAll() }, { history.clearAllTombstones() }, { syncService.clearPullCursor() }, { removeInstalledModel(filesDir) })
     }
 
     /** The sign-out and sign-in clear markers, one plain file each; see ClearMarkers. */
@@ -154,7 +152,7 @@ class BreakerApp : android.app.Application() {
 
     /** The one account-change guard: the markers, the sync clears and the history clears over the app's files. */
     private val accountChangeGuard: dev.breaker.dictation.auth.client.AccountChangeGuard by lazy {
-        localAccountChangeGuard(filesDir, clearMarkers, { syncService.clearAll() }, { syncService.clearPullCursor() }, { history.clearAll() }, { history.clearAllTombstones() })
+        localAccountChangeGuard(filesDir, clearMarkers, { syncService.clearAll() }, { syncService.clearPullCursor() }, { history.clearAll() }, { history.clearAllTombstones() }, { clearTrainingData(filesDir) })
     }
 
     /** Best-effort push of pending deletes before sign-out, bounded to 5 s. pushPending runs on its
@@ -245,6 +243,8 @@ class BreakerApp : android.app.Application() {
                     clearCursor = { syncService.clearPullCursor() },
                     clearRows = { history.clearAll() },
                     clearTombstones = { history.clearAllTombstones() },
+                    clearTraining = { clearTrainingData(filesDir) },
+                    clearInstalledModel = { removeInstalledModel(filesDir) },
                 )
                 // Start-up purge + backfill, in one port-taking function: the guard decides the purge,
                 // and the backfill runs only when sync is on and no clear just finished. The logic

@@ -109,7 +109,7 @@ fun boundedPush(push: () -> Unit, timeoutMillis: Long = 5_000) {
 }
 
 /** Finish an interrupted sign-out clear: when the clear marker is set, clear the sync queue, the
- * history tombstones and the pull cursor, then remove the marker. Returns true when it did the
+ * history tombstones and the pull cursor, take out the installed user model (the recordings stay), then remove the marker. Returns true when it did the
  * clear — the caller must then skip the backfill, so no delete is re-queued over a tombstone
  * being cleared. When the marker is not set it does nothing and returns false.
  *
@@ -120,18 +120,41 @@ fun finishClearIfNeeded(
     clearQueue: () -> Unit,
     clearTombstones: () -> Unit,
     clearPullCursor: () -> Unit,
+    clearInstalledModel: () -> Unit,
     clearMarker: () -> Unit,
 ): Boolean {
     if (!clearMarkerIsSet()) return false
     clearQueue()
     clearTombstones()
     clearPullCursor()
+    clearInstalledModel()
     clearMarker()
     return true
 }
 
+/**
+ * The sign-out clear: set the sign-out marker, clear the sync queue, the history tombstones and the pull cursor, take
+ * out the installed user model (the recordings stay: only an account change clears them), then remove the marker.
+ * Every step is named by the caller, so none can be left out. A step that throws leaves the marker set and the
+ * next start finishes the clear ([finishClearIfNeeded] runs the same steps in the same order).
+ */
+fun signOutClear(
+    markers: ClearMarkers,
+    clearQueue: () -> Unit,
+    clearTombstones: () -> Unit,
+    clearPullCursor: () -> Unit,
+    clearInstalledModel: () -> Unit,
+) {
+    markers.setSignOutClearMarker()
+    clearQueue()
+    clearTombstones()
+    clearPullCursor()
+    clearInstalledModel()
+    markers.clearSignOutClearMarker()
+}
+
 /** Finish an interrupted sign-in clear: when the sign-in marker is set, clear the sync queue, the
- * pull cursor, the history rows and tombstones, write the owner from the stored session, then remove
+ * pull cursor, the history rows and tombstones, the voice training data, write the owner from the stored session, then remove
  * the marker. Returns true when it did the clear — the caller must then skip the backfill. When the
  * marker is not set it does nothing and returns false.
  *
@@ -150,12 +173,14 @@ fun finishSignInClearIfNeeded(
     writeOwner: (Long) -> Unit,
     clearOwner: () -> Unit,
     clearMarker: () -> Unit,
+    clearTraining: () -> Unit,
 ): Boolean {
     if (!signInMarkerIsSet()) return false
     clearQueue()
     clearCursor()
     clearRows()
     clearTombstones()
+    clearTraining()
     val stored = try {
         readStoredAccountId()
     } catch (readFailure: Exception) {
@@ -192,6 +217,8 @@ fun finishStartUpClears(
     clearCursor: () -> Unit,
     clearRows: () -> Unit,
     clearTombstones: () -> Unit,
+    clearTraining: () -> Unit,
+    clearInstalledModel: () -> Unit,
 ): Boolean {
     val ownerFile = LocalOwnerFile(File(filesDir, LocalOwnerFile.FILE_NAME))
     val signInFinished = try {
@@ -208,6 +235,7 @@ fun finishStartUpClears(
             writeOwner = { accountId -> ownerFile.write(accountId) },
             clearOwner = { ownerFile.clear() },
             clearMarker = { markers.clearSignInClearMarker() },
+            clearTraining = clearTraining,
         )
     } catch (failure: Exception) {
         false
@@ -217,6 +245,7 @@ fun finishStartUpClears(
         clearQueue = clearQueue,
         clearTombstones = clearTombstones,
         clearPullCursor = clearCursor,
+        clearInstalledModel = clearInstalledModel,
         clearMarker = { markers.clearSignOutClearMarker() },
     )
     return signOutFinished || signInFinished || markers.signInClearMarkerIsSet()

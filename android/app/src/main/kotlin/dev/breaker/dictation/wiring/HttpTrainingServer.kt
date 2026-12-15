@@ -34,6 +34,10 @@ import java.io.InputStream
  * ([trainingFailureOf]). A connection problem answers Network. The text of an error reply is never read, and no header
  * or body reaches a message, a log or [toString].
  *
+ * The model is downloaded only when the server address is https, and is otherwise refused before anything is sent: it is
+ * parsed by native code and its checksum comes from the same server, so over plain http it has no integrity. Every
+ * other call, a sample upload included, follows the address the user configured, plain http included.
+ *
  * The model comes through the transport's open call, because it can be larger than the send call's reply cap; it is
  * read up to [modelCap] bytes. The size, digest and count it declares are NOT trusted here: the training client
  * checks them before anything is installed.
@@ -76,6 +80,7 @@ internal class HttpTrainingServer(
     override fun downloadModel(job: JobId, kind: PhraseKind): TrainingResult<ModelReply> {
         if (!TrainingReplyJson.isId(job.value)) return TrainingResult.Refused
         val addressed: AddressedSession = addressedOrNull() ?: return notOffered()
+        if (!addressed.base.startsWith("https://", ignoreCase = true)) return TrainingResult.Refused
         val path = "/v1/training/jobs/${job.value}/model?kind=${wireKind(kind)}"
         val request = requestOf(CallMethod.GET, addressed, path, null, false, CallLimits(CONNECT_MS, READ_MS, modelCap))
         return try {

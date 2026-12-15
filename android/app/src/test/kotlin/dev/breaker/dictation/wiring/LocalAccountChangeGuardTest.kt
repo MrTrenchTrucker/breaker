@@ -43,6 +43,7 @@ class LocalAccountChangeGuardTest {
         clearCursor = { cursorCleared = true },
         clearRows = { rows.clear() },
         clearTombstones = { tombstonesCleared = true },
+        clearTraining = { },
     )
 
     @Test
@@ -139,6 +140,7 @@ class LocalAccountChangeGuardTest {
             clearCursor = { },
             clearRows = { },
             clearTombstones = { },
+            clearTraining = { },
         )
         g.beforeStore(2L, PreviousIdentity.Known(1L))
         assertEquals(OwnerState.Known(1L), ownerWhenQueueCleared)

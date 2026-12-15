@@ -195,6 +195,7 @@ class BackfillTest {
             clearQueue = rig::clearQueue,
             clearTombstones = rig::clearTombstones,
             clearPullCursor = rig::clearPullCursor,
+            clearInstalledModel = { },
             clearMarker = rig::clearMarker,
         )
         assertTrue("start-up found the marker and finished the clear", finished)
@@ -212,6 +213,7 @@ class BackfillTest {
             clearQueue = rig::clearQueue,
             clearTombstones = rig::clearTombstones,
             clearPullCursor = rig::clearPullCursor,
+            clearInstalledModel = { },
             clearMarker = rig::clearMarker,
         )
         assertFalse("no marker: nothing is finished", finished)
@@ -230,6 +232,7 @@ class BackfillTest {
                 clearQueue = { rig.clearQueue(); throw boom },
                 clearTombstones = rig::clearTombstones,
                 clearPullCursor = rig::clearPullCursor,
+                clearInstalledModel = { },
                 clearMarker = rig::clearMarker,
             )
             false
@@ -245,6 +248,7 @@ class BackfillTest {
             clearQueue = rig::clearQueue,
             clearTombstones = rig::clearTombstones,
             clearPullCursor = rig::clearPullCursor,
+            clearInstalledModel = { },
             clearMarker = rig::clearMarker,
         )
         assertTrue("the next start finishes the clear", finished)
