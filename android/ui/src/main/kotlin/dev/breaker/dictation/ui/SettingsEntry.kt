@@ -67,6 +67,8 @@ import java.time.ZoneId
  * @param onDownloadModelId asks the app to download the model with that id.
  * @param onDeleteModel asks the app to delete the model with that id; the model in use is never passed.
  * @param onUseModel asks the app to save the model with that id as the model in use.
+ * @param trainingRow answers the Settings training row to draw (ROW_HIDDEN, ROW_STANDARD or ROW_TRAINED), or null for no row.
+ * @param onOpenTraining asks the app to open the training screens, or null for nothing.
  * @return a view that shows the settings and can be put in a layout as it stands.
  */
 // The parameter types are written out in full: this is the one line of this
@@ -88,6 +90,8 @@ fun createSettingsView(
     onDownloadModelId: ((String) -> Unit)? = null,
     onDeleteModel: ((String) -> Unit)? = null,
     onUseModel: ((String) -> Unit)? = null,
+    trainingRow: (() -> Int)? = null,
+    onOpenTraining: (() -> Unit)? = null,
 ): android.view.View {
     val phoneIsDark = isNightMode(context.resources.configuration.uiMode)
     val themes = ThemeController(settings, phoneIsDark)
@@ -100,6 +104,7 @@ fun createSettingsView(
     val downloadIdFn: (String) -> Unit = onDownloadModelId ?: {}
     val deleteFn: (String) -> Unit = onDeleteModel ?: {}
     val useFn: (String) -> Unit = onUseModel ?: {}
+    val openTrainingFn: () -> Unit = onOpenTraining ?: {}
     return SettingsHostView(
         context, handler, themes, ScreenRenderer(context), modelReady, downloadLine, onDownloadModel,
         sessionLive ?: ALWAYS_LIVE, onSignIn ?: NO_SIGN_IN, serverAddressStatus,
@@ -110,7 +115,11 @@ fun createSettingsView(
         onDownloadModelId = downloadIdFn,
         onDeleteModel = deleteFn,
         onUseModel = useFn,
-    )
+    ).also {
+        it.trainingRow = trainingRow
+        it.onOpenTraining = openTrainingFn
+        it.refresh()
+    }
 }
 
 /**

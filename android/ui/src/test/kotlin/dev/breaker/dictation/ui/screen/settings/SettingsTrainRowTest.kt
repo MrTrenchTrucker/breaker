@@ -1,0 +1,108 @@
+package dev.breaker.dictation.ui.screen.settings
+
+import dev.breaker.dictation.core.model.AppSettings
+import dev.breaker.dictation.core.model.ThemeMode as StoredThemeMode
+import dev.breaker.dictation.ui.TrainingControl
+import dev.breaker.dictation.ui.screen.Action
+import dev.breaker.dictation.ui.screen.Box
+import dev.breaker.dictation.ui.screen.Emphasis
+import dev.breaker.dictation.ui.screen.KitLook
+import dev.breaker.dictation.ui.screen.Label
+import dev.breaker.dictation.ui.screen.Node
+import dev.breaker.dictation.ui.screen.Screen
+import dev.breaker.dictation.ui.screen.ScreenIntent
+import dev.breaker.dictation.ui.screen.TrimStripe
+import dev.breaker.dictation.ui.screen.flatten
+import dev.breaker.dictation.ui.screen.training.TrainingTexts
+import dev.breaker.dictation.ui.testing.NONDEFAULT
+import dev.breaker.dictation.ui.theme.PaletteSlot
+import dev.breaker.dictation.ui.theme.ThemeState
+import dev.breaker.shared.tokens.ThemeMode as ShownThemeMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The Settings training row: hidden it adds nothing, shown it sits under the Voice control switch,
+ * says which model is in use, and opens the training pages.
+ */
+class SettingsTrainRowTest {
+
+    private fun themeOf(): ThemeState = ThemeState(StoredThemeMode.LIGHT, ShownThemeMode.LIGHT, true)
+
+    private fun render(settings: AppSettings = NONDEFAULT, row: Int? = null): Screen =
+        if (row == null) SettingsScreen().render(settings, themeOf(), null)
+        else SettingsScreen().render(settings, themeOf(), null, trainingRow = row)
+
+    private fun flat(s: Screen): List<Node> = s.nodes.flatMap { it.flatten() }
+
+    private fun ids(s: Screen): List<String> = flat(s).map { it.id }
+
+    @Test
+    fun aHiddenRowLeavesTheTreeExactlyAsItIsWithoutTheArgument() {
+        val without = SettingsScreen().render(NONDEFAULT, themeOf(), null)
+        val hidden = render(row = TrainingControl.ROW_HIDDEN)
+        assertEquals(without, hidden)
+        assertFalse(ids(hidden).contains(SettingsIds.HAIRLINE_TRAIN))
+        assertFalse(ids(hidden).contains(SettingsIds.TRAIN_ROW))
+    }
+
+    @Test
+    fun aStandardRowShowsTheHairlineTheRowAndTheStandardLine() {
+        val nodes = trainRow(TrainingControl.ROW_STANDARD, voiceOn = true)
+        assertEquals(2, nodes.size)
+        assertEquals(TrimStripe(SettingsIds.HAIRLINE_TRAIN), nodes[0])
+        val row = nodes[1] as Box
+        assertEquals(SettingsIds.TRAIN_ROW, row.id)
+        assertEquals(listOf(SettingsTrainIds.OPEN, SettingsTrainIds.HELP, SettingsTrainIds.USING), row.children.map { it.id })
+        assertEquals(TrainingTexts.SETTINGS_HELP, (row.children[1] as Label).text)
+        assertEquals("Using: the standard phrases", (row.children[2] as Label).text)
+        assertEquals(TrainingTexts.USING_STANDARD, (row.children[2] as Label).text)
+        assertTrue(ids(render(row = TrainingControl.ROW_STANDARD)).containsAll(listOf(SettingsIds.HAIRLINE_TRAIN, SettingsIds.TRAIN_ROW)))
+    }
+
+    @Test
+    fun aTrainedRowShowsTheTrainedLineInstead() {
+        val row = trainRow(TrainingControl.ROW_TRAINED, voiceOn = true)[1] as Box
+        val using = row.children[2] as Label
+        assertEquals(TrainingTexts.USING_TRAINED, using.text)
+        assertNotEquals(TrainingTexts.USING_STANDARD, using.text)
+        assertEquals(PaletteSlot.TEXT_MUTED, using.color)
+    }
+
+    @Test
+    fun theVoiceOffLineIsAddedOnlyWhileVoiceControlIsOff() {
+        val off = trainRow(TrainingControl.ROW_STANDARD, voiceOn = false)[1] as Box
+        assertEquals(4, off.children.size)
+        val voiceOffLine = off.children[3] as Label
+        assertEquals(SettingsTrainIds.VOICE_OFF, voiceOffLine.id)
+        assertEquals(TrainingTexts.VOICE_OFF, voiceOffLine.text)
+        assertEquals(PaletteSlot.TEXT_MUTED, voiceOffLine.color)
+        val on = trainRow(TrainingControl.ROW_STANDARD, voiceOn = true)[1] as Box
+        assertEquals(3, on.children.size)
+        assertFalse(on.children.any { it.id == SettingsTrainIds.VOICE_OFF })
+    }
+
+    @Test
+    fun theRowSitsAfterTheVoiceControlRow() {
+        val switches = flat(render(row = TrainingControl.ROW_STANDARD)).first { it.id == SettingsIds.SWITCHES_BLOCK } as Box
+        val childIds = switches.children.map { it.id }
+        val voice = childIds.indexOf(SettingsIds.SWITCH_VOICE)
+        assertTrue("no Voice control row in the switches block", voice >= 0)
+        assertEquals(SettingsIds.HAIRLINE_TRAIN, childIds[voice + 1])
+        assertEquals(SettingsIds.TRAIN_ROW, childIds[voice + 2])
+        assertEquals(voice + 3, childIds.size)
+    }
+
+    @Test
+    fun theRowOpensTrainingWithAnOutlinedAction() {
+        val open = (trainRow(TrainingControl.ROW_STANDARD, voiceOn = true)[1] as Box).children[0] as Action
+        assertEquals(SettingsTrainIds.OPEN, open.id)
+        assertEquals(TrainingTexts.TITLE, open.text)
+        assertEquals(ScreenIntent.Setup("training-open"), open.intent)
+        assertEquals(KitLook.OUTLINED, open.kit)
+        assertEquals(Emphasis.SECONDARY, open.emphasis)
+    }
+}

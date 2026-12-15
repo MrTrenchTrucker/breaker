@@ -67,6 +67,8 @@ internal data class Action(
     val kit: KitLook? = null,
     /** Whether the kit control takes the compact width: only the History entry rows set it. */
     val compact: Boolean = false,
+    /** The words a screen reader says for the control instead of its text, or null for the text. */
+    val description: String? = null,
 ) : Node()
 
 /** A single horizontal rule in the trim colour. */

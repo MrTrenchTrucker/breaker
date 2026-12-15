@@ -18,6 +18,7 @@ import dev.breaker.dictation.training.client.TrainingClient
 import dev.breaker.dictation.training.client.TrainingServer
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicReference
 
 /** The folder of the voice training data under the files folder; each account has its own folder inside it. */
 internal const val TRAINING_FOLDER: String = "training"
@@ -50,8 +51,8 @@ internal class TrainingSession(
  * still be found (and deleted) then. The server calls go through [server], which reads the addressed session itself.
  * Building writes no file and sends nothing.
  *
- * Not synchronised: one worker drives [session] and the calls built on it, as the store requires. The
- * composition root does not build this yet; when it does, the app card names where it attaches.
+ * [session] may be called from two workers (the held parts swap by compare-and-set); the store is still read by one
+ * worker at a time, see TrainingFlow. TrainingScreens builds this on first open.
  * Built and unit-tested, not tried on a phone.
  */
 internal class TrainingWiring(
@@ -64,15 +65,23 @@ internal class TrainingWiring(
     private val ids: () -> IdSource = { UuidIdSource() },
     private val wav: () -> WavEncoder = { Pcm16WavEncoder() },
 ) {
-    private var current: TrainingSession? = null
+    private val current: AtomicReference<TrainingSession?> = AtomicReference(null)
 
-    /** The parts of the signed-in account, or null when nobody is signed in. A different account gets its own. */
+    /**
+     * The parts of the signed-in account, or null when nobody is signed in. A different account gets its own. The held
+     * parts are swapped with a compare-and-set: a call that loses a race builds parts nobody keeps, which write nothing.
+     */
     fun session(): TrainingSession? {
         val id: Long = accountId() ?: return null
-        val held: TrainingSession? = current
-        if (held != null && held.accountId == id) return held
-        held?.guided?.cancel()
-        return build(id).also { current = it }
+        while (true) {
+            val held: TrainingSession? = current.get()
+            if (held != null && held.accountId == id) return held
+            val built: TrainingSession = build(id)
+            if (current.compareAndSet(held, built)) {
+                held?.guided?.cancel()
+                return built
+            }
+        }
     }
 
     /**
@@ -99,14 +108,18 @@ internal class TrainingWiring(
      * model. It is called while a sign-in completes, when no sample is being recorded; a take that did run is ended first.
      */
     fun clearForAccountChange() {
-        current?.guided?.cancel()
-        current = null
+        current.getAndSet(null)?.guided?.cancel()
         clearTrainingData(filesDir)
+    }
+
+    /** Ends a running take and drops the held parts, without touching any data. The clear hook runs it before a clear. */
+    fun forgetSession() {
+        current.getAndSet(null)?.guided?.cancel()
     }
 
     private fun build(id: Long): TrainingSession {
         val store = SampleStore(File(File(filesDir, TRAINING_FOLDER), id.toString()), ids(), wav())
-        val client = TrainingClient(store, server)
+        val client = TrainingClient(store, AccountBoundServer(server, id, accountId))
         return TrainingSession(id, store, client, GuidedRecording(PhraseRecorder(mic), store), PhraseTrainingAdapter(client))
     }
 }
@@ -115,13 +128,15 @@ internal class TrainingWiring(
  * Clears the voice training data of every account (the whole [TRAINING_FOLDER], ledgers included) and the installed
  * user model. Both parts always run; when either could not be cleared it throws, so the sign-in that called it is
  * refused and the start-up finish tries again. The folder is removed through [removeFolder] and the installed model
- * through [removeModel] (the user keyword store of the app); a test may give others. Callers name both.
+ * through [removeModel] (the user keyword store of the app); a test may give others. Callers name both. A hook that
+ * throws a RuntimeException is ignored: both removals still run, and the result is decided only by them.
  */
 internal fun clearTrainingData(
     filesDir: File,
     removeFolder: (File) -> Boolean = ::deleteTree,
     removeModel: () -> Boolean = { userKeywordStore(filesDir).remove() },
 ) {
+    try { TrainingClearHook.fire() } catch (hookFailure: RuntimeException) { /* the removals below must run; nothing of the failure is logged */ }
     val folderGone: Boolean = removeFolder(File(filesDir, TRAINING_FOLDER))
     val modelGone: Boolean = removeModel()
     check(folderGone && modelGone) { "the training data was not cleared" }

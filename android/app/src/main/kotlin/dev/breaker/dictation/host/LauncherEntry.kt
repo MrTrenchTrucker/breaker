@@ -84,6 +84,7 @@ internal fun buildSettingsRebuilt(
     modelReady: StoreModelReady,
     downloadLine: () -> String?,
     onSignIn: () -> Unit,
+    onOpenTraining: () -> Unit,
 ): Rebuilt<android.view.View> {
     val refreshing = WakeSwitchSettingsStore(ProbeRefreshingSettingsStore(
         delegate = app.settingsStore,
@@ -106,6 +107,8 @@ internal fun buildSettingsRebuilt(
             onDownloadModelId = { id -> app.tileHost.requestDownload(id) },
             onDeleteModel = { id -> app.tileHost.deleteModel(id) },
             onUseModel = { id -> app.tileHost.useModel(id) },
+            trainingRow = { dev.breaker.dictation.wiring.trainingRowFor(app) },
+            onOpenTraining = onOpenTraining,
         )
     }
 }

@@ -3,6 +3,7 @@ package dev.breaker.dictation.ui.screen.settings
 import dev.breaker.dictation.core.model.AppSettings
 import dev.breaker.dictation.core.model.SttMode
 import dev.breaker.dictation.core.model.ThemeMode as StoredThemeMode
+import dev.breaker.dictation.ui.TrainingControl
 import dev.breaker.dictation.ui.controls.ControlTexts
 import dev.breaker.dictation.ui.screen.Action
 import dev.breaker.dictation.ui.screen.Box
@@ -66,6 +67,8 @@ internal object SettingsIds {
     const val HAIRLINE_PRELOAD = "settings.hairline.preload"
     const val HAIRLINE_WAKE = "settings.hairline.wake"
     const val HAIRLINE_VOICE = "settings.hairline.voice"
+    const val HAIRLINE_TRAIN = "settings.hairline.train"
+    const val TRAIN_ROW = "settings.train.row"
 
     const val WAKE_BLOCK = "settings.wakeGesture"
     const val WAKE_CELLS = "settings.wakeGesture.cells"
@@ -152,7 +155,7 @@ internal fun routingBlock(held: AppSettings): Box = Box(
 )
 
 /** The dictation block: a heading and the switches, with a hairline between each two rows. */
-internal fun switchesBlock(held: AppSettings): Box = Box(
+internal fun switchesBlock(held: AppSettings, trainingRow: Int = TrainingControl.ROW_HIDDEN): Box = Box(
     id = SettingsIds.SWITCHES_BLOCK,
     background = PaletteSlot.BACKGROUND,
     gap = Space.S,
@@ -183,7 +186,7 @@ internal fun switchesBlock(held: AppSettings): Box = Box(
             SettingsIds.KEY_VOICE_CONTROL,
             held.wakeListening,
         ),
-    ),
+    ) + trainRow(trainingRow, held.wakeListening),
 )
 
 /** The wake-gesture block: a heading, the three choices as cells with the stored one selected, and one help line. Words are provisional. */
@@ -330,13 +333,13 @@ private fun keyHeldText(held: AppSettings): String =
     if (held.apiKeyRef != null) SettingsTexts.HELD_TEXT else SettingsTexts.NOT_HELD_TEXT
 
 /** A heading: capitals in the display role, in the muted slot. */
-private fun sectionLabel(id: String, text: String): Label =
+internal fun sectionLabel(id: String, text: String): Label =
     Label(id = id, text = text, role = TypeRole.DISPLAY, color = PaletteSlot.TEXT_MUTED, caps = true)
 
-private fun bodyLabel(id: String, text: String, color: PaletteSlot): Label =
+internal fun bodyLabel(id: String, text: String, color: PaletteSlot): Label =
     Label(id = id, text = text, role = TypeRole.BODY, color = color)
 
-private fun monoLabel(id: String, text: String, color: PaletteSlot, align: TextAlign = TextAlign.START): Label =
+internal fun monoLabel(id: String, text: String, color: PaletteSlot, align: TextAlign = TextAlign.START): Label =
     Label(id = id, text = text, role = TypeRole.MONO, color = color, align = align)
 
 /** One wake-gesture cell: its words, the mode it asks for by name, and whether it is the stored choice. Words are provisional. */
