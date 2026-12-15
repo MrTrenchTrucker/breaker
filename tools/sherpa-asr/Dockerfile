@@ -67,8 +67,10 @@ ENV ANDROID_NDK=/opt/android-ndk
 
 # --- Android SDK command-line tools + build-tools (for Gradle/AGP's AAPT2 etc.) --
 # Only the pieces the Gradle build actually needs: platforms;android-34
-# (compileSdk 34) and a matching build-tools version. The revision number in the
-# command-line-tools URL is known to rotate upstream; re-check
+# (compileSdk 34) and a matching build-tools version. Both are vendored as
+# sha256-checked downloads below (NDK-block style), not installed by
+# sdkmanager. The revision number in the command-line-tools URL is known to
+# rotate upstream; re-check
 # https://developer.android.com/tools/releases/sdk-tools before trusting it at
 # build time rather than assuming this recipe's pin is still current.
 ARG CMDLINE_TOOLS_SHA256=0877a1d048fe4a24efe2eff536ca4223f7adeb58648bb81909d33c446918cfa8
@@ -83,8 +85,34 @@ RUN curl -fL -o /tmp/cmdline-tools.zip \
 ENV ANDROID_SDK_ROOT=/opt/android-sdk
 ENV ANDROID_HOME=/opt/android-sdk
 ENV PATH="${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin:${PATH}"
-RUN yes | sdkmanager --licenses >/dev/null \
-    && sdkmanager "platforms;android-34" "build-tools;34.0.0"
+# sdkmanager --licenses still runs (it accepts the SDK licences); only the
+# package install is replaced by the two vendored downloads below.
+RUN yes | sdkmanager --licenses >/dev/null
+
+# --- Android SDK packages, vendored (platforms;android-34 + build-tools;34.0.0) --
+# Vendored as sha256-checked downloads in the NDK-block style (above) instead of
+# installed by sdkmanager. Each zip is checked by sha1 (Google's own manifest)
+# AND sha256 (the build gate). The platform zip's top directory is android-34/,
+# which lands where sdkmanager puts platforms;android-34. The build-tools zip's
+# top directory is named android-14/ (NOT the version) and is renamed to 34.0.0
+# before the zip is removed, which is where sdkmanager puts build-tools;34.0.0.
+ARG PLATFORM_ZIP_SHA256=16fdb74c55e59ae3ef52def135aec713508467bd56d7dabcd8c9be31fa8b20f3
+ARG BUILDTOOLS_ZIP_SHA256=e858c4b60069d0431051b225d384413b1643e1289b00a4825aed347f25bd510f
+RUN mkdir -p /opt/android-sdk/platforms \
+    && curl -fL -o /tmp/platform-34.zip \
+      "https://dl.google.com/android/repository/platform-34-ext7_r03.zip" \
+    && echo "1f2e9478d6a7601425ceaa553311dc43191f103d  /tmp/platform-34.zip" | sha1sum -c - \
+    && echo "${PLATFORM_ZIP_SHA256}  /tmp/platform-34.zip" | sha256sum -c - \
+    && unzip -q /tmp/platform-34.zip -d /opt/android-sdk/platforms \
+    && rm /tmp/platform-34.zip
+RUN mkdir -p /opt/android-sdk/build-tools \
+    && curl -fL -o /tmp/build-tools-34.zip \
+      "https://dl.google.com/android/repository/build-tools_r34-linux.zip" \
+    && echo "d6d58e0c6925a9e4d9a541e84cd1f405c2f9d2a9  /tmp/build-tools-34.zip" | sha1sum -c - \
+    && echo "${BUILDTOOLS_ZIP_SHA256}  /tmp/build-tools-34.zip" | sha256sum -c - \
+    && unzip -q /tmp/build-tools-34.zip -d /opt/android-sdk/build-tools \
+    && mv /opt/android-sdk/build-tools/android-14 /opt/android-sdk/build-tools/34.0.0 \
+    && rm /tmp/build-tools-34.zip
 
 # --- onnxruntime for Android (shared .so, both ABIs in one zip) ----------------
 # Pinned exactly as upstream sherpa-onnx's own

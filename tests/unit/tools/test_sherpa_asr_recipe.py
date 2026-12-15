@@ -13,6 +13,9 @@ Guards (each a small function returning a problem string or None):
 - G3: the command-line tools download keeps its sha256 ARG and a live sha256sum -c check in the RUN that downloads it
 - G4: the onnxruntime download keeps its sha256 ARG and a live sha256sum -c check in the RUN that downloads it
 - G5: the sherpa-onnx commit ARG, and a live git rev-parse HEAD comparison that exits 1, in the RUN that clones it
+- G6: the platform download keeps its sha256 ARG and a live sha256sum -c check in the RUN that downloads it
+- G7: the build-tools download keeps its sha256 ARG and a live sha256sum -c check in the RUN that downloads it
+- G8: the recipe installs no SDK packages via sdkmanager; the packages are vendored as checked downloads
 
 Each guard has failing samples: an edited copy of the recipe that breaks one
 property (the ARG gone, the check gone, the check commented out, the check
@@ -44,6 +47,8 @@ NDK_SHA256_ARG = "NDK_ZIP_SHA256=601246087a682d1944e1e16dd85bc6e49560fe8b6d61255
 CMDLINE_SHA256_ARG = "CMDLINE_TOOLS_SHA256=0877a1d048fe4a24efe2eff536ca4223f7adeb58648bb81909d33c446918cfa8"
 ONNXRUNTIME_SHA256_ARG = "ONNXRUNTIME_ZIP_SHA256=01518867f78241138b6aa25925802e843a4fa9085af8d303d49e35bbb52aff4d"
 SHERPA_COMMIT_ARG = "SHERPA_ONNX_COMMIT=11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf"
+PLATFORM_SHA256_ARG = "PLATFORM_ZIP_SHA256=16fdb74c55e59ae3ef52def135aec713508467bd56d7dabcd8c9be31fa8b20f3"
+BUILDTOOLS_SHA256_ARG = "BUILDTOOLS_ZIP_SHA256=e858c4b60069d0431051b225d384413b1643e1289b00a4825aed347f25bd510f"
 
 # The checking command of each download, and the command that starts that download.
 NDK_CHECK = 'echo "${NDK_ZIP_SHA256}  /tmp/ndk.zip" | sha256sum -c -'
@@ -52,11 +57,18 @@ CMDLINE_CHECK = 'echo "${CMDLINE_TOOLS_SHA256}  /tmp/cmdline-tools.zip" | sha256
 CMDLINE_DOWNLOAD = "curl -fL -o /tmp/cmdline-tools.zip"
 ONNXRUNTIME_CHECK = 'echo "${ONNXRUNTIME_ZIP_SHA256}  /tmp/onnxruntime-android.zip" | sha256sum -c -'
 ONNXRUNTIME_DOWNLOAD = "curl -fL -o /tmp/onnxruntime-android.zip"
+PLATFORM_CHECK = 'echo "${PLATFORM_ZIP_SHA256}  /tmp/platform-34.zip" | sha256sum -c -'
+PLATFORM_DOWNLOAD = "curl -fL -o /tmp/platform-34.zip"
+BUILDTOOLS_CHECK = 'echo "${BUILDTOOLS_ZIP_SHA256}  /tmp/build-tools-34.zip" | sha256sum -c -'
+BUILDTOOLS_DOWNLOAD = "curl -fL -o /tmp/build-tools-34.zip"
 # The commit check: clone, resolve HEAD, compare with the pinned commit, exit 1 on a difference.
 SHERPA_CLONE = "git clone"
 SHERPA_ACTUAL = 'actual="$(git rev-parse HEAD)"'
 SHERPA_IF = '&& if [ "$actual" != "${SHERPA_ONNX_COMMIT}" ]; then'
 SHERPA_EXIT = "exit 1;"
+# The sdkmanager package install the recipe must NOT carry; the packages are vendored.
+SDKMANAGER_LICENSES_RUN = "RUN yes | sdkmanager --licenses >/dev/null"
+SDKMANAGER_PACKAGE_INSTALL = 'sdkmanager "platforms;android-34" "build-tools;34.0.0"'
 
 
 # --- reading the recipe the way Docker does ---------------------------------
@@ -137,12 +149,33 @@ def _sherpa_commit_problem(text):
     return "sherpa-asr: the clone's HEAD comparison with the pinned commit, with an exit 1, is not live"
 
 
+def _platform_problem(text):
+    """G6: platform."""
+    return _download_problem(text, "platform", PLATFORM_SHA256_ARG, PLATFORM_DOWNLOAD, PLATFORM_CHECK)
+
+
+def _buildtools_problem(text):
+    """G7: build-tools."""
+    return _download_problem(text, "build-tools", BUILDTOOLS_SHA256_ARG, BUILDTOOLS_DOWNLOAD, BUILDTOOLS_CHECK)
+
+
+def _sdkmanager_install_problem(text):
+    """G8: the recipe installs no SDK packages via sdkmanager; they are vendored."""
+    for line in _live_lines(text):
+        if 'sdkmanager "platforms' in line or 'sdkmanager "build-tools' in line:
+            return "sherpa-asr: the recipe installs SDK packages via sdkmanager; they must be vendored as checked downloads"
+    return None
+
+
 ALL_GUARDS = (
     _from_problem,
     _ndk_problem,
     _cmdline_problem,
     _onnxruntime_problem,
     _sherpa_commit_problem,
+    _platform_problem,
+    _buildtools_problem,
+    _sdkmanager_install_problem,
 )
 
 
@@ -224,6 +257,19 @@ class SherpaAsrRecipeFailingSamples(unittest.TestCase):
 
     def test_onnxruntime_loses_its_check_in_every_way(self):
         self._download_cases(_onnxruntime_problem, ONNXRUNTIME_SHA256_ARG, ONNXRUNTIME_CHECK)
+
+    # G6 and G7: the two vendored SDK downloads
+    def test_platform_loses_its_check_in_every_way(self):
+        self._download_cases(_platform_problem, PLATFORM_SHA256_ARG, PLATFORM_CHECK)
+
+    def test_buildtools_loses_its_check_in_every_way(self):
+        self._download_cases(_buildtools_problem, BUILDTOOLS_SHA256_ARG, BUILDTOOLS_CHECK)
+
+    # G8: the sdkmanager install
+    def test_real_recipe_has_no_sdkmanager_install(self):
+        self.assertIsNone(_sdkmanager_install_problem(_recipe_text()))
+        sample = self._mutate(SDKMANAGER_LICENSES_RUN, SDKMANAGER_LICENSES_RUN + " && " + SDKMANAGER_PACKAGE_INSTALL)
+        self._fails(_sdkmanager_install_problem, sample)
 
     def test_a_check_moved_to_another_run_does_not_count(self):
         real = _recipe_text()
