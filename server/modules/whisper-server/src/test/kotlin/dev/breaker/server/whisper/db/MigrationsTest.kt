@@ -30,14 +30,18 @@ internal class MigrationsTest : TempDatabaseTest() {
         TestDatabases.longs(connection, "SELECT n FROM log ORDER BY rowid")
 
     @Test
-    fun `the migration versions run from 1 without a gap and end at 2`() {
+    fun `the migration versions run from 1 without a gap and end at 3`() {
         val versions = Migrations.ALL.map { step -> step.version }
         assertEquals(
             "whisper-server: migration versions must be consecutive from 1",
             (1..Migrations.ALL.size).toList(),
             versions,
         )
-        assertEquals("whisper-server: the last migration version", 2, Migrations.ALL.last().version)
+        assertEquals(
+            "whisper-server: the last migration version, widened by schema 3 (sealed outbox)",
+            3,
+            Migrations.ALL.last().version,
+        )
     }
 
     @Test
@@ -49,7 +53,11 @@ internal class MigrationsTest : TempDatabaseTest() {
                 Migrations.ALL.last().version,
                 TestDatabases.userVersion(connection),
             )
-            assertEquals("whisper-server: fresh database user_version", 2, TestDatabases.userVersion(connection))
+            assertEquals(
+                "whisper-server: fresh database user_version, widened by schema 3 (sealed outbox)",
+                3,
+                TestDatabases.userVersion(connection),
+            )
             assertEquals(
                 "whisper-server: the jobs table is missing after the migrations",
                 listOf("jobs"),
@@ -64,7 +72,11 @@ internal class MigrationsTest : TempDatabaseTest() {
         inTransaction(first) { connection -> TestDatabases.insertJobRow(connection, TestDatabases.validJobRow()) }
         val second = reopen(first)
         inTransaction(second) { connection ->
-            assertEquals("whisper-server: user_version after a reopen", 2, TestDatabases.userVersion(connection))
+            assertEquals(
+                "whisper-server: user_version after a reopen, widened by schema 3 (sealed outbox)",
+                3,
+                TestDatabases.userVersion(connection),
+            )
             assertEquals(
                 "whisper-server: the stored job was lost or duplicated by a second migrate",
                 listOf(1L),
@@ -181,8 +193,8 @@ internal class MigrationsTest : TempDatabaseTest() {
                 TestDatabases.userVersion(connection),
             )
             assertEquals(
-                "whisper-server: only the jobs tables may exist after a failed upgrade",
-                listOf("job_languages", "jobs", "sqlite_sequence"),
+                "whisper-server: only the jobs tables may exist after a failed upgrade, widened by schema 3 (sealed outbox)",
+                listOf("job_languages", "job_seal_targets", "jobs", "sealed_outbox", "sqlite_sequence"),
                 TestDatabases.tableNames(connection),
             )
         }

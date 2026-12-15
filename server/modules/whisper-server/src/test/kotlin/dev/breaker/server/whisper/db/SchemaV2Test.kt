@@ -30,8 +30,8 @@ internal class SchemaV2Test : TempDatabaseTest() {
         val temp = openTemp()
         inTransaction(temp) { connection ->
             assertEquals(
-                "whisper-server: tables after every migration",
-                listOf("job_languages", "jobs", "sqlite_sequence"),
+                "whisper-server: tables after every migration, widened by schema 3 (sealed outbox)",
+                listOf("job_languages", "job_seal_targets", "jobs", "sealed_outbox", "sqlite_sequence"),
                 TestDatabases.tableNames(connection),
             )
             assertEquals(
@@ -39,7 +39,11 @@ internal class SchemaV2Test : TempDatabaseTest() {
                 listOf("job_id", "language"),
                 TestDatabases.columnNames(connection, "job_languages"),
             )
-            assertEquals("whisper-server: the schema version", 2, TestDatabases.userVersion(connection))
+            assertEquals(
+                "whisper-server: the schema version, widened by schema 3 (sealed outbox)",
+                3,
+                TestDatabases.userVersion(connection),
+            )
         }
     }
 
@@ -99,7 +103,11 @@ internal class SchemaV2Test : TempDatabaseTest() {
         val id = insertJob(first)
         val second = reopen(first)
         inTransaction(second) { connection ->
-            assertEquals("whisper-server: the upgraded version", 2, TestDatabases.userVersion(connection))
+            assertEquals(
+                "whisper-server: the upgraded version, widened by schema 3 (sealed outbox)",
+                3,
+                TestDatabases.userVersion(connection),
+            )
             assertEquals("whisper-server: the queued job must survive", listOf(id), TestDatabases.longs(connection, "SELECT id FROM jobs"))
             assertEquals(
                 "whisper-server: an old job has no language",

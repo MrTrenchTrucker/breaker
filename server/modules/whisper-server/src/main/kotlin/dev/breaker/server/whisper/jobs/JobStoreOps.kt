@@ -1,8 +1,8 @@
 package dev.breaker.server.whisper.jobs
 
 /**
- * The five store operations the queue worker calls. It is the seam the worker depends on
- * instead of the concrete [JobStore], so the worker can be tested against a store that fails
+ * The five store operations the queue worker calls, plus two with default bodies. It is the seam
+ * the worker depends on instead of the concrete [JobStore], so the worker can be tested against a store that fails
  * and so a store outage is retried by the worker rather than fatal to its loop.
  *
  * Each method is one of the worker's store seams and may throw while the database is
@@ -25,4 +25,16 @@ internal interface JobStoreOps {
 
     /** At start: fails the exhausted and requeues the interrupted jobs a previous process left processing. */
     suspend fun recoverInterrupted(): Int
+
+    /** The box public key kept for a job at enqueue, or null when the job has no seal target. */
+    suspend fun sealTarget(jobId: Long): String? = null
+
+    /**
+     * Records a processing job as done with its result and, when [copy] is not null, writes the sealed copy
+     * in the same transaction. The default only serves stores that keep no sealed copies: it refuses one.
+     */
+    suspend fun completeWithSealed(jobId: Long, result: String, copy: SealedCopy?) {
+        if (copy != null) throw UnsupportedOperationException("whisper-server: this store keeps no sealed copies")
+        complete(jobId, result)
+    }
 }

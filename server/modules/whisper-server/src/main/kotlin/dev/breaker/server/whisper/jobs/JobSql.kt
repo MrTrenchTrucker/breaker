@@ -74,4 +74,28 @@ internal object JobSql {
 
     // The finished-row purge: a done or failed row past the result window is deleted whole.
     const val DELETE_FINISHED = "DELETE FROM jobs WHERE status IN (?, ?) AND finished_at_ms <= ?"
+
+    // The seal target of a job: the box public key kept at enqueue, removed with its job.
+    const val INSERT_SEAL_TARGET = "INSERT INTO job_seal_targets (job_id, box_pubkey) VALUES (?, ?)"
+
+    const val SELECT_SEAL_TARGET = "SELECT box_pubkey FROM job_seal_targets WHERE job_id = ?"
+
+    // The sealed outbox: sealed text only, and no foreign key to jobs, so a copy survives the purge.
+    const val INSERT_OUTBOX =
+        "INSERT INTO sealed_outbox (forward_id, account_id, sealed_b64, created_at_ms, attempts) " +
+            "VALUES (?, ?, ?, ?, 0)"
+
+    const val SELECT_OUTBOX_OLDEST =
+        "SELECT forward_id, account_id, sealed_b64, created_at_ms, attempts FROM sealed_outbox " +
+            "ORDER BY created_at_ms, forward_id LIMIT ?"
+
+    const val DELETE_OUTBOX = "DELETE FROM sealed_outbox WHERE forward_id = ?"
+
+    const val NEXT_OUTBOX_ATTEMPT = "UPDATE sealed_outbox SET attempts = attempts + 1 WHERE forward_id = ?"
+
+    const val SELECT_OUTBOX_ATTEMPTS = "SELECT attempts FROM sealed_outbox WHERE forward_id = ?"
+
+    const val DELETE_OUTBOX_OLDER = "DELETE FROM sealed_outbox WHERE created_at_ms <= ?"
+
+    const val COUNT_OUTBOX = "SELECT count(*) FROM sealed_outbox"
 }
