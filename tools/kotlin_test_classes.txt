@@ -925,6 +925,7 @@ dev.breaker.dictation.sync.SyncQueueRestartTest
 dev.breaker.dictation.sync.SyncQueueRowTest
 dev.breaker.dictation.sync.SyncQueueSqlTest
 dev.breaker.dictation.sync.UploadOutcomeTest
+dev.breaker.dictation.training.client.GuidedRecordingTest
 dev.breaker.dictation.training.client.ModelVerifierTest
 dev.breaker.dictation.training.client.PhraseRecorderTest
 dev.breaker.dictation.training.client.PhraseRecorderThreadTest
@@ -1480,6 +1481,7 @@ dev.breaker.dictation.wiring.TileStateMapLocalFallbackTest
 dev.breaker.dictation.wiring.TileStateMapTest
 dev.breaker.dictation.wiring.TileTapRouteTest
 dev.breaker.dictation.wiring.TokenOnceSharedTest
+dev.breaker.dictation.wiring.TrainingMicTest
 dev.breaker.dictation.wiring.TrainingReplyJsonTest
 dev.breaker.dictation.wiring.UnavailableSlotsTest
 dev.breaker.dictation.wiring.UpdateKeyListEdgeTest
