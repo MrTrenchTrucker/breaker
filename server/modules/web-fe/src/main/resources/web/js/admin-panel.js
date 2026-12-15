@@ -11,6 +11,8 @@ import { mountAdminStore } from './admin-store-view.js';
 import { createAdminStoreNet } from './admin-store-net.js';
 import { mountAdminSettings } from './admin-settings-view.js';
 import { createAdminSettingsNet } from './admin-settings-net.js';
+import { mountAdminHealth } from './admin-health-view.js';
+import { createAdminHealthNet } from './admin-health-net.js';
 import { createStatusNet } from './status-net.js';
 import { nextBanner, parseStatus } from './status-banner.js';
 
@@ -23,7 +25,7 @@ function defaultMounts() {
   return { users: mountAdminUsers, tokens: mountAdminTokens, store: mountAdminStore, settings: mountAdminSettings };
 }
 
-// roots: { status, users, tokens, store, settings }. Answers { refreshStatus } and the memory through onMemory.
+// roots: { status, users, tokens, store, settings, gitTag }. Answers { refreshStatus } and the memory through onMemory.
 export function mountAdminPanel(roots, {
   getToken, onSignedOut, fetchFn, format, now, memory = null, onMemory = () => {}, mounts = defaultMounts(),
 }) {
@@ -32,6 +34,7 @@ export function mountAdminPanel(roots, {
   mounts.tokens(roots.tokens, { getToken, onSignedOut, net: createAdminTokensNet(net), format });
   mounts.store(roots.store, { getToken, onSignedOut, net: createAdminStoreNet(net) });
   mounts.settings(roots.settings, { getToken, onSignedOut, net: createAdminSettingsNet(net) });
+  mountAdminHealth(roots.gitTag, { getToken, net: createAdminHealthNet(net) });
 
   const statusNet = createStatusNet(net);
   let seen = memory;

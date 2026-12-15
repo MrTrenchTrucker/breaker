@@ -89,7 +89,9 @@ NODE_MIN_MINOR = 19
 # measured on the assembled whole set).
 # 1213 = 1212 + 1 site-page (a finished reset shows the sign-in sentence on the home status line;
 # measured on the assembled whole set).
-PASSED_COUNT = 1213
+# 1237 = 1213 + 24 (the admin git-tag line tests: admin-health-net 6, admin-health-view 5,
+# admin-health 13; measured on the assembled whole set).
+PASSED_COUNT = 1237
 
 
 def _run(args, env=None):

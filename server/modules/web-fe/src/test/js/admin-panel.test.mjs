@@ -13,7 +13,7 @@ const TOKEN = 'admin session sample';
 function roots() {
   return {
     status: fakeElement('div'), users: fakeElement('div'), tokens: fakeElement('div'),
-    store: fakeElement('div'), settings: fakeElement('div'),
+    store: fakeElement('div'), settings: fakeElement('div'), gitTag: fakeElement('div'),
   };
 }
 
@@ -143,7 +143,7 @@ test('the real admin views mount into the panel without a throw', () => {
   const r = roots();
   const fetchFn = async () => reply(200, {});
   mountAdminPanel(r, { getToken: () => TOKEN, onSignedOut() {}, fetchFn, format: (x) => String(x), now: () => 0 });
-  for (const name of ['users', 'tokens', 'store', 'settings']) assert.ok(r[name].children.length > 0, name);
+  for (const name of ['users', 'tokens', 'store', 'settings', 'gitTag']) assert.ok(r[name].children.length > 0, name);
 });
 
 // The panel hands onSignedOut to the users and settings mounts, so a

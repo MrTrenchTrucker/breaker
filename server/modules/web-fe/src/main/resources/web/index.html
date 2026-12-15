@@ -3,13 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-iynIeXjm3MpPFarzcSxDuQqjc6Yg3vFrqbHBbVUhhJ4='; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-AKkzM8a6CeiUdMM3y1Zad6bBfzqCoit8YbdPDHQWeNo='; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Breaker</title>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/site.css">
 <script type="importmap">
 {"integrity": {
-  "/js/admin-panel.js": "sha256-boUW/hdv7HSPBFSuxSh80lFRDjh7+u8Tj1i97M6hcIQ=",
+  "/js/admin-health-net.js": "sha256-dDMq6CVInUkraHEZvmr/SCKAkyhogrXW/rmNN3ZPKh0=",
+  "/js/admin-health-view.js": "sha256-DA/90MBBEOuX4qJr4Cqcx1QElr1AkDKjjnBYty/FlZM=",
+  "/js/admin-health.js": "sha256-9g8CdMjXf3Ml2TvL4z8j0Xmr1qE07zpa4bnq12KYtEM=",
+  "/js/admin-panel.js": "sha256-IUKaWXWhHcUeysX9mAwdPAWJeQKnjnhX8JRHPFfHhXg=",
   "/js/admin-settings-net.js": "sha256-uM04OdnaeBFHLuWrC8ZUmp6T5JAvwwR60B+7JAAWcD4=",
   "/js/admin-settings-view.js": "sha256-UPLd+B59pg06dutA62QcsiAsMZLV7ArRAlKoiPCAn2M=",
   "/js/admin-settings.js": "sha256-5meG2j2yHPudlsE9iL2F6h8HpZVZBXcr+2Jt5ztyUtY=",
@@ -49,7 +52,7 @@
   "/js/signin-page.js": "sha256-lU5KO79qOArLsN6r55wgvffw8NK6qhMEQJBhQ5+K4Fs=",
   "/js/signin-seal.js": "sha256-IXpBkDeHIOpmELkc4LTRzEIaDOsM+a36QLllri5ISHA=",
   "/js/signin.js": "sha256-2rXgo3GK+XMDrllV1+TyFVGjLkMCkJqYWmHAgkcMDos=",
-  "/js/site-page.js": "sha256-dxPCAP13+BetUKqkroFBdsnmQ8xgzkBC97qIi4kS+3o=",
+  "/js/site-page.js": "sha256-+ZaH5toLdH1uoHFCR+Rgz3i7Y4r3Xm+au6/BCy3tluY=",
   "/js/status-banner.js": "sha256-cy1UIYN6m7OK3Va3RIDE+j3+k6EABPU83sPV17C93rM=",
   "/js/status-net.js": "sha256-osHtbvIdAiopUNWKU367S3k803qk091TsAllxsXtcbY=",
   "/js/transcriptions-net.js": "sha256-JB7ZJKUNJjzvoB9WTWiHWQkBT6JE/HOc99dEn1tUZ7o=",
@@ -85,7 +88,7 @@
   "/js/web-session.js": "sha256-8nio1Et9Fc37zeDFjVru+5t50fq2qqTMi6D8HS3YeEM="
 }}
 </script>
-<script type="module" src="js/site-page.js" integrity="sha256-dxPCAP13+BetUKqkroFBdsnmQ8xgzkBC97qIi4kS+3o="></script>
+<script type="module" src="js/site-page.js" integrity="sha256-+ZaH5toLdH1uoHFCR+Rgz3i7Y4r3Xm+au6/BCy3tluY="></script>
 </head>
 <body>
 <header class="site-header">
@@ -162,6 +165,7 @@
 <section class="card">
 <h2>Services</h2>
 <div id="admin-status" class="admin-status"></div>
+<div id="admin-git-tag-root" class="admin-git-tag"></div>
 </section>
 <section class="card">
 <h2>Users</h2>
