@@ -143,6 +143,9 @@ of `AGENTS.md` lists the smaller open items.
 - The spoken phrases. The phrases module detects the wake and send phrases in
   heard words. The app wires it: `PhraseSendHandler` in the wiring owns the spoken Send (ADR-004),
   which is off, because no phrase stream is provided yet. No spoken off word is built.
+- The training client. The app implements the module's server port over its HTTP transport and the signed-in
+  session (`HttpTrainingServer`, ADR-059); built and unit-tested against a scripted transport, not tried on a
+  phone or a live trainer, and nothing calls it yet.
 - A device check of the sealed vaults. The session and credential vaults are sealed under an Android
   Keystore key in code, and that is not verified on a device. No secret sits behind the credential
   reference (`FileCredentialRefHolder`), by design: the phone holds no service API key (ADR-008).
