@@ -126,22 +126,23 @@ job is queued or processing, its audio sits in this module's SQLite store
 does: it stays fetchable for the result window (default 10 minutes, at most 24 hours),
 not deleted on finish, because the requester has to have a chance to actually poll for it.
 
-**Owner sealed-box step (ADR-018, ships with Phase 19/20):** the requester —
+**Owner sealed-box step (ADR-018; the hand-off is ADR-060):** the requester —
 owner device or agent token — always gets its own plaintext result back from
 `GET /v1/jobs/{job_id}`, unchanged, on the retention schedule above.
 Separately, when the requester was an agent token, this module looks up the
 owning account's box public key (the token already carries an owner
 account, ADR-009). **If the account has no box public key** — pre-Phase-19
 and never yet logged in, or mid-reset (ADR-018) — no sealed copy is made and
-nothing is sent to sync-api (Phase 19/20, not built); the agent's own
+nothing is sealed and nothing is written to the outbox; the agent's own
 `GET /v1/jobs/{job_id}` read is unaffected either way, so nothing about F27
 breaks for that job. If the account does have a box public key, this module
 seals a copy of the plaintext result to it with **libsodium
 `crypto_box_seal`** (the shared SealedBox.seal module; ADR-018), then
-forwards the sealed copy to sync-api (Phase 19/20, not built). Before Phase
-19/20 ship, no account has a box public key yet, so agent-token results are
-simply not sealed — that lands with the rest of ADR-018, not before, and the
-same no-key rule above is what covers it, not a separate phase check.
+writes it to the outbox, and the forward loop (ADR-060) posts it to sync-api.
+Both are built. No account has a box public key until the key bootstrap ships
+on the phone and on the website, and the enqueue route does not yet pass an
+owner's key to the job store, so in practice nothing is sealed yet; the no-key
+rule above is what covers that case, not a separate check.
 
 ## Owns
 /v1/audio/transcriptions + FIFO queue worker + job API, forwarding to the admin-configured service, and (for agent-token jobs whose owner has a box public key) sealing a copy of the completed result to that key for the sync-api pending-sealed store (ADR-018). The seal step is built: the worker seals the copy with `SealedBox.seal` from the shared seal module (`worker/ResultSealer.kt`), and the forward loop (ADR-060) hands the copy to sync-api.
@@ -205,7 +206,7 @@ agents, not required: an outside contributor may write the code themselves
   same way, because it carries the service key header.
 - It runs as a distribution: `./gradlew :server:modules:whisper-server:installDist` builds `build/install/whisper-server/`, entry `dev.breaker.server.whisper.WhisperServerKt`; the deploy images copy that tree. Main blocks until shutdown: the HTTP engine and the worker loop are daemon threads, so main must not return while the service is up.
 - The link from whisper-server to sync-api is an HTTP contract, not an import. whisper-server asks sync-api over HTTP whether a token is live, through the two internal token-check routes and a service key. No code imports sync-api, so no sync-api entry is listed under Depends On, and modules.toml lists none.
-  The sealing hand-off to sync-api (ADR-018) is unshipped (Phase 19/20). ADR-018's amendment of 2026-10-20 chooses no transport; a new ADR decides the transport when that phase is ordered. The forward to sync-api is built; its transport is ADR-060.
+  The hand-off of the sealed copy to sync-api (ADR-018) is built: the transport is ADR-060, a durable outbox in this module's database and a forward loop that posts to sync-api's pending-sealed intake.
 - FIFO: with the default worker count, never start the next job until the active one returns; with
   N workers, never two jobs of one account at once (ADR-052); retry 3× at 10 s.
 - Written in Kotlin on the JVM with Ktor, compiled against api-contracts' Kotlin types (ADR-017).
@@ -213,7 +214,7 @@ agents, not required: an outside contributor may write the code themselves
   — it never replaces the plaintext result the requester itself polls for
   (ADR-015's job contract is unchanged, ADR-018).
 - Sealing is unauthenticated by construction (`crypto_box_seal`): this module
-  trusts whatever `box_pubkey` sync-api (Phase 19/20, not built) hands back. It is not a defense
+  trusts whatever `box_pubkey` sync-api's token check hands back (no account has one until the key bootstrap ships). It is not a defense
   against an attacker who can already write that row, and the pending-sealed
   store it forwards to is only as trustworthy as whoever can write to it —
   a forged row there converts into an ordinary-looking transcription on the
@@ -257,7 +258,7 @@ agents, not required: an outside contributor may write the code themselves
   of `TranscriptionResponse` is reached only by direct callers, never through the forwarder.
 
 ## Token check client
-- `TokenCheck` is the port that asks sync-api over HTTP whether a presented token is live: `use` (moves a session token's expiry) and `peek` (read only). `HttpTokenCheck` is the adapter: it POSTs to `/internal/v1/token/use` or `/internal/v1/token/peek`, with the service key in `X-Service-Key` and the presented token in `X-Presented-Token`. A live answer may carry `box_pubkey` (base64 of the owner's 32-byte box public key); `TokenAnswer.Live.boxPubkey` holds it when it decodes to exactly 32 bytes and is null otherwise. Nothing uses it yet: the sealed copy (ADR-018, Phase 19/20) is not built.
+- `TokenCheck` is the port that asks sync-api over HTTP whether a presented token is live: `use` (moves a session token's expiry) and `peek` (read only). `HttpTokenCheck` is the adapter: it POSTs to `/internal/v1/token/use` or `/internal/v1/token/peek`, with the service key in `X-Service-Key` and the presented token in `X-Presented-Token`. A live answer may carry `box_pubkey` (base64 of the owner's 32-byte box public key); `TokenAnswer.Live.boxPubkey` holds it when it decodes to exactly 32 bytes and is null otherwise. Nothing uses it yet: the enqueue route does not pass it on as a seal target, so no job carries one.
 - The answer is `Live(accountId)` for a 200 whose body parses as `"account_id":N` with N a whole number of 1 to 18 digits followed by optional white space and then a comma or closing brace; `NotLive` for a 401; and `Unavailable` for anything else (403, 5xx, a 200 without a clean account number, 19+ digits, `12abc`, `7.5`, `-3`, a refused connection, a timeout). The caller answers 503 on `Unavailable` and enqueues nothing.
 - A token that is empty, or holds a character outside visible ASCII, is answered `NotLive` without a call.
 - **Service key from a file (built).** `BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE` names the key file sync-api makes at first start (sync-api's `ServiceKeyFile`); whisper-server only reads it, never makes, changes or removes it. `config/ServiceKeyFileReader.kt` keeps sync-api's read rules as a copy (no module imports another): a file larger than 44 bytes is refused without being read, a file whose mode gives group or others any bit is refused (so are a file system without POSIX permissions and a missing file), a symbolic link is refused, and the text must be exactly 43 characters of the URL-safe base64 alphabet with one trailing newline allowed. Exactly one of `BREAKER_WHISPER_SYNC_API_SERVICE_KEY` and `..._FILE` must be set: neither or both refuses the start and names both. Every refusal names the variable and the path, never the key text, and `WhisperConfig.toString()` prints `<redacted>` for the key. The file is read once at start: after a key rotation (delete sync-api's file and restart sync-api) whisper-server must be restarted too. Because the file is owner-only, the deploy must run whisper-server as the uid that owns it (a deploy concern, not this module's). `WhisperConfigServiceKeyFileTest` pins it.
