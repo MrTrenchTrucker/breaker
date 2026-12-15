@@ -56,6 +56,24 @@ internal object ServerAuthReplies {
         else -> throw AuthFailure(AuthFailureReason.SERVER_ERROR)
     }
 
+    /**
+     * The change-password reply: 200 gives the new key version; 401 is bad credentials, whether
+     * the old verifier was wrong or the session was refused; 409 is a refused change; 423 is a
+     * locked name; 429 is rate limited; 400, 403 and 413 are states this phone cannot legitimately
+     * cause, so each is a server error; any other status is a server error.
+     */
+    fun changePassword(reply: AuthHttpReply): Int = when (reply.status) {
+        200 -> parsedChangePassword(reply)
+        401 -> throw AuthFailure(AuthFailureReason.BAD_CREDENTIALS)
+        409 -> throw AuthFailure(AuthFailureReason.PASSWORD_CHANGE_REFUSED)
+        423 -> throw AuthFailure(AuthFailureReason.NAME_LOCKED)
+        429 -> throw AuthFailure(AuthFailureReason.RATE_LIMITED, retryAfterSeconds(reply.headers))
+        400 -> throw AuthFailure(AuthFailureReason.SERVER_ERROR)
+        403 -> throw AuthFailure(AuthFailureReason.SERVER_ERROR)
+        413 -> throw AuthFailure(AuthFailureReason.SERVER_ERROR)
+        else -> throw AuthFailure(AuthFailureReason.SERVER_ERROR)
+    }
+
     /** The session for a parsed login reply. A blank token or an unknown role is an unreadable reply. */
     fun session(username: String, login: LoginResponse): AuthSession {
         if (login.token.isBlank()) throw AuthFailure(AuthFailureReason.UNREADABLE_REPLY)
@@ -102,6 +120,13 @@ internal object ServerAuthReplies {
         try {
             AuthDecoder.parseKeysReply(text(reply))
         } catch (malformedKeys: AuthDecodeException) {
+            throw AuthFailure(AuthFailureReason.UNREADABLE_REPLY)
+        }
+
+    private fun parsedChangePassword(reply: AuthHttpReply): Int =
+        try {
+            AuthDecoder.changePasswordReply(text(reply))
+        } catch (malformedChange: AuthDecodeException) {
             throw AuthFailure(AuthFailureReason.UNREADABLE_REPLY)
         }
 

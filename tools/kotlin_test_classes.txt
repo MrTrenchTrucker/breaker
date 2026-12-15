@@ -71,6 +71,10 @@ dev.breaker.dictation.auth.client.AccountRulesConstantsTest
 dev.breaker.dictation.auth.client.AuthClientTest
 dev.breaker.dictation.auth.client.AuthFailureTest
 dev.breaker.dictation.auth.client.AuthHttpTypesTest
+dev.breaker.dictation.auth.client.ChangePasswordFlowTest
+dev.breaker.dictation.auth.client.ChangePasswordReplyMapTest
+dev.breaker.dictation.auth.client.ChangePasswordSentenceTest
+dev.breaker.dictation.auth.client.ChangePasswordWireTest
 dev.breaker.dictation.auth.client.DeviceListDecoderTest
 dev.breaker.dictation.auth.client.DeviceListRefusalTest
 dev.breaker.dictation.auth.client.EndpointRulesTest

@@ -12,6 +12,10 @@ import dev.breaker.shared.api.LoginResponse
 import dev.breaker.shared.api.RegisterRequest
 import dev.breaker.shared.api.SaltRequest
 import dev.breaker.shared.api.SaltResponse
+import dev.breaker.dictation.core.model.AccountKeys
+import dev.breaker.dictation.core.model.CryptoRefused
+import dev.breaker.dictation.core.model.PreviousKeySlot
+import dev.breaker.dictation.core.model.StoredAccountKeys
 import java.io.IOException
 import java.util.Base64
 
@@ -393,4 +397,146 @@ internal class ServerAuthServiceOps(
     private fun requireUsername(username: String) {
         if (!AccountRules.isValidUsername(username)) throw AuthFailure(AuthFailureReason.BAD_USERNAME)
     }
+
+    /**
+     * The password change: re-keys every time. The stored record and the address are read once,
+     * inside the caller's lock; nothing is sent unless a readable record exists, the stored
+     * address is one of the configured server addresses and the stored keys open, because the
+     * request must carry the old DEK wrapped under the new one. The old verifier is re-derived
+     * from the old password against the account's current salt and parameters, fetched with the
+     * salt call; the new verifier and the new key-encryption key come from one derivation of the
+     * new password against a fresh salt. Every intermediate is wiped or zeroed on every path. The
+     * previous slot is carried over ([PreviousKeySlot.Keep]): the server holds the old DEK wrapped
+     * under the new one, and the record re-encryption that needs it is finished later, at the next
+     * login. Returns the new key version, or null when nothing was sent. A store failure after
+     * the server committed leaves the session untouched: the next login re-opens the keys, because
+     * the login reply carries them.
+     */
+    internal fun doChangePassword(oldPassword: CharArray, newPassword: CharArray): Int? {
+        val ports = keyPorts ?: throw AuthFailure(AuthFailureReason.KEYS_UNREADABLE)
+        val storedRecord = loadOrNull() ?: return null
+        val record = SessionRecord.decode(storedRecord) ?: return null
+        val base = baseUrl()
+        if (!ServerAddressMatch.oneOf(record.server, serverAddresses())) return null
+        val url = AccountRules.endpoint(base, AccountRules.CHANGE_PASSWORD_PATH) ?: return null
+        val stored = ports.credentials.readKeys()
+            ?: throw AuthFailure(AuthFailureReason.KEYS_UNREADABLE)
+        try {
+            val saltReply = postSalt(resolve(base, AccountRules.SALT_PATH), record.session.username)
+            val oldSalt = Base64.getDecoder().decode(saltReply.salt)
+            val oldParams = KdfParams(
+                saltReply.kdfParams.memoryKib,
+                saltReply.kdfParams.iterations,
+                saltReply.kdfParams.parallelism,
+                AccountRules.OUTPUT_LENGTH,
+                saltReply.kdfVersion,
+            )
+            val newSalt = saltSource()
+            if (newSalt.size != AccountRules.SALT_BYTES) throw KdfRefused(KdfRefusal.BAD_SALT_LENGTH)
+            return withDerived(oldPassword, oldSalt, oldParams) { oldVerifier, _ ->
+                withDerived(newPassword, newSalt, registerParams) { newVerifier, newKek ->
+                    storeNewKeys(ports, oldVerifier, newVerifier, newKek, newSalt, stored, record, url)
+                }
+            }
+        } finally {
+            stored.keys.wipe()
+        }
+    }
+
+    /**
+     * Generates the new keys, wraps everything the request needs, sends it with the stored
+     * session's bearer and stores the new keys under the new version. Every byte this function
+     * holds is zeroed or wiped on every path, including the failure paths. A refusal of the key
+     * port becomes [AuthFailureReason.KEY_UPLOAD_REFUSED], as in the sign-in flow; a failure of
+     * the key store becomes [AuthFailureReason.KEY_STORE_FAILED].
+     */
+    private fun storeNewKeys(
+        ports: AccountKeyPorts,
+        oldVerifier: String,
+        newVerifier: String,
+        newKek: KeyEncryptionKey,
+        newSalt: ByteArray,
+        stored: StoredAccountKeys,
+        record: StoredSession,
+        url: String,
+    ): Int {
+        val dek = refusingKeys(AuthFailureReason.KEY_UPLOAD_REFUSED) { ports.accountKeys.generateDataKey() }
+        return try {
+            val pair = refusingKeys(AuthFailureReason.KEY_UPLOAD_REFUSED) { ports.accountKeys.generateBoxKeyPair() }
+            try {
+                val wrappedDek = refusingKeys(AuthFailureReason.KEY_UPLOAD_REFUSED) {
+                    ports.accountKeys.wrapDek(dek, newKek, newSalt)
+                }
+                try {
+                    val wrappedBox = refusingKeys(AuthFailureReason.KEY_UPLOAD_REFUSED) {
+                        ports.accountKeys.wrapBoxPrivateKey(pair.privateKey, dek)
+                    }
+                    try {
+                        val publicBytes = pair.copyPublicKey()
+                        try {
+                            val wrappedPrev = refusingKeys(AuthFailureReason.KEY_UPLOAD_REFUSED) {
+                                ports.accountKeys.wrapPreviousDek(stored.keys.dek, dek, stored.keyVersion)
+                            }
+                            try {
+                                val body = refusingKeys(AuthFailureReason.KEY_UPLOAD_REFUSED) {
+                                    RequestEncoder.encodeChangePassword(
+                                        oldVerifier, newSalt,
+                                        registerParams.memoryKib, registerParams.iterations,
+                                        registerParams.parallelism, AccountRules.KDF_VERSION,
+                                        newVerifier, wrappedDek.bytes, wrappedBox.bytes,
+                                        publicBytes, stored.keyVersion + 1, wrappedPrev.bytes,
+                                    )
+                                }
+                                try {
+                                    val headers =
+                                        jsonHeaders + listOf("Authorization" to "Bearer ${record.session.token}")
+                                    val reply = try {
+                                        http.send(AuthHttpRequest("POST", url, headers, body))
+                                    } catch (unreachable: IOException) {
+                                        throw AuthFailure(AuthFailureReason.SERVER_UNREACHABLE)
+                                    } catch (portFailure: RuntimeException) {
+                                        throw AuthFailure(AuthFailureReason.SERVER_ERROR)
+                                    }
+                                    val version = ServerAuthReplies.changePassword(reply)
+                                    try {
+                                        ports.credentials.saveKeys(
+                                            AccountKeys(dek, pair.privateKey), version, PreviousKeySlot.Keep,
+                                        )
+                                    } catch (storeFailure: Exception) {
+                                        throw AuthFailure(AuthFailureReason.KEY_STORE_FAILED)
+                                    }
+                                    version
+                                } finally {
+                                    body.fill(0)
+                                }
+                            } finally {
+                                wrappedPrev.bytes.fill(0)
+                            }
+                        } finally {
+                            publicBytes.fill(0)
+                        }
+                    } finally {
+                        wrappedBox.bytes.fill(0)
+                    }
+                } finally {
+                    wrappedDek.bytes.fill(0)
+                }
+            } finally {
+                pair.wipe()
+            }
+        } finally {
+            dek.wipe()
+        }
+    }
+
+    /** Runs [block]; a refusal of the key port, or of a model constructor, becomes [reason]. */
+    private fun <T> refusingKeys(reason: AuthFailureReason, block: () -> T): T =
+        try {
+            block()
+        } catch (refused: CryptoRefused) {
+            throw AuthFailure(reason)
+        } catch (badInput: IllegalArgumentException) {
+            throw AuthFailure(reason)
+        }
+
 }

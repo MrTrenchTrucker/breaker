@@ -92,8 +92,8 @@ class KeyWireTest {
         }
     }
 
-    // The regression gets its own refusal; the pin was the count 16, now the
-    // set of names, so the next addition shows up in the message as which reason appeared.
+    // The regression gets its own refusal; the pin is the set of names, so the next
+    // addition shows up in the message as which reason appeared.
     @Test
     fun `every reason has its own non empty sentence`() {
         val reasons = AuthFailureReason.values()
@@ -103,7 +103,7 @@ class KeyWireTest {
             "SERVER_UNREACHABLE", "SERVER_ERROR", "UNREADABLE_REPLY", "BAD_SERVER_ADDRESS",
             "RATE_LIMITED", "NAME_LOCKED", "KEYS_UNREADABLE", "PUBLIC_KEY_MISMATCH",
             "KEY_UPLOAD_REFUSED", "KEY_STORE_FAILED", "REGISTRATION_CLOSED", "KEY_VERSION_REGRESSED",
-            "ACCOUNT_ID_MISSING",
+            "ACCOUNT_ID_MISSING", "PASSWORD_CHANGE_REFUSED",
         )
         assertEquals("a reason the pin does not hold", emptySet<String>(), names - expected)
         assertEquals("a pin the reason set does not hold", emptySet<String>(), expected - names)

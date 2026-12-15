@@ -133,6 +133,59 @@ internal object RequestEncoder {
         return body.encodeToByteArray()
     }
 
+    /**
+     * The body of the password change: the ten required members in the server's fixed order. The
+     * verifiers and the wrapped keys travel as standard padded base64 texts, the counts and
+     * versions as plain integers. kdf_version passes the same guard as registration. The byte
+     * members belong to the caller, which zeroes them after the call; the base64 texts are
+     * Strings and cannot be zeroed here. Callers validate the values; this function formats.
+     */
+    fun encodeChangePassword(
+        oldVerifier: String,
+        newSalt: ByteArray,
+        memoryKib: Int,
+        iterations: Int,
+        parallelism: Int,
+        kdfVersion: Int,
+        newVerifier: String,
+        newWrappedDek: ByteArray,
+        newWrappedBoxPrivkey: ByteArray,
+        newBoxPubkey: ByteArray,
+        newKeyVersion: Int,
+        prevWrappedDek: ByteArray,
+    ): ByteArray {
+        val encoder = java.util.Base64.getEncoder()
+        val body = buildString {
+            append("{")
+            append("\"old_auth_verifier\":")
+            append(jsonStr(oldVerifier))
+            append(",\"new_salt\":")
+            append(jsonStr(encoder.encodeToString(newSalt)))
+            append(",\"new_kdf_params\":{\"memory_kib\":")
+            append(memoryKib)
+            append(",\"iterations\":")
+            append(iterations)
+            append(",\"parallelism\":")
+            append(parallelism)
+            append("},\"new_kdf_version\":")
+            append(refuseInvalidVersion(kdfVersion))
+            append(",\"new_auth_verifier\":")
+            append(jsonStr(newVerifier))
+            append(",\"new_wrapped_dek\":")
+            append(jsonStr(encoder.encodeToString(newWrappedDek)))
+            append(",\"new_wrapped_box_privkey\":")
+            append(jsonStr(encoder.encodeToString(newWrappedBoxPrivkey)))
+            append(",\"new_box_pubkey\":")
+            append(jsonStr(encoder.encodeToString(newBoxPubkey)))
+            append(",\"new_key_version\":")
+            append(newKeyVersion)
+            append(",\"prev_wrapped_dek\":")
+            append(jsonStr(encoder.encodeToString(prevWrappedDek)))
+            append("}")
+        }
+        return body.encodeToByteArray()
+    }
+
     // Register carries kdf_version; a value other than 1 is refused before any wire byte.
     private fun refuseInvalidVersion(v: Int): String =
         if (v == KdfGuard.ALLOWED_VERSION) v.toString() else throw KdfRefused(KdfRefusal.UNSUPPORTED_VERSION)
