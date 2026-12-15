@@ -89,6 +89,14 @@ internal object JobSql {
         "SELECT forward_id, account_id, sealed_b64, created_at_ms, attempts FROM sealed_outbox " +
             "ORDER BY created_at_ms, forward_id LIMIT ?"
 
+    // The exclusion read: one ? per excluded account, then the LIMIT. Only question marks are
+    // ever spliced into this string, and the count is bounded by the caller's require(), so the
+    // statement can never grow past the driver's parameter ceiling.
+    fun outboxOldestExcluding(excludedCount: Int): String =
+        "SELECT forward_id, account_id, sealed_b64, created_at_ms, attempts FROM sealed_outbox " +
+            "WHERE account_id NOT IN (" + List(excludedCount) { "?" }.joinToString(", ") + ") " +
+            "ORDER BY created_at_ms, forward_id LIMIT ?"
+
     const val DELETE_OUTBOX = "DELETE FROM sealed_outbox WHERE forward_id = ?"
 
     const val NEXT_OUTBOX_ATTEMPT = "UPDATE sealed_outbox SET attempts = attempts + 1 WHERE forward_id = ?"

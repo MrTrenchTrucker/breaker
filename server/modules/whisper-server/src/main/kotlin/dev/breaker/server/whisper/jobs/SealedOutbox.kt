@@ -32,6 +32,33 @@ internal class SealedOutbox(private val db: SqliteDatabase) {
         }
     }
 
+    /**
+     * The oldest rows first, leaving out every row of [accountIds] entirely; at most [limit].
+     * Used only after an account answered full: the excluded accounts' rows stay held, counted,
+     * and untouched, so the next pass meets them again in the same order.
+     */
+    suspend fun oldestExcluding(limit: Int, accountIds: List<Long>): List<SealedOutboxRow> {
+        require(limit in 1..MAX_READ_LIMIT) {
+            "whisper-server: the outbox read limit must be 1..$MAX_READ_LIMIT, was $limit"
+        }
+        require(accountIds.isNotEmpty() && accountIds.size <= MAX_EXCLUDED_ACCOUNTS) {
+            "whisper-server: the outbox exclusion must hold 1..$MAX_EXCLUDED_ACCOUNTS account ids, was ${accountIds.size}"
+        }
+        return db.transaction<List<SealedOutboxRow>> { connection ->
+            connection.prepareStatement(JobSql.outboxOldestExcluding(accountIds.size)).use { statement ->
+                accountIds.forEachIndexed { index, id -> statement.setLong(index + 1, id) }
+                statement.setInt(accountIds.size + 1, limit)
+                statement.executeQuery().use { rows ->
+                    val found = ArrayList<SealedOutboxRow>()
+                    while (rows.next()) {
+                        found.add(readRow(rows))
+                    }
+                    found
+                }
+            }
+        }
+    }
+
     /** Removes one row; true when a row was removed. */
     suspend fun delete(forwardId: String): Boolean =
         db.transaction<Boolean> { connection ->
@@ -88,5 +115,9 @@ internal class SealedOutbox(private val db: SqliteDatabase) {
 
     private companion object {
         private const val MAX_READ_LIMIT: Int = 1000
+
+        // SQLite's default ceiling on host parameters is 999; 64 leaves an enormous margin and
+        // is above the largest exclusion set a capped pass can meet (4 reads x 10 rows).
+        private const val MAX_EXCLUDED_ACCOUNTS: Int = 64
     }
 }
