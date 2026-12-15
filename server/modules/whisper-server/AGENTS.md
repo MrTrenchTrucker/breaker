@@ -201,7 +201,8 @@ agents, not required: an outside contributor may write the code themselves
   http/https with a host and must not carry a userinfo component (`user:pass@`): a userinfo is
   refused at config time with a message naming `BREAKER_WHISPER_FORWARDER_URL`, because it can
   smuggle credentials into the downstream URL and hide a misconfigured proxy. The scheme and
-  host checks are unchanged.
+  host checks are unchanged. The sync-api URL (`BREAKER_WHISPER_SYNC_API_URL`) is refused the
+  same way, because it carries the service key header.
 - It runs as a distribution: `./gradlew :server:modules:whisper-server:installDist` builds `build/install/whisper-server/`, entry `dev.breaker.server.whisper.WhisperServerKt`; the deploy images copy that tree. Main blocks until shutdown: the HTTP engine and the worker loop are daemon threads, so main must not return while the service is up.
 - The link from whisper-server to sync-api is an HTTP contract, not an import. whisper-server asks sync-api over HTTP whether a token is live, through the two internal token-check routes and a service key. No code imports sync-api, so no sync-api entry is listed under Depends On, and modules.toml lists none.
   The sealing hand-off to sync-api (ADR-018) is unshipped (Phase 19/20). ADR-018's amendment of 2026-10-20 chooses no transport; a new ADR decides the transport when that phase is ordered. The forward to sync-api is built; its transport is ADR-060.
@@ -263,7 +264,7 @@ agents, not required: an outside contributor may write the code themselves
 - The call is bounded: 3 s to connect and 5 s in total, and the 5 s cover the answer body as well as the headers; the answer body is read up to 4096 bytes, more is `Unavailable`. Every failure of the call except a cancel of the caller is `Unavailable`. When the total deadline fires, the body subscriber cancels itself and closes the connection so the exchange is not left open (BUILT). The token and the key are never logged or put in an error text.
 
 - **Sealed forward settings (built).** `BREAKER_WHISPER_SEALED_RETENTION_S` (optional, default 86400, whole seconds 60 to 604800) keeps an undelivered sealed copy for that long, and `BREAKER_WHISPER_SEALED_RETRY_S` (optional, default 30, whole seconds 1 to 3600) is the wait between passes. A value outside its range refuses the start and names the variable.
-- The sealed forward runs as a child of the worker job. It reads the outbox oldest first and calls `POST /internal/v1/pending-sealed` on sync-api with the service key, one request at a time, and logs counts only. Within one pass it re-reads around accounts the intake answered full, up to a fixed number of reads per pass, so a full account cannot hold the batch against the others; a pass in which no account answered full reads one batch, exactly as before.
+- The sealed forward runs as a child of the worker job. It reads the outbox oldest first and calls `POST /internal/v1/pending-sealed` on sync-api with the service key, one request at a time, and logs counts only. Within one pass it re-reads around accounts the intake answered full, up to a fixed number of reads per pass, so a full account cannot hold the batch against the others; a pass in which no account answered full reads one batch, exactly as before. The outbox holds at most 10,000 rows (`SealedOutbox.MAX_OUTBOX_ROWS`): at the cap a completed job still finishes but writes no copy, and the refusal is counted in one fixed log line, so the disk the outbox can use is bounded (ADR-060).
 
 ## HTTP front
 

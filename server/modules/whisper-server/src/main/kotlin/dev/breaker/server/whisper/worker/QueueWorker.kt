@@ -84,6 +84,7 @@ class QueueWorker internal constructor(
                         val sealed: SealedCopy = copy
                         retryingStoreCall("complete", jobId) { store.completeWithSealed(jobId, outcome.result, sealed) }
                     }
+                    reportCapRefusals()
                     return true
                 }
                 is ForwardOutcome.Failure -> failureTextOf(outcome)
@@ -100,6 +101,18 @@ class QueueWorker internal constructor(
             // The job stays processing during the wait, so the next job cannot start.
             pause.pause(JobPolicy.RETRY_DELAY)
             attempt += 1
+        }
+    }
+
+    /**
+     * Drains the store's sealed-copy cap refusals after a job landed and logs one line when any
+     * were refused: fixed text and the count only (ADR-060). Quiet when nothing was refused, so
+     * the line never names a copy, an id or a message.
+     */
+    private suspend fun reportCapRefusals() {
+        val refused = retryingStoreCall("takeSealedCapRefusals", null) { store.takeSealedCapRefusals() }
+        if (refused > 0) {
+            logWorkerLine("sealed copy refused by the outbox row cap: $refused")
         }
     }
 
@@ -260,7 +273,7 @@ class QueueWorker internal constructor(
     }
 }
 
-/** Logs one line from the purge loop (class name only, no message). */
+/** Logs one worker-loop line: fixed text and counts only, never a message, an id or a payload. */
 internal fun logWorkerLine(line: String) {
     Logger.getLogger("dev.breaker.server.whisper.worker.QueueWorker").warning(line)
 }

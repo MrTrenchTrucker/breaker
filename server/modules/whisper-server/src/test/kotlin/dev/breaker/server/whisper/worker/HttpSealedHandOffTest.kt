@@ -4,8 +4,10 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpHandler
 import com.sun.net.httpserver.HttpServer
 import dev.breaker.server.whisper.jobs.SealedCopy
+import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.ServerSocket
+import java.net.URL
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -45,6 +47,8 @@ internal class HttpSealedHandOffTest {
     private val recordedPath = AtomicReference<String?>(null)
     private val recordedHeaders = AtomicReference<Map<String, List<String>>>(emptyMap())
     private val recordedBody = AtomicReference<String?>(null)
+    private val redirectLocation = AtomicReference<String?>(null)
+    private val targetHits = AtomicInteger(0)
 
     @Before
     fun setUp() {
@@ -62,6 +66,10 @@ internal class HttpSealedHandOffTest {
                     return
                 }
                 val status = scriptedStatus.get()
+                val location = redirectLocation.get()
+                if (status in 301..308 && location != null) {
+                    exchange.responseHeaders.add("Location", location)
+                }
                 if (status == 204) {
                     exchange.sendResponseHeaders(204, -1)
                 } else {
@@ -69,6 +77,15 @@ internal class HttpSealedHandOffTest {
                     exchange.sendResponseHeaders(status, bytes.size.toLong())
                     exchange.responseBody.use { it.write(bytes) }
                 }
+                exchange.close()
+            }
+        })
+        server.createContext("/redirect-target", object : HttpHandler {
+            override fun handle(exchange: HttpExchange) {
+                targetHits.incrementAndGet()
+                val bytes = marker.toByteArray()
+                exchange.sendResponseHeaders(200, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
                 exchange.close()
             }
         })
@@ -202,5 +219,33 @@ internal class HttpSealedHandOffTest {
             assertFalse("whisper-server: a cancelled call must not return an answer", returned.get())
             assertTrue("whisper-server: a cancelled call must end cancelled", call.isCancelled)
         }
+    }
+
+    @Test
+    fun `a redirect answer is never followed, the target stays unvisited and the answer is UNAVAILABLE`() {
+        val adapter = HttpSealedHandOff(baseUrl(), key)
+        for (status in listOf(301, 302, 303, 307, 308)) {
+            scriptedStatus.set(status)
+            redirectLocation.set(baseUrl() + "/redirect-target")
+            assertEquals(
+                "whisper-server: status $status must answer UNAVAILABLE without following",
+                HandOffAnswer.UNAVAILABLE,
+                send(adapter),
+            )
+            assertEquals(
+                "whisper-server: status $status must leave the redirect target unvisited",
+                0,
+                targetHits.get(),
+            )
+        }
+    }
+
+    @Test
+    fun `the redirect target is reachable and counts its visits`() {
+        val connection = URL(baseUrl() + "/redirect-target").openConnection() as HttpURLConnection
+        connection.requestMethod = "GET"
+        assertEquals("whisper-server: a direct visit must reach the target", 200, connection.responseCode)
+        connection.disconnect()
+        assertEquals("whisper-server: the target must count the visit", 1, targetHits.get())
     }
 }

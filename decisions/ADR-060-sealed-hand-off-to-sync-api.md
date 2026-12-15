@@ -29,7 +29,7 @@ An agent-token job result is sealed by whisper-server to the owner's box public 
 - The forward id is the same on every attempt, so a retry after a lost answer is harmless: the intake answers 200 for a copy it already holds.
 - The intake's answers form a closed set, so each answer maps to one decision, and the loop needs no reading of the answer body.
 - A durable outbox keeps a copy across restarts and does not depend on the owner being online.
-- The retention bounds the time a copy can wait and the disk it can use.
+- The retention bounds the time a copy can wait. The outbox cap bounds how many copies can wait: at most 10,000 rows, each holding at most 786,368 sealed bytes. Together they bound the disk the outbox can use: at most 10,000 rows, kept for at most the retention.
 - The contract stays HTTP. whisper-server and sync-api keep no compile edge between them.
 
 ## Consequences
