@@ -47,6 +47,9 @@ class ServerAuthService(
     /** What the last login's reply said about the previous data key; reported, never raised. */
     val lastPreviousKey: PreviousKeyState get() = ops.lastPreviousKey
 
+    /** What the last login's reply named about the account notices; reported, never raised. */
+    val lastAccountNotices: AccountNotices get() = ops.lastAccountNotices
+
     private val ops = ServerAuthServiceOps(
         baseUrl, http, keyDerivation, vault, saltSource, jsonHeaders, registerParams, keyPorts,
         serverAddresses, guard,
@@ -100,7 +103,9 @@ class ServerAuthService(
      * Changes the password of the signed-in account: it re-keys every time (ADR-006). The stored
      * record and the address are read once, inside the lock, and the request is sent only when a
      * readable record exists, the stored address is one of the configured server addresses and the
-     * stored keys open, because the request carries the old DEK wrapped under the new one. On
+     * stored keys open, because the request carries the old DEK wrapped under the new one.
+     * While a previous data key is held the change is
+     * refused before any request is sent, with the reason of a refused change. On
      * success the new keys are stored under the new version and the previous slot is carried
      * over; the vault is never cleared by this call, so a refusal leaves the session as it was.
      * Returns the new key version, or null when nothing was sent. Both password arrays are wiped
@@ -168,4 +173,20 @@ class ServerAuthService(
                 else -> PreviousIdentity.Unknown
             }
         }
+
+    /**
+     * True when the stored account keys hold a previous data key: a re-key the last login left
+     * unfinished. Reads the store once, inside the lock. Writes nothing and sends no request. False
+     * when no key handling is configured, and when nothing is stored or the store cannot be read.
+     */
+    fun hasUnfinishedRekey(): Boolean =
+        lock.withLock { ops.doHasUnfinishedRekey() }
+
+    /**
+     * Finishes a previous data key the last login left held: the configured converter converts the
+     * records sealed under it, and the held slot is dropped only when the converter reports done.
+     * The app calls this after a sign-in and before the first sync. Sends nothing to the server.
+     */
+    fun finishUnfinishedRekey(): RekeyFinish =
+        lock.withLock { ops.doFinishUnfinishedRekey() }
 }

@@ -8,6 +8,7 @@ import dev.breaker.dictation.core.model.DataEncryptionKey
 import dev.breaker.dictation.core.model.KeyEncryptionKey
 import dev.breaker.dictation.core.model.PreviousKeySlot
 import dev.breaker.dictation.core.model.PreviousKeyState
+import dev.breaker.dictation.core.model.StoredAccountKeys
 import dev.breaker.dictation.core.model.WrappedBoxPrivateKey
 import dev.breaker.dictation.core.model.WrappedPreviousDek
 import dev.breaker.dictation.core.model.WrappedDek
@@ -59,7 +60,9 @@ internal class AccountKeyFlow(
             if (stored.keyVersion > serverVersion) {
                 throw AuthFailure(AuthFailureReason.KEY_VERSION_REGRESSED)
             }
-            if (stored.keyVersion < serverVersion) {
+            // The wipe is skipped while a previous slot is held: the held key must survive the
+            // jump, and the store this flow does next overwrites the stale record anyway.
+            if (stored.keyVersion < serverVersion && !stored.hasPreviousDek) {
                 try {
                     ports.credentials.wipeAll()
                 } catch (_: Exception) {
@@ -96,6 +99,27 @@ internal class AccountKeyFlow(
         dropToken(first.token)
         if (!hasKeys(again)) throw AuthFailure(AuthFailureReason.KEY_UPLOAD_REFUSED)
         return SettledLogin(again, unwrapAndStore(again, kek, salt))
+    }
+
+    /**
+     * Finishes a previous key that the last login left held. Converts through [converter] and
+     * drops the held slot only when the converter reports done. Passes no guard: a finish is not a sign-in.
+     */
+    fun finishHeld(held: StoredAccountKeys, converter: PendingRecordConverter?): RekeyFinish {
+        val previousKey = held.previousDek ?: return RekeyFinish.NOT_HELD
+        val port = converter ?: return RekeyFinish.WAITING
+        val done = try {
+            port.convertPending(previousKey, held.keys)
+        } catch (failure: Exception) {
+            return RekeyFinish.FAILED
+        }
+        if (!done) return RekeyFinish.WAITING
+        try {
+            store(held.keys, held.keyVersion, PreviousKeySlot.Drop, guarded = false)
+        } catch (refused: AuthFailure) {
+            return RekeyFinish.FAILED
+        }
+        return RekeyFinish.DROPPED
     }
 
     /**
@@ -244,13 +268,14 @@ internal class AccountKeyFlow(
      * Reads the reply's previous wrap once, and reports both halves of it: the slot the stored
      * record keeps, and the named state the caller is given.
      *
-     * No previous wrap: the re-key is complete, so the slot is dropped - a destructive signal, but
-     * the one the completion is for. A wrap that opens: store it one version below the server's. A
-     * wrap that will not open - not base64, the wrong size, or wrapped under another key: the slot
-     * is left exactly as it was ([PreviousKeySlot.Keep]), so no drop, no rewrite and no re-seal,
-     * nothing is served from a key that could not be opened, and the login still completes. The
-     * caller is told UNREADABLE, which no other case produces, so the broken wrap is told apart
-     * from an absent one by behaviour and not by prose.
+     * No previous wrap: the re-key is complete on the server, but a held slot is kept - the drop
+     * belongs to the finish flow, which writes it only after the converter reports done. A wrap
+     * that opens: store it one version below the server's. A wrap that will not open - not base64,
+     * the wrong size, or wrapped under another key: the slot is left exactly as it was
+     * ([PreviousKeySlot.Keep]), so no drop, no rewrite and no re-seal, nothing is served from a key
+     * that could not be opened, and the login still completes. The caller is told UNREADABLE, which
+     * no other case produces, so the broken wrap is told apart from an absent one by behaviour and
+     * not by prose.
      */
     private fun previousOf(previousText: String?, keyVersion: Int, newDek: DataEncryptionKey): PreviousKey {
         val previousBytes = try {
@@ -260,7 +285,7 @@ internal class AccountKeyFlow(
         }
         if (previousBytes == null || previousBytes.isEmpty()) {
             if (previousText != null) return PreviousKey(PreviousKeySlot.Keep, PreviousKeyState.UNREADABLE)
-            return PreviousKey(PreviousKeySlot.Drop, PreviousKeyState.COMPLETE)
+            return PreviousKey(PreviousKeySlot.Keep, PreviousKeyState.COMPLETE)
         }
         return try {
             val opened = refusing(AuthFailureReason.KEYS_UNREADABLE) {
@@ -286,9 +311,9 @@ internal class AccountKeyFlow(
      * Stores the keys under the previous slot the reply named. The slot is passed, never omitted:
      * the port's default is the safe one, but this is the one writer that decides it, so it says so.
      */
-    private fun store(keys: AccountKeys, keyVersion: Int, previous: PreviousKeySlot) {
+    private fun store(keys: AccountKeys, keyVersion: Int, previous: PreviousKeySlot, guarded: Boolean = true) {
         try {
-            if (guard != null) {
+            if (guarded && guard != null) {
                 guard.beforeStore(newAccountId, previousOf())
             }
             ports.credentials.saveKeys(keys, keyVersion, previous)

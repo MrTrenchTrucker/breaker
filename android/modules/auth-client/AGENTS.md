@@ -6,13 +6,13 @@ Login/register, the session vault port (the token is stored through it; the Andr
 authenticates sync, training, and transcription API calls.
 
 **Build phase:** Phase 11 (key bootstrap and re-key in Phase 19, reset in Phase 20). Needs first: `core` (on main) and the server's `sync-api`.
-**Status on main:** (the app-side adapters live in `android/app` wiring) built so far in this module: the strict JSON reader (`JsonValue`, in `JsonTree.kt`), the request encoder for register, salt and login (`RequestEncoder`), the response decoder for those three answers (`AuthDecoder`, in `ResponseDecoder.kt`) and the KDF guard (`KdfGuard`). Also built, as groundwork for the calls and not as a flow: the HTTP port (`AuthHttp`, `AuthHttpRequest`, `AuthHttpReply`), the fixed-text failures (`AuthFailure`, `AuthFailureReason`), the account rules (`AccountRules`), the session vault port (`SessionVault`), the session record (`SessionRecord`), the address match (`ServerAddressMatch`), the server auth service (`ServerAuthService`, `ServerAuthReplies`), which implements the `core.AuthService` port over the HTTP port for register, login, sign-out and the stored session, and the pair of an address and a session (`AddressedSession`) that the service returns, and the sign-in hand-off finish (`HandoffFinish`, with `ExchangeUrl` and `ExchangeDecoder`), which implements the `core.HandoffReceiver` seam; see the list headed "Built so far" below. Built in the app and not in this module, which still holds only the ports: an implementation of the HTTP port (`AuthHttpAdapter`) and the Keystore-backed vault (`FileSessionVault` over `AesSessionSeal` and `KeystoreSessionKey`); the app supplies them and its composition root builds the service from them on first use (see the app card, `android/app/AGENTS.md`). The server speech engine reads the pair once for each request, through `serverTargetOf` in the app's composition root over `ServerAuthService.currentAddressedSession()` (see the app card). The data key and the box key a hand-off brings are stored through the `core.CredentialVault` port, and the Keystore-sealed key file behind it is built in the app. The key flow (`AccountKeyFlow`, `AccountKeyPorts`) is built behind a nullable parameter of `ServerAuthService`, and the app passes it in the composition root's `serverAuth` lazy, so password login and register settle the account keys at rest (not yet tried on a device). Planned, not built: the encoders and decoders for the later calls, and every flow below other than those four and the hand-off finish; the flow text below is the target design, not what the module does today.
+**Status on main:** (the app-side adapters live in `android/app` wiring) built so far in this module: the strict JSON reader (`JsonValue`, in `JsonTree.kt`), the request encoder for register, salt and login (`RequestEncoder`), the response decoder for those three answers (`AuthDecoder`, in `ResponseDecoder.kt`) and the KDF guard (`KdfGuard`). Also built, as groundwork for the calls and not as a flow: the HTTP port (`AuthHttp`, `AuthHttpRequest`, `AuthHttpReply`), the fixed-text failures (`AuthFailure`, `AuthFailureReason`), the account rules (`AccountRules`), the session vault port (`SessionVault`), the session record (`SessionRecord`), the address match (`ServerAddressMatch`), the server auth service (`ServerAuthService`, `ServerAuthReplies`), which implements the `core.AuthService` port over the HTTP port for register, login, sign-out and the stored session, and the pair of an address and a session (`AddressedSession`) that the service returns, and the sign-in hand-off finish (`HandoffFinish`, with `ExchangeUrl` and `ExchangeDecoder`), which implements the `core.HandoffReceiver` seam; see the list headed "Built so far" below. Built in the app and not in this module, which still holds only the ports: an implementation of the HTTP port (`AuthHttpAdapter`) and the Keystore-backed vault (`FileSessionVault` over `AesSessionSeal` and `KeystoreSessionKey`); the app supplies them and its composition root builds the service from them on first use (see the app card, `android/app/AGENTS.md`). The server speech engine reads the pair once for each request, through `serverTargetOf` in the app's composition root over `ServerAuthService.currentAddressedSession()` (see the app card). The data key and the box key a hand-off brings are stored through the `core.CredentialVault` port, and the Keystore-sealed key file behind it is built in the app. The key flow (`AccountKeyFlow`, `AccountKeyPorts`) is built behind a nullable parameter of `ServerAuthService`, and the app passes it in the composition root's `serverAuth` lazy, so password login and register settle the account keys at rest (not yet tried on a device). Planned, not built: the flows below that this card does not mark as built; the flow text below is the target design, not what the module does today.
 
 
 ## Owns
 Login/register, the session vault port (the token is stored through it; the Android Keystore-sealed file behind it is `FileSessionVault` over `AesSessionSeal` and `KeystoreSessionKey`, built in `android/app` and not here), roles/scopes, and the website sign-in hand-off finish. The HTTP port, the fixed-text failures, the account rules, the session record, the address match and the addressed session.
 
-## Public Interface `core.AuthService` port, and `AddressedSession` (a session with the address it was read for), which `ServerAuthService.currentAddressedSession()` returns, and `DeviceRow` (one row of the device list), which `ServerAuthService.devices()` returns, and `AccountKeyPorts` (the three ports of the key flow, a nullable parameter of `ServerAuthService`).
+## Public Interface `core.AuthService` port, and `AddressedSession` (a session with the address it was read for), which `ServerAuthService.currentAddressedSession()` returns, and `DeviceRow` (one row of the device list), which `ServerAuthService.devices()` returns, and `AccountKeyPorts` (the three ports of the key flow, a nullable parameter of `ServerAuthService`). Also public: `ServerAuthService.hasUnfinishedRekey()`, `ServerAuthService.finishUnfinishedRekey()` (returns `RekeyFinish`), `ServerAuthService.lastAccountNotices` (an `AccountNotices`), and the port `PendingRecordConverter` (held in `AccountKeyPorts.pendingRecords`).
 
 **Flow (ADR-006):**
 - **Register** (`POST /v1/auth/register`): sends `{username, salt, kdf_params,
@@ -60,9 +60,9 @@ Login/register, the session vault port (the token is stored through it; the Andr
   new_wrapped_dek, new_wrapped_box_privkey, new_box_pubkey,
   new_auth_verifier, new_key_version, prev_wrapped_dek}` (the old DEK wrapped
   with the new DEK, so an interrupted re-key can finish, ADR-006). If login
-  returned `prev_wrapped_dek`, an earlier re-key is unfinished: this module
-  lets it finish before it sends a new change (the server refuses one with
-  409 until then). Revokes every other outstanding token. **Every call re-keys:** this module always asks crypto for a
+  returned `prev_wrapped_dek`, an earlier re-key is unfinished: while `prev_wrapped_dek` is held this module refuses the change before
+  any request is sent, with `PASSWORD_CHANGE_REFUSED`; the held previous key
+  is finished by `finishUnfinishedRekey()`. Revokes every other outstanding token. **Every call re-keys:** this module always asks crypto for a
   brand-new DEK and box keypair, never a re-wrap of the existing ones, so
   whoever held the old DEK loses access to anything synced from this point
   on (ADR-006) — there is no lighter path and no special case to detect a
@@ -150,6 +150,7 @@ server-side (T16).
   `KeyWireTest.kt` (the request body, the reply reader, the status table, the failure texts), with the
   helper `KeyFakes.kt` (`FakeAccountKeys`, `KeyFakeCrypto`, `KeyRig`); the app passes the key ports, pinned
   by the class `AuthClientAppPassesKeyPortsTest` in `tests/contract/test_auth_client_contract.py`.
+- Unfinished re-key, change-password refusal and notices: `UnfinishedRekeyFlagTest.kt`, `RekeyFinishTest.kt`, `ChangePasswordHeldRefusalTest.kt`, `AccountNoticesTest.kt`.
 - Contract: `tests/contract/test_auth_client_contract.py`. Run: `python3 -m unittest discover -s tests/contract -t tests/contract -p test_auth_client_contract.py`
 - Every run must report more than 0 tests. A mistyped path or pattern runs nothing and still prints OK.
 
@@ -195,9 +196,12 @@ agents, not required: an outside contributor may write the code themselves
     request encoder, the reply map, the reset flow over the existing key flow and the public call are
     here, with four test classes in the tools list. No screen yet; the key bootstrap is the
     register-shaped first-login bootstrap of ADR-018.
-  - Finishing an unfinished re-key: the login decoder reads `prev_wrapped_dek` (`ResponseDecoder.kt`),
-    and nothing acts on it.
-  - The notices "this account was reset on \<date\>" and "keys last changed on \<date\>": the login
-    decoder reads `reset_at` and `rekeyed_at`, and nothing shows them.
+  - Finishing an unfinished re-key: built on the module side (`hasUnfinishedRekey`,
+    `finishUnfinishedRekey`, the converter port); the held slot survives a reply that names no
+    previous wrap and drops once the converter reports done, and the version-jump wipe skips a
+    held slot (the next store overwrites the old record). Open: the app supplies the converter
+    and calls the finish after sign-in; sync converts the record behind the port.
+  - The notices: the login, register and complete-reset replies are read into
+    `lastAccountNotices` (dates). The app renders them; no screen in this module.
   - The website half of the sign-in hand-off is built but switched off (ADR-036, web-fe); the phone and
     server halves are built.
