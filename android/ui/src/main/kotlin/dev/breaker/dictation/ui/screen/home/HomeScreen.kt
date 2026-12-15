@@ -5,6 +5,7 @@ import dev.breaker.dictation.ui.screen.Action
 import dev.breaker.dictation.ui.screen.BottomStripes
 import dev.breaker.dictation.ui.screen.Box
 import dev.breaker.dictation.ui.screen.Dot
+import dev.breaker.dictation.ui.screen.confirmBlock
 import dev.breaker.dictation.ui.screen.KitLook
 import dev.breaker.dictation.ui.screen.Label
 import dev.breaker.dictation.ui.screen.MenuIcon
@@ -61,14 +62,12 @@ internal class HomeScreen(private val format: TimestampFormat = TimestampFormat 
             add(transcript(state))
             state.notice?.let { add(Label(HomeNodeIds.NOTICE, it, TypeRole.BODY, PaletteSlot.TEXT)) }
             state.line?.let { add(Label(HomeNodeIds.LINE, it, TypeRole.BODY, PaletteSlot.TEXT)) }
-            if (state.confirmSignOut) {
-                add(Box(HomeNodeIds.CONFIRM_BLOCK, PaletteSlot.SURFACE, pad = Space.L, gap = Space.S, children = buildList {
-                    add(Label(HomeNodeIds.CONFIRM_QUESTION, HomeTexts.SIGN_OUT_ASK, TypeRole.BODY, PaletteSlot.TEXT))
-                    add(Label(HomeNodeIds.CONFIRM_NOTE, HomeTexts.SIGN_OUT_NOTE, TypeRole.BODY, PaletteSlot.TEXT_MUTED))
-                    add(Action(HomeNodeIds.CONFIRM_SIGN_OUT, HomeTexts.SIGN_OUT, intent = ScreenIntent.Home(HomeActions.SIGN_OUT_CONFIRM), kit = KitLook.TEXT))
-                    add(Action(HomeNodeIds.CONFIRM_CANCEL, HomeTexts.CANCEL, intent = ScreenIntent.Home(HomeActions.CANCEL), kit = KitLook.TEXT))
-                }))
-            }
+            if (state.confirmSignOut) add(confirmBlock(
+                HomeNodeIds.CONFIRM_BLOCK, HomeNodeIds.CONFIRM_QUESTION, HomeTexts.SIGN_OUT_ASK,
+                HomeNodeIds.CONFIRM_NOTE, HomeTexts.SIGN_OUT_NOTE, HomeNodeIds.CONFIRM_SIGN_OUT,
+                HomeTexts.SIGN_OUT, ScreenIntent.Home(HomeActions.SIGN_OUT_CONFIRM),
+                HomeNodeIds.CONFIRM_CANCEL, HomeTexts.CANCEL, ScreenIntent.Home(HomeActions.CANCEL),
+            ))
             add(BottomStripes(HomeNodeIds.STRIPES))
             if (state.menuOpen) addAll(drawer(state))
         },

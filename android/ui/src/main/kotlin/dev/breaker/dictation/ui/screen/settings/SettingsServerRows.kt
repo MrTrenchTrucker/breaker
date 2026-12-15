@@ -8,7 +8,6 @@ import dev.breaker.dictation.ui.screen.Label
 import dev.breaker.dictation.ui.screen.Node
 import dev.breaker.dictation.ui.screen.ScreenIntent
 import dev.breaker.dictation.ui.screen.Space
-import dev.breaker.dictation.ui.screen.TypeRole
 import dev.breaker.dictation.ui.screen.ValueField
 import dev.breaker.dictation.ui.theme.PaletteSlot
 
@@ -116,7 +115,3 @@ private fun rowAction(id: String, text: String, intent: ScreenIntent, enabled: B
  */
 private fun rowText(stored: String): String =
     if (stored.isBlank()) SettingsTexts.NOT_SET_TEXT else stored
-
-/** A heading or help line of the block: body text in one palette slot. */
-private fun bodyLabel(id: String, text: String, color: PaletteSlot) =
-    Label(id = id, text = text, role = TypeRole.BODY, color = color)

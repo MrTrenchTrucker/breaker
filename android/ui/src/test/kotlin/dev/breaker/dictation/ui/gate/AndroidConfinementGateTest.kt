@@ -34,8 +34,10 @@ private const val HOME_ENTRY_FILE = "HomeEntry.kt"
 /** The auth entry file, which also may name the framework. */
 private const val AUTH_ENTRY_FILE = "AuthEntry.kt"
 
+private const val TRAINING_ENTRY_FILE = "TrainingEntry.kt"
+
 /** The F44 host views, which are render-layer classes and may name the framework. */
-private val HOST_VIEW_FILES = setOf("screen/howitworks/HowItWorksHostView.kt", "screen/about/AboutHostView.kt")
+private val HOST_VIEW_FILES = setOf("screen/howitworks/HowItWorksHostView.kt", "screen/about/AboutHostView.kt", "screen/training/TrainingHostView.kt")
 
 /** The compiled form of [HOST_VIEW_FILES]. */
 private val HOST_VIEW_CLASSES = HOST_VIEW_FILES.map { it.removeSuffix(".kt") + ".class" }.toSet()
@@ -48,6 +50,8 @@ private const val HOME_ENTRY_CLASS = "HomeEntryKt.class"
 
 /** The compiled form of [AUTH_ENTRY_FILE], which also may name the framework. */
 private const val AUTH_ENTRY_CLASS = "AuthEntryKt.class"
+
+private const val TRAINING_ENTRY_CLASS = "TrainingEntryKt.class"
 
 /** The renderer class, which names the framework and so proves its carve-out is real. */
 private const val RENDERER_CLASS = "render/ScreenRenderer.class"
@@ -71,7 +75,7 @@ private val FRAMEWORK_PACKAGE = Regex("""\bandroidx?\.""")
  * contains the directory is not in it either.
  */
 private fun mayNameFramework(relative: String): Boolean =
-    mayName(relative, RENDER_DIRECTORY, ENTRY_FILE, FIRST_RUN_ENTRY_FILE, HOME_ENTRY_FILE, AUTH_ENTRY_FILE) || relative in HOST_VIEW_FILES
+    mayName(relative, RENDER_DIRECTORY, ENTRY_FILE, FIRST_RUN_ENTRY_FILE, HOME_ENTRY_FILE, AUTH_ENTRY_FILE, TRAINING_ENTRY_FILE) || relative in HOST_VIEW_FILES
 
 /**
  * Whether [relative] is one of the files [entryFiles], or a file inside [directory].
@@ -107,7 +111,7 @@ internal fun frameworkPackagesIn(bytes: String): List<String> =
 
 /** The framework packages in a class that may not name them, or nothing. */
 private fun forbiddenPackagesIn(relative: String, bytes: String): List<String> =
-    if (mayName(relative, RENDER_DIRECTORY, ENTRY_CLASS, FIRST_RUN_ENTRY_CLASS, HOME_ENTRY_CLASS, AUTH_ENTRY_CLASS) ||
+    if (mayName(relative, RENDER_DIRECTORY, ENTRY_CLASS, FIRST_RUN_ENTRY_CLASS, HOME_ENTRY_CLASS, AUTH_ENTRY_CLASS, TRAINING_ENTRY_CLASS) ||
         relative in HOST_VIEW_CLASSES) {
         emptyList()
     } else {
@@ -124,7 +128,7 @@ class AndroidConfinementGateTest {
     @Test
     fun `the main tree names the framework only in the renderer and the entries`() {
         val found = MAIN_SOURCES.flatMap { (path, text) -> forbiddenNamesIn(path, text) }
-        assertEquals("framework references outside $RENDER_DIRECTORY/, $ENTRY_FILE, $FIRST_RUN_ENTRY_FILE and $HOME_ENTRY_FILE", emptyList<String>(), found)
+        assertEquals("framework references outside $RENDER_DIRECTORY/, $ENTRY_FILE, $FIRST_RUN_ENTRY_FILE, $HOME_ENTRY_FILE and $TRAINING_ENTRY_FILE", emptyList<String>(), found)
     }
 
     @Test
@@ -139,6 +143,7 @@ class AndroidConfinementGateTest {
         assertEquals(emptyList<String>(), forbiddenNamesIn("$RENDER_DIRECTORY/Control.kt", control))
         assertEquals(emptyList<String>(), forbiddenNamesIn(ENTRY_FILE, control))
         assertEquals(emptyList<String>(), forbiddenNamesIn(HOME_ENTRY_FILE, control))
+        assertEquals(emptyList<String>(), forbiddenNamesIn(TRAINING_ENTRY_FILE, control))
         assertEquals(emptyList<String>(), forbiddenNamesIn("$RENDER_DIRECTORY/nested/Deep.kt", control))
     }
 
@@ -156,6 +161,8 @@ class AndroidConfinementGateTest {
             listOf("android."),
             forbiddenNamesIn("$RENDER_DIRECTORY/../theme/Control.kt", control),
         )
+        assertEquals("a training entry file outside the entry list is refused", listOf("android."), forbiddenNamesIn("theme/$TRAINING_ENTRY_FILE", control))
+        assertEquals("a file that only resembles the training entry is refused", listOf("android."), forbiddenNamesIn("TrainingEntryCopy.kt", control))
     }
 
     @Test
@@ -218,6 +225,8 @@ class AndroidConfinementGateTest {
         )
         assertEquals(emptyList<String>(), forbiddenPackagesIn(ENTRY_CLASS, "\u0000android/view/View\u0000"))
         assertEquals(emptyList<String>(), forbiddenPackagesIn(HOME_ENTRY_CLASS, "\u0000android/view/View\u0000"))
+        assertEquals(emptyList<String>(), forbiddenPackagesIn(TRAINING_ENTRY_CLASS, "\u0000android/view/View\u0000"))
+        assertEquals("a class named like the training entry outside the list is refused", listOf("android/"), forbiddenPackagesIn("theme/$TRAINING_ENTRY_CLASS", "\u0000android/view/View\u0000"))
     }
 
     @Test
@@ -256,6 +265,7 @@ class AndroidConfinementGateTest {
         assertEquals(emptyList<String>(), forbiddenNamesIn("$RENDER_DIRECTORY/nested/Deep.kt", control))
         assertEquals(emptyList<String>(), forbiddenNamesIn(ENTRY_FILE, control))
         assertEquals(emptyList<String>(), forbiddenNamesIn(HOME_ENTRY_FILE, control))
+        assertEquals(emptyList<String>(), forbiddenNamesIn(TRAINING_ENTRY_FILE, control))
         assertEquals(listOf("android."), forbiddenNamesIn("Control.kt", control))
         // A sibling directory whose name merely contains the renderer is outside it. A `.txt` name
         // would not draw this boundary either way: the scan reads only `.kt` files, so no other

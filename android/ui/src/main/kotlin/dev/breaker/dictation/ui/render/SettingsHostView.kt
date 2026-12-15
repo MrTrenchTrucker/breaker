@@ -19,6 +19,7 @@ import dev.breaker.dictation.ui.screen.settings.SettingsIds
 import dev.breaker.dictation.ui.screen.settings.SettingsIntentHandler
 import dev.breaker.dictation.ui.screen.settings.ServerAddressStatus
 import dev.breaker.dictation.ui.screen.home.HomeActions
+import dev.breaker.dictation.ui.screen.training.TrainingActions
 import dev.breaker.dictation.ui.theme.PaletteSlot
 import dev.breaker.dictation.ui.theme.ThemeController
 import dev.breaker.dictation.ui.theme.Themes
@@ -80,6 +81,12 @@ internal class SettingsHostView(
     private val onDeleteModel: (String) -> Unit = {},
     private val onUseModel: (String) -> Unit = {},
 ) : ScrollView(context), DownloadControl {
+    /** Answers the row that opens the training pages (a TrainingControl ROW constant), or null for no row; set once after construction. */
+    internal var trainingRow: (() -> Int)? = null
+
+    /** Asks the app to open the training pages; set once after construction. */
+    internal var onOpenTraining: () -> Unit = {}
+
     /**
      * The single redraw path.
      *
@@ -121,6 +128,7 @@ internal class SettingsHostView(
 
     /** The speech model row and the screen as the handler draws them now. */
     private fun refreshed(): Rendered {
+        handler.showingTrainingRow(trainingRow?.invoke() ?: 0)
         handler.showing(rowNow())
         handler.showingSignedOut(signedOut())
         handler.showingServerAddressStatus(serverAddressStatus?.invoke())
@@ -174,6 +182,7 @@ internal class SettingsHostView(
      * intent goes to the handler, and the screen it answers is drawn.
      */
     private fun onIntent(intent: ScreenIntent) {
+        handler.showingTrainingRow(trainingRow?.invoke() ?: 0)
         when {
             intent == ScreenIntent.Back -> (context as? android.app.Activity)?.onBackPressed()
             intent is ScreenIntent.Setup && intent.action == SettingsIds.DOWNLOAD_ACTION -> onDownloadModel()
@@ -184,6 +193,7 @@ internal class SettingsHostView(
                 onUseModel(intent.id)
                 refresh()
             }
+            intent is ScreenIntent.Setup && intent.action == TrainingActions.OPEN -> onOpenTraining()
             intent is ScreenIntent.Home && intent.action == HomeActions.SIGN_IN -> onSignIn()
             else -> {
                 handler.showing(rowNow())

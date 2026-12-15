@@ -66,7 +66,7 @@ internal class ThemeSwitchRepaintGateTest {
             mutant.contains("onThemeChanged=dev.breaker.dictation.wiring.repaintOnThemeChange(activity,app.settingsStore)"))
     }
 
-    // 3. `the activity file stays at its 300-line cap` — the cap pin (net-zero change).
+    // 3. `the activity file stays at its 300-line cap` — the cap pin. The launcher grew by four lines for the training screens; the cap is the repo's 300.
     //    Counts lines the same way the banked AppLayoutGateTest does (newline count,
     //    no phantom line for a trailing newline); Kotlin String.lines() would report
     //    301 for this file and would be off by one.

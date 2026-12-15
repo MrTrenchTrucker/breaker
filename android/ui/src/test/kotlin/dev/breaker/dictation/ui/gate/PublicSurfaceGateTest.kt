@@ -5,13 +5,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /*
- * Seventeen declarations, offered on purpose.
+ * Nineteen declarations, offered on purpose.
  *
- * This module hands an app eight views, a switch to implement, six controls and one status type,
+ * This module hands an app nine views, a switch to implement, seven controls and one status type,
  * and nothing else: the app owns the activity, the manifest entry, the settings store and what
  * turns Breaker on, so everything else is an implementation detail a later change may rename.
- * Every top level declaration carries `internal` or `private`, except the eight functions that
- * build a view, the switch interface, the six controls and the status type, each in a fixed shape.
+ * Every top level declaration carries `internal` or `private`, except the nine functions that
+ * build a view, the switch interface, the seven controls and the status type, each in a fixed shape.
  *
  * A declaration is read as top level when it starts in the first column, so a
  * name inside a body is not offered. How a declaration is read out of a file
@@ -58,6 +58,19 @@ private const val SPEECH_MODEL_CHOICE_FILE = "SpeechModelChoice.kt"
 /** The offered speech model row, as written in its file. */
 private const val SETTLED_SPEECH_MODEL_CHOICE = "data class SpeechModelChoice(val id: String, val label: String, val rating: Int, val sizeMb: Int)"
 
+/** The file of the training view entry, which is offered too: the view builder and its control interface. */
+private const val TRAINING_ENTRY_FILE = "TrainingEntry.kt"
+
+/** The training view builder, as written in its file. */
+private const val SETTLED_TRAINING_VIEW =
+    "fun createTrainingView(context: android.content.Context, " +
+        "settings: dev.breaker.dictation.core.port.SettingsStore, " +
+        "micView: android.view.View, usableHeightDp: Float, " +
+        "onShownMode: (dev.breaker.shared.tokens.ThemeMode) -> Unit): android.view.View"
+
+/** The training control interface, as written in its file. */
+private const val SETTLED_TRAINING_CONTROL = "interface TrainingControl"
+
 /** The first declaration allowed to be offered. */
 private const val ENTRY_FUNCTION = "createSettingsView"
 
@@ -76,7 +89,8 @@ private const val SETTLED_ENTRY =
         "offeredModels: (() -> List<dev.breaker.dictation.ui.SpeechModelChoice>)? = null, " +
         "installedModel: ((String) -> Boolean)? = null, downloadingModelId: (() -> String?)? = null, " +
         "onDownloadModelId: ((String) -> Unit)? = null, onDeleteModel: ((String) -> Unit)? = null, " +
-        "onUseModel: ((String) -> Unit)? = null): android.view.View"
+        "onUseModel: ((String) -> Unit)? = null, trainingRow: (() -> Int)? = null, " +
+        "onOpenTraining: (() -> Unit)? = null): android.view.View"
 
 private const val SETTLED_HISTORY = "fun createHistoryView(context: android.content.Context, " +
     "history: dev.breaker.dictation.core.port.HistoryStore, settings: dev.breaker.dictation.core.port.SettingsStore, older: dev.breaker.dictation.core.port.OlderHistory? = null): android.view.View"
@@ -141,6 +155,7 @@ private val SETTLED_SURFACE = setOf(
     SERVER_ADDRESS_STATUS_FILE to SETTLED_SERVER_ADDRESS_STATUS,
     ABOUT_CONTROL_FILE to SETTLED_ABOUT_CONTROL,
     SPEECH_MODEL_CHOICE_FILE to SETTLED_SPEECH_MODEL_CHOICE,
+    TRAINING_ENTRY_FILE to SETTLED_TRAINING_VIEW, TRAINING_ENTRY_FILE to SETTLED_TRAINING_CONTROL,
 )
 
 private fun isSettled(offered: List<Pair<String, String>>): Boolean =
@@ -160,10 +175,10 @@ class PublicSurfaceGateTest {
     fun `the entry functions, the switch and the model control are the only declarations offered`() {
         assertEquals(
             "declarations offered outside $ENTRY_FILE, $FIRST_RUN_FILE, $HOME_ENTRY_FILE, $SWITCH_FILE, $MODEL_CONTROL_FILE and $DOWNLOAD_CONTROL_FILE: $OFFERED",
-            setOf(ENTRY_FILE, FIRST_RUN_FILE, HOME_ENTRY_FILE, SWITCH_FILE, MODEL_CONTROL_FILE, DOWNLOAD_CONTROL_FILE, AUTH_ENTRY_FILE, SERVER_ADDRESS_STATUS_FILE, ABOUT_CONTROL_FILE, SPEECH_MODEL_CHOICE_FILE),
+            setOf(ENTRY_FILE, FIRST_RUN_FILE, HOME_ENTRY_FILE, SWITCH_FILE, MODEL_CONTROL_FILE, DOWNLOAD_CONTROL_FILE, AUTH_ENTRY_FILE, SERVER_ADDRESS_STATUS_FILE, ABOUT_CONTROL_FILE, SPEECH_MODEL_CHOICE_FILE, TRAINING_ENTRY_FILE),
             OFFERED.map { it.first }.toSet(),
         )
-        assertEquals("declarations offered: $OFFERED", 17, OFFERED.size)
+        assertEquals("declarations offered: $OFFERED", 19, OFFERED.size)
     }
 
     @Test
@@ -207,7 +222,7 @@ class PublicSurfaceGateTest {
     @Test
     fun `every other file marks its declarations internal or private`() {
         val marked = MAIN_SOURCES
-            .filter { (path, _) -> path != ENTRY_FILE && path != HOME_ENTRY_FILE && path != FIRST_RUN_FILE && path != SWITCH_FILE && path != MODEL_CONTROL_FILE && path != DOWNLOAD_CONTROL_FILE && path != AUTH_ENTRY_FILE && path != SERVER_ADDRESS_STATUS_FILE && path != ABOUT_CONTROL_FILE && path != SPEECH_MODEL_CHOICE_FILE }
+            .filter { (path, _) -> path != ENTRY_FILE && path != HOME_ENTRY_FILE && path != FIRST_RUN_FILE && path != SWITCH_FILE && path != MODEL_CONTROL_FILE && path != DOWNLOAD_CONTROL_FILE && path != AUTH_ENTRY_FILE && path != SERVER_ADDRESS_STATUS_FILE && path != ABOUT_CONTROL_FILE && path != SPEECH_MODEL_CHOICE_FILE && path != TRAINING_ENTRY_FILE }
             .flatMap { (path, text) -> topLevelDeclarationsIn(text).map { path to it } }
         assertTrue("no other file in the module declares anything at the top level", marked.isNotEmpty())
         val unmarked = marked.filterNot { (_, declaration) ->

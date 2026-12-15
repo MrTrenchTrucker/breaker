@@ -106,6 +106,7 @@ class TrainingWiringDeleteTest {
         assertFalse(checkNotNull(answer).complete)
     }
 
+    // The rig flips the account without the folder clear that a real change runs; in the real flow a mark written before the change is lost with that folder.
     @Test
     fun `an account change between the call and the model coming out leaves the new account's data alone`() {
         val w = kit.wiring()
@@ -116,10 +117,11 @@ class TrainingWiringDeleteTest {
         w.deleteEverything { }
         kit.account = 8L
         kit.runAll()
-        assertEquals("app: the delete went to the account that was signed in at callback time", listOf(newAccountSample), kit.store(w).list(PhraseKind.WAKE))
+        assertEquals("app: the new account's samples were changed by the old account's delete", listOf(newAccountSample), kit.store(w).list(PhraseKind.WAKE))
         kit.account = 7L
-        assertEquals("app: the account that asked to delete kept its samples", emptyList<String>(), kit.store(w).list(PhraseKind.WAKE))
-        assertEquals("app: the server delete was not asked once for the old account", listOf("model remove", "server samples", "server model"), kit.events)
+        assertEquals("app: the account that asked to delete still has samples after its delete", emptyList<String>(), kit.store(w).list(PhraseKind.WAKE))
+        assertTrue("app: the owed server delete was not kept in the ledger of the account that asked", kit.store(w).serverDeletePending())
+        assertEquals("app: the old account's server delete was sent under the new account's session, which must not happen", listOf("model remove"), kit.events)
     }
 
     @Test

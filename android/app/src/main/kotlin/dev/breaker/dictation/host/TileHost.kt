@@ -197,6 +197,8 @@ internal class TileHost(
         modelBackground,
         main,
     )
+    /** The speech model's background: the training server calls run on it, so they wait behind a model download or delete. */
+    internal val modelWorker: SerialBackground get() = modelBackground
     private val deleteSlot = DeleteListenerSlot()
     private val modelSelect: ModelSelectWriter = modelSelectWriterFor(root.settingsStore, root.modelStore)
 

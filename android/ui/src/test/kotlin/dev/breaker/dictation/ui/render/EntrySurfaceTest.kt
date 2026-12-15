@@ -26,7 +26,8 @@ class EntrySurfaceTest {
             "offeredModels: (() -> List<dev.breaker.dictation.ui.SpeechModelChoice>)? = null, " +
             "installedModel: ((String) -> Boolean)? = null, downloadingModelId: (() -> String?)? = null, " +
             "onDownloadModelId: ((String) -> Unit)? = null, onDeleteModel: ((String) -> Unit)? = null, " +
-            "onUseModel: ((String) -> Unit)? = null): android.view.View"
+            "onUseModel: ((String) -> Unit)? = null, trainingRow: (() -> Int)? = null, " +
+            "onOpenTraining: (() -> Unit)? = null): android.view.View"
 
     /** The public declaration of the history view, written on one line. */
     private val HISTORY_SIGNATURE =

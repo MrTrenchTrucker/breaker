@@ -3,6 +3,7 @@ package dev.breaker.dictation.ui.screen.settings
 import dev.breaker.dictation.core.model.AppSettings
 import dev.breaker.dictation.core.model.ThemeMode as StoredThemeMode
 import dev.breaker.dictation.core.port.SettingsStore
+import dev.breaker.dictation.ui.TrainingControl
 import dev.breaker.dictation.ui.screen.Screen
 import dev.breaker.dictation.ui.screen.ScreenIntent
 import dev.breaker.dictation.ui.theme.Theme
@@ -86,6 +87,9 @@ internal class SettingsIntentHandler(
      */
     private var serverAddressStatus: ServerAddressStatus? = null
 
+    /** The row that opens the training pages, one of the ROW constants of TrainingControl; hidden until the host sets it. */
+    private var trainingRow: Int = TrainingControl.ROW_HIDDEN
+
     /** Sets the speech model row that the screens drawn from now on show. */
     fun showing(row: ModelRow) {
         model = row
@@ -104,6 +108,11 @@ internal class SettingsIntentHandler(
      */
     fun showingServerAddressStatus(status: ServerAddressStatus?) {
         serverAddressStatus = status
+    }
+
+    /** Sets the row that opens the training pages for the screens drawn from now on. */
+    fun showingTrainingRow(row: Int) {
+        trainingRow = row
     }
 
     /** The screen as it stands now, without acting on anything. */
@@ -218,7 +227,7 @@ internal class SettingsIntentHandler(
      */
     private fun render(): Rendered =
         Rendered(
-            screen = screen.render(known, themes.state, notice, model, signedOut = signedOut, serverAddressStatus = serverAddressStatus),
+            screen = screen.render(known, themes.state, notice, model, signedOut = signedOut, serverAddressStatus = serverAddressStatus, trainingRow = trainingRow),
             theme = Themes.of(themes.state.shown),
         )
 }

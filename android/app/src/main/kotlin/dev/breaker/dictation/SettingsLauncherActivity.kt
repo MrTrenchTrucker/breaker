@@ -52,6 +52,7 @@ class SettingsLauncherActivity : android.app.Activity(), ModelDownloadNotice {
     private lateinit var homeRebuilt: dev.breaker.dictation.wiring.Rebuilt<android.view.View>
     private lateinit var settingsRebuilt: dev.breaker.dictation.wiring.Rebuilt<android.view.View>
     private lateinit var infoScreens: InfoScreensWiring
+    private lateinit var training: dev.breaker.dictation.wiring.TrainingScreens
     private lateinit var settingsView: android.view.View
     private lateinit var signInStart: dev.breaker.dictation.host.SignInStart
     private lateinit var signInHost: SignInHost
@@ -105,7 +106,8 @@ class SettingsLauncherActivity : android.app.Activity(), ModelDownloadNotice {
         takeWiring.attach(home as dev.breaker.dictation.ui.HomeControl)
         setContentView(home)
         applyInsets(home)
-        settingsRebuilt = buildSettingsRebuilt(this, app, modelReady, downloadLine = { downloadSentence }, onSignIn = { openSignIn() })
+        training = dev.breaker.dictation.wiring.TrainingScreens(this, app) { settingsRebuilt.again().also { settingsView = swapInColumn(settingsColumn, settingsView, it) }; settingsScroll }
+        settingsRebuilt = buildSettingsRebuilt(this, app, modelReady, downloadLine = { downloadSentence }, onSignIn = { openSignIn() }, onOpenTraining = { training.open() })
         settingsView = settingsRebuilt.current
         val parts = buildSettingsColumn(this, app, settingsView)
         settingsColumn = parts.column
@@ -193,6 +195,7 @@ class SettingsLauncherActivity : android.app.Activity(), ModelDownloadNotice {
     override fun onBackPressed() {
         when {
             this::infoScreens.isInitialized && infoScreens.isInfoShown() -> infoScreens.closeInfo()
+            this::training.isInitialized && training.isShown() -> training.back()
             historyShown -> closeHistory()
             settingsShown -> closeSettings()
             else -> if ((homeView as? dev.breaker.dictation.ui.HomeControl)?.closeMenu() != true) super.onBackPressed()
@@ -245,6 +248,7 @@ class SettingsLauncherActivity : android.app.Activity(), ModelDownloadNotice {
             val callback = android.window.OnBackInvokedCallback {
                 when {
                     infoScreens.isInfoShown() -> infoScreens.closeInfo()
+                    training.isShown() -> training.back()
                     historyShown -> closeHistory()
                     settingsShown -> closeSettings()
                 }
