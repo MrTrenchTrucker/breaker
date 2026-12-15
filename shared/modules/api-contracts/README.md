@@ -20,6 +20,7 @@ in the spec and every spec operation has a route, except the 9 it allows with a 
   - `POST /v1/auth/change-password` — change the password; every call re-keys
   - `POST /v1/auth/complete-reset` — finish an admin reset with the one-time reset code
   - `GET /v1/auth/devices` — list the caller's signed-in devices
+  - `PUT /v1/auth/devices/{id}` — rename one of the caller's devices (name 1-64 code points, no controls, no surrogates)
   - `DELETE /v1/auth/devices/{id}` — sign out one of the caller's devices
   - `POST /v1/auth/devices/sign-out-all` — sign out every device of the caller
   - `POST /v1/auth/handoff/start` - the website, with a user session token, creates a one-time sign-in code (valid 5 minutes, usable once) and stores the sealed key package; an agent token is refused

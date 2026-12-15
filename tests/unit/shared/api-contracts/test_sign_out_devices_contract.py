@@ -144,3 +144,96 @@ class SignOutDevicesContractTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RenameDeviceContractTest(unittest.TestCase):
+    RENAME_PATH = "/v1/auth/devices/{id}"
+    BAD_REQUEST = {"error": "bad_request", "message": "Device name must be 1-64 characters, no control characters"}
+
+    def test_rename_device_path_exists_and_is_a_put(self):
+        """Catches a missing path, a wrong method, or a route that is not a put."""
+        op = _operation(self.RENAME_PATH, "put")
+        self.assertIsInstance(op, dict, f"{self.RENAME_PATH} must expose a put operation")
+
+    def test_rename_device_operation_id_is_rename_device(self):
+        """Catches a renamed operationId (the client wires by this name)."""
+        op = _operation(self.RENAME_PATH, "put")
+        self.assertEqual(op.get("operationId"), "renameDevice", "operationId")
+
+    def test_rename_device_security_requires_bearer_auth(self):
+        """Catches an open route or a missing bearerAuth requirement."""
+        op = _operation(self.RENAME_PATH, "put")
+        self.assertEqual(op.get("security"), [{"bearerAuth": []}], f"{self.RENAME_PATH} security")
+
+    def test_rename_device_id_parameter_is_a_path_int64(self):
+        """Catches a missing, moved, or mistyped id parameter (place, kind, required flag)."""
+        op = _operation(self.RENAME_PATH, "put")
+        params = op.get("parameters", [])
+        self.assertEqual(len(params), 1, "parameters list length")
+        param = params[0]
+        self.assertEqual(param.get("name"), "id", "parameter name")
+        self.assertEqual(param.get("in"), "path", "parameter in")
+        self.assertEqual(param.get("required"), "true", "parameter required")
+        schema = param.get("schema", {})
+        self.assertEqual(schema.get("type"), "integer", "id schema type")
+        self.assertEqual(schema.get("format"), "int64", "id schema format")
+
+    def test_rename_device_request_body_required_name_string_no_extras(self):
+        """Catches a missing, loose, or extra-key body schema."""
+        body = _operation(self.RENAME_PATH, "put").get("requestBody", {})
+        self.assertTrue(body.get("required"), "requestBody required")
+        content = body.get("content", {}).get("application/json", {})
+        schema = content.get("schema", {})
+        self.assertEqual(schema.get("type"), "object", "body schema type")
+        self.assertEqual(schema.get("required"), ["name"], "body required fields")
+        self.assertEqual(schema.get("additionalProperties"), "false", "additionalProperties false")
+        name_prop = schema.get("properties", {}).get("name", {})
+        self.assertEqual(name_prop.get("type"), "string", "name type")
+        self.assertEqual(name_prop.get("minLength"), "1", "name minLength")
+        self.assertEqual(name_prop.get("maxLength"), "64", "name maxLength")
+
+    def test_rename_device_204_has_no_content(self):
+        """Catches a 204 answer that wrongly carries a body."""
+        responses = _operation(self.RENAME_PATH, "put").get("responses", {})
+        self.assertIn("204", responses, "204 response missing")
+        self.assertNotIn("content", responses["204"], "204 content")
+
+    def test_rename_device_400_body(self):
+        """Catches the 400 body drifting off the fixed bad-request answer."""
+        media = _operation(self.RENAME_PATH, "put")["responses"]["400"]["content"]["application/json"]
+        self.assertEqual(media.get("schema", {}).get("$ref"), ERROR_REF, "400 schema")
+        self.assertEqual(media.get("example"), self.BAD_REQUEST, "400 example")
+
+    def test_rename_device_401_body(self):
+        """Catches the 401 body drifting off the fixed session-required answer."""
+        media = _operation(self.RENAME_PATH, "put")["responses"]["401"]["content"]["application/json"]
+        self.assertEqual(media.get("schema", {}).get("$ref"), ERROR_REF, "401 schema")
+        self.assertEqual(media.get("example"), UNAUTHORIZED, "401 example")
+
+    def test_rename_device_403_body(self):
+        """Catches the 403 body drifting off the fixed agent-refused answer."""
+        media = _operation(self.RENAME_PATH, "put")["responses"]["403"]["content"]["application/json"]
+        self.assertEqual(media.get("schema", {}).get("$ref"), ERROR_REF, "403 schema")
+        self.assertEqual(media.get("example"), FORBIDDEN, "403 example")
+
+    def test_rename_device_404_body(self):
+        """Catches a 404 body that echoes the id or differs from the fixed not_found answer."""
+        media = _operation(self.RENAME_PATH, "put")["responses"]["404"]["content"]["application/json"]
+        self.assertEqual(media.get("schema", {}).get("$ref"), ERROR_REF, "404 schema")
+        self.assertEqual(media.get("example"), NOT_FOUND, "404 example")
+
+    def test_rename_device_413_body(self):
+        """Catches a missing 413 for a rename body over the cap, or a 413 body that differs from the shared one."""
+        media = _operation(self.RENAME_PATH, "put")["responses"]["413"]["content"]["application/json"]
+        self.assertEqual(media.get("schema", {}).get("$ref"), ERROR_REF, "413 schema")
+        self.assertEqual(
+            media.get("example"),
+            {"error": "payload_too_large", "message": "Request body exceeds maximum allowed size"},
+            "413 example",
+        )
+
+    def test_rename_device_503_body(self):
+        """Catches a 503 body that differs from the fixed unavailable answer."""
+        media = _operation(self.RENAME_PATH, "put")["responses"]["503"]["content"]["application/json"]
+        self.assertEqual(media.get("schema", {}).get("$ref"), ERROR_REF, "503 schema")
+        self.assertEqual(media.get("example"), UNAVAILABLE, "503 example")

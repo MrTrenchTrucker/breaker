@@ -265,6 +265,25 @@ internal open class TokenStore(
         return changed > 0
     }
 
+    // Renames one device's session when the row is the caller's own live session. The account,
+    // the kind and the liveness rule sit in the UPDATE, so a check and a rename cannot be split:
+    // a row that is another account's session, an agent token, already revoked, expired or past
+    // the 180-day cap changes nothing. The hand-off codes are not touched. Returns true when
+    // the row changed (exactly one row: the caller's live session). Unknown id, foreign id,
+    // revoked, expired or past the cap returns false (no row changed).
+    internal suspend fun renameDevice(accountId: Long, tokenId: Long, name: String): Boolean {
+        val changed = db.transaction<Int> { connection ->
+            connection.prepareStatement(RENAME_DEVICE_SQL).use { statement ->
+                statement.setString(1, name)
+                statement.setLong(2, tokenId)
+                statement.setLong(3, accountId)
+                statement.setLong(4, clock.millis())
+                statement.executeUpdate()
+            }
+        }
+        return changed > 0
+    }
+
     // Ends one session of any account by id: an admin may end another account's session or their own.
     // A live session row is revoked; anything else — a bad id, an unknown id, an agent token row, an
     // already revoked, expired or past-the-cap session — answers false and changes nothing. The
@@ -553,6 +572,16 @@ internal open class TokenStore(
         // nothing. The hand-off codes are not touched: one device is not the account.
         const val REVOKE_DEVICE_SQL =
             "UPDATE tokens SET revoked_at_ms = ? WHERE id = ? AND account_id = ? AND kind = 'session' " +
+                "AND revoked_at_ms IS NULL AND (expires_at_ms IS NULL OR expires_at_ms > ?) " +
+                "AND (expires_at_ms IS NULL OR expires_at_ms <= created_at_ms + " +
+                MAX_SESSION_LIFETIME_MS + ")"
+
+        // One device's rename: the account, the kind and the liveness rule are in the UPDATE, so a
+        // check and a rename cannot be split. A row that is not the caller's live session changes
+        // nothing. The hand-off codes are not touched: one device is not the account. The one
+        // clock.millis() binding is the liveness check; the 180-day cap is a constant in the text.
+        const val RENAME_DEVICE_SQL =
+            "UPDATE tokens SET device_name = ? WHERE id = ? AND account_id = ? AND kind = 'session' " +
                 "AND revoked_at_ms IS NULL AND (expires_at_ms IS NULL OR expires_at_ms > ?) " +
                 "AND (expires_at_ms IS NULL OR expires_at_ms <= created_at_ms + " +
                 MAX_SESSION_LIFETIME_MS + ")"
