@@ -7,13 +7,13 @@ import org.junit.Test
 
 /**
  * The production surface that writes the previous slot. One port, one
- * implementation and exactly two call sites, and a third writer must make this fail rather than
- * quietly ship a fourth place where a destructive decision is taken. The scan reads the main
+ * implementation and exactly three call sites, and a fourth writer must make this fail rather
+ * than quietly ship a fifth place where a destructive decision is taken. The scan reads the main
  * sources only: test source sets are full of overrides, and a scan that counted them would fail on
  * the fakes this module needs.
  *
- * The two pinned call sites are named, not just counted, so a new writer that happens to keep the
- * count at two by deleting one is caught too.
+ * The three pinned call sites are named, not just counted, so a new writer that happens to keep
+ * the count at three by deleting one is caught too.
  */
 class PreviousKeyWriteSurfaceTest {
     private val clientFolder = "src/main/kotlin/dev/breaker/dictation/auth/client/"
@@ -29,13 +29,16 @@ class PreviousKeyWriteSurfaceTest {
     }
 
     @Test
-    fun `exactly two production call sites write account keys, one each`() {
+    fun `exactly three production call sites write account keys, one each`() {
         val sites = mainSources().filter { (_, text) -> writeCall.containsMatchIn(text) }
             .map { (path, text) ->
                 path.substringAfterLast('/').removeSuffix(".kt") to writeCall.findAll(text).count()
             }
             .filter { (_, count) -> count > 0 }
-        assertEquals(listOf("AccountKeyFlow" to 1, "HandoffFinish" to 1), sites.sortedBy { it.first })
+        assertEquals(
+            listOf("AccountKeyFlow" to 1, "HandoffFinish" to 1, "ServerAuthServiceOps" to 1),
+            sites.sortedBy { it.first },
+        )
     }
 
     @Test

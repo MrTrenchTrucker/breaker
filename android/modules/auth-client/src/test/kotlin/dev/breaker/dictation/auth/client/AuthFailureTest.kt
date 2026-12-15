@@ -35,11 +35,11 @@ class AuthFailureTest {
     }
 
     // The pin lists every entry of AuthFailureReason, in the enum
-    // order. Seven entries before, eighteen now, and the new one is named here so the count moves
-    // because a reason was added and not because a number was nudged. ACCOUNT_ID_MISSING is the
-    // newest: a login reply that never said which account the sign-in belongs to, so the phone refuses.
+    // order. The count moves only when a reason is added, never because a number was nudged.
+    // PASSWORD_CHANGE_REFUSED is the newest: the server refused a password change, so the phone
+    // shows the fixed refusal.
     @Test
-    fun `the failure has exactly eighteen reasons one for each account outcome`() {
+    fun `the failure has exactly nineteen reasons one for each account outcome`() {
         assertEquals(
             "the failure reasons changed",
             listOf(
@@ -61,6 +61,7 @@ class AuthFailureTest {
                 "REGISTRATION_CLOSED",
                 "KEY_VERSION_REGRESSED",
                 "ACCOUNT_ID_MISSING",
+                "PASSWORD_CHANGE_REFUSED",
             ),
             AuthFailureReason.entries.map { it.name },
         )

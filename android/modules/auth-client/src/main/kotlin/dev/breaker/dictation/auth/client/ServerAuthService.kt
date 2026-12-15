@@ -97,6 +97,24 @@ class ServerAuthService(
         lock.withLock { ops.doDevices() }
 
     /**
+     * Changes the password of the signed-in account: it re-keys every time (ADR-006). The stored
+     * record and the address are read once, inside the lock, and the request is sent only when a
+     * readable record exists, the stored address is one of the configured server addresses and the
+     * stored keys open, because the request carries the old DEK wrapped under the new one. On
+     * success the new keys are stored under the new version and the previous slot is carried
+     * over; the vault is never cleared by this call, so a refusal leaves the session as it was.
+     * Returns the new key version, or null when nothing was sent. Both password arrays are wiped
+     * after use, as in [register] and [login].
+     */
+    fun changePassword(oldPassword: CharArray, newPassword: CharArray): Int? =
+        try {
+            lock.withLock { ops.doChangePassword(oldPassword, newPassword) }
+        } finally {
+            oldPassword.fill('\u0000')
+            newPassword.fill('\u0000')
+        }
+
+    /**
      * The stored session together with the address read now, or null when there is no readable
      * record or the stored address is not one of the configured server addresses. The address is
      * read once, inside the lock, only when a record was loaded and decoded, and is the one

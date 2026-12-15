@@ -107,6 +107,9 @@ internal object AuthDecoder {
         return version.toInt()
     }
 
+    /** The change-password reply: the same wire shape as the keys reply, named for traceability. */
+    fun changePasswordReply(body: String): Int = parseKeysReply(body)
+
     private fun requireMixedNull(a: String?, b: String?, c: String?) {
         val present = listOfNotNull(a, b, c).count { it != null }
         if (present != 0 && present != 3) throw AuthDecodeException("NULL_KEYS", "wrapped keys must be null together or all present")

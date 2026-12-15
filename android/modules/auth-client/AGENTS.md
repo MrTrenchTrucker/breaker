@@ -93,7 +93,7 @@ server-side (T16).
 
 **Built so far (the groundwork under the flows above):**
 - **HTTP port** (`AuthHttp`): one request gives one reply. `AuthHttpRequest` holds the method, url, headers and body; `AuthHttpReply` holds the status and the whole body. Neither prints more than the method or the status. The app supplies the implementation; this module has no HTTP client of its own. A non-2xx status is a reply; the implementation throws `java.io.IOException` when the server cannot be reached or the reply cannot be read.
-- **Fixed-text failures** (`AuthFailure`, `AuthFailureReason`): sixteen reasons, one fixed sentence each, no input in any sentence and no cause attached; `NAME_LOCKED` has its own fixed sentence, so no two reasons carry the same text. `RATE_LIMITED` is the reason of an HTTP 429 on salt, login and register, and `NAME_LOCKED` is the reason of an HTTP 423 on login; only a 429 carries `retryAfterSeconds`, the server's Retry-After in whole seconds (digits only, 1..3600), or null when the header is missing, repeated or out of range; a 423 carries none, because the phone ignores the wait on purpose. Nothing waits on it here.
+- **Fixed-text failures** (`AuthFailure`, `AuthFailureReason`): nineteen reasons, one fixed sentence each, no input in any sentence and no cause attached; `NAME_LOCKED` has its own fixed sentence, so no two reasons carry the same text. `RATE_LIMITED` is the reason of an HTTP 429 on salt, login and register, and `NAME_LOCKED` is the reason of an HTTP 423 on login and change-password; only a 429 carries `retryAfterSeconds`, the server's Retry-After in whole seconds (digits only, 1..3600), or null when the header is missing, repeated or out of range; a 423 carries none, because the phone ignores the wait on purpose. Nothing waits on it here.
 - **Account rules** (`AccountRules`, all pure): the three call paths, the logout path and the hand-off exchange path, the key-derivation numbers, and the salt size. The password length (at least 12) is counted in Unicode code points on a CharArray, at registration only. The username rule is 1 to 64 characters from letters, digits, dot, underscore and hyphen, by plain comparison. Its one table is `shared/modules/api-contracts/examples/username_vectors.json`; the client copy is checked against it by test. The server address may be http or https (ADR-034), with no backslash, no user info, query or hash, and no whitespace after the scheme; one trailing slash is dropped, and a base that still ends in a slash is refused.
 - **Session vault port** (`SessionVault`): saves, loads and clears one opaque string. This module gives no protection at rest by itself; the app backs the port with a file sealed under an Android Keystore key, so the stored text is sealed at rest there. The tests use a fake vault (`FakeSessionVault`).
 - **Session record** (`SessionRecord`, internal): the text form of a session with its six members, the last being the server address the session was made with. The reader is strict: any other text returns null, and a record with a missing, empty or non-text server address is refused. The address is kept exactly as given.
@@ -184,10 +184,12 @@ agents, not required: an outside contributor may write the code themselves
 - `core.KeyDerivation` (`deriveKeys`, implemented by the crypto module) is built: `KdfImpl` in the crypto module derives the keys. The five `core.CryptoService` operations
   are built (see the core card); the DEK/box-keypair calls are on `core.AccountKeyService` (built), and this module's flow over them is built and wired in the app in `wiring/AccountKeyPortsWiring.kt` (ADR-006, ADR-018) —
   this card's flow for those calls is still the target.
-- Left after issue #17 (checked against the code on 2026-12-06; each is planned, not built, and none is
-  in this module's Owns):
-  - Change password on the phone (`POST /v1/auth/change-password`): the server route is built
-    (`AuthChangePasswordRoute.kt` in sync-api); no request, flow or screen on the phone.
+- Left after issue #17 (checked against the code on 2026-12-06; the change-password row is built,
+  the rest are planned, not built, and none is in this module's Owns):
+  - Change password on the phone (`POST /v1/auth/change-password`): built in this module; the
+    request encoder, the reply map, the re-keying flow and the public call are here, with four
+    test classes in the tools list. No screen yet, and finishing the server-side re-key is a
+    later row.
   - Complete an admin reset on the phone (`POST /v1/auth/complete-reset`): the server route is built
     (`AuthCompleteResetRoute.kt`); nothing on the phone.
   - Finishing an unfinished re-key: the login decoder reads `prev_wrapped_dek` (`ResponseDecoder.kt`),
