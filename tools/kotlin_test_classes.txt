@@ -397,6 +397,7 @@ dev.breaker.dictation.gates.SettledIfClearGateTest
 dev.breaker.dictation.gates.ShakeTriggerGateTest
 dev.breaker.dictation.gates.SharedTakeWorkerGateTest
 dev.breaker.dictation.gates.SignInClearGateTest
+dev.breaker.dictation.gates.SignOutModelClearAttachedGateTest
 dev.breaker.dictation.gates.SignedOutWiringGateTest
 dev.breaker.dictation.gates.SyncReleaseGateWiringTest
 dev.breaker.dictation.gates.TakePortSignatureGateTest
@@ -405,6 +406,7 @@ dev.breaker.dictation.gates.TcpConnectivityProbeConstructionGateTest
 dev.breaker.dictation.gates.ThemeRebuildGateTest
 dev.breaker.dictation.gates.ThemeSwitchRepaintGateTest
 dev.breaker.dictation.gates.TileHostDelayedPostGateTest
+dev.breaker.dictation.gates.TrainingClearAttachedGateTest
 dev.breaker.dictation.gates.UninstallCleanGateTest
 dev.breaker.dictation.gates.UpdateInstallerFinishGateTest
 dev.breaker.dictation.gates.UpdateInstallerGateTest
@@ -1301,6 +1303,7 @@ dev.breaker.dictation.wiring.HomeTakeWiringMainPostPinTest
 dev.breaker.dictation.wiring.HomeTakeWiringObserverPinTest
 dev.breaker.dictation.wiring.HomeTakeWiringTeardownPinTest
 dev.breaker.dictation.wiring.HomeTakeWiringTest
+dev.breaker.dictation.wiring.HttpTrainingServerHttpsOnlyTest
 dev.breaker.dictation.wiring.HttpTrainingServerPinsTest
 dev.breaker.dictation.wiring.HttpTrainingServerReplyTest
 dev.breaker.dictation.wiring.HttpTrainingServerTest
@@ -1417,6 +1420,7 @@ dev.breaker.dictation.wiring.SignInStartScreenTest
 dev.breaker.dictation.wiring.SignInStartWiringTest
 dev.breaker.dictation.wiring.SignInSubmitHandlerRefusedTest
 dev.breaker.dictation.wiring.SignInSubmitHandlerTest
+dev.breaker.dictation.wiring.SignOutClearsModelThroughRootTest
 dev.breaker.dictation.wiring.SignOutHandlerTest
 dev.breaker.dictation.wiring.SignOutNullPortTest
 dev.breaker.dictation.wiring.SpokenSendRoutingTest
@@ -1481,8 +1485,13 @@ dev.breaker.dictation.wiring.TileStateMapLocalFallbackTest
 dev.breaker.dictation.wiring.TileStateMapTest
 dev.breaker.dictation.wiring.TileTapRouteTest
 dev.breaker.dictation.wiring.TokenOnceSharedTest
+dev.breaker.dictation.wiring.TrainingAccountClearTest
+dev.breaker.dictation.wiring.TrainingClearThroughRootTest
 dev.breaker.dictation.wiring.TrainingMicTest
 dev.breaker.dictation.wiring.TrainingReplyJsonTest
+dev.breaker.dictation.wiring.TrainingWiringClearSessionTest
+dev.breaker.dictation.wiring.TrainingWiringDeleteTest
+dev.breaker.dictation.wiring.TrainingWiringTest
 dev.breaker.dictation.wiring.UnavailableSlotsTest
 dev.breaker.dictation.wiring.UpdateKeyListEdgeTest
 dev.breaker.dictation.wiring.UpdateKeyListTest

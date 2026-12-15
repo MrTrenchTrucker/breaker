@@ -48,6 +48,8 @@ class FinishStartUpClearsTest {
         clearCursor = { cursorCleared = true },
         clearRows = { rows.clear() },
         clearTombstones = { tombstonesCleared = true },
+        clearTraining = { },
+        clearInstalledModel = { },
     )
 
     @Test

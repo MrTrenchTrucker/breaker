@@ -10,8 +10,8 @@ import java.io.File
  * signed in; when the evidence disagrees, or either cannot be read, it clears the previous
  * account's data before the new owner is recorded.
  *
- * [beforeStore] sets the sign-in marker first, then clears the queue, the cursor and the history,
- * and records the new owner last, so a crash before the marker is cleared leaves the marker set and
+ * [beforeStore] sets the sign-in marker first, then clears the queue, the cursor, the history and the voice
+ * training data, and records the new owner last, so a crash before the marker is cleared leaves the marker set and
  * the start-up finish completes the rest. The marker stays set until [commit] or [abandon] ends the
  * sign-in. A failure inside [beforeStore] propagates and refuses the sign-in. No account id is
  * logged and none is carried in a failure message.
@@ -23,6 +23,7 @@ internal class LocalAccountChangeGuard(
     private val clearCursor: () -> Unit,
     private val clearRows: () -> Unit,
     private val clearTombstones: () -> Unit,
+    private val clearTraining: () -> Unit,
 ) : AccountChangeGuard {
     private var enteredThisAttempt = false
     private var lastPrevious: PreviousIdentity? = null
@@ -39,6 +40,7 @@ internal class LocalAccountChangeGuard(
             clearCursor()
             clearRows()
             clearTombstones()
+            clearTraining()
             ownerFile.write(newAccountId)
         } else {
             ownerFile.write(newAccountId)
@@ -51,6 +53,11 @@ internal class LocalAccountChangeGuard(
         lastPrevious = null
     }
 
+    /**
+     * Ends a failed sign-in: puts the previous owner back and removes the marker. After a clear that already ran it
+     * cannot bring the cleared data back, so the previous account's data stays gone while its owner is restored: it
+     * fails closed, and nothing is cleared a second time.
+     */
     override fun abandon() {
         if (enteredThisAttempt) {
             try {
@@ -95,6 +102,7 @@ internal fun localAccountChangeGuard(
     clearCursor: () -> Unit,
     clearRows: () -> Unit,
     clearTombstones: () -> Unit,
+    clearTraining: () -> Unit,
 ): LocalAccountChangeGuard = LocalAccountChangeGuard(
     ownerFile = LocalOwnerFile(File(filesDir, LocalOwnerFile.FILE_NAME)),
     markerFile = markers.signInMarkerFile,
@@ -102,4 +110,5 @@ internal fun localAccountChangeGuard(
     clearCursor = clearCursor,
     clearRows = clearRows,
     clearTombstones = clearTombstones,
+    clearTraining = clearTraining,
 )

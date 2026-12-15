@@ -72,6 +72,7 @@ class AccountChangeGuardThroughRootTest {
             clearCursor = { },
             clearRows = { history.clearAll() },
             clearTombstones = { history.clearAllTombstones() },
+            clearTraining = { },
         )
     }
 
