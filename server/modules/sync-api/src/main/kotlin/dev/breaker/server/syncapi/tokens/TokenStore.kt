@@ -380,6 +380,20 @@ internal open class TokenStore(
         }
     }
 
+    // Deletes session rows that have been dead (revoked or expired) for 30 days.
+    // Returns the number of rows deleted. One statement, one transaction, all accounts.
+    internal suspend fun purgeDeadSessions(): Int {
+        val cutoffMs = clock.millis() - SESSION_PURGE_AFTER.toMillis()
+        return db.transaction<Int> { connection ->
+            connection.prepareStatement(PURGE_DEAD_SESSIONS_SQL).use { statement ->
+                statement.setLong(1, cutoffMs)
+                statement.setLong(2, cutoffMs)
+                statement.setLong(3, cutoffMs)
+                statement.executeUpdate()
+            }
+        }
+    }
+
     private fun deleteAccountHandoff(connection: Connection, accountId: Long) {
         connection.prepareStatement(DELETE_ACCOUNT_HANDOFF_SQL).use { statement ->
             statement.setLong(1, accountId)
@@ -492,6 +506,9 @@ internal open class TokenStore(
         // expiry to now + 30 days. A session row without an expiry gets one at its next use.
         val SESSION_IDLE_LIFETIME: Duration = Duration.ofDays(30)
 
+        // A session row that has been revoked or expired for 30 days is purged.
+        val SESSION_PURGE_AFTER: Duration = Duration.ofDays(30)
+
         // A session token is also capped at an absolute 180 days from creation: the slide never
         // pushes its expiry past created_at_ms + 180d, so a session that keeps being used still
         // dies at the cap. Agent tokens are not capped (their expiry is set at issue and is not
@@ -587,6 +604,13 @@ internal open class TokenStore(
                 MAX_SESSION_LIFETIME_MS + ")"
 
         const val DELETE_ACCOUNT_HANDOFF_SQL = "DELETE FROM signin_handoff WHERE account_id = ?"
+
+        const val PURGE_DEAD_SESSIONS_SQL =
+            "DELETE FROM tokens WHERE kind = 'session' AND (" +
+                "(revoked_at_ms IS NOT NULL AND revoked_at_ms <= ?) OR " +
+                "(expires_at_ms IS NOT NULL AND expires_at_ms <= ?) OR " +
+                "(expires_at_ms IS NOT NULL AND expires_at_ms > created_at_ms + " + MAX_SESSION_LIFETIME_MS +
+                " AND created_at_ms + " + MAX_SESSION_LIFETIME_MS + " <= ?))"
 
         // The stored number is the smaller of since and the head. SQL MIN with two arguments is scalar.
         const val SET_PULLED_CHANGE_SQL =

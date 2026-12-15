@@ -81,4 +81,16 @@ class SyncApiMainWiringTest {
         assertEquals("stores built", 1, Regex("PendingSealedStore\\(db\\)").findAll(text).count())
         assertEquals("names of the store: its declaration, the argument name and the argument", 3, Regex("pendingSealedStore\\b").findAll(text).count())
     }
+
+    // A source pin: main launches the session purge sweep once.
+    @Test
+    fun `main launches the session purge sweep`() {
+        assertTrue("the source file must exist: ${mainFile.absolutePath}", mainFile.isFile)
+        val text = mainFile.readText()
+        assertEquals(
+            "the sweep is launched once with the token store",
+            1,
+            Regex("launch \\{ runSessionPurgeSweep\\(tokenStore\\) \\}").findAll(text).count(),
+        )
+    }
 }

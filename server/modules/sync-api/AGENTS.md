@@ -880,9 +880,8 @@ agents, not required: an outside contributor may write the code themselves
     scope admin for an agent token.
 - A session row ends by expiry (30 days after its last use, ADR-031), logout,
   `change-password`, a reset or the deletion of the account. Rows that are
-  revoked or expired are never purged yet.
-- A revoked row is kept (a soft revoke), so a token id is never reused and
-  revoking twice changes nothing.
+  revoked or expired for 30 days are deleted by a daily sweep; live session rows and agent token rows are never deleted by it. Tests: `TokenStoreSessionPurgeTest.kt` (the store function and its boundaries), `SessionPurgeSweepTest.kt` (the loop) and `SyncApiMainWiringTest.kt` (the launch pin).
+- A revoked row is kept (a soft revoke), so a token id is never reused and revoking twice changes nothing. The id is an AUTOINCREMENT column, so a purged id is not reused either.
 - An agent token's label is 1 to 64 characters with no control characters. It
   may repeat for one owner and is stored as typed.
 - A token's text carries 256 random bits, so a fast unsalted hash is enough: no
