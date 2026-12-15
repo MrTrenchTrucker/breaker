@@ -17,7 +17,7 @@ internal sealed class ResetAccountResult {
 
 internal sealed class CompleteResetResult {
     /** The reset is complete and a new session was made; [sessionText] is that session's text. */
-    class Completed(val role: Role, val sessionText: String, val keys: StoredKeys) : CompleteResetResult()
+    class Completed(val accountId: Long, val role: Role, val sessionText: String, val keys: StoredKeys) : CompleteResetResult()
 
     /** Unknown name, wrong, malformed, expired or used code, or an account not waiting. Nothing was written. */
     object Refused : CompleteResetResult()

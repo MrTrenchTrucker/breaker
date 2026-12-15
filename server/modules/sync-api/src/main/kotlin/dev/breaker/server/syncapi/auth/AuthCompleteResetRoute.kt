@@ -152,7 +152,7 @@ internal fun Application.authCompleteResetRoute(
             when (outcome) {
                 is CompleteResetResult.Completed -> {
                     call.respondText(
-                        buildLoginResponse(outcome.role.dbValue, outcome.sessionText, outcome.keys),
+                        buildLoginResponse(outcome.accountId, outcome.role.dbValue, outcome.sessionText, outcome.keys),
                         ContentType.Application.Json,
                         HttpStatusCode.OK,
                     )

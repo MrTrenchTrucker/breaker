@@ -74,6 +74,7 @@ dev.breaker.dictation.auth.client.AuthHttpTypesTest
 dev.breaker.dictation.auth.client.DeviceListDecoderTest
 dev.breaker.dictation.auth.client.DeviceListRefusalTest
 dev.breaker.dictation.auth.client.EndpointRulesTest
+dev.breaker.dictation.auth.client.ExchangeAnswerCarriesIdTest
 dev.breaker.dictation.auth.client.ExchangeDecoderTest
 dev.breaker.dictation.auth.client.ExchangeUrlTest
 dev.breaker.dictation.auth.client.FakeSessionVaultTest
@@ -84,6 +85,7 @@ dev.breaker.dictation.auth.client.GapHandoffFinishEncodeRefusalSavesNoKeysTest
 dev.breaker.dictation.auth.client.GapHandoffFinishKeyVersionStoredTest
 dev.breaker.dictation.auth.client.GapHandoffFinishNon200NoLogoutTest
 dev.breaker.dictation.auth.client.HandoffFailureTest
+dev.breaker.dictation.auth.client.HandoffGuardLifecycleTest
 dev.breaker.dictation.auth.client.HandoffLogoutTest
 dev.breaker.dictation.auth.client.HandoffRequestTest
 dev.breaker.dictation.auth.client.HandoffSameStoreTest
@@ -101,6 +103,7 @@ dev.breaker.dictation.auth.client.KeyVersionCrossCheckTest
 dev.breaker.dictation.auth.client.KeyWipeTest
 dev.breaker.dictation.auth.client.KeyWireTest
 dev.breaker.dictation.auth.client.LaneSourceScanTest
+dev.breaker.dictation.auth.client.LoginGuardLifecycleTest
 dev.breaker.dictation.auth.client.PreviousKeyWriteSurfaceTest
 dev.breaker.dictation.auth.client.ReaderExchangeDecoderRulesTest
 dev.breaker.dictation.auth.client.ReaderExchangeUrlRulesTest
@@ -109,12 +112,16 @@ dev.breaker.dictation.auth.client.ReaderHandoffFinishFailurePathTest
 dev.breaker.dictation.auth.client.ReaderHandoffFinishHappyPathTest
 dev.breaker.dictation.auth.client.RegisterInstallCodeWireTest
 dev.breaker.dictation.auth.client.RegistrationClosedTest
+dev.breaker.dictation.auth.client.ResponseDecoderAccountIdTest
 dev.breaker.dictation.auth.client.SaltAndScopeRulesTest
 dev.breaker.dictation.auth.client.ServerAddressMatchTest
 dev.breaker.dictation.auth.client.ServerAddressMembershipTest
 dev.breaker.dictation.auth.client.ServerAddressRequirementTest
 dev.breaker.dictation.auth.client.ServerAddressedSessionTest
 dev.breaker.dictation.auth.client.ServerAuthRepliesRetryAfterTest
+dev.breaker.dictation.auth.client.ServerAuthReplySessionIdTest
+dev.breaker.dictation.auth.client.ServerAuthServiceLegacyNoSessionTest
+dev.breaker.dictation.auth.client.ServerAuthServicePreviousIdentityTest
 dev.breaker.dictation.auth.client.ServerDevicesLockTest
 dev.breaker.dictation.auth.client.ServerDevicesTest
 dev.breaker.dictation.auth.client.ServerLockTest
@@ -132,6 +139,7 @@ dev.breaker.dictation.auth.client.ServerSessionTest
 dev.breaker.dictation.auth.client.ServerSourceScanTest
 dev.breaker.dictation.auth.client.ServerUsernameRefusalTest
 dev.breaker.dictation.auth.client.SessionRecordHostileTest
+dev.breaker.dictation.auth.client.SessionRecordLegacyOutcomeTest
 dev.breaker.dictation.auth.client.SessionRecordRefusalTest
 dev.breaker.dictation.auth.client.SessionRecordRoundTripTest
 dev.breaker.dictation.auth.client.SessionVaultSourceScanTest
@@ -235,6 +243,7 @@ dev.breaker.dictation.core.port.CryptoServicePortTest
 dev.breaker.dictation.core.port.KeyDerivationPortTest
 dev.breaker.dictation.core.port.OlderHistoryPortTest
 dev.breaker.dictation.core.port.PortContractTest
+dev.breaker.dictation.core.port.PullSinkHasNoClearTest
 dev.breaker.dictation.core.port.PullSinkPortTest
 dev.breaker.dictation.core.port.WordStreamFakeTest
 dev.breaker.dictation.core.usecase.DictateUseCaseAdapterFailureTest
@@ -293,6 +302,7 @@ dev.breaker.dictation.format.ServerLlmFormatterReplyTest
 dev.breaker.dictation.format.ServerLlmFormatterSourcePinTest
 dev.breaker.dictation.format.ServerLlmFormatterTest
 dev.breaker.dictation.gates.AboutRowsBindFirstGateTest
+dev.breaker.dictation.gates.AccountChangeGuardSupplyGateTest
 dev.breaker.dictation.gates.AccountKeyWiringSourceGateTest
 dev.breaker.dictation.gates.ActivityUnwatchSwitchGateTest
 dev.breaker.dictation.gates.AppClipboardSensitiveGateTest
@@ -386,6 +396,7 @@ dev.breaker.dictation.gates.SettingsViewSetBeforeFirstRunTest
 dev.breaker.dictation.gates.SettledIfClearGateTest
 dev.breaker.dictation.gates.ShakeTriggerGateTest
 dev.breaker.dictation.gates.SharedTakeWorkerGateTest
+dev.breaker.dictation.gates.SignInClearGateTest
 dev.breaker.dictation.gates.SignedOutWiringGateTest
 dev.breaker.dictation.gates.SyncReleaseGateWiringTest
 dev.breaker.dictation.gates.TakePortSignatureGateTest
@@ -438,6 +449,7 @@ dev.breaker.dictation.history.ScanPureFilesTest
 dev.breaker.dictation.history.SchemaContractTest
 dev.breaker.dictation.history.SchemaOrderTest
 dev.breaker.dictation.history.ServerPathFailedHistoryPinTest
+dev.breaker.dictation.history.SqliteHistoryStoreClearAllTest
 dev.breaker.dictation.history.SqliteHistoryStoreOnSqliteTest
 dev.breaker.dictation.history.SqliteHistoryStoreRetentionTest
 dev.breaker.dictation.history.SqliteHistoryStoreTest
@@ -445,6 +457,7 @@ dev.breaker.dictation.history.SqliteNeverShipsTest
 dev.breaker.dictation.history.StoreApplyRemoteRowOnSqliteTest
 dev.breaker.dictation.history.StoreApplyRemoteRowTest
 dev.breaker.dictation.history.StoreDeleteIdTest
+dev.breaker.dictation.history.StoreDeletesOnlyWithEvidenceTest
 dev.breaker.dictation.history.StoreFailureTest
 dev.breaker.dictation.history.StoreHeldTombstonesNeverTravelTest
 dev.breaker.dictation.history.StoreLimitsTest
@@ -453,8 +466,6 @@ dev.breaker.dictation.history.StorePullSinkTest
 dev.breaker.dictation.history.StorePurgeTransactionTest
 dev.breaker.dictation.history.StoreReportHookGateTest
 dev.breaker.dictation.history.StoreResaveClearsUserTombstoneTest
-dev.breaker.dictation.history.StoreRetainOnlyOnSqliteTest
-dev.breaker.dictation.history.StoreRetainOnlyTest
 dev.breaker.dictation.history.StoreSubSecondTest
 dev.breaker.dictation.history.StoreUnknownSourceTest
 dev.breaker.dictation.history.StoreUnknownTombstoneReasonTest
@@ -851,7 +862,9 @@ dev.breaker.dictation.sync.PendingSaveClearAllTest
 dev.breaker.dictation.sync.PendingSaveMigrationTest
 dev.breaker.dictation.sync.PendingSealedDecoderTest
 dev.breaker.dictation.sync.PermanentRefusalCauseTest
-dev.breaker.dictation.sync.PullApplierPruneTest
+dev.breaker.dictation.sync.PullApplierFullListKeepsWithheldRowTest
+dev.breaker.dictation.sync.PullApplierHasNoClearTest
+dev.breaker.dictation.sync.PullApplierKeepsQueuedRowTest
 dev.breaker.dictation.sync.PullApplierRefusedDeleteTest
 dev.breaker.dictation.sync.PullApplierTest
 dev.breaker.dictation.sync.PullChainTest
@@ -1207,6 +1220,8 @@ dev.breaker.dictation.wiring.AboutControlWiringTest
 dev.breaker.dictation.wiring.AboutInstallRefusalWiringTest
 dev.breaker.dictation.wiring.AboutInstallWiringTest
 dev.breaker.dictation.wiring.AboutNoticesWiringTest
+dev.breaker.dictation.wiring.AccountChangeGuardProviderTest
+dev.breaker.dictation.wiring.AccountChangeGuardThroughRootTest
 dev.breaker.dictation.wiring.AccountKeyLoginKeysTest
 dev.breaker.dictation.wiring.AccountKeyPortsWiringTest
 dev.breaker.dictation.wiring.AesSessionSealPurposeTest
@@ -1256,6 +1271,7 @@ dev.breaker.dictation.wiring.DisplayWatchEdgesTest
 dev.breaker.dictation.wiring.DisplayWatchTest
 dev.breaker.dictation.wiring.EndingTextsTest
 dev.breaker.dictation.wiring.FileSessionVaultTest
+dev.breaker.dictation.wiring.FinishStartUpClearsTest
 dev.breaker.dictation.wiring.FirstRunDoneStoreTest
 dev.breaker.dictation.wiring.ForwardingDownloadNoticeTest
 dev.breaker.dictation.wiring.ForwardingProgressTest
@@ -1325,6 +1341,8 @@ dev.breaker.dictation.wiring.LevelFeedTest
 dev.breaker.dictation.wiring.LevelMapTest
 dev.breaker.dictation.wiring.LevelMeterTest
 dev.breaker.dictation.wiring.LevelTapTest
+dev.breaker.dictation.wiring.LocalAccountChangeGuardTest
+dev.breaker.dictation.wiring.LocalOwnerFileTest
 dev.breaker.dictation.wiring.MicBusyPortForwarderTest
 dev.breaker.dictation.wiring.MicReleaseRefusedOpenTest
 dev.breaker.dictation.wiring.MicReleaseWiringTest
@@ -1585,6 +1603,7 @@ dev.breaker.server.syncapi.auth.AuthLoginPendingLockTest
 dev.breaker.server.syncapi.auth.AuthLoginPendingTest
 dev.breaker.server.syncapi.auth.AuthLoginRaceGapTest
 dev.breaker.server.syncapi.auth.AuthLoginRateLimitTest
+dev.breaker.server.syncapi.auth.AuthLoginResponseAccountIdTest
 dev.breaker.server.syncapi.auth.AuthLoginRouteExtraTest
 dev.breaker.server.syncapi.auth.AuthLoginRouteFailureTest
 dev.breaker.server.syncapi.auth.AuthLoginRouteKeysTest
@@ -1603,6 +1622,7 @@ dev.breaker.server.syncapi.auth.AuthSaltRouteTest
 dev.breaker.server.syncapi.auth.AuthSignOutAllRouteTest
 dev.breaker.server.syncapi.auth.AuthSignOutDeviceRouteTest
 dev.breaker.server.syncapi.auth.AuthTokenAndHandoffFailureTest
+dev.breaker.server.syncapi.auth.CompleteResetCarriesAccountIdTest
 dev.breaker.server.syncapi.auth.HexFourTest
 dev.breaker.server.syncapi.auth.LoginRequestToStringTest
 dev.breaker.server.syncapi.auth.RateLimitEnforcePortsTest
@@ -1848,6 +1868,7 @@ dev.breaker.shared.api.JobAcceptedTest
 dev.breaker.shared.api.JobQueuePositionTest
 dev.breaker.shared.api.JobStatusTest
 dev.breaker.shared.api.JobTest
+dev.breaker.shared.api.LoginResponseAccountIdTest
 dev.breaker.shared.api.SaltLengthTest
 dev.breaker.shared.api.SecretRequestToStringTest
 dev.breaker.shared.api.ServiceStatusTest

@@ -174,7 +174,7 @@ class SessionRecordHostileTest {
         val stored = SessionRecord.decode(text) ?: throw AssertionError("a record at the cap was refused")
         assertEquals(
             "a record at the cap is read",
-            AuthSession("u-1", "x" + "a".repeat(16384 - encodedBase().length), "tok", UserRole.USER, setOf(TokenScope.TRANSCRIBE)),
+            AuthSession("u-1", "x" + "a".repeat(16384 - encodedBase().length), "tok", UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L),
             stored.session,
         )
         assertEquals("the server changed", SERVER_ADDRESS, stored.server)
@@ -198,7 +198,7 @@ class SessionRecordHostileTest {
     fun `encode refuses a record one character over the length cap with a fixed message`() {
         val marker = "zq9"
         val username = "x" + "a".repeat(16385 - encodedBase().length)
-        val session = AuthSession("u-1", username, marker, UserRole.USER, setOf(TokenScope.TRANSCRIBE))
+        val session = AuthSession("u-1", username, marker, UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L)
         var failure: IllegalArgumentException? = null
         try {
             SessionRecord.encode(session, SERVER_ADDRESS)
@@ -215,11 +215,11 @@ class SessionRecordHostileTest {
 
     /** The encoded text of a session whose username is a single letter, used to size the samples. */
     private fun encodedBase(): String =
-        SessionRecord.encode(AuthSession("u-1", "x", "tok", UserRole.USER, setOf(TokenScope.TRANSCRIBE)), SERVER_ADDRESS)
+        SessionRecord.encode(AuthSession("u-1", "x", "tok", UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L), SERVER_ADDRESS)
 
     /** A valid record of exactly [total] UTF-16 units: only the username grows. */
     private fun recordOfLength(total: Int): String {
         val username = "x" + "a".repeat(total - encodedBase().length)
-        return SessionRecord.encode(AuthSession("u-1", username, "tok", UserRole.USER, setOf(TokenScope.TRANSCRIBE)), SERVER_ADDRESS)
+        return SessionRecord.encode(AuthSession("u-1", username, "tok", UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L), SERVER_ADDRESS)
     }
 }

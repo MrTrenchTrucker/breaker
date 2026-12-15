@@ -13,7 +13,7 @@ import org.junit.Test
 /** The stored session: reading it back, and what a failing vault leaves behind. */
 class ServerSessionTest {
     private val previousRecord =
-        "{\"user_id\":\"old\",\"username\":\"old\",\"token\":\"tok-old\",\"role\":\"user\",\"scopes\":[\"transcribe\"],\"server\":\"https://box.example\"}"
+        "{\"user_id\":\"old\",\"username\":\"old\",\"token\":\"tok-old\",\"role\":\"user\",\"scopes\":[\"transcribe\"],\"server\":\"https://box.example\",\"account_id\":1}"
 
     @Test
     fun `current session is null when nothing is stored and sends no request`() {
@@ -26,9 +26,9 @@ class ServerSessionTest {
     fun `current session returns the stored session`() {
         val rig = Rig()
         rig.vault.stored =
-            "{\"user_id\":\"ada\",\"username\":\"ada\",\"token\":\"tok-9\",\"role\":\"admin\",\"scopes\":[\"transcribe\",\"admin\"],\"server\":\"https://box.example\"}"
+            "{\"user_id\":\"ada\",\"username\":\"ada\",\"token\":\"tok-9\",\"role\":\"admin\",\"scopes\":[\"transcribe\",\"admin\"],\"server\":\"https://box.example\",\"account_id\":1}"
         assertEquals(
-            AuthSession("ada", "ada", "tok-9", UserRole.ADMIN, setOf(TokenScope.TRANSCRIBE, TokenScope.ADMIN)),
+            AuthSession("ada", "ada", "tok-9", UserRole.ADMIN, setOf(TokenScope.TRANSCRIBE, TokenScope.ADMIN), 1L),
             rig.service().currentSession(),
         )
     }

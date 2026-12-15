@@ -38,6 +38,7 @@ class HandoffFinish(
     private val credentials: CredentialVault,
     private val sessions: SessionVault,
     private val deviceName: () -> String? = { null },
+    private val guard: AccountChangeGuard? = null,
 ) : HandoffReceiver {
 
     override fun onHandoff(code: String, attempt: SignInAttempt): HandoffReceipt =
@@ -114,16 +115,33 @@ class HandoffFinish(
         }
         try {
             val record = SessionRecord.encode(answer.session, base)
+            if (guard != null) {
+                guard.beforeStore(answer.session.accountId, readPreviousIdentity(sessions))
+            }
             // The second writer passes its previous slot explicitly. The exchange answer names
             // no previous wrap - it is not the place the field is read - so there is no completion
             // signal to justify a drop, and the slot is kept. Nothing is dropped on the strength of
             // an absence.
             credentials.saveKeys(keys, answer.keyVersion, PreviousKeySlot.Keep)
             sessions.save(record)
+            try {
+                guard?.commit()
+            } catch (commitFailure: Exception) {
+                // A failed commit must not undo a stored sign-in: the marker stays set and the
+                // start-up finish heals it (owner := the stored Known session id).
+            }
             return HandoffReceipt.TAKEN
         } catch (e: Exception) {
             clean()
             logout(base, answer.session.token)
+            if (guard != null && guard.beforeStoreEntered) {
+                try {
+                    guard.abandon()
+                } catch (abandonFailure: Exception) {
+                    // abandon must never skip the cleanup or the logout above, and never mask
+                    // the failure that reached this catch.
+                }
+            }
             return HandoffReceipt.NOT_FINISHED
         } finally {
             keys.wipe()

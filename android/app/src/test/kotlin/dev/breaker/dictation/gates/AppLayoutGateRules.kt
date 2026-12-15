@@ -41,7 +41,7 @@ open class AppLayoutGateRules {
         "wiring/ServerTargetWiring.kt",
         "wiring/SessionSeal.kt",
         "wiring/AesSessionSeal.kt",
-        "wiring/FileSessionVault.kt",
+        "wiring/FileSessionVault.kt", "wiring/LocalAccountChangeGuard.kt", "wiring/LocalOwnerFile.kt", "wiring/ClearMarkers.kt",
         "wiring/CredentialFileVault.kt",
         "wiring/CredentialFileVaultCodec.kt",
         "wiring/KeysClearingSessionVault.kt",

@@ -39,7 +39,7 @@ class ExchangeDecoderTest {
         val answer = ExchangeDecoder.parseExchange(withMember("role", quoted("admin")))
         val expected = AuthSession(
             USERNAME_TEXT, USERNAME_TEXT, GOOD_SESSION_TEXT, UserRole.ADMIN,
-            setOf(TokenScope.TRANSCRIBE, TokenScope.ADMIN),
+            setOf(TokenScope.TRANSCRIBE, TokenScope.ADMIN), 7L,
         )
         assertEquals(expected, answer.session)
     }
@@ -52,10 +52,11 @@ class ExchangeDecoderTest {
     }
 
     @Test
-    fun `an account id of any whole number is read and not kept`() {
-        for (value in listOf("0", "-5", "7")) {
-            val answer = ExchangeDecoder.parseExchange(withMember("account_id", value))
-            assertEquals("case " + value, goodSession(), answer.session)
+    fun `an account id of one or more is kept and a value below one is refused`() {
+        // U1b: the id is kept on the session, and a value below 1 is refused as a bad value.
+        assertEquals("case 7", goodSession(), ExchangeDecoder.parseExchange(withMember("account_id", "7")).session)
+        for (value in listOf("0", "-5")) {
+            assertFamily("BAD_VALUE", withMember("account_id", value), "account_id " + value)
         }
     }
 

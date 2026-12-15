@@ -84,9 +84,9 @@ class PullCycleResyncTest {
         }
 
     // ---- test 1 ----
-    /** A 410 on the stored cursor lists again, prunes, saves and pulls again from the new cursor. */
+    /** A 410 on the stored cursor lists again, saves and pulls again from the new cursor. */
     @Test
-    fun `a 410 on the stored cursor lists again, prunes, saves and pulls again from the new cursor`() {
+    fun `a 410 on the stored cursor lists again, saves and pulls again from the new cursor`() {
         val transport = ScriptedPullTransport(listOf(
             answer410(),
             answer200(aRecord(clientA, encrypted = encryptedOf(aBody()))),
@@ -99,7 +99,6 @@ class PullCycleResyncTest {
 
         val report = runCycle(transport, cursors, applier)
 
-        assertTrue("first apply pruned", report.first!!.pruned)
         assertTrue("list cursor saved", report.cursorSaved)
         assertTrue("follow-up applied one record", report.second!!.stored == 1)
         assertFalse("nothing cleared", report.cursorCleared)

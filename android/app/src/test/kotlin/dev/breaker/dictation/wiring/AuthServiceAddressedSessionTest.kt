@@ -36,7 +36,7 @@ class AuthServiceAddressedSessionTest {
         val urls = mutableListOf<String>()
         val saltBody = """{"salt":"${Base64.getEncoder().encodeToString(ByteArray(16))}","kdf_params":""" +
             """{"memory_kib":65536,"iterations":3,"parallelism":1},"kdf_version":1}"""
-        val loginBody = """{"token":"tok-1","role":"admin","key_version":0}"""
+        val loginBody = """{"token":"tok-1","role":"admin","key_version":0,"account_id":1}"""
         override fun send(request: AuthHttpRequest): AuthHttpReply {
             urls.add(request.url)
             return if (request.url.contains("/v1/auth/salt")) AuthHttpReply(200, saltBody.toByteArray())
@@ -60,6 +60,7 @@ class AuthServiceAddressedSessionTest {
         keyDerivation = { FakeKeyDerivation() },
         keySupplier = { SecretKeySpec(ByteArray(32) { 3 }, "AES") },
     )
+    .also { it.accountChangeGuard = { NoOpAccountChangeGuard() } }
 
     private fun BreakerCompositionRoot.useAddress(address: String) {
         settingsStore.save(AppSettings().copy(serverUrl = address))

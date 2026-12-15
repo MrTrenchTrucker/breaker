@@ -38,6 +38,7 @@ class SyncingHistoryStoreTest {
             token = token,
             role = UserRole.USER,
             scopes = emptySet(),
+            accountId = 1L,
         )
 
     private class Corruption(message: String) : Exception(message)
@@ -75,8 +76,6 @@ class SyncingHistoryStoreTest {
         }
 
         override fun applyRemoteDelete(id: String, deletedAt: Long): Boolean = false
-
-        override fun retainOnly(keep: Set<String>): Int = 0
     }
 
     /**

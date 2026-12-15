@@ -16,6 +16,7 @@ internal fun testSession(token: String): AuthSession = AuthSession(
     token = token,
     role = UserRole.USER,
     scopes = emptySet(),
+    accountId = 1L,
 )
 
 internal fun waitFor(label: String, condition: () -> Boolean) {

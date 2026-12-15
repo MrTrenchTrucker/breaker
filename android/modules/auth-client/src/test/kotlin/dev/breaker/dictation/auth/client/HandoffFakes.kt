@@ -76,7 +76,7 @@ internal fun bodyOf(members: Map<String, String>): String =
 
 /** The session the good exchange answer stands for. */
 internal fun goodSession(): AuthSession =
-    AuthSession(USERNAME_TEXT, USERNAME_TEXT, GOOD_SESSION_TEXT, UserRole.USER, setOf(TokenScope.TRANSCRIBE))
+    AuthSession(USERNAME_TEXT, USERNAME_TEXT, GOOD_SESSION_TEXT, UserRole.USER, setOf(TokenScope.TRANSCRIBE), 7L)
 
 /** The request body the finish must send for [code] and [deviceName], with nothing to escape. */
 internal fun expectedExchangeBody(code: String, deviceName: String?): String =

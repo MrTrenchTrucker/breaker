@@ -67,6 +67,8 @@ internal object AuthDecoder {
         requireMixedNull(wrappedDek, wrappedBoxPrivkey, boxPubkey)
         val token = obj.str("token")
         val role = obj.str("role")
+        if (!obj.has("account_id")) throw AuthDecodeException("ACCOUNT_ID_MISSING", "the login reply carried no account_id")
+        val accountId = obj.long("account_id")
         val keyVersion = parseKeyVersion(obj.long("key_version"))
         val prevWrappedDek = obj.strOrNull("prev_wrapped_dek")
         val resetAt = obj.strOrNull("reset_at")
@@ -77,6 +79,7 @@ internal object AuthDecoder {
             LoginResponse(
                 token = token,
                 role = role,
+                accountId = accountId,
                 wrappedDek = wrappedDek,
                 wrappedBoxPrivkey = wrappedBoxPrivkey,
                 boxPubkey = boxPubkey,
@@ -139,6 +142,9 @@ private class ObjReader(private val map: Map<String, JsonValue>) {
         val v = map[key] ?: throw AuthDecodeException("MISSING_KEY", "required key '$key' missing")
         return if (v is JsonValue.Num) v.l else throw AuthDecodeException("TYPE", "key '$key' not an integer")
     }
+
+    /** Present means the key exists, even when its value is JSON null: null is not absent. */
+    fun has(key: String): Boolean = map.containsKey(key)
 
     fun strOrNull(key: String): String? {
         val v = map[key] ?: return null // newer absent key -> ignored; old phone must not break

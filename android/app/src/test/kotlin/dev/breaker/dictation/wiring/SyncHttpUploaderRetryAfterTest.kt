@@ -22,7 +22,7 @@ class SyncHttpUploaderRetryAfterTest {
 
     private fun session(): AddressedSession = AddressedSession(
         "https://server.test",
-        AuthSession("u1", "user", "token-a", UserRole.USER, setOf(TokenScope.TRANSCRIBE)),
+        AuthSession("u1", "user", "token-a", UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L),
     )
 
     private fun push(): SyncPush =

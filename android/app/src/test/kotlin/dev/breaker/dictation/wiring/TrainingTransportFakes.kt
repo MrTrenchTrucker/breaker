@@ -53,7 +53,7 @@ internal class TrackedBody(bytes: ByteArray, private val failAfterRead: IOExcept
 
 /** The address and the bearer of one call, as the app's session supplier gives them. */
 internal fun trainingSession(base: String = "https://server.example", token: String = "token-one"): AddressedSession =
-    AddressedSession(base, AuthSession("user-1", "someone", token, UserRole.USER, emptySet()))
+    AddressedSession(base, AuthSession("user-1", "someone", token, UserRole.USER, emptySet(), 1L))
 
 /** An open reply with [status], [headers] and [body]. */
 internal fun trainingStream(status: Int, headers: List<Pair<String, String>>, body: TrackedBody): StreamReply =

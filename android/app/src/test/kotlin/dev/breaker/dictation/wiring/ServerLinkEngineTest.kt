@@ -145,6 +145,7 @@ class ServerLinkEngineTest {
             keyDerivation = { SessionKeyDerivation() },
             keySupplier = { SecretKeySpec(ByteArray(32) { 3 }, "AES") },
         )
+        .also { it.accountChangeGuard = { NoOpAccountChangeGuard() } }
         root.settingsStore.save(AppSettings().copy(mode = SttMode.SERVER, serverUrl = "https://session.example.test"))
         fakeHttp.issued = "first-session"
         root.authService.login("user", "a-very-long-password".toCharArray())
@@ -213,7 +214,7 @@ private class SessionAuthHttp : AuthHttp {
         val salt = Base64.getEncoder().encodeToString(ByteArray(16))
         val saltBody = """{"salt":"$salt","kdf_params":""" +
             """{"memory_kib":65536,"iterations":3,"parallelism":1},"kdf_version":1}"""
-        val loginBody = """{"token":"$issued","role":"admin","key_version":0}"""
+        val loginBody = """{"token":"$issued","role":"admin","key_version":0,"account_id":1}"""
         return if (request.url.contains("/v1/auth/salt")) AuthHttpReply(200, saltBody.toByteArray())
         else AuthHttpReply(200, loginBody.toByteArray())
     }

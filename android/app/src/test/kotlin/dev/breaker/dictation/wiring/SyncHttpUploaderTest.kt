@@ -30,7 +30,7 @@ class SyncHttpUploaderTest {
     private val limits = CallLimits(10_000, 30_000, 1_048_576L)
 
     private fun session(base: String = BASE, token: String? = TOKEN_A): AddressedSession =
-        AddressedSession(base, AuthSession("u1", "user", token ?: "", UserRole.USER, setOf(TokenScope.TRANSCRIBE)))
+        AddressedSession(base, AuthSession("u1", "user", token ?: "", UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L))
 
     private fun push(resave: Boolean? = null): SyncPush =
         SyncPush("0f9c4d1e-6a2b-4c3d-9e8f-1a2b3c4d5e6f", 0, "eyJ2IjoxfQ==", resave)

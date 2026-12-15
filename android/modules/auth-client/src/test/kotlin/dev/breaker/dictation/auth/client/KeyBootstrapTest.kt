@@ -18,7 +18,7 @@ class KeyBootstrapTest {
     )
 
     private fun adaSession(token: String): AuthSession =
-        AuthSession("ada", "ada", token, UserRole.USER, setOf(TokenScope.TRANSCRIBE))
+        AuthSession("ada", "ada", token, UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L)
 
     @Test
     fun `a keyless login runs the exact call order and saves the keys before the session`() {

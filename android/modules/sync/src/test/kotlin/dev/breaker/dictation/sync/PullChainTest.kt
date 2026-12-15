@@ -73,11 +73,8 @@ class PullChainTest {
         val report = runCycle(transport, cursors, applier)
 
         assertEquals("first run stored three rows of two pages", 3, report.first!!.stored)
-        assertTrue("first run pruned (full list)", report.first!!.pruned)
         assertEquals("follow-up stored none", 0, report.second!!.stored)
-        assertFalse("follow-up does not prune (not a full list)", report.second!!.pruned)
         assertEquals("rows in page order", listOf(clientA, clientB, clientC), sink.rowIds())
-        assertEquals("one prune only", 1, sink.retainKeeps().size)
         assertTrue("cursor saved", report.cursorSaved)
         assertNull("no refused reason", report.refusedReason)
         assertFalse("nothing cleared", report.cursorCleared)
@@ -146,9 +143,9 @@ class PullChainTest {
         assertEquals("second request since 1-1", "since=1-1", transport.requests[1].query())
     }
 
-    // ---- test 4: queued live row skipped, prune keeps it, delete for third id reaches sink ----
+    // ---- test 4: queued live row skipped, delete for third id reaches sink ----
     @Test
-    fun `queued live row is skipped and prune keeps it`() {
+    fun `queued live row is skipped and the delete for the third id reaches the sink`() {
         val encA = encryptedOf(body("hello", 1700000000000))
         val encB = encryptedOf(body("world", 1700000000000))
         val d2 = deleteRecord(clientC, 4, "2023-11-14T22:13:20.456Z")
@@ -175,9 +172,6 @@ class PullChainTest {
         assertEquals("delete ids",
             listOf("00000003-0000-4000-8000-000000000003@1700000000456"),
             sink.deleteCalls())
-        assertEquals("retains once (only run1 fullList prunes)", 1, sink.retainKeeps().size)
-        assertTrue("retain keeps queued id and stored id",
-            sink.retainKeeps()[0].contains(clientA) && sink.retainKeeps()[0].contains(clientB))
         assertEquals("stored ends at 1-1", "1-1", cursors.stored)
     }
 

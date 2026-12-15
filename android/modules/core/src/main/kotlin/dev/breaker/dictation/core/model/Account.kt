@@ -20,11 +20,13 @@ data class AuthSession(
     val token: String,
     val role: UserRole,
     val scopes: Set<TokenScope>,
+    val accountId: Long,
 ) {
     init {
         require(userId.isNotBlank()) { "A session needs a non-blank user id" }
         require(username.isNotBlank()) { "A session needs a non-blank username" }
         require(token.isNotBlank()) { "A session needs a non-blank token" }
+        require(accountId >= 1) { "A session needs an account id" }
     }
 
     val isAdmin: Boolean get() = role == UserRole.ADMIN

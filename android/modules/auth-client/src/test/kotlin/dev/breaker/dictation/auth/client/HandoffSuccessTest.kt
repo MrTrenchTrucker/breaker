@@ -74,7 +74,7 @@ class HandoffSuccessTest {
         val record = SessionRecord.decode(rig.sessions.stored!!)
         val expected = AuthSession(
             USERNAME_TEXT, USERNAME_TEXT, GOOD_SESSION_TEXT, UserRole.ADMIN,
-            setOf(TokenScope.TRANSCRIBE, TokenScope.ADMIN),
+            setOf(TokenScope.TRANSCRIBE, TokenScope.ADMIN), 7L,
         )
         assertEquals(expected, record!!.session)
     }

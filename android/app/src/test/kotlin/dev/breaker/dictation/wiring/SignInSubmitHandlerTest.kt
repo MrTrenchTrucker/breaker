@@ -52,6 +52,7 @@ class SignInSubmitHandlerTest {
         private fun auth_session(username: String) =
             dev.breaker.dictation.core.model.AuthSession(
                 "id-1", username, "tok-1", UserRole.USER, setOf(dev.breaker.dictation.core.model.TokenScope.TRANSCRIBE),
+                1L,
             )
     }
 

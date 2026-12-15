@@ -140,7 +140,7 @@ class InstallCodeNoLeakTest {
 
     @Test
     fun `no toString of anything the register path builds carries the install code`() {
-        val session = AuthSession("u-1", "ada", "tok-1", UserRole.USER, setOf(TokenScope.TRANSCRIBE))
+        val session = AuthSession("u-1", "ada", "tok-1", UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L)
         val printed = listOf(
             "RegisterRequest" to registerRequest(installCode).toString(),
             "AuthHttpRequest" to AuthHttpRequest(

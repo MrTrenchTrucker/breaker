@@ -312,7 +312,7 @@ fun loginReplyWithKeyTexts(
 ): String =
     "{\"token\":\"" + bearer + "\",\"role\":\"user\",\"wrapped_dek\":\"" + dekText +
         "\",\"wrapped_box_privkey\":\"" + boxText + "\",\"box_pubkey\":\"" + pubText +
-        "\",\"key_version\":" + keyVersion + extras + "}"
+        "\",\"key_version\":" + keyVersion + extras + ",\"account_id\":1}"
 
 /** A login reply body that carries the three wrapped keys as standard padded base64. */
 fun loginReplyWithKeysBody(

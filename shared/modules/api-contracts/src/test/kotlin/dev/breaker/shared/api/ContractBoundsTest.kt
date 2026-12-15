@@ -75,6 +75,7 @@ class ContractBoundsTest {
             prevWrappedDek = null,
             resetAt = null,
             rekeyedAt = null,
+            accountId = 1,
         )
         assertTrue(resp.keyVersion >= 0)
     }
@@ -92,6 +93,7 @@ class ContractBoundsTest {
                 prevWrappedDek = null,
                 resetAt = null,
                 rekeyedAt = null,
+                accountId = 1,
             )
         }
         assertTrue("message names the keyVersion: ${e.message}", e.message!!.contains("keyVersion"))

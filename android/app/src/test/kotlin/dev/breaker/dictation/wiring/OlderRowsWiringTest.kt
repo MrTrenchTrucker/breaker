@@ -35,7 +35,7 @@ class OlderRowsWiringTest {
     }
 
     private fun session(): AddressedSession =
-        AddressedSession(BASE, AuthSession("u1", "user", "token-a", UserRole.USER, setOf(TokenScope.TRANSCRIBE)))
+        AddressedSession(BASE, AuthSession("u1", "user", "token-a", UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L))
 
     /** Records, in order, every delete queued and every drain that ran. */
     private class FakeSyncService : SyncService {

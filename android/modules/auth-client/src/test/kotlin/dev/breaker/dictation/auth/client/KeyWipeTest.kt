@@ -131,7 +131,7 @@ class KeyWipeTest {
         val kek = KeyEncryptionKey(FAKE_KEK_BYTES.copyOf())
         val first = LoginResponse(
             token = "tok-1", role = "user", wrappedDek = null, wrappedBoxPrivkey = null, boxPubkey = null,
-            keyVersion = 0, prevWrappedDek = null, resetAt = null, rekeyedAt = null,
+            keyVersion = 0, prevWrappedDek = null, resetAt = null, rekeyedAt = null, accountId = 1,
         )
         var captured: ByteArray? = null
         var seen: ByteArray? = null
@@ -160,7 +160,7 @@ class KeyWipeTest {
         val kek = KeyEncryptionKey(FAKE_KEK_BYTES.copyOf())
         val first = LoginResponse(
             token = "tok-1", role = "user", wrappedDek = null, wrappedBoxPrivkey = null, boxPubkey = null,
-            keyVersion = 0, prevWrappedDek = null, resetAt = null, rekeyedAt = null,
+            keyVersion = 0, prevWrappedDek = null, resetAt = null, rekeyedAt = null, accountId = 1,
         )
         var captured: ByteArray? = null
         var seen: ByteArray? = null

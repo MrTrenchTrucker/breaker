@@ -34,6 +34,7 @@ class ServerAuthService(
     private val keyPorts: AccountKeyPorts? = null,
     private val saltSource: () -> ByteArray = AccountRules::secureSalt,
     private val serverAddresses: () -> List<String> = { listOf(baseUrl()) },
+    private val guard: AccountChangeGuard? = null,
 ) : AuthService {
     // the four calls block on the caller's thread and the port methods are not suspend, so a coroutines Mutex would need runBlocking at each site
     private val lock = ReentrantLock()
@@ -48,7 +49,7 @@ class ServerAuthService(
 
     private val ops = ServerAuthServiceOps(
         baseUrl, http, keyDerivation, vault, saltSource, jsonHeaders, registerParams, keyPorts,
-        serverAddresses,
+        serverAddresses, guard,
     )
 
     override fun register(username: String, password: CharArray): AuthSession =
@@ -115,6 +116,22 @@ class ServerAuthService(
                 } else {
                     null
                 }
+            }
+        }
+
+    /**
+     * The identity of the account the stored record belongs to, read once inside the lock. A
+     * seven-member record gives [PreviousIdentity.Known] carrying its account id; a legacy or a
+     * corrupt record gives [PreviousIdentity.Unknown], because a previous account existed and
+     * cannot be named; no record gives [PreviousIdentity.None]. This is the production caller of
+     * [SessionRecord.decodeOutcome]; it writes nothing and sends no request.
+     */
+    fun previousIdentity(): PreviousIdentity =
+        lock.withLock {
+            val text = vault.load() ?: return@withLock PreviousIdentity.None
+            when (val outcome = SessionRecord.decodeOutcome(text)) {
+                is DecodedRecord.Session -> PreviousIdentity.Known(outcome.stored.session.accountId)
+                else -> PreviousIdentity.Unknown
             }
         }
 }

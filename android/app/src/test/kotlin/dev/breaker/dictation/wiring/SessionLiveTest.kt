@@ -16,7 +16,7 @@ class SessionLiveTest {
 
     /** A stored session: base address plus its AuthSession, built like the wiring fakes build one. */
     private fun session(base: String): AddressedSession =
-        AddressedSession(base, AuthSession("id-1", "user@example.test", "tok-1", dev.breaker.dictation.core.model.UserRole.USER, setOf(dev.breaker.dictation.core.model.TokenScope.TRANSCRIBE)))
+        AddressedSession(base, AuthSession("id-1", "user@example.test", "tok-1", dev.breaker.dictation.core.model.UserRole.USER, setOf(dev.breaker.dictation.core.model.TokenScope.TRANSCRIBE), 1L))
 
     @Test
     fun `the phone starts signed out on a fresh install`() {

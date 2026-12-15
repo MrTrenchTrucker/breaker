@@ -23,8 +23,9 @@ internal object ExchangeDecoder {
     /**
      * The answer in [body], or an [AuthDecodeException]. The members are token (43 URL-safe
      * characters), role (user or admin), key_version (0 up to the largest Int), sealed_package
-     * (standard base64, not empty), username (not blank) and account_id (an integer, checked and
-     * not kept). The session uses the username as its user id, as a password sign-in does.
+     * (standard base64, not empty), username (not blank) and account_id (an integer of at least
+     * 1, kept as the session's account id). The session uses the username as its user id, as a
+     * password sign-in does.
      */
     fun parseExchange(body: String): ExchangeAnswer {
         val members = membersOf(body)
@@ -35,14 +36,15 @@ internal object ExchangeDecoder {
         val packageText = textOf(members, "sealed_package")
         val username = textOf(members, "username")
         if (username.isBlank()) throw AuthDecodeException("BAD_VALUE", "username is blank")
-        numberOf(members, "account_id")
+        val accountId = numberOf(members, "account_id")
+        if (accountId < 1) throw AuthDecodeException("BAD_VALUE", "account_id is out of range")
         val sealedBytes = try {
             java.util.Base64.getDecoder().decode(packageText)
         } catch (e: IllegalArgumentException) {
             throw AuthDecodeException("BAD_BASE64", "sealed_package is not valid base64")
         }
         if (sealedBytes.isEmpty()) throw AuthDecodeException("BAD_VALUE", "sealed_package is empty")
-        val session = AuthSession(username, username, sessionText, role, AccountRules.scopesFor(role))
+        val session = AuthSession(username, username, sessionText, role, AccountRules.scopesFor(role), accountId)
         return ExchangeAnswer(session, keyVersion, sealedBytes)
     }
 

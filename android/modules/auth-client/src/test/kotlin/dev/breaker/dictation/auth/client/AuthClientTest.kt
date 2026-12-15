@@ -55,7 +55,7 @@ class AuthClientTest {
 
     @Test fun loginAllNullAllowed() {
         val r = AuthDecoder.parseLogin(
-            """{"token":"abc","role":"user","wrapped_dek":null,"wrapped_box_privkey":null,"box_pubkey":null,"key_version":0,"prev_wrapped_dek":null,"reset_at":null,"rekeyed_at":null}"""
+            """{"token":"abc","role":"user","wrapped_dek":null,"wrapped_box_privkey":null,"box_pubkey":null,"key_version":0,"prev_wrapped_dek":null,"reset_at":null,"rekeyed_at":null,"account_id":1}"""
         )
         assertEquals("abc", r.token)
         assertEquals("user", r.role)
@@ -87,7 +87,7 @@ class AuthClientTest {
     }
 
     @Test fun unknownKeyIgnoredButMappedFieldsRight() {
-        val body = """{"token":"abc","role":"user","wrapped_dek":null,"wrapped_box_privkey":null,"box_pubkey":null,"key_version":1,"prev_wrapped_dek":null,"newer_unknown":"x","reset_at":null,"rekeyed_at":null}"""
+        val body = """{"token":"abc","role":"user","wrapped_dek":null,"wrapped_box_privkey":null,"box_pubkey":null,"key_version":1,"prev_wrapped_dek":null,"newer_unknown":"x","reset_at":null,"rekeyed_at":null,"account_id":1}"""
         val r = AuthDecoder.parseLogin(body) // newer unknown key ignored, parse succeeds
         assertEquals("abc", r.token)
         assertEquals(1, r.keyVersion)
@@ -96,7 +96,7 @@ class AuthClientTest {
 
     @Test fun explicitNullOptionalStringsReadAsNull() {
         // Explicit JSON nulls and missing keys read back as null for optional strings.
-        val body = """{"token":"abc","role":"user","wrapped_dek":null,"wrapped_box_privkey":null,"box_pubkey":null,"key_version":1,"prev_wrapped_dek":null,"reset_at":"now"}"""
+        val body = """{"token":"abc","role":"user","wrapped_dek":null,"wrapped_box_privkey":null,"box_pubkey":null,"key_version":1,"prev_wrapped_dek":null,"reset_at":"now","account_id":1}"""
         val r = AuthDecoder.parseLogin(body)
         assertEquals(null, r.wrappedDek)
         assertEquals("now", r.resetAt)
@@ -170,7 +170,7 @@ class AuthClientTest {
     @Test fun level4NestedValueInUnknownKeyAccepted() {
         // the unknown key holds one object nesting ({"a":{"b":{}}}); the mapped fields parse cleanly
         val r = AuthDecoder.parseLogin(
-            """{"token":"abc","role":"user","wrapped_dek":null,"wrapped_box_privkey":null,"box_pubkey":null,"key_version":1,"meta":{"a":{"b":{}}}}"""
+            """{"token":"abc","role":"user","wrapped_dek":null,"wrapped_box_privkey":null,"box_pubkey":null,"key_version":1,"meta":{"a":{"b":{}}},"account_id":1}"""
         )
         assertEquals("abc", r.token)
         assertEquals(1, r.keyVersion)
@@ -204,7 +204,7 @@ class AuthClientTest {
     }
 
     @Test fun unknownKeyHoldsArrayTrueFalseAndNestedObject() {
-        val body = """{"token":"abc","role":"user","wrapped_dek":null,"wrapped_box_privkey":null,"box_pubkey":null,"key_version":1,"meta":[1,true,false,{"a":1}]}"""
+        val body = """{"token":"abc","role":"user","wrapped_dek":null,"wrapped_box_privkey":null,"box_pubkey":null,"key_version":1,"meta":[1,true,false,{"a":1}],"account_id":1}"""
         val r = AuthDecoder.parseLogin(body)
         assertEquals("abc", r.token)
         assertEquals("user", r.role)
@@ -228,7 +228,7 @@ class AuthClientTest {
     // ---- key version range ----
 
     @Test fun keyVersionOutsideIntRangeRefused() {
-        val body = """{"token":"abc","role":"user","wrapped_dek":null,"wrapped_box_privkey":null,"box_pubkey":null,"key_version":4294967297}"""
+        val body = """{"token":"abc","role":"user","wrapped_dek":null,"wrapped_box_privkey":null,"box_pubkey":null,"key_version":4294967297,"account_id":1}"""
         val ex = assertThrows(AuthDecodeException::class.java) { AuthDecoder.parseLogin(body) }
         assertEquals("TYPE", ex.family)
     }
@@ -240,7 +240,7 @@ class AuthClientTest {
     }
 
     @Test fun keyVersionNegFiveRefusedAsConstruct() {
-        val body = """{"token":"abc","role":"user","wrapped_dek":null,"wrapped_box_privkey":null,"box_pubkey":null,"key_version":-5}"""
+        val body = """{"token":"abc","role":"user","wrapped_dek":null,"wrapped_box_privkey":null,"box_pubkey":null,"key_version":-5,"account_id":1}"""
         val ex = assertThrows(AuthDecodeException::class.java) { AuthDecoder.parseLogin(body) }
         assertEquals("CONSTRUCT", ex.family)
     }

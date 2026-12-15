@@ -5,44 +5,48 @@ import dev.breaker.dictation.core.port.PullSink
 import kotlin.collections.ArrayList
 import kotlin.collections.HashSet
 
-/** A recording PullSink: every call remembered in order, answers set by the test. */
+/**
+ * A recording PullSink: every call remembered in order, answers set by the test, and the rows it
+ * holds tracked so a test can assert a row is still on the "device" after a pull. One fake, stateful.
+ */
 internal class RecordingPullSink : PullSink {
 
     data class DeleteCall(val id: String, val deletedAt: Long)
     data class RowCall(val row: Transcription)
-    data class RetainCall(val keep: Set<String>)
 
     val deletes = ArrayList<DeleteCall>()
     val rows = ArrayList<RowCall>()
-    val retains = ArrayList<RetainCall>()
+
+    /** Rows the fake device currently holds, in insertion order. */
+    private val held = LinkedHashMap<String, Transcription>()
 
     var rowAnswer = true
     var deleteAnswer = true
-    var retainAnswer = 0
     var throwOn: Throwable? = null
 
     override fun applyRemoteDelete(id: String, deletedAt: Long): Boolean {
         throwOn?.let { throw it }
         deletes.add(DeleteCall(id, deletedAt))
+        held.remove(id)
         return deleteAnswer
     }
 
     override fun applyRemoteRow(row: Transcription): Boolean {
         throwOn?.let { throw it }
         rows.add(RowCall(row))
+        held[row.id] = row
         return rowAnswer
-    }
-
-    override fun retainOnly(keep: Set<String>): Int {
-        throwOn?.let { throw it }
-        retains.add(RetainCall(keep.toSet()))
-        return retainAnswer
     }
 
     fun rowIds(): List<String> = rows.map { it.row.id }
     fun deleteIds(): List<String> = deletes.map { it.id }
     fun deleteCalls(): List<String> = deletes.map { "${it.id}@${it.deletedAt}" }
-    fun retainKeeps(): List<Set<String>> = retains.map { it.keep }
+
+    /** True when the fake device currently holds a row with this id. */
+    fun holds(id: String): Boolean = held.containsKey(id)
+
+    /** The ids the fake device currently holds. */
+    fun heldIds(): Set<String> = held.keys.toSet()
 }
 
 /** A recording QueueProbe: a set of queued ids, an ordered queuedIds list, a call counter. */

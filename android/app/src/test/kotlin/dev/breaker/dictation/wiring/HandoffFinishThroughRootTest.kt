@@ -58,6 +58,7 @@ class HandoffFinishThroughRootTest {
             logoutHttp = { _ -> logoutBuilt++; logoutHttp },
             cryptoService = { cryptoBuilt++; crypto },
         )
+        .also { it.accountChangeGuard = { NoOpAccountChangeGuard() } }
         built.settingsStore.save(AppSettings().copy(serverUrl = address))
         return built
     }

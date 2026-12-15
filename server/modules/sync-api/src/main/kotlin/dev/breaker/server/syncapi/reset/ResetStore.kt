@@ -102,7 +102,7 @@ internal class ResetStore(
         val keys = checkNotNull(accounts.keysOn(connection, match.accountId)) {
             "sync-api: the account of a reset code could not be read"
         }
-        return CompleteResetResult.Completed(match.role, issued.secret.reveal(), keys)
+        return CompleteResetResult.Completed(match.accountId, match.role, issued.secret.reveal(), keys)
     }
 
     // One lookup and one compare, for every caller. An unknown name, a malformed code and a missing

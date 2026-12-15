@@ -398,6 +398,24 @@ class KdfRulesTest(unittest.TestCase):
         props = self.schemas["LoginResponse"]["properties"]
         self.assertTrue(props["rekeyed_at"].get("nullable", False))
 
+    def test_login_response_account_id_property(self):
+        props = self.schemas["LoginResponse"]["properties"]
+        self.assertIn("account_id", props)
+        account_id = props["account_id"]
+        self.assertEqual(account_id.get("type"), "integer")
+        self.assertEqual(account_id.get("format"), "int64")
+        self.assertEqual(account_id.get("minimum"), "1")
+
+    def test_login_response_account_id_in_required(self):
+        required = self.schemas["LoginResponse"].get("required", [])
+        self.assertIn("account_id", required)
+
+    def test_login_example_carries_account_id(self):
+        example = self.spec["paths"]["/v1/auth/login"]["post"]["responses"]["200"][
+            "content"]["application/json"]["example"]
+        self.assertIn("account_id", example)
+        self.assertEqual(example.get("account_id"), "1")
+
 
 class PlantedDriftTest(unittest.TestCase):
     """Verify the tests can detect drift (planted mutations)."""

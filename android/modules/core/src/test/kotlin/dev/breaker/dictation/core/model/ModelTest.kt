@@ -174,6 +174,7 @@ class ModelTest {
             token = "secret-token-value",
             role = UserRole.ADMIN,
             scopes = setOf(TokenScope.TRANSCRIBE),
+            accountId = 1L,
         )
         assertFalse(session.toString().contains("secret-token-value"))
         assertTrue(session.toString().contains("driver"))

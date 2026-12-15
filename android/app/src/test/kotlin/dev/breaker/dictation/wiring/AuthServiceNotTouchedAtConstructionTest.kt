@@ -105,7 +105,7 @@ class AuthServiceNotTouchedAtConstructionTest {
     @Test
     fun `calling the accessor with a stored session asks the key supplier for the key`() {
         val record = "{\"user_id\":\"ada\",\"username\":\"ada\",\"token\":\"tok-out\",\"role\":\"user\"," +
-            "\"scopes\":[\"transcribe\"],\"server\":\"https://first.test\"}"
+            "\"scopes\":[\"transcribe\"],\"server\":\"https://first.test\",\"account_id\":1}"
         FileSessionVault(authSessionFile(tmp.root), AesSessionSeal { softwareKey }).save(record)
         val root = countingRoot()
         root.settingsStore.save(AppSettings().copy(serverUrl = "https://first.test"))

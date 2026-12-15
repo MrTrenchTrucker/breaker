@@ -33,7 +33,7 @@ class SyncHttpUploaderDeleteTest {
     private val limits = CallLimits(10_000, 30_000, 1_048_576L)
 
     private fun session(base: String = BASE, token: String? = TOKEN_A): AddressedSession =
-        AddressedSession(base, AuthSession("u1", "user", token ?: "", UserRole.USER, setOf(TokenScope.TRANSCRIBE)))
+        AddressedSession(base, AuthSession("u1", "user", token ?: "", UserRole.USER, setOf(TokenScope.TRANSCRIBE), 1L))
 
     /** A fake transport: records every request and answers with a canned reply. No network. */
     private class FakeTransport : HttpTransport {

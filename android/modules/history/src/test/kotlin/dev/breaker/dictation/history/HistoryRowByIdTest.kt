@@ -25,7 +25,6 @@ class HistoryRowByIdTest {
         override fun deleteById(id: String): Boolean = rows.remove(id) != null
         override fun idsCreatedBefore(cutoff: Long): List<String> = emptyList()
         override fun deleteCreatedBefore(cutoff: Long): Int = 0
-        override fun allIds(): List<String> = rows.keys.toList()
         override fun putTombstone(tombstone: Tombstone) {}
         override fun newestTombstones(limit: Int): List<Tombstone.StoredRow> = emptyList()
         override fun newestUserTombstones(limit: Int): List<Tombstone.StoredRow> = emptyList()

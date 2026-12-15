@@ -89,13 +89,12 @@ class PullCycleTest {
         val cursors2 = RecordingCursorPort(null)
         val report2 = runCycle(transport, cursors2, applier)
         assertTrue("accept control: no cursor lists from scratch", report2.cursorSaved)
-        assertTrue("accept control: full list prunes", report2.first!!.pruned)
     }
 
     // ---- test 2 ----
-    /** No stored cursor lists from scratch, prunes once, saves the list cursor and pulls again from it. */
+    /** No stored cursor lists from scratch, saves the list cursor and pulls again from it. */
     @Test
-    fun `no stored cursor lists from scratch, prunes once, saves the list cursor and pulls again from it`() {
+    fun `no stored cursor lists from scratch, saves the list cursor and pulls again from it`() {
         val transport = ScriptedPullTransport(listOf(
             PullTransportResult.Answered(200,
                 pageOf(listOf(aRecord(clientA, encrypted = encryptedOf(aBody()))), "n1", false)),
@@ -108,7 +107,6 @@ class PullCycleTest {
         val report = runCycle(transport, cursors, applier)
 
         assertEquals("pullCursor read once", 1, cursors.calls.count { it == "pullCursor" })
-        assertTrue("full list prunes", report.first!!.pruned)
         assertTrue("list cursor saved after first apply", report.cursorSaved)
         assertTrue("follow-up applied one record", report.second!!.stored == 1)
         assertEquals("two saves: list then follow-up",
@@ -138,7 +136,6 @@ class PullCycleTest {
 
         val report = runCycle(transport, cursors, applier)
 
-        assertTrue("first apply pruned (full list)", report.first!!.pruned)
         assertTrue("follow-up applied one record", report.second!!.stored == 1)
         assertTrue("cursor saved after first apply", report.cursorSaved)
         assertTrue("cursor saved after follow-up", report.cursorSaved)
@@ -190,7 +187,6 @@ class PullCycleTest {
 
         val report = runCycle(transport, cursors, applier)
 
-        assertFalse("incremental, no prune", report.first!!.pruned)
         assertTrue("next saved", report.cursorSaved)
         assertNull("no second apply after incremental", report.second)
         assertNull("no refused reason", report.refusedReason)
@@ -252,9 +248,9 @@ class PullCycleTest {
     }
 
     // ---- test 8 (C2: follow-up lists again successfully) ----
-    /** A follow-up that lists again is applied and pruned and the cycle stops. */
+    /** A follow-up that lists again is applied and the cycle stops. */
     @Test
-    fun `a follow-up that lists again is applied and pruned and the cycle stops`() {
+    fun `a follow-up that lists again is applied and the cycle stops`() {
         val transport = ScriptedPullTransport(listOf(
             PullTransportResult.Answered(200,
                 pageOf(listOf(aRecord(clientA, encrypted = encryptedOf(aBody()))), "n1", false)),
@@ -274,7 +270,6 @@ class PullCycleTest {
         // The follow-up listed again: run1 Ok fullList=true; run2 hit 410 on n1,
         // listed again once from scratch -> Ok([B], n2) fullList=true.
         assertTrue("second apply stored one (follow-up listed again)", report.second!!.stored == 1)
-        assertTrue("second apply pruned (full list)", report.second!!.pruned)
         assertEquals("saves: n1 then n2",
             listOf("savePullCursor(n1)", "savePullCursor(n2)"),
             cursors.calls.filter { it.startsWith("savePullCursor") })

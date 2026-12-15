@@ -9,9 +9,10 @@ import java.util.Base64
  * Builds the 200 login response JSON from the stored key columns. A byte member is null or a
  * JSON string of its standard padded base64 text; key_version is the stored integer; reset_at
  * and rekeyed_at are null or a JSON string of the UTC instant. A keyless account answers null
- * for every key member and 0 for key_version. Login and the reset completion answer with it.
+ * for every key member and 0 for key_version. The trailing account_id member is the account's
+ * numeric id. Login and the reset completion answer with it.
  */
-internal fun buildLoginResponse(role: String, sessionText: String, keys: StoredKeys): String {
+internal fun buildLoginResponse(accountId: Long, role: String, sessionText: String, keys: StoredKeys): String {
     val token = escapeJsonString(sessionText)
     val roleText = escapeJsonString(role)
     val wrappedDek = bytesMember(keys.wrappedDek)
@@ -24,7 +25,7 @@ internal fun buildLoginResponse(role: String, sessionText: String, keys: StoredK
         ",\"wrapped_dek\":" + wrappedDek + ",\"wrapped_box_privkey\":" + wrappedBoxPrivkey +
         ",\"box_pubkey\":" + boxPubkey + ",\"key_version\":" + keys.keyVersion +
         ",\"prev_wrapped_dek\":" + prevWrappedDek + ",\"reset_at\":" + resetAt +
-        ",\"rekeyed_at\":" + rekeyedAt + "}"
+        ",\"rekeyed_at\":" + rekeyedAt + ",\"account_id\":" + accountId + "}"
 }
 
 // The base64 alphabet needs no JSON escaping.
