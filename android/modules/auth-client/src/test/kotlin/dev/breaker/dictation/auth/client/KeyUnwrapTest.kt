@@ -1,11 +1,15 @@
 package dev.breaker.dictation.auth.client
 
+import dev.breaker.dictation.core.model.AccountKeys
+import dev.breaker.dictation.core.model.BoxPrivateKey
 import dev.breaker.dictation.core.model.DataEncryptionKey
 import dev.breaker.dictation.core.model.PreviousKeySlot
 import dev.breaker.dictation.core.model.PreviousKeyState
+import dev.breaker.dictation.core.model.StoredAccountKeys
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertArrayEquals
 import org.junit.Test
@@ -166,18 +170,18 @@ class KeyUnwrapTest {
     // The three named tests that replace the one this file carried. Each names what
     // the reply said about the previous data key, and each is red on the unfixed code first: with no
     // keyFakePreviousWrap helper, an unwrapPreviousDek that throws and no previous slot on the save,
-    // the first fails on the session's state, the second on the missing previous key and the third by
+    // the first on the kept slot, the second on the missing previous key and the third by
     // refusing a login that must complete.
 
     @Test
-    fun `a reply naming no previous wrap completes the re-key and drops the previous slot`() {
+    fun `a reply naming no previous wrap completes the re-key and keeps the previous slot`() {
         val kr = KeyRig()
         queueKeyed(kr, keyedLoginBody("tok-k", 3))
         val service = kr.service()
         val session = service.login("ada", testPassword())
         assertEquals("tok-k", session.token)
         assertEquals("no logout was sent", listOf(SALT_URL, LOGIN_URL), kr.urls())
-        assertEquals("the previous slot was dropped", listOf(PreviousKeySlot.Drop), kr.credentials.previousSlots)
+        assertEquals("the previous slot was kept", listOf(PreviousKeySlot.Keep), kr.credentials.previousSlots)
         assertEquals("the reported state", PreviousKeyState.COMPLETE, service.lastPreviousKey)
         assertKeysStored(kr, 3)
     }
@@ -262,5 +266,91 @@ class KeyUnwrapTest {
         kr.credentials.previousDekCopy()?.let { assertArrayEquals(keyPattern(32, 0x44), it) }
         assertKeysStored(kr, 3)
         assertEquals("the reported state", PreviousKeyState.UNREADABLE, service.lastPreviousKey)
+    }
+
+    // Two tests for the drop rule: the held slot is dropped only after the converter reports
+    // done, and kept when it reports false. The login half of the rule - an absent wrap keeps
+    // the held slot - is the re-pointed test above. The fake credential vault hands
+    // a holder out without the held previous key (its readKeys builds the holder from the current
+    // keys only), so these tests drive the flow's finish directly with a held holder, the way
+    // KeyWipeTest drives AccountKeyFlow; the service-level finish, with a vault that hands the
+    // holder out, is covered by RekeyFinishTest.
+
+    /** The keys and the held previous key the finish tests use: the fakes' own fake material. */
+    private fun heldKeys(): StoredAccountKeys =
+        StoredAccountKeys(
+            AccountKeys(DataEncryptionKey(keyPattern(32, 0xA0)), BoxPrivateKey(keyPattern(32, 0x30))),
+            3,
+            DataEncryptionKey(keyPattern(32, 0x44)),
+            2,
+        )
+
+    /** Seeds the vault with version-3 keys and a held previous key at version 2; returns the slot. */
+    private fun seedHeldSlot(kr: KeyRig): PreviousKeySlot.Set {
+        val slot = PreviousKeySlot.Set(2, keyPattern(32, 0x44))
+        kr.credentials.saveKeys(
+            AccountKeys(DataEncryptionKey(keyPattern(32, 0xA0)), BoxPrivateKey(keyPattern(32, 0x30))),
+            3,
+            slot,
+        )
+        return slot
+    }
+
+    /** A record converter that reports [done] and counts its calls. */
+    private class StubConverter(private val done: Boolean) : PendingRecordConverter {
+        var calls = 0
+
+        override fun convertPending(previousKey: DataEncryptionKey, currentKeys: AccountKeys): Boolean {
+            calls += 1
+            return done
+        }
+    }
+
+    @Test
+    fun `the held slot is dropped after the converter reports done`() {
+        val kr = KeyRig()
+        seedHeldSlot(kr)
+        val converter = StubConverter(true)
+        val flow = AccountKeyFlow(kr.ports)
+        val held = heldKeys()
+        val result = try {
+            flow.finishHeld(held, converter)
+        } finally {
+            held.wipe()
+        }
+        assertEquals(RekeyFinish.DROPPED, result)
+        assertEquals("the converter ran once", 1, converter.calls)
+        assertEquals("one slot per write: the seed and the drop", 2, kr.credentials.previousSlots.size)
+        assertSame(
+            "the second write is the Drop object",
+            PreviousKeySlot.Drop,
+            kr.credentials.previousSlots.last(),
+        )
+        assertEquals("no previous version is held", -1, kr.credentials.previousVersionHeld)
+        assertNull("the held key bytes are gone", kr.credentials.previousDekCopy())
+    }
+
+    @Test
+    fun `the held slot is kept when the converter reports false`() {
+        val kr = KeyRig()
+        val seeded = seedHeldSlot(kr)
+        val converter = StubConverter(false)
+        val flow = AccountKeyFlow(kr.ports)
+        val held = heldKeys()
+        val result = try {
+            flow.finishHeld(held, converter)
+        } finally {
+            held.wipe()
+        }
+        assertEquals(RekeyFinish.WAITING, result)
+        assertEquals("the converter ran once", 1, converter.calls)
+        assertEquals("nothing else was written", 1, kr.credentials.previousSlots.size)
+        assertSame(
+            "the seeded slot is still what was written",
+            seeded,
+            kr.credentials.previousSlots.single(),
+        )
+        assertEquals("the held version is untouched", 2, kr.credentials.previousVersionHeld)
+        kr.credentials.previousDekCopy()?.let { assertArrayEquals(keyPattern(32, 0x44), it) }
     }
 }

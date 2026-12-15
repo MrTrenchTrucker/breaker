@@ -45,6 +45,13 @@ internal class ServerAuthServiceOps(
         private set
 
     /**
+     * What the last login's reply named about the account notices: the reset and key-change
+     * dates as epoch milliseconds, or null for a date the device cannot read. Reported, never raised.
+     */
+    var lastAccountNotices: AccountNotices = AccountNotices.NONE
+        private set
+
+    /**
      * Records what the reply named about the previous data key. UNREADABLE is set for exactly that
      * login: nothing is stored from the broken wrap, nothing already stored is destroyed and the
      * login completes, so there is a state to report and no failure to raise. COMPLETE and STORED
@@ -182,6 +189,26 @@ internal class ServerAuthServiceOps(
             null
         }
 
+    internal fun doHasUnfinishedRekey(): Boolean {
+        val ports = keyPorts ?: return false
+        val held = ports.credentials.readKeys() ?: return false
+        return try {
+            held.hasPreviousDek
+        } finally {
+            held.wipe()
+        }
+    }
+
+    internal fun doFinishUnfinishedRekey(): RekeyFinish {
+        val ports = keyPorts ?: return RekeyFinish.NOT_HELD
+        val held = ports.credentials.readKeys() ?: return RekeyFinish.NOT_HELD
+        return try {
+            AccountKeyFlow(ports, guard).finishHeld(held, ports.pendingRecords)
+        } finally {
+            held.wipe()
+        }
+    }
+
     /**
      * Revokes, best effort, the session the vault already holds. The request goes to that record's
      * own server with that record's own bearer, never to the address read now. A missing, unreadable
@@ -252,6 +279,9 @@ internal class ServerAuthServiceOps(
         salt: ByteArray,
         first: LoginResponse,
     ): AuthSession {
+        // The notices are reported from the login reply on every path, including the no-ports
+        // early return, so the app always sees the dates the server named for this login.
+        lastAccountNotices = AccountNotices.of(first)
         val ports = keyPorts ?: return ServerAuthReplies.session(username, first)
         val session = ServerAuthReplies.session(username, first)
         var current = first.token
@@ -422,6 +452,9 @@ internal class ServerAuthServiceOps(
         val stored = ports.credentials.readKeys()
             ?: throw AuthFailure(AuthFailureReason.KEYS_UNREADABLE)
         try {
+            // While a previous key is held the change is refused before any request is sent;
+            // finishing the re-key belongs to the finish flow, not to this call.
+            if (stored.hasPreviousDek) throw AuthFailure(AuthFailureReason.PASSWORD_CHANGE_REFUSED)
             val saltReply = postSalt(resolve(base, AccountRules.SALT_PATH), record.session.username)
             val oldSalt = Base64.getDecoder().decode(saltReply.salt)
             val oldParams = KdfParams(
@@ -439,7 +472,7 @@ internal class ServerAuthServiceOps(
                 }
             }
         } finally {
-            stored.keys.wipe()
+            stored.wipe()
         }
     }
 

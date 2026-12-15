@@ -67,11 +67,13 @@ dev.breaker.dictation.audio.RoutedMicSourceSwitchLimitTest
 dev.breaker.dictation.audio.RoutedMicSourceTakenTest
 dev.breaker.dictation.audio.RoutedMicSourceVanishTest
 dev.breaker.dictation.auth.client.AccountKeyFlowStaleBlobTest
+dev.breaker.dictation.auth.client.AccountNoticesTest
 dev.breaker.dictation.auth.client.AccountRulesConstantsTest
 dev.breaker.dictation.auth.client.AuthClientTest
 dev.breaker.dictation.auth.client.AuthFailureTest
 dev.breaker.dictation.auth.client.AuthHttpTypesTest
 dev.breaker.dictation.auth.client.ChangePasswordFlowTest
+dev.breaker.dictation.auth.client.ChangePasswordHeldRefusalTest
 dev.breaker.dictation.auth.client.ChangePasswordReplyMapTest
 dev.breaker.dictation.auth.client.ChangePasswordSentenceTest
 dev.breaker.dictation.auth.client.ChangePasswordWireTest
@@ -120,6 +122,7 @@ dev.breaker.dictation.auth.client.ReaderHandoffFinishFailurePathTest
 dev.breaker.dictation.auth.client.ReaderHandoffFinishHappyPathTest
 dev.breaker.dictation.auth.client.RegisterInstallCodeWireTest
 dev.breaker.dictation.auth.client.RegistrationClosedTest
+dev.breaker.dictation.auth.client.RekeyFinishTest
 dev.breaker.dictation.auth.client.ResponseDecoderAccountIdTest
 dev.breaker.dictation.auth.client.SaltAndScopeRulesTest
 dev.breaker.dictation.auth.client.ServerAddressMatchTest
@@ -151,7 +154,9 @@ dev.breaker.dictation.auth.client.SessionRecordLegacyOutcomeTest
 dev.breaker.dictation.auth.client.SessionRecordRefusalTest
 dev.breaker.dictation.auth.client.SessionRecordRoundTripTest
 dev.breaker.dictation.auth.client.SessionVaultSourceScanTest
+dev.breaker.dictation.auth.client.UnfinishedRekeyFlagTest
 dev.breaker.dictation.auth.client.UsernameVectorsTest
+dev.breaker.dictation.auth.client.VersionJumpHeldSlotTest
 dev.breaker.dictation.commit.AndroidClipboardWriterSensitiveGateTest
 dev.breaker.dictation.commit.AndroidConfinementTest
 dev.breaker.dictation.commit.CommitServiceClipboardTest
