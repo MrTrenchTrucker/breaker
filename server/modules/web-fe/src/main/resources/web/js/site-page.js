@@ -17,8 +17,11 @@ import { createWebSession } from './web-session.js';
 import { HOME, ROUTES, hashFor, resolve } from './web-router.js';
 import { createRegister } from './register.js';
 import { createRegisterNet } from './register-net.js';
+import { createReset } from './reset.js';
+import { createResetNet } from './reset-net.js';
 import { randomBytes } from './vendor/noble-ciphers/utils.js';
 import { mountRegister } from './register-view.js';
+import { mountReset } from './reset-view.js';
 import { mountTranscriptions } from './transcriptions-view.js';
 import { createTranscriptionsNet } from './transcriptions-net.js';
 import { mountDevices } from './devices-view.js';
@@ -33,12 +36,13 @@ export const PAGE_MESSAGES = Object.freeze({
   signed_out: 'You are signed out.',
   session_ended: 'Your session ended, so sign in again.',
   registered: 'Your account is ready. Sign in with it below.',
+  reset_done: 'Your password is reset. Sign in with your new password.',
   reset: 'This account was reset on ',
   rekeyed: 'The keys of this account last changed on ',
 });
 
 const TITLES = Object.freeze({
-  home: 'Breaker', history: 'History', devices: 'Devices', download: 'Get the App', admin: 'Admin',
+  home: 'Breaker', reset: 'Complete your reset', history: 'History', devices: 'Devices', download: 'Get the App', admin: 'Admin',
 });
 
 // A stored_at or last_seen stamp as local text; a stamp that does not parse is shown as it came.
@@ -61,7 +65,7 @@ export function bannerText(info, format = formatStamp) {
 
 function defaultMounts() {
   return {
-    register: mountRegister, transcriptions: mountTranscriptions, devices: mountDevices, download: mountDownload,
+    register: mountRegister, reset: mountReset, transcriptions: mountTranscriptions, devices: mountDevices, download: mountDownload,
     admin: mountAdminPanel,
   };
 }
@@ -112,7 +116,7 @@ export function initSitePage({
   const status = $('login-status');
   const signedOutCards = [$('login-card'), $('register-card')];
   const roots = {
-    history: $('history-root'), devices: $('devices-root'), download: $('download-root'), register: $('register-root'),
+    history: $('history-root'), devices: $('devices-root'), download: $('download-root'), register: $('register-root'), reset: $('reset-root'),
   };
   const adminRoots = {
     status: $('admin-status'), users: $('admin-users-root'), tokens: $('admin-tokens-root'),
@@ -129,7 +133,6 @@ export function initSitePage({
   // the session that mounted the view, so one landing after that session is gone is dropped.
   let sessionMark = 0;
   let running = false;
-
   function say(text) { status.textContent = text; }
   function showBanner(text) { banner.textContent = text; banner.hidden = text === ''; }
   function empty(root) { while (root.firstChild !== null) root.removeChild(root.firstChild); }
@@ -166,6 +169,7 @@ export function initSitePage({
       getToken, onSignedOut, net: createDevicesNet({ baseUrl: '', fetchFn }), format: formatStamp,
     }),
     download: (root) => mounts.download(root, { net: createDownloadNet({ baseUrl: '', fetchFn }), origin: location.origin }).load(),
+    reset: (root) => mounts.reset(root, { reset: createReset({ random: randomBytes, derive: crypto.derive, completeReset: createResetNet({ baseUrl: '', fetchFn }).completeReset, bootstrap: createBootstrapCrypto().bootstrap, postKeys: createBootstrapNet({ baseUrl: '', fetchFn }).postKeys }).run, onReset: () => { go(HOME); say(PAGE_MESSAGES.reset_done); username.focus(); } }),
     admin: () => {
       const mark = sessionMark;
       mounts.admin(adminRoots, {
