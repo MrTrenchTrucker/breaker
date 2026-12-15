@@ -1,6 +1,6 @@
 # ADR-018: Owner sealed box for agent-token job results; account reset
 
-**Status:** accepted, amended 2026-10-20 (the hand-off from whisper-server to sync-api has no transport yet), built-status update 2026-11-11
+**Status:** accepted, amended 2026-10-20 (the hand-off from whisper-server to sync-api has no transport yet), built-status update 2026-11-11, amended 2026-12-15 (the sealing library is the shared Bouncy Castle seal module; the hand-off transport is decided in ADR-060)
 **Date:** 2026-09-30
 
 ## Context
@@ -356,3 +356,7 @@ not wired into the app. What exists on main, each line re-read:
 - NOT built: the app's pending transport and the wiring flip (the sync card, Not Built Yet, says
   so), and the hand-off from `whisper-server` to this store, which this ADR still leaves to a
   new ADR when Phase 19/20 is ordered.
+
+## Update 2026-12-15 (the sealing library)
+
+The owner seal in whisper-server is `SealedBox.seal` from the shared module `shared/modules/seal` (Bouncy Castle underneath, the libsodium `crypto_box_seal` wire format), so the words "libsodium JVM binding" in Decision and Consequences mean that module and no libsodium binding is added to the server; the phone uses the same module to open. The interop proof is a fixed vector file opened by the module's opener and by the website's opener, with the module sealer reproducing its bytes (named tests in the cards). A copy is built only when it fits the intake's limits (the request body of at most 1,048,576 bytes, which allows a plaintext of at most 786,309 bytes), so no copy the intake would refuse is ever queued. A copy is sealed to the key captured when the job was enqueued; a copy sealed to a key the owner has since replaced is dead but harmless and holds one of the account's 100 intake slots until converted. The two earlier notes that say the registry lists only server and shared_api_contracts for whisper-server are stale: it lists shared_seal too. Lines 63 to 69 and 251 are annotated by this block, not rewritten.

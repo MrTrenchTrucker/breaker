@@ -3,6 +3,7 @@ package dev.breaker.server.whisper.worker
 import dev.breaker.server.whisper.jobs.ClaimedJob
 import dev.breaker.server.whisper.jobs.JobPolicy
 import dev.breaker.server.whisper.jobs.JobStoreOps
+import dev.breaker.server.whisper.jobs.SealedCopy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -28,6 +29,7 @@ class QueueWorker internal constructor(
     private val forwarder: TranscriptionForwarder,
     private val pause: Pause = Pause.REAL,
     private val workers: Int = 1,
+    private val sealer: ResultSealer = BoxResultSealer(),
 ) {
     init {
         require(workers in 1..MAX_WORKERS) { "whisper-server: the worker count must be 1..$MAX_WORKERS, was $workers" }
@@ -61,6 +63,9 @@ class QueueWorker internal constructor(
     private suspend fun carryJob(claimed: ClaimedJob, jobId: Long): Boolean {
         var attempt = claimed.job.attempts
         var isFirst = true
+        // The seal target is read once per job, before the first forward, so a store outage fails the
+        // job before any transcription runs. Null means the job has no copy to make.
+        val sealKey: String? = retryingStoreCall("sealTarget", jobId) { store.sealTarget(jobId) }
         while (true) {
             // The claim already counted the first attempt.
             if (!isFirst) {
@@ -71,8 +76,14 @@ class QueueWorker internal constructor(
             val failureText: String = when (outcome) {
                 is ForwardOutcome.Success -> {
                     // Hold the result and retry only the write: a re-forward would run the service
-                    // again, so the outcome is captured and complete() alone is retried until it lands.
-                    retryingStoreCall("complete", jobId) { store.complete(jobId, outcome.result) }
+                    // again, so the outcome is captured and the write alone is retried until it lands.
+                    val copy: SealedCopy? = sealedCopyFor(claimed, sealKey, outcome.result)
+                    if (copy == null) {
+                        retryingStoreCall("complete", jobId) { store.complete(jobId, outcome.result) }
+                    } else {
+                        val sealed: SealedCopy = copy
+                        retryingStoreCall("complete", jobId) { store.completeWithSealed(jobId, outcome.result, sealed) }
+                    }
                     return true
                 }
                 is ForwardOutcome.Failure -> failureTextOf(outcome)
@@ -204,6 +215,23 @@ class QueueWorker internal constructor(
             // Only the class name is kept: the message of a client exception can hold a URL or a key.
             val name: String = failure::class.simpleName ?: "Exception"
             return ForwardOutcome.Failure("the transcription service call failed ($name)")
+        }
+    }
+
+    /**
+     * The sealed copy of a finished result, or null when the job has no seal target or the sealer
+     * makes none. A cancel is rethrown first. Any other exception from the sealer is one log line
+     * with its class name, and the job then completes without a copy.
+     */
+    private fun sealedCopyFor(claimed: ClaimedJob, keyText: String?, result: String): SealedCopy? {
+        if (keyText == null) return null
+        return try {
+            sealer.sealFor(claimed.job.ownerAccountId, keyText, result)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            logWorkerLine("sealed copy failed (" + (failure::class.simpleName ?: "Exception") + ")")
+            null
         }
     }
 

@@ -5,7 +5,7 @@
 The sealed box (libsodium `crypto_box_seal`) opener and sealer shared by the phone and the
 server: HSalsa20, `SealedBox.open` and `SealedBox.seal`, moved out of `android/modules/crypto`
 so a server module can depend on a `shared/` module rather than an `android/*` one (ADR-018).
-Pure Kotlin/JVM, no Android imports.
+Pure Kotlin/JVM, no Android imports. The whisper-server is a consumer: it seals the owner copy of an agent-token result with `SealedBox.seal`, stating its own plaintext cap (786,309 bytes), and its main code never opens a box; its interop test is `ResultSealerInteropTest` in whisper-server, and the module's side of the same vector is `SealedCopyVectorTest` here.
 
 ## Owns
 HSalsa20 (the Salsa20 core without the final addition), the sealed-box opener `SealedBox.open`,

@@ -137,14 +137,14 @@ nothing is sent to sync-api (Phase 19/20, not built); the agent's own
 `GET /v1/jobs/{job_id}` read is unaffected either way, so nothing about F27
 breaks for that job. If the account does have a box public key, this module
 seals a copy of the plaintext result to it with **libsodium
-`crypto_box_seal`** (a libsodium JVM binding — no Tink; ADR-018), then
+`crypto_box_seal`** (the shared SealedBox.seal module; ADR-018), then
 forwards the sealed copy to sync-api (Phase 19/20, not built). Before Phase
 19/20 ship, no account has a box public key yet, so agent-token results are
 simply not sealed — that lands with the rest of ADR-018, not before, and the
 same no-key rule above is what covers it, not a separate phase check.
 
 ## Owns
-/v1/audio/transcriptions + FIFO queue worker + job API, forwarding to the admin-configured service, and (for agent-token jobs whose owner has a box public key) sealing a copy of the completed result to that key for the sync-api pending-sealed store (Phase 19/20, not built) (ADR-018).
+/v1/audio/transcriptions + FIFO queue worker + job API, forwarding to the admin-configured service, and (for agent-token jobs whose owner has a box public key) sealing a copy of the completed result to that key for the sync-api pending-sealed store (ADR-018). The seal step is built: the worker seals the copy with `SealedBox.seal` from the shared seal module (`worker/ResultSealer.kt`), and the forward loop (ADR-060) hands the copy to sync-api.
 
 ## Public Interface
 TranscriptionApi, QueueWorker
@@ -160,7 +160,7 @@ TranscriptionApi, QueueWorker
 - TLS and certificates: Breaker serves plain HTTP; an admin who wants https puts a reverse proxy in front (ADR-034)
 
 ## Test Locations
-- Unit (Kotlin/Ktor, ADR-017): `server/modules/whisper-server/src/test/kotlin/`, created with the module's first code. Run: `./gradlew :server:modules:whisper-server:test`.
+- Unit (Kotlin/Ktor, ADR-017): `server/modules/whisper-server/src/test/kotlin/`, created with the module's first code. Run: `./gradlew :server:modules:whisper-server:test`. Seal-step tests: `ResultSealerTest`, `QueueWorkerSealTest` and `ResultSealerSourceScanTest` under `src/test/kotlin/dev/breaker/server/whisper/worker/`, `SealTargetKeyTest` under `src/test/kotlin/dev/breaker/server/whisper/jobs/`, and `ResultSealerInteropTest` under `src/test/kotlin/dev/breaker/server/whisper/` (the interop test reads its vector file by path and fails with a message naming that path while the file is absent).
 - Token check client: `server/modules/whisper-server/src/test/kotlin/dev/breaker/server/whisper/http/HttpTokenCheckTest.kt` runs `HttpTokenCheck` against a local fake server on 127.0.0.1: live, not live, unavailable (403, 500, no account number, refused connection, timeout), both paths and both headers, an empty or non-ASCII token never sent, a blank address or key refused, and nothing printed.
 - Token check client, bounded answer: `server/modules/whisper-server/src/test/kotlin/dev/breaker/server/whisper/http/HttpTokenCheckBoundTest.kt` runs `HttpTokenCheck` against fake servers that send too many bytes, exactly 4096 bytes, headers and then a body held back past the total timeout, a partial answer then a held body, a normal answer and a 401, and a closed port. `server/modules/whisper-server/src/test/kotlin/dev/breaker/server/whisper/http/HttpTokenCheckSocketCloseTest.kt` runs `HttpTokenCheck` against a dribbling fake server and asserts that when the total deadline fires the body subscriber cancels itself and closes the socket so the exchange is not left open (BUILT). `server/modules/whisper-server/src/test/kotlin/dev/breaker/server/whisper/http/HttpTokenCheckEarlyStopTest.kt` runs `HttpTokenCheck` against a fake server that answers 200 with Content-Length 100 MB then writes 1024-byte chunks with a 1 ms pause, and asserts that when the client cancels at the 4096-byte cap the server's write fails with IOException, the answer is Unavailable, and the chunk count at the failed write is below 1500 (a cap raised a thousand times would need about 4000).
 - Sealed-box fence: `server/modules/whisper-server/src/test/kotlin/dev/breaker/server/whisper/SealedBoxOpenFenceTest.kt` scans `src/main` and fails if any main file calls `SealedBox.open` (the server seals a copy for the owner, it never opens one), with a control that shows the scan reports the token and stays quiet on `SealedBox.seal`.
@@ -226,9 +226,11 @@ agents, not required: an outside contributor may write the code themselves
   one) with the plain reason `store call failed after 10 attempts` - the store exception message
   is never copied in, it can carry a path or a key - and frees the single slot instead of
   looping. A `CancellationException` is always rethrown first (it is a shutdown, not a store
-  The one place this module logs is `worker/QueueWorker.kt`: the store-failure line and,
-  through its function `logWorkerLine`, the purge-failure line and the sealed-forward count lines;
-  each failure line carries only the exception class name - never the exception message, the audio or the result.
+  The places this module logs are `worker/QueueWorker.kt`: the store-failure line, the sealed-copy failure line and,
+  through its function `logWorkerLine`, the purge-failure line and the sealed-forward count lines; and
+  `worker/ResultSealer.kt`: the sealed-copy refusal line, also through `logWorkerLine`.
+  Each failure line carries the exception class name (only the refusal line also carries the plaintext byte count) -
+  never the exception message, the audio or the result.
   `SourceScanTest` allows `Logger` in that one file only (it is still reported
   in every other main file) and `QueueWorkerLoggingTest` pins what the line may contain.
   `QueueWorkerStoreExhaustionTest` pins the bound: a claim that never recovers is attempted
@@ -236,6 +238,7 @@ agents, not required: an outside contributor may write the code themselves
   plain reason. Reason: a store failure that stalls the queue without a trace is worse than one
   minimal line, and one that holds the slot forever is worse than a failed job.
 - A 403 from sync-api keeps the sealed copies and alarms at most once an hour (the first alarm at once). A copy older than the retention is dropped and counted. The sealed forward logs counts only.
+- A seal failure never ends a job: a result over 786,309 bytes, an invalid owner key or any seal failure gets no copy and the job still completes; the sealer writes one log line with the exception class name and the plaintext byte count, the worker writes one with the exception class name only, and neither writes the key, the sealed text or the result; the seal target is read once, at the start of the job. Enqueue refuses a seal target that is not canonical base64 of exactly 32 bytes (the same rule the sealer applies, defined once in `jobs/SealTargetKey.kt`) with an `IllegalArgumentException` whose message never echoes the key text; a null seal target means no copy.
 
 ## Forwarder contract
 - A forwarder must bound its own call: it must not make an unbounded HTTP request.
