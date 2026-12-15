@@ -6,10 +6,10 @@ import { BOX_PUB, DEK, KEK, VERIFIER, isZero, loginAnswer, poisoned, saltAnswer,
 import { fakeDocument } from './site-dom-fixtures.mjs';
 
 const IDS = [
-  'view-home', 'view-history', 'view-devices', 'view-download', 'view-admin',
+  'view-home', 'view-reset', 'view-history', 'view-devices', 'view-download', 'view-admin',
   'nav-history', 'nav-devices', 'nav-admin', 'nav-login', 'nav-logout', 'site-banner', 'site-who',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'register-card',
-  'history-root', 'devices-root', 'download-root', 'register-root',
+  'history-root', 'devices-root', 'download-root', 'register-root', 'reset-root',
   'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root',
 ];
 const ORIGIN = 'http://breaker.lan:8080';
@@ -52,7 +52,7 @@ function mountPage({ loginBody = {}, loginStatus = 200, available = true, hash =
     return { load: async () => {} };
   };
   const mounts = {
-    register: record('register'), transcriptions: record('history'), devices: record('devices'), download: record('download'),
+    register: record('register'), reset: record('reset'), transcriptions: record('history'), devices: record('devices'), download: record('download'),
     admin: (roots, deps) => {
       rec.mounted.push({ name: 'admin', root: roots, deps, token: deps.getToken() });
       for (const root of Object.values(roots)) root.appendChild(globalThis.document.createElement('div'));
@@ -220,6 +220,17 @@ test('without the crypto facade the form is disabled with one sentence and no si
   assert.equal(page.el['login-status'].text, PAGE_MESSAGES.not_available);
   await page.signIn();
   assert.equal(page.rec.calls.length, 0);
+});
+
+test('a finished reset returns to home and asks to sign in with the new password', () => {
+  const { el, rec, location } = mountPage({ hash: '#reset' });
+  const mount = rec.mounted.find((m) => m.name === 'reset');
+  assert.equal(mount.root, el['reset-root']);
+  assert.equal(typeof mount.deps.reset, 'function');
+  mount.deps.onReset({ ok: true });
+  assert.equal(location.hash, '#home');
+  assert.equal(el['login-status'].text, PAGE_MESSAGES.reset_done);
+  assert.equal(el['login-username'].focused, true);
 });
 
 test('the register card is mounted into its root and a finished registration asks to sign in', () => {

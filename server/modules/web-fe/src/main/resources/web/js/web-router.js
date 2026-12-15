@@ -5,6 +5,7 @@
 // needs a session whose login said the role is admin.
 export const ROUTES = Object.freeze({
   home: 'any',
+  reset: 'any',
   download: 'any',
   history: 'signed_in',
   devices: 'signed_in',
