@@ -24,8 +24,8 @@ import java.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.io.readByteArray
 
-// POST /internal/v1/pending-sealed: whisper-server hands a sealed copy of a job result over (it does not call
-// this yet). The body is exactly {"account_id": <positive whole number>, "job_id": "<lowercase canonical UUID>",
+// POST /internal/v1/pending-sealed: whisper-server hands a sealed copy of a job result over (its forward loop
+// calls it with the sealed copies in its outbox). The body is exactly {"account_id": <positive whole number>, "job_id": "<lowercase canonical UUID>",
 // "sealed_b64": "<standard padded base64>"}; the job id becomes the row id and later the owner's client_id.
 // Answers, in this order:
 //   wrong or missing X-Service-Key            403 bad_service_key, nothing read, nothing stored
