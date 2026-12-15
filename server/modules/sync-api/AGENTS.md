@@ -325,8 +325,8 @@ A route or job marked Planned, not built below is not installed on main yet.
   100-row cap cannot strand a user whose rows get converted; a row the owner never converts stays until a reset,
   a password change or the first key store clears it, and the cap then makes the intake answer 409 for that account.
 - `POST /internal/v1/pending-sealed` (service-key route, internal listener only; BUILT, `servicecheck/PendingSealedIntakeRoute.kt`
-  and `PendingSealedStore.insert`): the write path of the table. whisper-server does NOT call it yet (that
-  caller is slice 3 and waits for the libsodium decision). The body is exactly `{"account_id", "job_id",
+  and `PendingSealedStore.insert`): the write path of the table. whisper-server's forward loop calls it with the
+  sealed copies in its outbox. The body is exactly `{"account_id", "job_id",
   "sealed_b64"}`: `account_id` a positive whole number, `job_id` a lowercase canonical UUID (it becomes the row
   id and later the owner's `client_id`), `sealed_b64` the canonical padded base64 of at least 49 bytes. The text
   is decoded and encoded again and must come back the same, because the owner's client refuses any other form and
@@ -848,11 +848,10 @@ agents, not required: an outside contributor may write the code themselves
   as the wrapped-key columns even though it is stored plain. The same is true
   of the pending-sealed store: a write path into it is a forged-transcription
   path, not only a redirect path (T26).
-- How `whisper-server` hands a sealed copy to the pending-sealed store is not built on its side: the
-  receiving route `POST /internal/v1/pending-sealed` is built here, and whisper-server does not call it yet.
-  ADR-018's amendment of 2026-10-20 drops the planned whisper-server -> sync-api code edge and chooses no
-  transport; this route is the server end of whatever it chooses, and the caller needs the libsodium decision
-  (slice 3).
+- How `whisper-server` hands a sealed copy to the pending-sealed store: the receiving route
+  `POST /internal/v1/pending-sealed` is built here, and whisper-server's forward loop calls it with the sealed
+  copies in its outbox (ADR-060). ADR-018's amendment of 2026-10-20 drops the planned whisper-server ->
+  sync-api code edge; the transport is the HTTP call of that forward loop.
 - `change-password`'s `old_auth_verifier` field is the only thing standing
   between "holds a live session token" and "can replace this account's
   keys" — do not let the Bearer token alone satisfy this endpoint.
