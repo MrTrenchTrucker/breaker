@@ -168,7 +168,7 @@ path = "android/modules/training-client"
 owns = "Record phrase samples, upload, download trained model + checksum verify."
 does_not_own = "Training itself (server/training); phrase detection (phrases)."
 depends_on = ["android", "android_core"]
-public = "PhraseRecorder, RecorderStart, RecordResult, RejectReason, RecorderBounds, SampleCounts, SampleStore, StoreResult, TrainingServer, TrainingResult, JobId, JobStatus, JobFailure, ModelReply, TrainingLimits, TrainingClient, TrainingFailure, StartResult, PollResult, FetchResult, FetchRefusal, DeleteResult, PhraseTrainingAdapter"
+public = "PhraseRecorder, RecorderStart, RecordResult, RejectReason, RecorderBounds, GuidedRecording, KindProgress, BeginResult, FinishResult, SampleCounts, SampleStore, StoreResult, TrainingServer, TrainingResult, JobId, JobStatus, JobFailure, ModelReply, TrainingLimits, TrainingClient, TrainingFailure, StartResult, PollResult, FetchResult, FetchRefusal, DeleteResult, PhraseTrainingAdapter"
 card = "android/modules/training-client/AGENTS.md"
 
 [module.android_updater]
