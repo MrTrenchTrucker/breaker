@@ -3819,11 +3819,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/UpdateManifest"
               example:
-                version: "0.0.0.1"
+                version: "1.2.3.4"
                 version_code: 2
-                apk_url: "https://example.com/app.apk"
-                sha256: "the sha256 of the APK"
-                signature: "the signature of the APK"
+                apk_url: "https://example.com/releases/1.2.3.4-2/breaker.apk"
+                sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+                signature: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
                 notes: "Latest release"
         "404":
           description: No release yet
@@ -4732,21 +4732,21 @@ components:
       properties:
         version:
           type: string
-          description: The release version label
+          description: "The release version name: four numeric parts A.B.C.D, each 1 to 9 digits, written by the release tool."
         version_code:
           type: integer
           format: int64
           minimum: 1
-          description: The release version code
+          description: "The release version code: a whole number of 1 to 18 digits with no leading zero, at least 1, and strictly greater than the code it replaces."
         apk_url:
           type: string
-          description: The signed APK download URL
+          description: "The APK download URL: an absolute http or https URL ending in /releases/<version>-<version_code>/breaker.apk. The signature does not cover this URL."
         sha256:
           type: string
-          description: The SHA-256 of the APK
+          description: "The SHA-256 of the APK file bytes: 64 lowercase hex digits."
         signature:
           type: string
-          description: The signature of the APK
+          description: "Canonical base64 of the 64-byte Ed25519 signature, 88 characters, over the text breaker-update-v1, the version and the sha256. It does not cover the APK bytes or apk_url."
         notes:
           type: string
-          description: The release notes
+          description: "The release notes. The release tool never writes blank notes."
