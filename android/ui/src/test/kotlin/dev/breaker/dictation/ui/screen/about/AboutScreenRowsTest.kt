@@ -71,15 +71,29 @@ class AboutScreenRowsTest {
     }
 
     @Test
-    fun `a non-admin sees no row and no sentence, whatever the phase`() {
-        val rendered = screen.render(AboutState(admin = false, updateAvailable = true, installReady = true, checking = true, installing = true, failed = true, upToDate = true))
+    fun `a non-admin sees the install row and the offered sentence when an update is available`() {
+        val rendered = screen.render(AboutState(admin = false, updateAvailable = true, installReady = true))
+        val actions = rendered.nodes.filterIsInstance<Action>()
+        assertEquals("a non-admin must see the install row", listOf(AboutNodeIds.INSTALL), actions.map { it.id })
+        assertEquals("the sentence must say an update is available", AboutTexts.OFFERED, statusOf(AboutState(admin = false, updateAvailable = true, installReady = true)))
+    }
+
+    @Test
+    fun `a non-admin sees no row and no sentence when no update is available`() {
+        val rendered = screen.render(AboutState(admin = false, updateAvailable = false, installReady = false, checking = false, installing = false, failed = false, upToDate = false))
         assertEquals("a non-admin must see no row", 0, rendered.nodes.filterIsInstance<Action>().size)
         assertEquals("a non-admin must see no sentence", 0, statusLabels(rendered).size)
     }
 
     @Test
-    fun `a person who is not an admin gets no decision whatever the state`() {
-        val state = AboutState(admin = false, updateAvailable = true, installReady = true, checking = true)
+    fun `a person who is not an admin gets the install decision when update available`() {
+        val state = AboutState(admin = false, updateAvailable = true, installReady = true)
+        assertEquals("the decision for a non-admin must contain install", AboutDecision(setOf(AboutActions.INSTALL), AboutTexts.OFFERED), decideAbout(state))
+    }
+
+    @Test
+    fun `a person who is not an admin gets no decision when no update available`() {
+        val state = AboutState(admin = false, updateAvailable = false, installReady = false)
         assertEquals("the decision for a non-admin must be empty", AboutDecision(emptySet(), null), decideAbout(state))
     }
 
@@ -142,6 +156,28 @@ class AboutScreenRowsTest {
             statusOf(AboutState(admin = true, updateAvailable = true, installReady = true, upToDate = true)),
         )
         assertEquals(AboutTexts.UP_TO_DATE, statusOf(AboutState(admin = true, upToDate = true)))
+
+        // Non-admin priority: installing, refused, failed, offered (no checking, no upToDate)
+        assertEquals(
+            "installing beats everything for non-admin",
+            AboutTexts.INSTALLING,
+            statusOf(AboutState(admin = false, installing = true, failed = true, updateAvailable = true)),
+        )
+        assertEquals(
+            "refused beats failed and offered for non-admin",
+            AboutTexts.REFUSED,
+            statusOf(AboutState(admin = false, installRefused = true, failed = true, updateAvailable = true)),
+        )
+        assertEquals(
+            "failed beats offered for non-admin",
+            AboutTexts.FAILED,
+            statusOf(AboutState(admin = false, failed = true, updateAvailable = true)),
+        )
+        assertEquals(
+            "offered for non-admin",
+            AboutTexts.OFFERED,
+            statusOf(AboutState(admin = false, updateAvailable = true)),
+        )
     }
 
     @Test

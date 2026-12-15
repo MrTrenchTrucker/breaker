@@ -17,6 +17,9 @@ object NotificationRoute {
     /** The route that leads to the speech model download. */
     const val ROUTE_MODEL: String = "model"
 
+    /** The route that opens the About screen. */
+    const val ROUTE_ABOUT: String = "about"
+
     /** The full class name of the launcher activity the tap opens; it is the activity the manifest declares. */
     const val TARGET_ACTIVITY: String = "dev.breaker.dictation.SettingsLauncherActivity"
 

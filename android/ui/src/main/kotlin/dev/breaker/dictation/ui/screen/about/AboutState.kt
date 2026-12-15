@@ -14,7 +14,7 @@ package dev.breaker.dictation.ui.screen.about
  * owns the updater, and a string nothing renders is a leak path, so the screen never sees one.
  */
 internal data class AboutState(
-    /** Whether the person may see the rows at all. */
+    /** Whether the person may see the Check row. */
     val admin: Boolean = false,
 
     /** Whether an update is available, which drives the status sentence. */

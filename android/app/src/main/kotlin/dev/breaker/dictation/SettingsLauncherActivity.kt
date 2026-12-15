@@ -115,6 +115,9 @@ class SettingsLauncherActivity : android.app.Activity(), ModelDownloadNotice {
             openSettings()
             (settingsView as? dev.breaker.dictation.ui.DownloadControl)?.focusDownload()
         }
+        if (savedInstanceState == null && intent?.getStringExtra(NotificationRoute.EXTRA_ROUTE) == NotificationRoute.ROUTE_ABOUT) {
+            infoScreens.openAbout()
+        }
         if (savedInstanceState == null && NotificationRoute.opensHistory(intent?.getStringExtra(NotificationRoute.EXTRA_ROUTE))) {
             openHistory()
         }

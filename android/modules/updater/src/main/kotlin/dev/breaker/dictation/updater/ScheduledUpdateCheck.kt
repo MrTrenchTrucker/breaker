@@ -1,5 +1,6 @@
 package dev.breaker.dictation.updater
 
+import dev.breaker.dictation.core.model.ReleaseInfo
 import dev.breaker.dictation.core.model.UpdateCheckResult
 
 /**
@@ -19,6 +20,7 @@ internal class ScheduledUpdateCheck(
     private val lastCheckAtMs: () -> Long?,
     private val recordCheckAtMs: (Long) -> Unit,
     private val nowMs: () -> Long,
+    private val onUpdateAvailable: (ReleaseInfo) -> Unit,
 ) {
     /**
      * Runs [runCheck] once when it is due or when [force] asks for it, and records the time of the
@@ -52,6 +54,7 @@ internal class ScheduledUpdateCheck(
             } catch (_: Exception) {
                 // best effort: the answer does not depend on the record
             }
+            if (outcome is UpdateCheckResult.Available) onUpdateAvailable(outcome.release)
         }
         return outcome
     }

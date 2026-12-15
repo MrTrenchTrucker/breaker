@@ -38,6 +38,7 @@ class UpdaterBuildTest {
         installedCode: Long = 1L,
         installedName: String = "0.1.0-debug",
         admin: Boolean = false,
+        onUpdateAvailable: (ReleaseInfo) -> Unit = { },
     ): UpdaterConfig = UpdaterConfig(
         transport = transport,
         serverUrl = { "https://host.test" },
@@ -51,6 +52,7 @@ class UpdaterBuildTest {
         nowMs = { nowValue },
         scheduler = scheduler,
         onInstallResult = { },
+        onUpdateAvailable = onUpdateAvailable,
     )
 
     private fun manifestAnswer(version: String, versionCode: String): FakeTransport =
@@ -162,5 +164,17 @@ class UpdaterBuildTest {
         scheduler.fire(0)
         assertEquals("android_updater: no request after the late run", 1, transport.sent.size)
         assertEquals("android_updater: nothing scheduled after the late run", 1, scheduler.waits.size)
+    }
+
+    @Test
+    fun `callback wired through config to ScheduledUpdateCheck`() {
+        val callbackCalls = ArrayList<ReleaseInfo>()
+        val transport = FakeTransport { BytesReply(200, bytesOf(manifestText())) }
+        val times = BuildTimes()
+        val scheduler = FakeTimerScheduler()
+        val updater = buildUpdater(config(transport, times, scheduler, onUpdateAvailable = { release -> callbackCalls.add(release) }))
+        updater.start()
+        assertEquals("android_updater: callback called once on available", 1, callbackCalls.size)
+        assertEquals("android_updater: callback receives the release", "0.0.0.1", callbackCalls[0].version)
     }
 }

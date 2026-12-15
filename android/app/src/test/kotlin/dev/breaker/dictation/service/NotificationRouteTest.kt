@@ -66,6 +66,7 @@ internal class NotificationRouteTest {
         assertEquals("app: the route extra name changed", "dev.breaker.dictation.extra.ROUTE", NotificationRoute.EXTRA_ROUTE)
         assertEquals("app: the history route value changed", "history", NotificationRoute.ROUTE_HISTORY)
         assertEquals("app: the model route value changed", "model", NotificationRoute.ROUTE_MODEL)
+        assertEquals("app: the about route value changed", "about", NotificationRoute.ROUTE_ABOUT)
         assertEquals(
             "app: the target activity name changed",
             "dev.breaker.dictation.SettingsLauncherActivity",

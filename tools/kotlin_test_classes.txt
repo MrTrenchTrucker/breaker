@@ -353,6 +353,7 @@ dev.breaker.dictation.gates.KeywordDownloadPinsTest
 dev.breaker.dictation.gates.KeywordDownloadWiringGateTest
 dev.breaker.dictation.gates.LateHookMarkGateTest
 dev.breaker.dictation.gates.LauncherIconGateTest
+dev.breaker.dictation.gates.LauncherLineCapSampleTest
 dev.breaker.dictation.gates.LauncherScrollGateTest
 dev.breaker.dictation.gates.LevelWiringGateTest
 dev.breaker.dictation.gates.ManifestGateTest
@@ -414,6 +415,7 @@ dev.breaker.dictation.gates.UpdateInstallerNonceGateTest
 dev.breaker.dictation.gates.UpdateKeysBuildGateTest
 dev.breaker.dictation.gates.UpdateKeysByNameGateTest
 dev.breaker.dictation.gates.UpdateTimerGateTest
+dev.breaker.dictation.gates.UpdaterNotificationsGateTest
 dev.breaker.dictation.gates.UpdaterWiringGateTest
 dev.breaker.dictation.gates.VoiceControlWiringGateTest
 dev.breaker.dictation.gates.WakeHookPinsTest
@@ -630,6 +632,7 @@ dev.breaker.dictation.service.ServiceShapeGateTest
 dev.breaker.dictation.service.ServiceStartDecisionTest
 dev.breaker.dictation.service.ServiceStartHandlerRefusedTest
 dev.breaker.dictation.service.ServiceStartHandlerTest
+dev.breaker.dictation.service.SettingsLauncherActivityRouteTest
 dev.breaker.dictation.settings.ModelCatalogFallbackTest
 dev.breaker.dictation.settings.ModelCatalogFieldsTest
 dev.breaker.dictation.settings.ModelCatalogNoticeTest

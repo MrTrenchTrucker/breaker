@@ -137,6 +137,7 @@ class UpdaterWiringTest {
         installedName: () -> String = { "1.2.3.3" },
         admin: () -> Boolean = { false },
         nowMs: () -> Long = { 1000L },
+        onUpdateAvailable: (dev.breaker.dictation.core.model.ReleaseInfo) -> Unit = { },
     ): Updater = buildAppUpdater(
         transport = transport,
         serverUrl = { "https://server.test/" },
@@ -150,7 +151,24 @@ class UpdaterWiringTest {
         nowMs = nowMs,
         scheduler = scheduler,
         onInstallResult = { },
+        onUpdateAvailable = onUpdateAvailable,
     )
+    @Test
+    fun `callback wired through app config to updater`() {
+        val callbackCalls = ArrayList<dev.breaker.dictation.core.model.ReleaseInfo>()
+        val transport = WiringTestTransport { manifestReply(2) }
+        val updater = build(transport = transport, onUpdateAvailable = { release -> callbackCalls.add(release) })
+        updater.start()
+        assertEquals("android_app: callback called once on available", 1, callbackCalls.size)
+        assertEquals("android_app: callback receives the release", "1.2.3.4", callbackCalls[0].version)
+    }
+
+    @Test
+    fun `a due check through the app config reports Available`() {
+        val transport = WiringTestTransport { manifestReply(2) }
+        val updater = build(transport = transport)
+        assertTrue("android_app: a due check through the app config reports Available", updater.checker.check(false) is UpdateCheckResult.Available)
+    }
 }
 
 private class WiringTestTransport(private val answer: (CallRequest) -> BytesReply) : HttpTransport {

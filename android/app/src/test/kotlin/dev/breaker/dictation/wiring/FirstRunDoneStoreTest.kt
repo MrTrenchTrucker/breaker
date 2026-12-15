@@ -87,4 +87,56 @@ class FirstRunDoneStoreTest {
     fun `decide gives the normal app when the marker and the model are both present`() {
         assertEquals(FirstRunGate.Decision.NORMAL, FirstRunGate.decide(done = true, modelReady = true))
     }
+
+    // UpdaterLastNotifiedStore tests
+
+    @Test
+    fun `UpdaterLastNotifiedStore missing file returns null`() {
+        val file = File(tmp.root, "missing")
+        val store = UpdaterLastNotifiedStore(file)
+        assertEquals("app: missing file must return null", null, store.get())
+    }
+
+    @Test
+    fun `UpdaterLastNotifiedStore empty file returns null`() {
+        val file = File(tmp.root, "empty")
+        file.writeText("")
+        val store = UpdaterLastNotifiedStore(file)
+        assertEquals("app: empty file must return null", null, store.get())
+    }
+
+    @Test
+    fun `UpdaterLastNotifiedStore read and write version string`() {
+        val file = File(tmp.root, "version")
+        val store = UpdaterLastNotifiedStore(file)
+        assertTrue("app: set must return true on success", store.set("1.2.3"))
+        assertEquals("app: get must return the version", "1.2.3", store.get())
+    }
+
+    @Test
+    fun `UpdaterLastNotifiedStore overwrite version`() {
+        val file = File(tmp.root, "version")
+        val store = UpdaterLastNotifiedStore(file)
+        assertTrue(store.set("1.2.3"))
+        assertEquals("1.2.3", store.get())
+        assertTrue(store.set("2.0.0"))
+        assertEquals("app: new version must overwrite", "2.0.0", store.get())
+    }
+
+    @Test
+    fun `UpdaterLastNotifiedStore atomic write leaves no temp file`() {
+        val file = File(tmp.root, "version")
+        val store = UpdaterLastNotifiedStore(file)
+        assertTrue(store.set("1.2.3"))
+        val files = file.parentFile.listFiles()?.filter { it.isFile }?.map { it.name } ?: emptyList()
+        assertEquals("app: only the version file must remain", listOf("version"), files)
+    }
+
+    @Test
+    fun `UpdaterLastNotifiedStore trim whitespace`() {
+        val file = File(tmp.root, "version")
+        val store = UpdaterLastNotifiedStore(file)
+        assertTrue(store.set("  1.2.3  \n"))
+        assertEquals("app: get must trim whitespace", "1.2.3", store.get())
+    }
 }

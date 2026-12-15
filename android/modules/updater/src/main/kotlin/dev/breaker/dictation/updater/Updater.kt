@@ -28,6 +28,7 @@ public fun buildUpdater(config: UpdaterConfig): Updater {
         lastCheckAtMs = config.times::lastCheckAtMs,
         recordCheckAtMs = config.times::recordCheckAtMs,
         nowMs = config.nowMs,
+        onUpdateAvailable = config.onUpdateAvailable,
     )
     val apkDownload = ApkDownload(config.transport, config.serverUrl) {
         File(config.apkFolder(), APK_FILE_NAME)

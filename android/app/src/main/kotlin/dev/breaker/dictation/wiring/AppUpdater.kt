@@ -7,6 +7,7 @@ import dev.breaker.dictation.host.MainLooperPost
 import dev.breaker.dictation.http.JdkHttpTransport
 import dev.breaker.dictation.updater.InstallResult
 import dev.breaker.dictation.updater.Updater
+import dev.breaker.dictation.service.UpdaterNotifications
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -73,6 +74,7 @@ object AppUpdater {
                 lastInstallResult = result
                 installAnswers.report(result)
             },
+            onUpdateAvailable = { release -> UpdaterNotifications(app).post(release) },
         )
 
     private fun installedInfo(app: BreakerApp): PackageInfo {

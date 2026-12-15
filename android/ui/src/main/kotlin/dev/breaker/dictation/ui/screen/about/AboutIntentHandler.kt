@@ -14,8 +14,8 @@ internal object AboutIntentHandler {
      *
      * False while a check or an install is in progress, so a second tap cannot start a second
      * one. Otherwise true only when [decideAbout] offers that row, so a person who is not an
-     * admin (offered nothing) cannot act, the install row cannot act once its offer lapsed, and an
-     * unknown action is never a row.
+     * admin cannot check, and may install only when an update is offered; the install row cannot
+     * act once its offer lapsed, and an unknown action is never a row.
      *
      * The rows come from [decideAbout] rather than from a second reading of the flags, so the
      * screen and the tap guard cannot disagree about what is on offer.
