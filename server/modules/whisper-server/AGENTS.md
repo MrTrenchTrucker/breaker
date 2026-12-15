@@ -140,9 +140,10 @@ seals a copy of the plaintext result to it with **libsodium
 `crypto_box_seal`** (the shared SealedBox.seal module; ADR-018), then
 writes it to the outbox, and the forward loop (ADR-060) posts it to sync-api.
 Both are built. No account has a box public key until the key bootstrap ships
-on the phone and on the website, and the enqueue route does not yet pass an
-owner's key to the job store, so in practice nothing is sealed yet; the no-key
-rule above is what covers that case, not a separate check.
+on the phone and on the website, and the enqueue route passes the owner's
+box public key of an agent token's account as the seal target; a bad key is
+not sealed and never fails the job, so the no-key rule above is what covers
+the case where no key exists, not a separate check.
 
 ## Owns
 /v1/audio/transcriptions + FIFO queue worker + job API, forwarding to the admin-configured service, and (for agent-token jobs whose owner has a box public key) sealing a copy of the completed result to that key for the sync-api pending-sealed store (ADR-018). The seal step is built: the worker seals the copy with `SealedBox.seal` from the shared seal module (`worker/ResultSealer.kt`), and the forward loop (ADR-060) hands the copy to sync-api.
@@ -258,7 +259,7 @@ agents, not required: an outside contributor may write the code themselves
   of `TranscriptionResponse` is reached only by direct callers, never through the forwarder.
 
 ## Token check client
-- `TokenCheck` is the port that asks sync-api over HTTP whether a presented token is live: `use` (moves a session token's expiry) and `peek` (read only). `HttpTokenCheck` is the adapter: it POSTs to `/internal/v1/token/use` or `/internal/v1/token/peek`, with the service key in `X-Service-Key` and the presented token in `X-Presented-Token`. A live answer may carry `box_pubkey` (base64 of the owner's 32-byte box public key); `TokenAnswer.Live.boxPubkey` holds it when it decodes to exactly 32 bytes and is null otherwise. Nothing uses it yet: the enqueue route does not pass it on as a seal target, so no job carries one.
+- `TokenCheck` is the port that asks sync-api over HTTP whether a presented token is live: `use` (moves a session token's expiry) and `peek` (read only). `HttpTokenCheck` is the adapter: it POSTs to `/internal/v1/token/use` or `/internal/v1/token/peek`, with the service key in `X-Service-Key` and the presented token in `X-Presented-Token`. A live answer may carry `box_pubkey` (base64 of the owner's 32-byte box public key); `TokenAnswer.Live.boxPubkey` holds it when it decodes to exactly 32 bytes and is null otherwise. The enqueue route passes the owner's box public key of an agent token's account as the seal target; a bad key is not sealed and never fails the job.
 - The answer is `Live(accountId)` for a 200 whose body parses as `"account_id":N` with N a whole number of 1 to 18 digits followed by optional white space and then a comma or closing brace; `NotLive` for a 401; and `Unavailable` for anything else (403, 5xx, a 200 without a clean account number, 19+ digits, `12abc`, `7.5`, `-3`, a refused connection, a timeout). The caller answers 503 on `Unavailable` and enqueues nothing.
 - A token that is empty, or holds a character outside visible ASCII, is answered `NotLive` without a call.
 - **Service key from a file (built).** `BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE` names the key file sync-api makes at first start (sync-api's `ServiceKeyFile`); whisper-server only reads it, never makes, changes or removes it. `config/ServiceKeyFileReader.kt` keeps sync-api's read rules as a copy (no module imports another): a file larger than 44 bytes is refused without being read, a file whose mode gives group or others any bit is refused (so are a file system without POSIX permissions and a missing file), a symbolic link is refused, and the text must be exactly 43 characters of the URL-safe base64 alphabet with one trailing newline allowed. Exactly one of `BREAKER_WHISPER_SYNC_API_SERVICE_KEY` and `..._FILE` must be set: neither or both refuses the start and names both. Every refusal names the variable and the path, never the key text, and `WhisperConfig.toString()` prints `<redacted>` for the key. The file is read once at start: after a key rotation (delete sync-api's file and restart sync-api) whisper-server must be restarted too. Because the file is owner-only, the deploy must run whisper-server as the uid that owns it (a deploy concern, not this module's). `WhisperConfigServiceKeyFileTest` pins it.

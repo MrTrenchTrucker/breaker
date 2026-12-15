@@ -4,8 +4,8 @@
 **Date:** 2026-09-30
 
 ## Context
-**Amended 2026-10-19.** The sealing handoff to `server/modules/sync-api`
-described below is **unshipped**: it lands with Phase 19/20
+**Amended 2026-10-19** (the status below is the status at that date; the current status is in the last Update of this ADR). The sealing handoff to `server/modules/sync-api`
+described below was **unshipped**: it lands with Phase 19/20
 (`docs/04-build-order.md`), the phase that builds the ADR-018 box keypair and
 the pending-sealed store. Today `server/modules/whisper-server` has **no
 compile edge** to `sync-api` — `modules.toml`'s `[module.server_whisper]`
@@ -321,7 +321,7 @@ Amended 2026-10-20 (project owner, 2026-10-20 order): this ADR
 says the sealed copy "is forwarded to `server/modules/sync-api`" but never said
 how, and nothing built so far does it. This amendment chooses no transport; it
 records the gap so nobody builds against an edge that does not exist.
-- The sealing and forwarding step is unshipped. It belongs to Phase 19/20.
+- The sealing and forwarding step was unshipped at that date (the current status is in the last Update). It belonged to Phase 19/20.
 - `whisper-server` has no code dependency on `sync-api`: at main
   `server/modules/whisper-server/build.gradle.kts` declares none, and the
   whisper-server code on its work branch
@@ -354,9 +354,15 @@ not wired into the app. What exists on main, each line re-read:
   `QueuedSyncService` as an optional parameter that defaults to none (`QueuedSyncService.kt` lines
   56 and 84).
 - NOT built: the app's pending transport and the wiring flip (the sync card, Not Built Yet, says
-  so), and the hand-off from `whisper-server` to this store, which this ADR still leaves to a
-  new ADR when Phase 19/20 is ordered.
+  so), and the hand-off from `whisper-server` to this store, which this ADR left to a
+  new ADR (status at that date; ADR-060 is that ADR, see the last Update).
 
 ## Update 2026-12-15 (the sealing library)
 
 The owner seal in whisper-server is `SealedBox.seal` from the shared module `shared/modules/seal` (Bouncy Castle underneath, the libsodium `crypto_box_seal` wire format), so the words "libsodium JVM binding" in Decision and Consequences mean that module and no libsodium binding is added to the server; the phone uses the same module to open. The interop proof is a fixed vector file opened by the module's opener and by the website's opener, with the module sealer reproducing its bytes (named tests in the cards). A copy is built only when it fits the intake's limits (the request body of at most 1,048,576 bytes, which allows a plaintext of at most 786,309 bytes), so no copy the intake would refuse is ever queued. A copy is sealed to the key captured when the job was enqueued; a copy sealed to a key the owner has since replaced is dead but harmless and holds one of the account's 100 intake slots until converted. The two earlier notes that say the registry lists only server and shared_api_contracts for whisper-server are stale: it lists shared_seal too. Lines 63 to 69 and 251 are annotated by this block, not rewritten.
+
+## Update 2026-12-15 (the hand-off and the feed)
+
+The hand-off from `whisper-server` to this store is built. ADR-060 chose the transport: a durable outbox in the whisper-server database and a forward loop that posts each sealed copy to the sync-api pending-sealed intake. The sealing step is built in whisper-server (`worker/QueueWorker.kt`, `worker/ResultSealer.kt`).
+
+A job gets a seal target only when it is made with an agent token and the token check returns the owner's box public key as the canonical base64 of 32 bytes; the transcription route passes that key to the job store. A job with no key, a blank key or a key that is not canonical runs as before and is not sealed; a bad key never fails the job. A session token never gets a seal target. Whether an account has a box public key at all depends on the sign-in key flow (ADR-006, ADR-035).
