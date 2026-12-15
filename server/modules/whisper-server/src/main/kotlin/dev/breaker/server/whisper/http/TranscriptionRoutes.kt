@@ -2,6 +2,7 @@ package dev.breaker.server.whisper.http
 
 import dev.breaker.server.whisper.jobs.JobPoll
 import dev.breaker.server.whisper.jobs.JobStore
+import dev.breaker.server.whisper.jobs.SealTargetKey
 import dev.breaker.server.whisper.json.escapeJsonString
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
@@ -125,7 +126,14 @@ internal fun Route.transcriptionRoutes(
             }
             else -> {
                 val code = (language as? LanguageChoice.Code)?.code
-                val jobId = store.enqueue(account.accountId, audio, code)
+                val sealTarget: String? = when {
+                    account.kind == "agent" -> {
+                        val key = account.boxPubkey
+                        if (key != null && key.isNotBlank() && SealTargetKey.isCanonical(key)) key else null
+                    }
+                    else -> null
+                }
+                val jobId = store.enqueue(account.accountId, audio, code, sealTarget)
                 wakeWorker()
                 call.respondText(
                     "{\"job_id\":\"$jobId\",\"status\":\"queued\"}",
@@ -241,7 +249,7 @@ internal fun Route.transcriptionRoutes(
  * token check itself failing: the route answers 503 and touches neither the upload
  * nor the job store. */
 private sealed class AuthOutcome {
-    data class Live(val accountId: Long, val token: String, val kind: String) : AuthOutcome()
+    data class Live(val accountId: Long, val token: String, val kind: String, val boxPubkey: String? = null) : AuthOutcome()
     object Refused : AuthOutcome()
     object Unavailable : AuthOutcome()
 }
@@ -266,7 +274,7 @@ private suspend fun resolveAccount(
     val presented = header.substring(schemeEnd + 1).trim()
     if (presented.isEmpty()) return AuthOutcome.Refused
     return when (val answer = op(presented)) {
-        is TokenAnswer.Live -> AuthOutcome.Live(answer.accountId, presented, answer.kind)
+        is TokenAnswer.Live -> AuthOutcome.Live(answer.accountId, presented, answer.kind, answer.boxPubkey)
         is TokenAnswer.NotLive -> AuthOutcome.Refused
         is TokenAnswer.Unavailable -> AuthOutcome.Unavailable
     }

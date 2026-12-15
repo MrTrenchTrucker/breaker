@@ -38,6 +38,6 @@ Rules in: whisper-server posts each sealed copy to the intake only through this 
 
 Rules out: a direct call that skips the outbox; a compile dependency from whisper-server on sync-api; a retry cap that drops a copy sooner than the retention; reading, keeping or logging the answer body or the sealed text.
 
-Consequences to accept: a copy sealed to a key that the owner has since replaced is dead but harmless. It holds one of the account's 100 intake slots until the owner converts it or a reset or password change clears it. A stored copy one byte over the intake's limit (786,369 sealed bytes against the 786,368 the intake accepts) is answered 413 and dropped. A copy can wait up to the retry interval (30 seconds by default) before its first attempt. This forward lands before the capture and seal step of ADR-018 and idles on an empty outbox until that step exists.
+Consequences to accept: a copy sealed to a key that the owner has since replaced is dead but harmless. It holds one of the account's 100 intake slots until the owner converts it or a reset or password change clears it. A stored copy one byte over the intake's limit (786,369 sealed bytes against the 786,368 the intake accepts) is answered 413 and dropped. A copy can wait up to the retry interval (30 seconds by default) before its first attempt. The capture and seal step of ADR-018 fills the outbox; a job with no seal target writes no row, so the loop idles on an empty outbox for such jobs.
 
 Not decided here: the capture and seal step itself (ADR-018).

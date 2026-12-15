@@ -1880,6 +1880,7 @@ dev.breaker.server.whisper.http.TranscriptionEmptyTokenTest
 dev.breaker.server.whisper.http.TranscriptionFormatRouteTest
 dev.breaker.server.whisper.http.TranscriptionLanguageRouteTest
 dev.breaker.server.whisper.http.TranscriptionRoutesTest
+dev.breaker.server.whisper.http.TranscriptionSealTargetTest
 dev.breaker.server.whisper.http.WhisperEngineBindTest
 dev.breaker.server.whisper.jobs.AudioErasureTest
 dev.breaker.server.whisper.jobs.JobStoreClaimTest
