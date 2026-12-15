@@ -83,6 +83,12 @@ internal class SealedForwardSourceScanTest {
         return violations
     }
 
+    // Rule 6: the adapter never follows a redirect. The builder must name the policy
+    // explicitly, so a client that would follow, or a missing line, is seen in the text.
+    private fun redirectViolations(text: String): List<String> =
+        if (text.contains("HttpClient.Redirect.NEVER")) emptyList()
+        else listOf("the adapter builder does not name HttpClient.Redirect.NEVER")
+
     @Test
     fun `the forward loop never names the sealed text`() {
         val text = read("worker/SealedForwardLoop.kt")
@@ -219,6 +225,32 @@ internal class SealedForwardSourceScanTest {
                     "        require(serviceKey.isNotBlank()) { \"x\" }\n" +
                     "        .header(\"X-Service-Key\", serviceKey)",
             ),
+        )
+    }
+
+    @Test
+    fun `the adapter builder names the redirect policy, so a redirect answer is never followed`() {
+        val text = read("worker/HttpSealedHandOff.kt")
+        assertTrue("whisper-server: the adapter file must define HttpSealedHandOff", text.contains("internal class HttpSealedHandOff"))
+        assertEquals(
+            "whisper-server: the builder must name the redirect policy",
+            emptyList<String>(),
+            redirectViolations(text),
+        )
+    }
+
+    @Test
+    fun `the redirect rule reports a builder that omits the policy and passes one that names it`() {
+        val omitted = redirectViolations("HttpClient.newBuilder().connectTimeout(connectTimeout).build()")
+        assertEquals(
+            "whisper-server: a builder without the policy must be reported once",
+            listOf("the adapter builder does not name HttpClient.Redirect.NEVER"),
+            omitted,
+        )
+        assertEquals(
+            "whisper-server: a builder that names the policy must pass",
+            emptyList<String>(),
+            redirectViolations("HttpClient.newBuilder().connectTimeout(connectTimeout).followRedirects(HttpClient.Redirect.NEVER).build()"),
         )
     }
 }

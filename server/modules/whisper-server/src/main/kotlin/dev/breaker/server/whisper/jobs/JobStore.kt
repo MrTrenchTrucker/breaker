@@ -5,6 +5,7 @@ import java.sql.Connection
 import java.sql.ResultSet
 import java.time.Clock
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicLong
 
 internal class JobStore(
     private val db: SqliteDatabase,
@@ -28,6 +29,10 @@ internal class JobStore(
     private class FetchOutcome(val poll: JobPoll, val cleared: Boolean)
 
     private class Recovery(val failed: Int, val requeued: Int)
+
+    // Sealed copies refused by the outbox row cap since the last drain; the worker reads and
+    // resets it (takeSealedCapRefusals), so a refusal is visible without ever naming a copy.
+    private val sealedCapRefusals = AtomicLong(0)
 
     suspend fun enqueue(
         ownerAccountId: Long,
@@ -131,12 +136,25 @@ internal class JobStore(
             }
             deleteLanguage(connection, jobId)
             if (copy != null) {
-                connection.prepareStatement(JobSql.INSERT_OUTBOX).use { statement ->
-                    statement.setString(1, copy.forwardId)
-                    statement.setLong(2, copy.accountId)
-                    statement.setString(3, copy.sealedB64)
-                    statement.setLong(4, nowMs)
-                    statement.executeUpdate()
+                // The count and the insert share this one BEGIN IMMEDIATE transaction, so no
+                // number of writers can pass the cap together (ADR-060): at the cap the job
+                // still finishes above, the copy is refused and the refusal is counted.
+                val held = connection.prepareStatement(JobSql.COUNT_OUTBOX).use { statement ->
+                    statement.executeQuery().use { rows ->
+                        check(rows.next()) { "whisper-server: the outbox count could not be read" }
+                        rows.getInt(1)
+                    }
+                }
+                if (held < SealedOutbox.MAX_OUTBOX_ROWS) {
+                    connection.prepareStatement(JobSql.INSERT_OUTBOX).use { statement ->
+                        statement.setString(1, copy.forwardId)
+                        statement.setLong(2, copy.accountId)
+                        statement.setString(3, copy.sealedB64)
+                        statement.setLong(4, nowMs)
+                        statement.executeUpdate()
+                    }
+                } else {
+                    sealedCapRefusals.incrementAndGet()
                 }
             }
         }
@@ -144,6 +162,9 @@ internal class JobStore(
         // commit is the audio gone from the log file too.
         db.checkpointTruncate()
     }
+
+    /** The sealed copies the outbox row cap has refused since the last drain; reading resets the count. */
+    override suspend fun takeSealedCapRefusals(): Long = sealedCapRefusals.getAndSet(0)
 
     override suspend fun fail(jobId: Long, error: String) {
         require(error.isNotBlank()) { "whisper-server: the error text is blank" }

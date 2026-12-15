@@ -1,7 +1,7 @@
 package dev.breaker.server.whisper.jobs
 
 /**
- * The five store operations the queue worker calls, plus two with default bodies. It is the seam
+ * The five store operations the queue worker calls, plus three with default bodies. It is the seam
  * the worker depends on instead of the concrete [JobStore], so the worker can be tested against a store that fails
  * and so a store outage is retried by the worker rather than fatal to its loop.
  *
@@ -37,4 +37,10 @@ internal interface JobStoreOps {
         if (copy != null) throw UnsupportedOperationException("whisper-server: this store keeps no sealed copies")
         complete(jobId, result)
     }
+
+    /**
+     * The number of sealed copies the outbox row cap has refused since the last drain; reading
+     * resets the count. The default serves stores that keep no sealed copies: they refuse none.
+     */
+    suspend fun takeSealedCapRefusals(): Long = 0L
 }

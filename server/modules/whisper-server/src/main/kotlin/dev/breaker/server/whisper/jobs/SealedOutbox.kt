@@ -113,7 +113,13 @@ internal class SealedOutbox(private val db: SqliteDatabase) {
         return SealedOutboxRow(copy, rows.getLong(4), rows.getInt(5))
     }
 
-    private companion object {
+    internal companion object {
+        // The cap on outbox rows (ADR-060): at this many held rows a completed job still
+        // finishes but writes no sealed copy, and the refusal is counted. Module-internal
+        // so JobStore can read it inside its transaction: the count and the insert share one
+        // BEGIN IMMEDIATE transaction, so no number of writers can pass the cap together.
+        const val MAX_OUTBOX_ROWS: Int = 10_000
+
         private const val MAX_READ_LIMIT: Int = 1000
 
         // SQLite's default ceiling on host parameters is 999; 64 leaves an enormous margin and

@@ -336,6 +336,12 @@ data class WhisperConfig(
             if (syncApiUri.scheme !in setOf("http", "https") || syncApiUri.host.isNullOrBlank()) {
                 throw IllegalStateException("$ENV_SYNC_API_URL must have an http or https scheme and a host, got scheme: ${syncApiUri.scheme}")
             }
+            // The sync-api URL carries the service key header, so a userinfo component is
+            // refused here exactly as it is refused for the forwarder URL: it can hide a
+            // misconfigured proxy. The scheme and host checks above are unchanged.
+            if (syncApiUri.userInfo != null) {
+                throw IllegalStateException("$ENV_SYNC_API_URL must not carry userinfo (user:pass@)")
+            }
 
             val syncApiServiceKey = readServiceKey(env)
 

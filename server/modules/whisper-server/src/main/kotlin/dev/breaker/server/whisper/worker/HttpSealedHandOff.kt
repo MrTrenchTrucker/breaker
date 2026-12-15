@@ -26,8 +26,12 @@ internal class HttpSealedHandOff(
         require(serviceKey.isNotBlank()) { "whisper-server: the sealed hand-off service key must not be blank" }
     }
 
+    // The redirect policy is explicit: a redirect answer is never followed, so the sealed copy
+    // is never posted to a location the config did not name. A 3xx answers UNAVAILABLE and the
+    // outbox row is kept (the loop retries it; ADR-060).
     private val client: HttpClient = HttpClient.newBuilder()
         .connectTimeout(connectTimeout)
+        .followRedirects(HttpClient.Redirect.NEVER)
         .build()
 
     override suspend fun send(copy: SealedCopy): HandOffAnswer =
