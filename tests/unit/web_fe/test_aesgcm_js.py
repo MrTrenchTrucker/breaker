@@ -84,7 +84,7 @@ NODE_MIN_MINOR = 19
 # memory after sign-out and sign-in again; measured on the assembled whole set).
 # 1110 = 1109 + 1 site-page (a back-forward-cache restore re-reads the session and shows no
 # stale signed-in view; measured on the assembled whole set).
-PASSED_COUNT = 1110
+PASSED_COUNT = 1113  # 1110 + 3 tests of sealed-copy-vector.test.mjs
 
 
 def _run(args, env=None):

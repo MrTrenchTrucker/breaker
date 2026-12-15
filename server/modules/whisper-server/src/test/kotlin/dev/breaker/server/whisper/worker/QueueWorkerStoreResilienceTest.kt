@@ -7,6 +7,7 @@ import dev.breaker.server.whisper.jobs.JobFixtures
 import dev.breaker.server.whisper.jobs.JobPolicy
 import dev.breaker.server.whisper.jobs.JobStore
 import dev.breaker.server.whisper.jobs.JobStoreOps
+import dev.breaker.server.whisper.jobs.SealedCopy
 import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
@@ -67,6 +68,11 @@ internal class FlakyJobStore(private val delegate: JobStore) : JobStoreOps {
 
     override suspend fun complete(jobId: Long, result: String) =
         guarded("complete") { delegate.complete(jobId, result) }
+
+    override suspend fun completeWithSealed(jobId: Long, result: String, copy: SealedCopy?) =
+        guarded("complete") { delegate.completeWithSealed(jobId, result, copy) }
+
+    override suspend fun sealTarget(jobId: Long): String? = delegate.sealTarget(jobId)
 
     override suspend fun fail(jobId: Long, error: String) = guarded("fail") { delegate.fail(jobId, error) }
 

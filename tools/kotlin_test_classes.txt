@@ -614,6 +614,7 @@ dev.breaker.dictation.seal.ModuleHygieneTest
 dev.breaker.dictation.seal.SealVectorFileTest
 dev.breaker.dictation.seal.SealedBoxOpenerTest
 dev.breaker.dictation.seal.SealedBoxSealerTest
+dev.breaker.dictation.seal.SealedCopyVectorTest
 dev.breaker.dictation.service.NotificationContentGateTest
 dev.breaker.dictation.service.NotificationRouteTest
 dev.breaker.dictation.service.NotificationTapGateTest
@@ -1811,6 +1812,7 @@ dev.breaker.server.whisper.BuildPurgeLoopTest
 dev.breaker.server.whisper.PollRateLimitConfigParseTest
 dev.breaker.server.whisper.PollRateLimitRouteTest
 dev.breaker.server.whisper.PollRateLimitTest
+dev.breaker.server.whisper.ResultSealerInteropTest
 dev.breaker.server.whisper.SealedBoxOpenFenceTest
 dev.breaker.server.whisper.SealedForwardSourceScanTest
 dev.breaker.server.whisper.SealedForwardWiringTest
@@ -1860,6 +1862,7 @@ dev.breaker.server.whisper.jobs.JobStoreRecoveryTest
 dev.breaker.server.whisper.jobs.JobStoreSealTargetTest
 dev.breaker.server.whisper.jobs.JobStoreTransitionsTest
 dev.breaker.server.whisper.jobs.JobStoreTtlPurgeTest
+dev.breaker.server.whisper.jobs.SealTargetKeyTest
 dev.breaker.server.whisper.jobs.SealedCopyTest
 dev.breaker.server.whisper.jobs.SealedNoPlaintextTest
 dev.breaker.server.whisper.jobs.SealedOutboxExclusionTest
@@ -1880,8 +1883,11 @@ dev.breaker.server.whisper.worker.QueueWorkerLoggingTest
 dev.breaker.server.whisper.worker.QueueWorkerParallelTest
 dev.breaker.server.whisper.worker.QueueWorkerRestartTest
 dev.breaker.server.whisper.worker.QueueWorkerRetryTest
+dev.breaker.server.whisper.worker.QueueWorkerSealTest
 dev.breaker.server.whisper.worker.QueueWorkerStoreExhaustionTest
 dev.breaker.server.whisper.worker.QueueWorkerStoreResilienceTest
+dev.breaker.server.whisper.worker.ResultSealerSourceScanTest
+dev.breaker.server.whisper.worker.ResultSealerTest
 dev.breaker.server.whisper.worker.SealedForwardLoopPolicyTest
 dev.breaker.server.whisper.worker.SealedForwardLoopStatusTest
 dev.breaker.server.whisper.worker.SealedForwardNoLeakTest

@@ -39,6 +39,9 @@ internal class JobStore(
         require(sealTarget == null || sealTarget.length == 44) {
             "whisper-server: the seal target must be a 44-character base64 key"
         }
+        require(sealTarget == null || SealTargetKey.isCanonical(sealTarget)) {
+            "whisper-server: the seal target must be the canonical base64 of 32 bytes"
+        }
         val nowMs = clock.millis()
         return db.transaction<Long> { connection ->
             connection.prepareStatement(JobSql.INSERT).use { statement ->

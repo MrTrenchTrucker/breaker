@@ -6,7 +6,8 @@ web-libs move. It:
 
   1. Copies server/modules/web-fe/src/main/resources/web and
      server/modules/web-fe/src/test/js into a temp dir at their original
-     relative positions (main/resources/web/, test/js/).
+     relative positions (main/resources/web/, test/js/). It also copies the one vector file
+     shared/modules/api-contracts/examples/sealed_copy_vector.json into <tmp>/test/vectors/ and fails when that file is missing.
   2. Copies each noble sub-module's files from shared/modules/web-libs/
      <lib>/ into <temp>/main/resources/web/js/vendor/<lib>/, excluding
      metadata files (AGENTS.md, README.md, VERSION, build.gradle.kts).
@@ -41,6 +42,7 @@ WEB_FE = os.path.join(ROOT, "server", "modules", "web-fe")
 WEB_SRC = os.path.join(WEB_FE, "src", "main", "resources", "web")
 TEST_SRC = os.path.join(WEB_FE, "src", "test", "js")
 WEBLIBS = os.path.join(ROOT, "shared", "modules", "web-libs")
+VECTOR_SRC = os.path.join(ROOT, "shared", "modules", "api-contracts", "examples", "sealed_copy_vector.json")
 
 # ONE mapping table: sub-module folder -> vendor/<lib> destination.
 # Must match web-fe/build.gradle.kts copyWebLibs task exactly. libsodium is
@@ -126,6 +128,12 @@ def assemble_and_run():
         test_dst = os.path.join(tmp, "test", "js")
         shutil.copytree(WEB_SRC, web_dst)
         shutil.copytree(TEST_SRC, test_dst)
+        # The sealed copy vector, read by the node test from test/vectors/ (never served).
+        if not os.path.isfile(VECTOR_SRC):
+            print("assemble_weblibs_test_tree: the sealed copy vector is missing: " + VECTOR_SRC, file=sys.stderr)
+            return 1
+        os.makedirs(os.path.join(tmp, "test", "vectors"), exist_ok=True)
+        shutil.copy2(VECTOR_SRC, os.path.join(tmp, "test", "vectors", "sealed_copy_vector.json"))
 
         # 2. Copy noble files into vendor/<lib>/ (never libsodium). The served
         #    REWRITE_LIB files get the REWRITES table applied, byte-exact text.

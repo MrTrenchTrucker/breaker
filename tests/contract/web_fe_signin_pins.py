@@ -67,6 +67,7 @@ RUNNER_FILES = sorted([
     "register-policy.test.mjs",
     "register-view.test.mjs",
     "register.test.mjs",
+    "sealed-copy-vector.test.mjs",
     "signin-box-aad.test.mjs",
     "signin-box.test.mjs",
     "signin-conversion.test.mjs",

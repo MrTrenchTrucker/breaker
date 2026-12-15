@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "rows": [
+    {
+      "name": "whisper-server-result-copy",
+      "note": "A sealed copy of a finished transcription result, made by the website sealer under fixed keys; the shared seal module must reproduce these exact bytes under the same fixed ephemeral key, and every opener must open it.",
+      "recipient_private_hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+      "recipient_public_hex": "605a725d2a4adfeeb1a29e17edd621c1b7593ee8cdbc44ac6c4ab6e2f805d23c",
+      "ephemeral_private_hex": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+      "ephemeral_public_hex": "dc2cca31e8e43bbd91dff7e475cca3347eb478107d5bd765aba4ae4a30c35d44",
+      "plain_utf8": "{\"text\":\"Meet at the dock at six.\",\"segments\":[{\"start\":0,\"end\":2.4,\"text\":\"Meet at the dock\"},{\"start\":2.4,\"end\":3.9,\"text\":\" at six.\"}]}",
+      "plain_hex": "7b2274657874223a224d6565742061742074686520646f636b206174207369782e222c227365676d656e7473223a5b7b227374617274223a302c22656e64223a322e342c2274657874223a224d6565742061742074686520646f636b227d2c7b227374617274223a322e342c22656e64223a332e392c2274657874223a22206174207369782e227d5d7d",
+      "box_hex": "dc2cca31e8e43bbd91dff7e475cca3347eb478107d5bd765aba4ae4a30c35d4492915e45a71d6f4cca84bead86c86453da48d39a430f8cad9d10faa4505f5a163d986b0f4a196f2b7d84c466e1d67cf58680a3aa14097e9d47f2cb5acda50decd73a14d0e3774d99e97919658f1e2b5108347d290bc96af2c2f0c13098a6dbcc2bc88815b1bfae234cafe481c08aebcc3f80d1d456b79fbf97346a5748f0a29b8eaf43737c03e871bdca21947ad8c8295747eee597fd1b44ed6c",
+      "sealed_b64": "3CzKMejkO72R3/fkdcyjNH60eBB9W9dlq6SuSjDDXUSSkV5Fpx1vTMqEvq2GyGRT2kjTmkMPjK2dEPqkUF9aFj2Yaw9KGW8rfYTEZuHWfPWGgKOqFAl+nUfyy1rNpQ3s1zoU0ON3TZnpeRlljx4rUQg0fSkLyWrywvDBMJim28wryIgVsb+uI0yv5IHAiuvMP4DR1Fa3n7+XNGpXSPCim46vQ3N8A+hxvcohlHrYyClXR+7ll/0bRO1s"
+    }
+  ]
+}
