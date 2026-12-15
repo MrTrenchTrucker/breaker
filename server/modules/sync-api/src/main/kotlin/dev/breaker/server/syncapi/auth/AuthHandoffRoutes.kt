@@ -22,7 +22,7 @@ private val CHALLENGE_PATTERN = "^[A-Za-z0-9_-]{43}$".toRegex()
 private val SEALED_PACKAGE_PATTERN = "^[A-Za-z0-9+/]{151}=$".toRegex()
 private val CODE_PATTERN = "^[A-Za-z0-9_-]{43}$".toRegex()
 private val SECRET_PATTERN = "^[A-Za-z0-9_-]{43}$".toRegex()
-private const val MAX_DEVICE_NAME_CODE_POINTS = 64
+internal const val MAX_DEVICE_NAME_CODE_POINTS = 64
 private val HEX4 = "^[0-9a-fA-F]{4}$".toRegex()
 
 /** Installs POST /v1/auth/handoff/start and POST /v1/auth/handoff/exchange on this application. */
@@ -331,8 +331,8 @@ private fun parseJsonString(text: String, start: Int): Pair<String, Int>? {
     return null
 }
 
-// Mirrors HandoffStore.isValidDeviceName (private there, duplicated by necessity): 1 to 64 code points, no ISO controls and no unpaired surrogates.
-private fun isValidDeviceName(name: String): Boolean {
+// Shared device name validation (1-64 code points, no ISO controls, no unpaired surrogates).
+internal fun isValidDeviceName(name: String): Boolean {
     val length = name.codePointCount(0, name.length)
     if (length < 1 || length > MAX_DEVICE_NAME_CODE_POINTS) return false
     return name.codePoints().noneMatch { codePoint: Int ->

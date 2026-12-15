@@ -7,8 +7,11 @@ import dev.breaker.server.syncapi.tokens.TokenStore
 import dev.breaker.server.syncapi.transcriptions.SyncRouteTestSupport
 import dev.breaker.server.syncapi.transcriptions.formatInstantMs
 import io.ktor.client.request.get
+import io.ktor.client.request.put
 import io.ktor.client.request.header
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.testing.testApplication
@@ -16,6 +19,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import java.time.Duration
@@ -74,6 +79,270 @@ internal class AuthDevicesRouteTest : TempDatabaseTest() {
             text = response.bodyAsText()
         }
         Pair(status, text)
+    }
+
+    private fun rename(deviceId: Long, name: String, authorization: String): Pair<HttpStatusCode, String> = runBlocking {
+        var status = HttpStatusCode.OK
+        var text = ""
+        testApplication {
+            application { authDevicesRoute(tokenStore) }
+            val response = client.put("/v1/auth/devices/$deviceId") {
+                header(HttpHeaders.Authorization, authorization)
+                header(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                setBody("{\"name\":\"$name\"}")
+            }
+            status = response.status
+            text = response.bodyAsText()
+        }
+        Pair(status, text)
+    }
+
+    private fun renameAtPath(idText: String, bodyText: String, authorization: String): Pair<HttpStatusCode, String> = runBlocking {
+        var status = HttpStatusCode.OK
+        var text = ""
+        testApplication {
+            application { authDevicesRoute(tokenStore) }
+            val response = client.put("/v1/auth/devices/$idText") {
+                header(HttpHeaders.Authorization, authorization)
+                header(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                setBody(bodyText)
+            }
+            status = response.status
+            text = response.bodyAsText()
+        }
+        Pair(status, text)
+    }
+
+    private fun renameRaw(deviceId: Long, bodyText: String, authorization: String): Pair<HttpStatusCode, String> = runBlocking {
+        var status = HttpStatusCode.OK
+        var text = ""
+        testApplication {
+            application { authDevicesRoute(tokenStore) }
+            val response = client.put("/v1/auth/devices/$deviceId") {
+                header(HttpHeaders.Authorization, authorization)
+                header(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                setBody(bodyText)
+            }
+            status = response.status
+            text = response.bodyAsText()
+        }
+        Pair(status, text)
+    }
+
+    @Test
+    fun `rename 204 on a live own session`() {
+        val accountId = account()
+        clock.set(TokenFixtures.START)
+        val session = SyncRouteTestSupport.issuedSession(tokenStore, accountId)
+        val (status, body) = rename(session.tokenId, "new name", bearer(session.secret.reveal()))
+        assertEquals("status", HttpStatusCode.NoContent, status)
+        assertEquals("body empty", "", body)
+        val sessions = runBlocking { tokenStore.deviceSessions(accountId) }
+        val renamed = sessions.find { it.id == session.tokenId }
+        assertNotNull("session still exists", renamed)
+        assertEquals("device_name updated", "new name", renamed!!.name)
+    }
+
+    @Test
+    fun `rename 204 on the calling device does not kill the token`() {
+        val accountId = account()
+        clock.set(TokenFixtures.START)
+        val session = SyncRouteTestSupport.issuedSession(tokenStore, accountId)
+        val (status, body) = rename(session.tokenId, "self rename", bearer(session.secret.reveal()))
+        assertEquals("status", HttpStatusCode.NoContent, status)
+        val resolved = runBlocking { tokenStore.resolve(session.secret.reveal()) }
+        assertNotNull("token still resolves after self rename", resolved)
+    }
+
+    @Test
+    fun `rename 404 on bad id unknown id foreign id agent id revoked id expired id cap id`() {
+        val alice = account()
+        val bob = TokenFixtures.register(temp, "bob", 2).accountId
+        clock.set(TokenFixtures.START)
+        val live = SyncRouteTestSupport.issuedSession(tokenStore, alice)
+        val revoked = SyncRouteTestSupport.issuedSession(tokenStore, alice)
+        runBlocking { tokenStore.revokeSession(revoked.tokenId) }
+        val expired = SyncRouteTestSupport.issuedSession(tokenStore, alice)
+        TokenFixtures.expireSession(temp, expired.tokenId)
+        val created = TokenFixtures.START.toEpochMilli()
+        val tooLate = created + Duration.ofDays(180).toMillis() + 1
+        val capId = insertRow(alice, created, tooLate)
+
+        val cases: List<Long> = listOf(
+            -1L, 999999L, revoked.tokenId, expired.tokenId, capId,
+            SyncRouteTestSupport.issuedSession(tokenStore, bob).tokenId
+        )
+        for (id in cases) {
+            val (status, body) = rename(id, "x", bearer(live.secret.reveal()))
+            assertEquals("id $id status", HttpStatusCode.NotFound, status)
+            assertEquals("id $id body", NOT_FOUND_BODY, body)
+        }
+    }
+
+    @Test
+    fun `rename 400 on malformed body not json extra keys missing name non-string name empty string`() {
+        val accountId = account()
+        clock.set(TokenFixtures.START)
+        val session = SyncRouteTestSupport.issuedSession(tokenStore, accountId)
+        val auth = bearer(session.secret.reveal())
+        val badBodies = listOf(
+            "not json",
+            "{\"name\":\"x\",\"extra\":1}",
+            "{}",
+            "{\"name\":123}",
+            "{\"name\":\"\"}",
+            "{\"name\":\"   \"}",
+            "{\"name\":\"a\\u0000\"}",
+            "{\"name\":\"a\\uD800\"}",
+            "{\"name\":\"a\\uDFFF\"}"
+        )
+        for (badBody in badBodies) {
+            val (status, resp) = renameRaw(session.tokenId, badBody, auth)
+            assertEquals("body $badBody status", HttpStatusCode.BadRequest, status)
+            assertEquals("body $badBody body", BAD_NAME_BODY, resp)
+        }
+    }
+
+    @Test
+    fun `rename 400 on name longer than 64 code points`() {
+        val accountId = account()
+        clock.set(TokenFixtures.START)
+        val session = SyncRouteTestSupport.issuedSession(tokenStore, accountId)
+        val longName = "x".repeat(65)
+        val (status, body) = rename(session.tokenId, longName, bearer(session.secret.reveal()))
+        assertEquals("status", HttpStatusCode.BadRequest, status)
+        assertEquals("body", BAD_NAME_BODY, body)
+    }
+
+    @Test
+    fun `rename 404 on an agent token row of the same account`() {
+        val accountId = account()
+        clock.set(TokenFixtures.START)
+        val session = SyncRouteTestSupport.issuedSession(tokenStore, accountId)
+        val agent = SyncRouteTestSupport.issuedAgent(tokenStore, accountId)
+        val (status, body) = rename(agent.tokenId, "x", bearer(session.secret.reveal()))
+        assertEquals("status", HttpStatusCode.NotFound, status)
+        assertEquals("body", NOT_FOUND_BODY, body)
+    }
+
+    @Test
+    fun `rename 404 on an id that is not plain decimal digits even when its number is a live session`() {
+        val accountId = account()
+        clock.set(TokenFixtures.START)
+        val session = SyncRouteTestSupport.issuedSession(tokenStore, accountId)
+        for (idText in listOf("+${session.tokenId}", "${session.tokenId}x")) {
+            val (status, body) = renameAtPath(idText, """{"name":"x"}""", bearer(session.secret.reveal()))
+            assertEquals("status for $idText", HttpStatusCode.NotFound, status)
+            assertEquals("body for $idText", NOT_FOUND_BODY, body)
+        }
+        val stored = runBlocking { tokenStore.deviceSessions(accountId) }.find { it.id == session.tokenId }
+        assertNull("a refused id renamed nothing", stored!!.name)
+    }
+
+    @Test
+    fun `rename 413 on body over 4096 bytes`() {
+        val accountId = account()
+        clock.set(TokenFixtures.START)
+        val session = SyncRouteTestSupport.issuedSession(tokenStore, accountId)
+        val hugeName = "x".repeat(5000)
+        val bodyText = "{\"name\":\"$hugeName\"}"
+        val (status, resp) = renameRaw(session.tokenId, bodyText, bearer(session.secret.reveal()))
+        assertEquals("status", HttpStatusCode.PayloadTooLarge, status)
+        assertEquals("body", "{\"error\":\"payload_too_large\",\"message\":\"Request body exceeds maximum allowed size\"}", resp)
+    }
+
+    @Test
+    fun `rename keeps a comma in the name`() {
+        val accountId = account()
+        clock.set(TokenFixtures.START)
+        val session = SyncRouteTestSupport.issuedSession(tokenStore, accountId)
+        val (status, _) = renameRaw(session.tokenId, """{"name":"a, b"}""", bearer(session.secret.reveal()))
+        assertEquals("status", HttpStatusCode.NoContent, status)
+        val stored = runBlocking { tokenStore.deviceSessions(accountId) }.find { it.id == session.tokenId }
+        assertNotNull("session still exists", stored)
+        assertEquals("device_name stored whole", "a, b", stored!!.name)
+    }
+
+    @Test
+    fun `rename round-trips an escaped quote in the name`() {
+        val accountId = account()
+        clock.set(TokenFixtures.START)
+        val session = SyncRouteTestSupport.issuedSession(tokenStore, accountId)
+        val (status, _) = renameRaw(session.tokenId, """{"name":"say \"hi\""}""", bearer(session.secret.reveal()))
+        assertEquals("status", HttpStatusCode.NoContent, status)
+        val stored = runBlocking { tokenStore.deviceSessions(accountId) }.find { it.id == session.tokenId }
+        assertNotNull("session still exists", stored)
+        assertEquals("device_name has the unescaped quotes", "say \"hi\"", stored!!.name)
+    }
+
+    @Test
+    fun `rename 400 on a repeated name member and on text after the object`() {
+        val accountId = account()
+        clock.set(TokenFixtures.START)
+        val session = SyncRouteTestSupport.issuedSession(tokenStore, accountId)
+        val auth = bearer(session.secret.reveal())
+        for (bodyText in listOf("""{"name":"a","name":"b"}""", """{"name":"a"}x""", """{"name":"a"} {""")) {
+            val (status, resp) = renameRaw(session.tokenId, bodyText, auth)
+            assertEquals("status for $bodyText", HttpStatusCode.BadRequest, status)
+            assertEquals("body for $bodyText", BAD_NAME_BODY, resp)
+        }
+        val stored = runBlocking { tokenStore.deviceSessions(accountId) }.find { it.id == session.tokenId }
+        assertNull("no name was stored by a refused body", stored!!.name)
+    }
+
+    @Test
+    fun `rename 401 on no token bad scheme unknown token revoked token`() {
+        val accountId = account()
+        clock.set(TokenFixtures.START)
+        val live = SyncRouteTestSupport.issuedSession(tokenStore, accountId)
+        val revoked = SyncRouteTestSupport.issuedSession(tokenStore, accountId)
+        runBlocking { tokenStore.revokeSession(revoked.tokenId) }
+        val cases: List<String?> = listOf(
+            null,
+            "Basic " + live.secret.reveal(),
+            "Bearer " + SyncRouteTestSupport.UNKNOWN_TOKEN,
+            bearer(revoked.secret.reveal())
+        )
+        for (auth in cases) {
+            val authString = auth ?: ""
+            val (status, body) = rename(live.tokenId, "x", authString)
+            assertEquals("auth $authString status", HttpStatusCode.Unauthorized, status)
+            assertEquals("auth $authString body", SyncRouteTestSupport.UNAUTHORIZED_BODY, body)
+        }
+    }
+
+    @Test
+    fun `rename 403 on agent token`() {
+        val accountId = account()
+        clock.set(TokenFixtures.START)
+        val live = SyncRouteTestSupport.issuedSession(tokenStore, accountId)
+        val agent = bearer(SyncRouteTestSupport.agentToken(tokenStore, accountId))
+        val (status, body) = rename(live.tokenId, "x", agent)
+        assertEquals("status", HttpStatusCode.Forbidden, status)
+        assertEquals("body", SyncRouteTestSupport.FORBIDDEN_BODY, body)
+    }
+
+    @Test
+    fun `rename 503 on store failure`() {
+        val accountId = account()
+        clock.set(TokenFixtures.START)
+        val session = SyncRouteTestSupport.issuedSession(tokenStore, accountId)
+        temp.db.close()
+        val (status, body) = rename(session.tokenId, "x", bearer(session.secret.reveal()))
+        assertEquals("status", HttpStatusCode.ServiceUnavailable, status)
+        assertEquals("body", SyncRouteTestSupport.UNAVAILABLE_BODY, body)
+    }
+
+    @Test
+    fun `rename never echoes any part of the id or name in any error`() {
+        val accountId = account()
+        clock.set(TokenFixtures.START)
+        val session = SyncRouteTestSupport.issuedSession(tokenStore, accountId)
+        val secret = session.secret.reveal()
+        val bad = rename(session.tokenId + 1, "x", bearer(secret))
+        assertFalse("404 does not contain id", bad.second.contains("${session.tokenId + 1}"))
+        val (_, body400) = renameRaw(session.tokenId, "{\"name\":\"secret\"}", bearer(secret))
+        assertFalse("400 does not contain name", body400.contains("secret"))
     }
 
     @Test

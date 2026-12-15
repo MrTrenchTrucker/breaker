@@ -1466,6 +1466,103 @@ paths:
               example:
                 error: "unavailable"
                 message: "The service is unavailable, try again later"
+    put:
+      summary: Rename one device of the caller's account
+      description: >-
+        A user session renames one device of its own account, by the id the device list
+        returns; the id is a decimal integer only (no sign, no leading plus, no spaces, no
+        overflow past Long); the body must be a single JSON object with exactly one member
+        "name" whose value is a string; the name is trimmed, must be 1 to 64 Unicode code
+        points, and must not contain ISO control characters or unpaired surrogates (the same
+        rule as the device name given at sign-in); a bad id, an unknown id, another account's
+        id, an agent token id, an already revoked id, an expired id and an id past the 180
+        day cap all answer the same 404 and the answer carries no part of the id; a malformed
+        body or an invalid name answers 400 with a fixed body, and a body over 4096 bytes
+        answers 413; renaming the calling device is allowed and does not affect the token,
+        its expiry or its revocation; a caller that presents an agent token is refused with
+        403, while an id that names an agent token's row answers the same 404 as any other
+        id that is not the caller's live session.
+      operationId: renameDevice
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+          description: The device id the device list returns
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+      responses:
+        "204":
+          description: The device is renamed
+        "400":
+          description: Malformed body or invalid name (empty, too long, control character, surrogate)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "bad_request"
+                message: "Device name must be 1-64 characters, no control characters"
+        "401":
+          description: Refused with no, bad or dead user session token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "unauthorized"
+                message: "Invalid or missing user session token"
+        "403":
+          description: Refused. A valid token of the wrong kind.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "forbidden"
+                message: "User session token required; an agent token is refused"
+        "404":
+          description: No such device
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "not_found"
+                message: "No such device"
+        "413":
+          description: Request entity too large (the body is over 4096 bytes)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "payload_too_large"
+                message: "Request body exceeds maximum allowed size"
+        "503":
+          description: A storage failure gets this fixed answer, with no part of the failure echoed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "unavailable"
+                message: "The service is unavailable, try again later"
   /v1/auth/devices/sign-out-all:
     post:
       summary: Sign out all devices of the caller's account
