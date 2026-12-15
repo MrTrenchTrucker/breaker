@@ -30,10 +30,10 @@ class AboutIntentHandlerTest {
     }
 
     @Test
-    fun `a person who is not an admin cannot act on any row`() {
+    fun `a person who is not an admin cannot check but can install when offered`() {
         val notAdmin = AboutState(updateAvailable = true, installReady = true)
         assertFalse("a non-admin must not start a check", AboutIntentHandler.accepts(AboutActions.CHECK, notAdmin))
-        assertFalse("a non-admin must not install", AboutIntentHandler.accepts(AboutActions.INSTALL, notAdmin))
+        assertTrue("a non-admin must be able to install when offered", AboutIntentHandler.accepts(AboutActions.INSTALL, notAdmin))
     }
 
     @Test

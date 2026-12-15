@@ -104,6 +104,7 @@ class NoPinnedKeyChainTest {
                 nowMs = { 1000L },
                 scheduler = NoWait(),
                 onInstallResult = { launches.reports.add(it) },
+                onUpdateAvailable = { },
             ),
         )
 

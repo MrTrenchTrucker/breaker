@@ -77,6 +77,24 @@ Server-side deploy rollback (`rollback.sh`, `git-pull.sh --previous`, the recove
 ## Amendment 2026-12-06 (accepted 2026-12-10): the release build is checked in CI, signing stays off CI
 **Status of this amendment:** accepted 2026-12-10, approved by the project owner on 2026-12-10 (issue #719). The rest of this ADR stands as it is.
 
+## Amendment 2026-12-15: non-admin install from notice; notification to every user
+
+**Decided 2026-12-15** by the project owner: "Update phone notifications approved."
+
+**What changes.**
+- The daily check posts a notification to EVERY user (not only admins) when an update is available. Title "Breaker update ready", text "Version {v} is available. Tap to install." where {v} is the release's version string.
+- Tapping the notification opens the About screen, where ANY user may install (not only an admin). Every existing check stays: the downloaded file's SHA-256, the signature check, the configured-server-only rule.
+- The notification permission (Android 13, POST_NOTIFICATIONS) is asked ONCE, at first run (the first-run flow already includes a notification permission page; the user taps to request it).
+- The About screen's Install row is drawn for every signed-in user while an update is offered (was: only for admins). The Check row remains admin-only. The install path itself (UpdateInstallerAndroid.launch) has no role check and did not change.
+- The "already told" state keys on the release VERSION STRING (ReleaseInfo.version), using string inequality.
+
+**What does not change.**
+- SHA-256 verification (ApkDownload computes on stream, compares to manifest digest)
+- Signature verification (SignatureCheck.verify with pinned keys from UpdaterConfig.pinnedKeys)
+- Configured server only (ApkDownload checks apkUrl host/port equals configured serverUrl)
+- Force-check button remains admin-only
+- The "NOT VERIFIED on a device" and "UNVERIFIED ON A DEVICE" lines in the updater card stay until a device run confirms them.
+
 **Context.** No app has been released. The nightly `build` assembles the release APK through the lifecycle, without an update key, and nothing looks at it; the deploy card records that no real Gradle release build has run through `build-apk.sh` and that its unsigned-APK path is unverified. Nothing checks a tag against the two version literals before `build-apk.sh` runs on the owner's builder.
 
 **Decision.** A workflow, `.github/workflows/release-build.yml`, runs on an `app-vA.B.C.D` tag and by hand. It builds the UNSIGNED release APK (`:android:app:assembleRelease`), and `tools/release_check.py` checks the tag against the literals and the APK (package id, version, not debuggable, arm64-v8a only, the update-key asset, unsigned, aligned); the SDK's `zipalign -c 4` and `apksigner verify` check it again. The APK is kept as a workflow artifact named `...-unsigned-CHECK-ONLY`.

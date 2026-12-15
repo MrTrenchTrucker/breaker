@@ -20,6 +20,7 @@ class ScheduledUpdateCheckTest {
         var recordAttempts = 0
         val checkCalls = ArrayList<Boolean>()
         val recordedTimes = ArrayList<Long>()
+        val callbackCalls = ArrayList<ReleaseInfo>()
 
         fun scheduled() = ScheduledUpdateCheck(
             runCheck = {
@@ -35,6 +36,9 @@ class ScheduledUpdateCheckTest {
             nowMs = {
                 clockReads += 1
                 nowAnswer()
+            },
+            onUpdateAvailable = { release ->
+                callbackCalls.add(release)
             },
         )
     }
@@ -152,6 +156,46 @@ class ScheduledUpdateCheckTest {
         assertEquals("android_updater: available", UpdateCheckResult.Available(release), result)
         assertEquals("android_updater: one record call", 1, steps.recordedTimes.size)
         assertEquals("android_updater: the record is the now value", 5_000L, steps.recordedTimes[0])
+    }
+
+    @Test
+    fun `callback fires with ReleaseInfo when outcome is Available`() {
+        val release = ReleaseInfo(
+            version = "1.5.0",
+            apkUrl = "https://example.test/files/app-1.5.0.apk",
+            sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            signature = "c2lnbmF0dXJlLXRleHQ=",
+        )
+        val steps = Steps(
+            lastAnswer = { 1_000L },
+            nowAnswer = { 5_000L },
+            checkAnswer = { UpdateCheckResult.Available(release) },
+        )
+        steps.scheduled().check(force = true)
+        assertEquals("android_updater: callback called once", 1, steps.callbackCalls.size)
+        assertEquals("android_updater: callback receives the release", release, steps.callbackCalls[0])
+    }
+
+    @Test
+    fun `callback not called when outcome is UpToDate`() {
+        val steps = Steps(
+            lastAnswer = { 1_000L },
+            nowAnswer = { 5_000L },
+            checkAnswer = { UpdateCheckResult.UpToDate("1.4.2") },
+        )
+        steps.scheduled().check(force = true)
+        assertEquals("android_updater: callback not called for up to date", 0, steps.callbackCalls.size)
+    }
+
+    @Test
+    fun `callback not called when outcome is Failed`() {
+        val steps = Steps(
+            lastAnswer = { 1_000L },
+            nowAnswer = { 5_000L },
+            checkAnswer = { UpdateCheckResult.Failed(CheckReasons.UNFINISHED) },
+        )
+        steps.scheduled().check(force = true)
+        assertEquals("android_updater: callback not called for failed", 0, steps.callbackCalls.size)
     }
 
     @Test

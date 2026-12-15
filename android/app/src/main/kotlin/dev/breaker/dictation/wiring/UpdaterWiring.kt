@@ -2,6 +2,7 @@ package dev.breaker.dictation.wiring
 
 import dev.breaker.dictation.auth.client.AddressedSession
 import dev.breaker.dictation.http.HttpTransport
+import dev.breaker.dictation.core.model.ReleaseInfo
 import dev.breaker.dictation.updater.ApkInstaller
 import dev.breaker.dictation.updater.InstallResult
 import dev.breaker.dictation.updater.TimerScheduler
@@ -30,6 +31,7 @@ internal fun buildAppUpdater(
     nowMs: () -> Long,
     scheduler: TimerScheduler,
     onInstallResult: (InstallResult) -> Unit,
+    onUpdateAvailable: (ReleaseInfo) -> Unit,
 ): Updater =
     buildUpdater(
         UpdaterConfig(
@@ -45,6 +47,7 @@ internal fun buildAppUpdater(
             nowMs = nowMs,
             scheduler = scheduler,
             onInstallResult = onInstallResult,
+            onUpdateAvailable = onUpdateAvailable,
         ),
     )
 

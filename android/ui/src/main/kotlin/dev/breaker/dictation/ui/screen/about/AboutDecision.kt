@@ -15,25 +15,24 @@ internal data class AboutDecision(
 /**
  * Decides the rows and the sentence for [state].
  *
- * A person who is not an admin gets nothing at all: no rows and no sentence, which is the
- * two-line screen as it stood before the rows existed. For an admin the check row is always
- * offered, and the install row only while an update is available and the app can install it. The
- * sentence is the first of these that applies, in this order: installing, checking, refusal, failed, update
- * available, up to date. When none applies there is no sentence.
+ * For an admin the check row is always offered, and the install row while an update is available
+ * and the app can install it. For a non-admin the install row is offered while an update is
+ * available and the app can install it (no check row). The sentence is the first of these that
+ * applies, in this order: installing, checking, refused, failed, update available, up to date.
+ * For non-admin the checking and up to date sentences are never shown.
  */
 internal fun decideAbout(state: AboutState): AboutDecision {
-    if (!state.admin) return AboutDecision(emptySet(), null)
     val rows = buildSet {
-        add(AboutActions.CHECK)
+        if (state.admin) add(AboutActions.CHECK)
         if (state.updateAvailable && state.installReady) add(AboutActions.INSTALL)
     }
     val sentence = when {
         state.installing -> AboutTexts.INSTALLING
-        state.checking -> AboutTexts.CHECKING
+        state.admin && state.checking -> AboutTexts.CHECKING
         state.installRefused -> AboutTexts.REFUSED
         state.failed -> AboutTexts.FAILED
         state.updateAvailable -> AboutTexts.OFFERED
-        state.upToDate -> AboutTexts.UP_TO_DATE
+        state.admin && state.upToDate -> AboutTexts.UP_TO_DATE
         else -> null
     }
     return AboutDecision(rows, sentence)

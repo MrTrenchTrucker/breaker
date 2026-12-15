@@ -14,14 +14,12 @@ import dev.breaker.dictation.ui.theme.PaletteSlot
  * The screen shows two lines, what Breaker does and the license, then one line for each model notice
  * it was given, in order. No version line unless one already exists on main.
  *
- * With the default state the tree is those two lines and nothing else, so the
- * screen is the same for a person who is not an admin. With an admin state the rows the decision allows and
- * the one status sentence it names are added after them; which rows and which sentence is
- * [decideAbout]'s answer, not this screen's.
+ * The rows the decision allows and the one status sentence it names are added after them;
+ * which rows and which sentence is [decideAbout]'s answer, not this screen's.
  */
 internal class AboutScreen(private val modelNotices: List<String> = emptyList()) {
 
-    /** Builds the tree: the title, the two body lines, the notices given, and for an admin the rows and the sentence. */
+    /** Builds the tree: the title, the two body lines, the notices given, and the rows and the sentence from the decision. */
     fun render(state: AboutState = AboutState()): Screen {
         val decision = decideAbout(state)
         return Screen(
@@ -33,15 +31,16 @@ internal class AboutScreen(private val modelNotices: List<String> = emptyList())
                 add(Label(AboutNodeIds.LINE_1, AboutTexts.LINE_1, TypeRole.BODY, PaletteSlot.TEXT))
                 add(Label(AboutNodeIds.LINE_2, AboutTexts.LINE_2, TypeRole.BODY, PaletteSlot.TEXT_MUTED))
                 modelNotices.forEachIndexed { index, notice -> add(Label(AboutNodeIds.notice(index), notice, TypeRole.BODY, PaletteSlot.TEXT_MUTED)) }
-                if (state.admin) {
-                    if (AboutActions.CHECK in decision.rows) {
-                        add(Action(AboutNodeIds.CHECK, AboutTexts.CHECK_LABEL, intent = ScreenIntent.About(AboutActions.CHECK)))
-                    }
-                    if (AboutActions.INSTALL in decision.rows) {
-                        add(Action(AboutNodeIds.INSTALL, AboutTexts.INSTALL, intent = ScreenIntent.About(AboutActions.INSTALL)))
-                    }
-                    decision.sentence?.let { add(Label(AboutNodeIds.STATUS, it, TypeRole.BODY, PaletteSlot.TEXT_MUTED)) }
+                // CHECK row: admin only
+                if (state.admin && AboutActions.CHECK in decision.rows) {
+                    add(Action(AboutNodeIds.CHECK, AboutTexts.CHECK_LABEL, intent = ScreenIntent.About(AboutActions.CHECK)))
                 }
+                // INSTALL row: any signed-in user when update offered
+                if (AboutActions.INSTALL in decision.rows) {
+                    add(Action(AboutNodeIds.INSTALL, AboutTexts.INSTALL, intent = ScreenIntent.About(AboutActions.INSTALL)))
+                }
+                // Status sentence: any signed-in user when decision provides one
+                decision.sentence?.let { add(Label(AboutNodeIds.STATUS, it, TypeRole.BODY, PaletteSlot.TEXT_MUTED)) }
             },
         )
     }

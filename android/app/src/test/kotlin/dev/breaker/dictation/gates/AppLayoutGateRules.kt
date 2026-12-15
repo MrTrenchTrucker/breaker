@@ -66,7 +66,7 @@ open class AppLayoutGateRules {
     protected val androidFiles: Set<String> = setOf(
         "BreakerApp.kt", "SettingsLauncherActivity.kt", "AndroidAutomaticTimeOn.kt", "service/AndroidMicPermission.kt",
         "service/AndroidServiceLauncher.kt", "service/DictationForegroundService.kt", "service/DictationNotification.kt",
-        "service/ModelNotifications.kt", "host/AppThreads.kt", "host/OverlayTilePort.kt", "host/TileHost.kt", "host/DisplayChangeAndroid.kt",
+        "service/ModelNotifications.kt", "service/UpdaterNotifications.kt", "host/AppThreads.kt", "host/OverlayTilePort.kt", "host/TileHost.kt", "host/DisplayChangeAndroid.kt",
         "host/LauncherEntry.kt", "wiring/AndroidSwaps.kt", "wiring/AndroidInsets.kt", "wiring/ThemedScreens.kt",
         "wiring/InfoScreensWiring.kt",
         "wiring/HomeTakeWiring.kt", "wiring/HomeScreenMic.kt", "wiring/SignInHostWiring.kt",

@@ -75,9 +75,9 @@ class AboutRefusalDecisionTest {
     }
 
     @Test
-    fun `a non-admin gets nothing after a refusal`() {
+    fun `a non-admin gets the install row and the refused sentence after a refusal`() {
         val state = AboutState(admin = false, updateAvailable = true, installReady = true, installRefused = true)
-        assertEquals(AboutDecision(emptySet(), null), decideAbout(state))
+        assertEquals(AboutDecision(setOf(AboutActions.INSTALL), AboutTexts.REFUSED), decideAbout(state))
     }
 
     @Test

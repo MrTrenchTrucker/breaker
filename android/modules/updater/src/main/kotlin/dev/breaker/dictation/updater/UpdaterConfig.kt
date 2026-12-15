@@ -1,5 +1,6 @@
 package dev.breaker.dictation.updater
 
+import dev.breaker.dictation.core.model.ReleaseInfo
 import dev.breaker.dictation.http.HttpTransport
 import java.io.File
 
@@ -23,4 +24,5 @@ public class UpdaterConfig(
     val nowMs: () -> Long,
     val scheduler: TimerScheduler,
     val onInstallResult: (InstallResult) -> Unit,
+    val onUpdateAvailable: (ReleaseInfo) -> Unit,
 )
