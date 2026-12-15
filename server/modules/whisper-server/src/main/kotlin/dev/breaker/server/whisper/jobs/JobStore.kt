@@ -29,8 +29,16 @@ internal class JobStore(
 
     private class Recovery(val failed: Int, val requeued: Int)
 
-    suspend fun enqueue(ownerAccountId: Long, audio: ByteArray, language: String? = null): Long {
+    suspend fun enqueue(
+        ownerAccountId: Long,
+        audio: ByteArray,
+        language: String? = null,
+        sealTarget: String? = null,
+    ): Long {
         require(audio.isNotEmpty()) { "whisper-server: the audio is empty" }
+        require(sealTarget == null || sealTarget.length == 44) {
+            "whisper-server: the seal target must be a 44-character base64 key"
+        }
         val nowMs = clock.millis()
         return db.transaction<Long> { connection ->
             connection.prepareStatement(JobSql.INSERT).use { statement ->
@@ -48,9 +56,24 @@ internal class JobStore(
                     statement.executeUpdate()
                 }
             }
+            if (sealTarget != null) {
+                connection.prepareStatement(JobSql.INSERT_SEAL_TARGET).use { statement ->
+                    statement.setLong(1, id)
+                    statement.setString(2, sealTarget)
+                    statement.executeUpdate()
+                }
+            }
             id
         }
     }
+
+    override suspend fun sealTarget(jobId: Long): String? =
+        db.transaction<String?> { connection ->
+            connection.prepareStatement(JobSql.SELECT_SEAL_TARGET).use { statement ->
+                statement.setLong(1, jobId)
+                statement.executeQuery().use { rows -> if (rows.next()) rows.getString(1) else null }
+            }
+        }
 
     override suspend fun claimNext(): ClaimedJob? {
         val nowMs = clock.millis()
@@ -87,6 +110,10 @@ internal class JobStore(
         }
 
     override suspend fun complete(jobId: Long, result: String) {
+        completeWithSealed(jobId, result, null)
+    }
+
+    override suspend fun completeWithSealed(jobId: Long, result: String, copy: SealedCopy?) {
         require(result.isNotBlank()) { "whisper-server: the result is blank" }
         val nowMs = clock.millis()
         db.transaction<Unit> { connection ->
@@ -100,6 +127,15 @@ internal class JobStore(
                 statement.executeUpdate()
             }
             deleteLanguage(connection, jobId)
+            if (copy != null) {
+                connection.prepareStatement(JobSql.INSERT_OUTBOX).use { statement ->
+                    statement.setString(1, copy.forwardId)
+                    statement.setLong(2, copy.accountId)
+                    statement.setString(3, copy.sealedB64)
+                    statement.setLong(4, nowMs)
+                    statement.executeUpdate()
+                }
+            }
         }
         // Outside the transaction: the pragma cannot run inside one, and only after the
         // commit is the audio gone from the log file too.

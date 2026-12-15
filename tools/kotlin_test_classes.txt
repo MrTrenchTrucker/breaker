@@ -1815,6 +1815,7 @@ dev.breaker.server.whisper.config.WhisperConfigWorkersTest
 dev.breaker.server.whisper.db.MigrationsTest
 dev.breaker.server.whisper.db.SchemaV1Test
 dev.breaker.server.whisper.db.SchemaV2Test
+dev.breaker.server.whisper.db.SchemaV3Test
 dev.breaker.server.whisper.db.SqliteDatabaseTest
 dev.breaker.server.whisper.http.HealthRouteTest
 dev.breaker.server.whisper.http.HttpTokenCheckAccountIdTest
@@ -1832,6 +1833,7 @@ dev.breaker.server.whisper.http.TranscriptionRoutesTest
 dev.breaker.server.whisper.http.WhisperEngineBindTest
 dev.breaker.server.whisper.jobs.AudioErasureTest
 dev.breaker.server.whisper.jobs.JobStoreClaimTest
+dev.breaker.server.whisper.jobs.JobStoreCompleteSealedTest
 dev.breaker.server.whisper.jobs.JobStoreEnqueueTest
 dev.breaker.server.whisper.jobs.JobStoreFetchTest
 dev.breaker.server.whisper.jobs.JobStoreLanguageTest
@@ -1840,8 +1842,12 @@ dev.breaker.server.whisper.jobs.JobStorePurgeFinishedTest
 dev.breaker.server.whisper.jobs.JobStorePurgeTest
 dev.breaker.server.whisper.jobs.JobStoreQueuePositionTest
 dev.breaker.server.whisper.jobs.JobStoreRecoveryTest
+dev.breaker.server.whisper.jobs.JobStoreSealTargetTest
 dev.breaker.server.whisper.jobs.JobStoreTransitionsTest
 dev.breaker.server.whisper.jobs.JobStoreTtlPurgeTest
+dev.breaker.server.whisper.jobs.SealedCopyTest
+dev.breaker.server.whisper.jobs.SealedNoPlaintextTest
+dev.breaker.server.whisper.jobs.SealedOutboxTest
 dev.breaker.server.whisper.subtitle.SrtWriterTest
 dev.breaker.server.whisper.subtitle.SubtitleSupportTest
 dev.breaker.server.whisper.subtitle.VttWriterTest
