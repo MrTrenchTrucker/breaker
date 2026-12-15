@@ -79,15 +79,18 @@ fun main() {
         System.err.println(e.message)
         exitProcess(2)
     }
-    // One job runs three sweeps: the hand-off sweep deletes expired sign-in codes and expired reset
+    // One job runs four sweeps: the hand-off sweep deletes expired sign-in codes and expired reset
     // codes (at boot, then every minute), the attempt sweep deletes dead wrong-password rows (at boot,
-    // then every five minutes), and the expiry scheduler turns transcriptions older than the retention
-    // TTL into delete records (once a day). Cancelling the job stops all three. It starts once the
-    // stores exist and stops in shutdownInOrder, before the database closes.
+    // then every five minutes), the rate-limit counter sweep deletes stale counters (at boot,
+    // then every minute), the session purge sweep deletes dead session rows (at boot, then daily),
+    // and the expiry scheduler turns transcriptions older than the retention TTL into delete records
+    // (once a day). Cancelling the job stops all five. It starts once the stores exist and stops
+    // in shutdownInOrder, before the database closes.
     val sweepJob = CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
         launch { runHandoffSweep(handoffStore, resetStore) }
         launch { runSigninAttemptSweep(accountStore.attempts) }
         launch { runRateLimitCounterSweep(counterStore) }
+        launch { runSessionPurgeSweep(tokenStore) }
         launch { ExpiryScheduler.runExpiryScheduler(transcriptionStore, accountStore) }
     }
     // The internal listener starts first and carries only the token-check routes.

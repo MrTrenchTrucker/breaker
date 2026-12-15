@@ -384,7 +384,7 @@ class SyncApiDistributionPinsTest(unittest.TestCase):
 # --- sweep launch block pin -------------------------------------------------
 
 #
-# `SyncApiMain.kt` starts its four background sweeps from one
+# `SyncApiMain.kt` starts its five background sweeps from one
 # `val sweepJob = CoroutineScope(...).launch { ... }` block. The block is found the
 # SAME way `sync_api_expiry_scheduler_pins.py` finds it: the identical marker text
 # plus `_close_of`. There is no second definition of "the sweep block" here.
@@ -399,31 +399,35 @@ SWEEP_BLOCK_MARKER = "val sweepJob = CoroutineScope(SupervisorJob() + Dispatcher
 _NO_SWEEP_BLOCK = (
     "SyncApiMain.kt has no sweepJob launch block "
     "(val sweepJob = CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {); "
-    "a fifth sweep needs a deliberate pin update"
+    "a sixth sweep needs a deliberate pin update"
 )
 _SWEEP_COUNT = (
-    "the sweepJob block must launch exactly four sweeps, found %d; "
-    "a fifth sweep needs a deliberate pin update"
+    "the sweepJob block must launch exactly five sweeps, found %d; "
+    "a sixth sweep needs a deliberate pin update"
 )
 _HANDOFF_NOT_LAUNCHED = (
     "the sweepJob block does not launch runHandoffSweep as a depth-0 statement of a "
-    "launch { } block; a fifth sweep needs a deliberate pin update"
+    "launch { } block; a sixth sweep needs a deliberate pin update"
 )
 _SIGNIN_NOT_LAUNCHED = (
     "the sweepJob block does not launch runSigninAttemptSweep as a depth-0 statement of a "
-    "launch { } block; a fifth sweep needs a deliberate pin update"
+    "launch { } block; a sixth sweep needs a deliberate pin update"
 )
 _RATELIMIT_NOT_LAUNCHED = (
     "the sweepJob block does not launch runRateLimitCounterSweep as a depth-0 statement of a "
-    "launch { } block; a fifth sweep needs a deliberate pin update"
+    "launch { } block; a sixth sweep needs a deliberate pin update"
 )
 _EXPIRY_NOT_LAUNCHED = (
     "the sweepJob block does not launch ExpiryScheduler.runExpiryScheduler as a depth-0 "
-    "statement of a launch { } block; a fifth sweep needs a deliberate pin update"
+    "statement of a launch { } block; a sixth sweep needs a deliberate pin update"
+)
+_SESSION_PURGE_NOT_LAUNCHED = (
+    "the sweepJob block does not launch runSessionPurgeSweep as a depth-0 statement of a "
+    "launch { } block; a sixth sweep needs a deliberate pin update"
 )
 _STOP_SWEEP_JOB = (
     "stopSweep must cancel the job bound by the sweepJob launch block with "
-    "runBlocking { sweepJob.cancelAndJoin() }; a fifth sweep needs a deliberate pin update"
+    "runBlocking { sweepJob.cancelAndJoin() }; a sixth sweep needs a deliberate pin update"
 )
 
 # (call name, the one constant that names it): one requirement per sweep.
@@ -432,23 +436,26 @@ SWEEP_LAUNCH_REQUIREMENTS = (
     ("runSigninAttemptSweep(", _SIGNIN_NOT_LAUNCHED),
     ("runRateLimitCounterSweep(", _RATELIMIT_NOT_LAUNCHED),
     ("ExpiryScheduler.runExpiryScheduler(", _EXPIRY_NOT_LAUNCHED),
+    ("runSessionPurgeSweep(", _SESSION_PURGE_NOT_LAUNCHED),
 )
 
 _STOP_SWEEP_PATTERN = re.compile(
     r"stopSweep\s*=\s*\{\s*runBlocking\s*\{\s*(\w+)\.cancelAndJoin\(\)\s*\}\s*\}"
 )
 
-# The four real child launch lines, used to build one-edit control samples.
+# The five real child launch lines, used to build one-edit control samples.
 _LAUNCH_HANDOFF_LINE = "        launch { runHandoffSweep(handoffStore, resetStore) }"
 _LAUNCH_SIGNIN_LINE = "        launch { runSigninAttemptSweep(accountStore.attempts) }"
 _LAUNCH_RATELIMIT_LINE = "        launch { runRateLimitCounterSweep(counterStore) }"
 _LAUNCH_EXPIRY_LINE = (
     "        launch { ExpiryScheduler.runExpiryScheduler(transcriptionStore, accountStore) }"
 )
+_LAUNCH_SESSION_PURGE_LINE = "        launch { runSessionPurgeSweep(tokenStore) }"
 _SWEEP_CHILDREN = (
     _LAUNCH_HANDOFF_LINE + "\n"
     + _LAUNCH_SIGNIN_LINE + "\n"
     + _LAUNCH_RATELIMIT_LINE + "\n"
+    + _LAUNCH_SESSION_PURGE_LINE + "\n"
     + _LAUNCH_EXPIRY_LINE + "\n"
 )
 
@@ -514,7 +521,7 @@ def _depth0_launch_blocks(body):
 
 
 class SyncApiSweepLaunchPinsTest(unittest.TestCase):
-    """The sweepJob launch block really starts the four sweeps, and stopSweep cancels it.
+    """The sweepJob launch block really starts the five sweeps, and stopSweep cancels it.
 
     Every pin here READS the comment-scanned source; none of them runs `main`. The
     comment scanner removes comments and reduces string literals to a marker, so a
@@ -526,7 +533,7 @@ class SyncApiSweepLaunchPinsTest(unittest.TestCase):
             return fh.read()
 
     def _sweep_block_problems(self, source_text):
-        """Empty list == the sweepJob block launches the four sweeps, each at depth 0."""
+        """Empty list == the sweepJob block launches the five sweeps, each at depth 0."""
         problems = []
         code = _scan_kotlin(source_text, keep_strings=False)
         if SWEEP_BLOCK_MARKER not in code:
@@ -568,8 +575,8 @@ class SyncApiSweepLaunchPinsTest(unittest.TestCase):
             problems.append(_STOP_SWEEP_JOB)
         return problems
 
-    def test_the_real_main_launches_the_four_sweeps_and_stops_them(self):
-        """The real main launches the four sweeps in the sweepJob block and stopSweep cancels it."""
+    def test_the_real_main_launches_the_five_sweeps_and_stops_them(self):
+        """The real main launches the five sweeps in the sweepJob block and stopSweep cancels it."""
         source = self._read_main()
         problems = self._sweep_block_problems(source) + self._stop_sweep_problems(source)
         self.assertEqual(problems, [], "the sweep launch block or stopSweep is wrong: %r" % problems)
@@ -577,7 +584,7 @@ class SyncApiSweepLaunchPinsTest(unittest.TestCase):
     def test_an_emptied_sweep_block_fails_the_check(self):
         """An emptied sweepJob block fails the check.
 
-        Red on a deliberate break: the four child launch lines are removed. The sample
+        Red on a deliberate break: the five child launch lines are removed. The sample
         is the real main source mutated in memory by exactly one edit (never a file on
         disk).
         """
@@ -595,7 +602,7 @@ class SyncApiSweepLaunchPinsTest(unittest.TestCase):
         removed = real.replace(_LAUNCH_HANDOFF_LINE + "\n", "", 1)
         self.assertNotEqual(removed, real, "removing the handoff launch must change the sample")
         problems = self._sweep_block_problems(removed)
-        self.assertIn(_SWEEP_COUNT % 3, problems, "three launches must report the count: %r" % problems)
+        self.assertIn(_SWEEP_COUNT % 4, problems, "four launches must report the count: %r" % problems)
         self.assertIn(_HANDOFF_NOT_LAUNCHED, problems, "the missing call must be named: %r" % problems)
 
     def test_a_removed_signin_sweep_fails_the_check(self):
@@ -604,7 +611,7 @@ class SyncApiSweepLaunchPinsTest(unittest.TestCase):
         removed = real.replace(_LAUNCH_SIGNIN_LINE + "\n", "", 1)
         self.assertNotEqual(removed, real, "removing the signin launch must change the sample")
         problems = self._sweep_block_problems(removed)
-        self.assertIn(_SWEEP_COUNT % 3, problems, "three launches must report the count: %r" % problems)
+        self.assertIn(_SWEEP_COUNT % 4, problems, "four launches must report the count: %r" % problems)
         self.assertIn(_SIGNIN_NOT_LAUNCHED, problems, "the missing call must be named: %r" % problems)
 
     def test_a_removed_ratelimit_sweep_fails_the_check(self):
@@ -613,7 +620,7 @@ class SyncApiSweepLaunchPinsTest(unittest.TestCase):
         removed = real.replace(_LAUNCH_RATELIMIT_LINE + "\n", "", 1)
         self.assertNotEqual(removed, real, "removing the ratelimit launch must change the sample")
         problems = self._sweep_block_problems(removed)
-        self.assertIn(_SWEEP_COUNT % 3, problems, "three launches must report the count: %r" % problems)
+        self.assertIn(_SWEEP_COUNT % 4, problems, "four launches must report the count: %r" % problems)
         self.assertIn(_RATELIMIT_NOT_LAUNCHED, problems, "the missing call must be named: %r" % problems)
 
     def test_a_removed_expiry_sweep_fails_the_check(self):
@@ -622,8 +629,17 @@ class SyncApiSweepLaunchPinsTest(unittest.TestCase):
         removed = real.replace(_LAUNCH_EXPIRY_LINE + "\n", "", 1)
         self.assertNotEqual(removed, real, "removing the expiry launch must change the sample")
         problems = self._sweep_block_problems(removed)
-        self.assertIn(_SWEEP_COUNT % 3, problems, "three launches must report the count: %r" % problems)
+        self.assertIn(_SWEEP_COUNT % 4, problems, "four launches must report the count: %r" % problems)
         self.assertIn(_EXPIRY_NOT_LAUNCHED, problems, "the missing call must be named: %r" % problems)
+
+    def test_a_removed_session_purge_sweep_fails_the_check(self):
+        """Removing the runSessionPurgeSweep child launch fails the check."""
+        real = self._read_main()
+        removed = real.replace(_LAUNCH_SESSION_PURGE_LINE + "\n", "", 1)
+        self.assertNotEqual(removed, real, "removing the session purge launch must change the sample")
+        problems = self._sweep_block_problems(removed)
+        self.assertIn(_SWEEP_COUNT % 4, problems, "four launches must report the count: %r" % problems)
+        self.assertIn(_SESSION_PURGE_NOT_LAUNCHED, problems, "the missing call must be named: %r" % problems)
 
     def test_a_renamed_sweep_call_fails_the_check(self):
         """Renaming a sweep call (its launch wrapper kept) fails the check."""
@@ -643,12 +659,13 @@ class SyncApiSweepLaunchPinsTest(unittest.TestCase):
         moved = real.replace(
             _SWEEP_CHILDREN + "    }",
             _LAUNCH_SIGNIN_LINE + "\n" + _LAUNCH_RATELIMIT_LINE + "\n" + _LAUNCH_EXPIRY_LINE
+            + "\n" + _LAUNCH_SESSION_PURGE_LINE
             + "\n    }\n" + _LAUNCH_HANDOFF_LINE,
             1,
         )
         self.assertNotEqual(moved, real, "moving the launch must change the sample")
         problems = self._sweep_block_problems(moved)
-        self.assertIn(_SWEEP_COUNT % 3, problems, "three launches must report the count: %r" % problems)
+        self.assertIn(_SWEEP_COUNT % 4, problems, "four launches must report the count: %r" % problems)
         self.assertIn(_HANDOFF_NOT_LAUNCHED, problems, "the moved call must be reported: %r" % problems)
 
     def test_a_renamed_stop_sweep_job_fails_the_check(self):
@@ -673,7 +690,7 @@ class SyncApiSweepLaunchPinsTest(unittest.TestCase):
         )
         self.assertNotEqual(plain, real, "stripping the launch wrapper must change the sample")
         problems = self._sweep_block_problems(plain)
-        self.assertIn(_SWEEP_COUNT % 3, problems, "three launches must report the count: %r" % problems)
+        self.assertIn(_SWEEP_COUNT % 4, problems, "four launches must report the count: %r" % problems)
         self.assertIn(_HANDOFF_NOT_LAUNCHED, problems, "the plain call must be reported: %r" % problems)
 
     def test_two_child_launches_moved_outside_the_block_fail_the_check(self):
@@ -682,12 +699,13 @@ class SyncApiSweepLaunchPinsTest(unittest.TestCase):
         moved = real.replace(
             _SWEEP_CHILDREN + "    }",
             _LAUNCH_RATELIMIT_LINE + "\n" + _LAUNCH_EXPIRY_LINE
+            + "\n" + _LAUNCH_SESSION_PURGE_LINE
             + "\n    }\n" + _LAUNCH_HANDOFF_LINE + "\n" + _LAUNCH_SIGNIN_LINE,
             1,
         )
         self.assertNotEqual(moved, real, "moving two launches must change the sample")
         problems = self._sweep_block_problems(moved)
-        self.assertIn(_SWEEP_COUNT % 2, problems, "two launches must report the count: %r" % problems)
+        self.assertIn(_SWEEP_COUNT % 3, problems, "three launches must report the count: %r" % problems)
         self.assertIn(_HANDOFF_NOT_LAUNCHED, problems, "the moved handoff call must be reported: %r" % problems)
         self.assertIn(_SIGNIN_NOT_LAUNCHED, problems, "the moved signin call must be reported: %r" % problems)
 

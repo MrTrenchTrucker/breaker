@@ -1773,6 +1773,8 @@ dev.breaker.server.syncapi.tokens.TokenStoreSecrecyTest
 dev.breaker.server.syncapi.tokens.TokenStoreSessionCapTest
 dev.breaker.server.syncapi.tokens.TokenStoreSessionExpiryTest
 dev.breaker.server.syncapi.tokens.TokenStoreSessionLiveTest
+dev.breaker.server.syncapi.tokens.TokenStoreSessionPurgeTest
+dev.breaker.server.syncapi.tokens.SessionPurgeSweepTest
 dev.breaker.server.syncapi.tokens.TokenStoreSignOutTest
 dev.breaker.server.syncapi.tokens.TokensSourceScanTest
 dev.breaker.server.syncapi.transcriptions.ExpirySchedulerTest
