@@ -260,7 +260,7 @@ agents, not required: an outside contributor may write the code themselves
 - The call is bounded: 3 s to connect and 5 s in total, and the 5 s cover the answer body as well as the headers; the answer body is read up to 4096 bytes, more is `Unavailable`. Every failure of the call except a cancel of the caller is `Unavailable`. When the total deadline fires, the body subscriber cancels itself and closes the connection so the exchange is not left open (BUILT). The token and the key are never logged or put in an error text.
 
 - **Sealed forward settings (built).** `BREAKER_WHISPER_SEALED_RETENTION_S` (optional, default 86400, whole seconds 60 to 604800) keeps an undelivered sealed copy for that long, and `BREAKER_WHISPER_SEALED_RETRY_S` (optional, default 30, whole seconds 1 to 3600) is the wait between passes. A value outside its range refuses the start and names the variable.
-- The sealed forward runs as a child of the worker job. It reads the outbox oldest first and calls `POST /internal/v1/pending-sealed` on sync-api with the service key, one request at a time, and logs counts only.
+- The sealed forward runs as a child of the worker job. It reads the outbox oldest first and calls `POST /internal/v1/pending-sealed` on sync-api with the service key, one request at a time, and logs counts only. Within one pass it re-reads around accounts the intake answered full, up to a fixed number of reads per pass, so a full account cannot hold the batch against the others; a pass in which no account answered full reads one batch, exactly as before.
 
 ## HTTP front
 

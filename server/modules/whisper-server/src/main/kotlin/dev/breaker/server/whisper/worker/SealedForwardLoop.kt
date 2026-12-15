@@ -19,7 +19,9 @@ internal class PassResult(val sent: Int, val kept: Int, val dropped: Int, val en
  * Each pass drops the rows older than the retention, then hands the oldest rows over one at a time. The
  * intake's answer decides each row: a stored or already held row is deleted, a row the intake can never
  * take is deleted and counted, and a row that must wait is kept with one more attempt counted. A full
- * account only skips that account's other rows for the pass. An unavailable intake ends the pass and
+ * account only skips that account's other rows for the pass. After an account answered full the
+ * pass reads on, leaving the full accounts out, up to a fixed number of reads; a pass in which no
+ * account answered full reads exactly one batch, as before. An unavailable intake ends the pass and
  * lengthens the wait. A refused service key keeps every row and raises an alarm at most once an hour.
  *
  * Only counts and fixed words are logged. The loop never reads the sealed text and never logs an
@@ -79,61 +81,71 @@ internal class SealedForwardLoop(
     /** One pass, in order: drop the old rows, read a batch, hand each row over, then log counts if anything happened. */
     internal suspend fun passOnce(): PassResult {
         var dropped = outbox.deleteOlderThan(nowMs() - retentionMs)
-        val rows = outbox.oldest(BATCH)
-        val full = rows.size == BATCH
+        val fullAccounts = HashSet<Long>()
         var sent = 0
         var kept = 0
         var badRequests = 0
         var ended = PassEnd.CLEAN
         var realAnswer = false
-        val fullAccounts = HashSet<Long>()
-        for (row in rows) {
-            if (row.copy.accountId in fullAccounts) {
-                continue
-            }
-            val forwardId = row.copy.forwardId
-            val answer = try {
-                handOff.send(row.copy)
-            } catch (failure: Exception) {
-                // A cancel while this loop is still active is a failed attempt; a real cancel is rethrown.
-                if (failure is CancellationException) {
-                    currentCoroutineContext().ensureActive()
+        var full = false
+        var reads = 0
+        while (reads < MAX_READS_PER_PASS) {
+            reads += 1
+            val rows = if (fullAccounts.isEmpty()) outbox.oldest(BATCH)
+            else outbox.oldestExcluding(BATCH, fullAccounts.toList())
+            full = full || rows.size == BATCH
+            for (row in rows) {
+                if (row.copy.accountId in fullAccounts) {
+                    continue
                 }
-                HandOffAnswer.UNAVAILABLE
-            }
-            if (answer != HandOffAnswer.UNAVAILABLE && answer != HandOffAnswer.BAD_KEY) {
-                realAnswer = true
-            }
-            when (answer) {
-                HandOffAnswer.DELIVERED, HandOffAnswer.ALREADY_HELD -> {
-                    outbox.delete(forwardId)
-                    sent += 1
+                val forwardId = row.copy.forwardId
+                val answer = try {
+                    handOff.send(row.copy)
+                } catch (failure: Exception) {
+                    // A cancel while this loop is still active is a failed attempt; a real cancel is rethrown.
+                    if (failure is CancellationException) {
+                        currentCoroutineContext().ensureActive()
+                    }
+                    HandOffAnswer.UNAVAILABLE
                 }
-                HandOffAnswer.NO_ACCOUNT, HandOffAnswer.TOO_LARGE, HandOffAnswer.BAD_REQUEST -> {
-                    outbox.delete(forwardId)
-                    dropped += 1
-                    if (answer == HandOffAnswer.BAD_REQUEST) {
-                        badRequests += 1
+                if (answer != HandOffAnswer.UNAVAILABLE && answer != HandOffAnswer.BAD_KEY) {
+                    realAnswer = true
+                }
+                when (answer) {
+                    HandOffAnswer.DELIVERED, HandOffAnswer.ALREADY_HELD -> {
+                        outbox.delete(forwardId)
+                        sent += 1
+                    }
+                    HandOffAnswer.NO_ACCOUNT, HandOffAnswer.TOO_LARGE, HandOffAnswer.BAD_REQUEST -> {
+                        outbox.delete(forwardId)
+                        dropped += 1
+                        if (answer == HandOffAnswer.BAD_REQUEST) {
+                            badRequests += 1
+                        }
+                    }
+                    HandOffAnswer.ACCOUNT_FULL -> {
+                        outbox.recordAttempt(forwardId)
+                        kept += 1
+                        fullAccounts.add(row.copy.accountId)
+                    }
+                    HandOffAnswer.UNAVAILABLE -> {
+                        outbox.recordAttempt(forwardId)
+                        kept += 1
+                        ended = PassEnd.UNAVAILABLE
+                    }
+                    HandOffAnswer.BAD_KEY -> {
+                        outbox.recordAttempt(forwardId)
+                        ended = PassEnd.BAD_KEY
                     }
                 }
-                HandOffAnswer.ACCOUNT_FULL -> {
-                    outbox.recordAttempt(forwardId)
-                    kept += 1
-                    fullAccounts.add(row.copy.accountId)
-                }
-                HandOffAnswer.UNAVAILABLE -> {
-                    outbox.recordAttempt(forwardId)
-                    kept += 1
-                    ended = PassEnd.UNAVAILABLE
-                }
-                HandOffAnswer.BAD_KEY -> {
-                    outbox.recordAttempt(forwardId)
-                    ended = PassEnd.BAD_KEY
+                if (ended != PassEnd.CLEAN) {
+                    break
                 }
             }
-            if (ended != PassEnd.CLEAN) {
-                break
-            }
+            if (ended != PassEnd.CLEAN) break
+            if (fullAccounts.isEmpty()) break
+            if (rows.size < BATCH) break
+            if (fullAccounts.size >= MAX_EXCLUDED_ACCOUNTS) break
         }
         // A real answer from the intake ends a refusal episode, so the next refusal alarms at once.
         if (realAnswer) {
@@ -161,6 +173,12 @@ internal class SealedForwardLoop(
     companion object {
         /** Rows read and handed over per pass. */
         const val BATCH: Int = 10
+
+        /** Reads per pass: one initial plus at most three continuations after a full account. */
+        const val MAX_READS_PER_PASS: Int = 4
+
+        /** Mirrors the outbox exclusion bound; a pass can meet at most READS x BATCH distinct ones. */
+        const val MAX_EXCLUDED_ACCOUNTS: Int = 64
 
         /** The wait never grows beyond this many base waits. */
         const val MAX_BACKOFF_FACTOR: Int = 8

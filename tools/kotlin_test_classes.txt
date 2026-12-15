@@ -1862,6 +1862,7 @@ dev.breaker.server.whisper.jobs.JobStoreTransitionsTest
 dev.breaker.server.whisper.jobs.JobStoreTtlPurgeTest
 dev.breaker.server.whisper.jobs.SealedCopyTest
 dev.breaker.server.whisper.jobs.SealedNoPlaintextTest
+dev.breaker.server.whisper.jobs.SealedOutboxExclusionTest
 dev.breaker.server.whisper.jobs.SealedOutboxTest
 dev.breaker.server.whisper.subtitle.SrtWriterTest
 dev.breaker.server.whisper.subtitle.SubtitleSupportTest
@@ -1884,6 +1885,7 @@ dev.breaker.server.whisper.worker.QueueWorkerStoreResilienceTest
 dev.breaker.server.whisper.worker.SealedForwardLoopPolicyTest
 dev.breaker.server.whisper.worker.SealedForwardLoopStatusTest
 dev.breaker.server.whisper.worker.SealedForwardNoLeakTest
+dev.breaker.server.whisper.worker.SealedForwardStarvationTest
 dev.breaker.server.whisper.worker.SeamTypesTest
 dev.breaker.server.whisper.worker.WordTimestampsConfigTest
 dev.breaker.server.whisper.worker.WordTimestampsMultipartTest
