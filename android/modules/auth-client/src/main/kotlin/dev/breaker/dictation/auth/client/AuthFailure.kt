@@ -21,6 +21,7 @@ enum class AuthFailureReason {
     KEY_VERSION_REGRESSED,
     ACCOUNT_ID_MISSING,
     PASSWORD_CHANGE_REFUSED,
+    COMPLETE_RESET_REFUSED,
 }
 
 /**
@@ -57,4 +58,6 @@ private fun sentenceFor(reason: AuthFailureReason): String = when (reason) {
         "The server did not say which account this sign-in belongs to."
     AuthFailureReason.PASSWORD_CHANGE_REFUSED ->
         "The password change was refused."
+    AuthFailureReason.COMPLETE_RESET_REFUSED ->
+        "The reset was refused."
 }

@@ -103,7 +103,7 @@ class KeyWireTest {
             "SERVER_UNREACHABLE", "SERVER_ERROR", "UNREADABLE_REPLY", "BAD_SERVER_ADDRESS",
             "RATE_LIMITED", "NAME_LOCKED", "KEYS_UNREADABLE", "PUBLIC_KEY_MISMATCH",
             "KEY_UPLOAD_REFUSED", "KEY_STORE_FAILED", "REGISTRATION_CLOSED", "KEY_VERSION_REGRESSED",
-            "ACCOUNT_ID_MISSING", "PASSWORD_CHANGE_REFUSED",
+            "ACCOUNT_ID_MISSING", "PASSWORD_CHANGE_REFUSED", "COMPLETE_RESET_REFUSED",
         )
         assertEquals("a reason the pin does not hold", emptySet<String>(), names - expected)
         assertEquals("a pin the reason set does not hold", emptySet<String>(), expected - names)

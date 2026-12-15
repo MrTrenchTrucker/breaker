@@ -110,6 +110,10 @@ internal object AuthDecoder {
     /** The change-password reply: the same wire shape as the keys reply, named for traceability. */
     fun changePasswordReply(body: String): Int = parseKeysReply(body)
 
+    /** The complete-reset reply: the same wire shape as the login reply (the server builds it
+     * with buildLoginResponse), named for traceability. */
+    fun completeResetReply(body: String): LoginResponse = parseLogin(body)
+
     private fun requireMixedNull(a: String?, b: String?, c: String?) {
         val present = listOfNotNull(a, b, c).count { it != null }
         if (present != 0 && present != 3) throw AuthDecodeException("NULL_KEYS", "wrapped keys must be null together or all present")
