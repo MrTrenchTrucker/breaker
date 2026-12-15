@@ -1812,6 +1812,8 @@ dev.breaker.server.whisper.PollRateLimitConfigParseTest
 dev.breaker.server.whisper.PollRateLimitRouteTest
 dev.breaker.server.whisper.PollRateLimitTest
 dev.breaker.server.whisper.SealedBoxOpenFenceTest
+dev.breaker.server.whisper.SealedForwardSourceScanTest
+dev.breaker.server.whisper.SealedForwardWiringTest
 dev.breaker.server.whisper.SourceScanTest
 dev.breaker.server.whisper.UserLimitWiringTest
 dev.breaker.server.whisper.UserRateLimitConfigParseTest
@@ -1819,6 +1821,7 @@ dev.breaker.server.whisper.UserRateLimitRouteTest
 dev.breaker.server.whisper.UserRateLimitTest
 dev.breaker.server.whisper.WhisperServerTest
 dev.breaker.server.whisper.WordTimestampsWiringTest
+dev.breaker.server.whisper.config.WhisperConfigSealedForwardTest
 dev.breaker.server.whisper.config.WhisperConfigServiceKeyFileTest
 dev.breaker.server.whisper.config.WhisperConfigSyncApiTest
 dev.breaker.server.whisper.config.WhisperConfigTest
@@ -1864,6 +1867,7 @@ dev.breaker.server.whisper.subtitle.SrtWriterTest
 dev.breaker.server.whisper.subtitle.SubtitleSupportTest
 dev.breaker.server.whisper.subtitle.VttWriterTest
 dev.breaker.server.whisper.worker.DownstreamConfigToStringTest
+dev.breaker.server.whisper.worker.HttpSealedHandOffTest
 dev.breaker.server.whisper.worker.HttpTranscriptionForwarderTest
 dev.breaker.server.whisper.worker.LanguageMultipartTest
 dev.breaker.server.whisper.worker.PauseRealTest
@@ -1877,6 +1881,9 @@ dev.breaker.server.whisper.worker.QueueWorkerRestartTest
 dev.breaker.server.whisper.worker.QueueWorkerRetryTest
 dev.breaker.server.whisper.worker.QueueWorkerStoreExhaustionTest
 dev.breaker.server.whisper.worker.QueueWorkerStoreResilienceTest
+dev.breaker.server.whisper.worker.SealedForwardLoopPolicyTest
+dev.breaker.server.whisper.worker.SealedForwardLoopStatusTest
+dev.breaker.server.whisper.worker.SealedForwardNoLeakTest
 dev.breaker.server.whisper.worker.SeamTypesTest
 dev.breaker.server.whisper.worker.WordTimestampsConfigTest
 dev.breaker.server.whisper.worker.WordTimestampsMultipartTest

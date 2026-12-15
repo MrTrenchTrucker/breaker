@@ -8,11 +8,15 @@ import dev.breaker.server.whisper.http.UserRateLimit
 import dev.breaker.server.whisper.http.TranscriptionApi
 import dev.breaker.server.whisper.http.WhisperEngine
 import dev.breaker.server.whisper.jobs.JobStore
+import dev.breaker.server.whisper.jobs.SealedOutbox
 import dev.breaker.server.whisper.worker.DownstreamConfig
+import dev.breaker.server.whisper.worker.HttpSealedHandOff
 import dev.breaker.server.whisper.worker.HttpTranscriptionForwarder
 import dev.breaker.server.whisper.worker.Pause
 import dev.breaker.server.whisper.worker.PurgeLoop
 import dev.breaker.server.whisper.worker.QueueWorker
+import dev.breaker.server.whisper.worker.SealedForwardLoop
+import dev.breaker.server.whisper.worker.SealedHandOff
 import java.time.Clock
 import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
@@ -138,6 +142,23 @@ internal fun buildJobStore(
 internal fun buildPurgeLoop(store: JobStore, pause: Pause = Pause.REAL): PurgeLoop =
     PurgeLoop(store::purgeFinished, pause)
 
+/**
+ * Wires the sealed forward main() runs beside the worker: it hands each sealed copy of the outbox to the
+ * sync-api intake, with the retention and the retry interval of the configuration. The one place both
+ * main() and a test build it, so a loop wired to other values cannot hide. The clock is read here, because
+ * the worker package may not name a clock.
+ */
+internal fun buildSealedForwardLoop(
+    db: SqliteDatabase,
+    config: WhisperConfig,
+    clock: Clock = Clock.systemUTC(),
+    pause: Pause = Pause.REAL,
+    handOff: SealedHandOff = HttpSealedHandOff(config.syncApiBaseUrl, config.syncApiServiceKey),
+): SealedForwardLoop = SealedForwardLoop(
+    SealedOutbox(db), handOff, { clock.millis() },
+    config.sealedRetentionSeconds * 1000L, config.sealedRetrySeconds * 1000L, pause,
+)
+
 /** Blocks the calling thread until the worker job is cancelled, so main does not return while the service is up. */
 internal fun blockUntilShutdown(workerJob: Job) {
     runBlocking { workerJob.join() }
@@ -168,6 +189,7 @@ fun main() {
     )
     val worker = QueueWorker(store, forwarder, workers = config.workers)
     val purgeLoop = buildPurgeLoop(store)
+    val sealedForwardLoop = buildSealedForwardLoop(db, config)
     val api = buildTranscriptionApi(store, worker::wake, config, System::nanoTime)
 
     val workerScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
@@ -177,6 +199,8 @@ fun main() {
     // The purge runs as a child of the worker job, so the shutdown that cancels and joins the
     // worker job stops it too.
     workerScope.launch(workerJob) { purgeLoop.run() }
+    // The sealed forward is a child of the worker job too, so the same shutdown stops it.
+    workerScope.launch(workerJob) { sealedForwardLoop.run() }
 
     var stopServer: () -> Unit = {}
     val shutdown = WhisperShutdown({ stopServer() }, workerJob, store, db)

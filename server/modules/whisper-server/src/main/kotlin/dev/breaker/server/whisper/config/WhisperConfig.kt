@@ -32,6 +32,8 @@ package dev.breaker.server.whisper.config
  * - BREAKER_WHISPER_WORKERS: optional, default 1; a present value must be a whole number in 1..16
  *   (trimmed): how many jobs may be processing at once, never two of one account (ADR-052); blank,
  *   zero, negative, non-number or above 16 refuses at start naming the variable
+ * - BREAKER_WHISPER_SEALED_RETENTION_S: optional, default 86400 (seconds), range 60..604800; outside it refuses
+ * - BREAKER_WHISPER_SEALED_RETRY_S: optional, default 30 (seconds), range 1..3600; outside it refuses
  *
  * Parsing rules:
  * - Missing/bad BREAKER_WHISPER_PORT refuses with a message naming BREAKER_WHISPER_PORT
@@ -52,6 +54,8 @@ package dev.breaker.server.whisper.config
  *   BREAKER_WHISPER_USER_RATE_LIMIT_PER_MIN
  * - Missing BREAKER_WHISPER_WORD_TIMESTAMPS defaults to false; a present value other than true or
  *   false refuses with a message naming BREAKER_WHISPER_WORD_TIMESTAMPS
+ * - Missing BREAKER_WHISPER_SEALED_RETENTION_S defaults to 86400; a blank, non-number or out-of-range value refuses naming it
+ * - Missing BREAKER_WHISPER_SEALED_RETRY_S defaults to 30; a blank, non-number or out-of-range value refuses naming it
  */
 data class WhisperConfig(
     val bindAddress: String,
@@ -66,6 +70,8 @@ data class WhisperConfig(
     val wordTimestamps: Boolean = false,
     val workers: Int = 1,
     val pollRateLimitPerMin: Int = DEFAULT_POLL_RATE_LIMIT,
+    val sealedRetentionSeconds: Int = DEFAULT_SEALED_RETENTION_SECONDS,
+    val sealedRetrySeconds: Int = DEFAULT_SEALED_RETRY_SECONDS,
 ) {
     // The generated data-class toString would print the service key: it never appears in text.
     override fun toString(): String =
@@ -73,7 +79,8 @@ data class WhisperConfig(
             "forwarderBaseUrl=$forwarderBaseUrl, resultTtlSeconds=$resultTtlSeconds, " +
             "agentRateLimitPerMin=$agentRateLimitPerMin, userRateLimitPerMin=$userRateLimitPerMin, " +
             "syncApiBaseUrl=$syncApiBaseUrl, syncApiServiceKey=<redacted>, wordTimestamps=$wordTimestamps, " +
-            "workers=$workers, pollRateLimitPerMin=$pollRateLimitPerMin)"
+            "workers=$workers, pollRateLimitPerMin=$pollRateLimitPerMin, " +
+            "sealedRetentionSeconds=$sealedRetentionSeconds, sealedRetrySeconds=$sealedRetrySeconds)"
 
     companion object {
         const val ENV_HOST = "BREAKER_WHISPER_HOST"
@@ -89,8 +96,12 @@ data class WhisperConfig(
         const val ENV_WORD_TIMESTAMPS = "BREAKER_WHISPER_WORD_TIMESTAMPS"
         const val ENV_WORKERS = "BREAKER_WHISPER_WORKERS"
         const val ENV_POLL_RATE_LIMIT = "BREAKER_WHISPER_POLL_RATE_LIMIT_PER_MIN"
+        const val ENV_SEALED_RETENTION = "BREAKER_WHISPER_SEALED_RETENTION_S"
+        const val ENV_SEALED_RETRY = "BREAKER_WHISPER_SEALED_RETRY_S"
         const val DEFAULT_HOST = "127.0.0.1"
         const val DEFAULT_RESULT_TTL_SECONDS = 600
+        const val DEFAULT_SEALED_RETENTION_SECONDS = 86_400
+        const val DEFAULT_SEALED_RETRY_SECONDS = 30
         private const val MIN_RESULT_TTL_SECONDS = 1
         private const val MAX_RESULT_TTL_SECONDS = 86_400
         private const val MIN_AGENT_RATE_LIMIT = 1
@@ -107,6 +118,11 @@ data class WhisperConfig(
         private const val DEFAULT_POLL_RATE_LIMIT = 120
         private const val MIN_POLL_RATE_LIMIT = 1
         private const val MAX_POLL_RATE_LIMIT = 10_000
+
+        private const val MIN_SEALED_RETENTION_SECONDS = 60
+        private const val MAX_SEALED_RETENTION_SECONDS = 604_800
+        private const val MIN_SEALED_RETRY_SECONDS = 1
+        private const val MAX_SEALED_RETRY_SECONDS = 3_600
 
         /**
          * The service key from exactly one of [ENV_SYNC_API_SERVICE_KEY] (the key) and
@@ -271,6 +287,44 @@ data class WhisperConfig(
                 parsed
             }
 
+            val sealedRetentionRaw = env[ENV_SEALED_RETENTION]
+            val sealedRetentionSeconds = if (sealedRetentionRaw == null) {
+                DEFAULT_SEALED_RETENTION_SECONDS
+            } else {
+                val parsed = sealedRetentionRaw.trim().toIntOrNull()
+                    ?: throw IllegalStateException("$ENV_SEALED_RETENTION is not a number: $sealedRetentionRaw")
+                if (parsed < MIN_SEALED_RETENTION_SECONDS) {
+                    throw IllegalStateException(
+                        "$ENV_SEALED_RETENTION must be at least $MIN_SEALED_RETENTION_SECONDS: $sealedRetentionRaw"
+                    )
+                }
+                if (parsed > MAX_SEALED_RETENTION_SECONDS) {
+                    throw IllegalStateException(
+                        "$ENV_SEALED_RETENTION must be at most $MAX_SEALED_RETENTION_SECONDS: $sealedRetentionRaw"
+                    )
+                }
+                parsed
+            }
+
+            val sealedRetryRaw = env[ENV_SEALED_RETRY]
+            val sealedRetrySeconds = if (sealedRetryRaw == null) {
+                DEFAULT_SEALED_RETRY_SECONDS
+            } else {
+                val parsed = sealedRetryRaw.trim().toIntOrNull()
+                    ?: throw IllegalStateException("$ENV_SEALED_RETRY is not a number: $sealedRetryRaw")
+                if (parsed < MIN_SEALED_RETRY_SECONDS) {
+                    throw IllegalStateException(
+                        "$ENV_SEALED_RETRY must be at least $MIN_SEALED_RETRY_SECONDS: $sealedRetryRaw"
+                    )
+                }
+                if (parsed > MAX_SEALED_RETRY_SECONDS) {
+                    throw IllegalStateException(
+                        "$ENV_SEALED_RETRY must be at most $MAX_SEALED_RETRY_SECONDS: $sealedRetryRaw"
+                    )
+                }
+                parsed
+            }
+
             val syncApiUrl = env[ENV_SYNC_API_URL]
                 ?.takeIf { it.isNotBlank() }
                 ?: throw IllegalStateException("$ENV_SYNC_API_URL is not set")
@@ -298,6 +352,8 @@ data class WhisperConfig(
                 wordTimestamps = wordTimestamps,
                 workers = workers,
                 pollRateLimitPerMin = pollRateLimitPerMin,
+                sealedRetentionSeconds = sealedRetentionSeconds,
+                sealedRetrySeconds = sealedRetrySeconds,
             )
         }
     }
