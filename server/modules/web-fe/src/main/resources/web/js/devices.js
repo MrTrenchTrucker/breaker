@@ -30,6 +30,25 @@ function rowOf(device, format) {
   };
 }
 
+// Returns true when text holds an unpaired surrogate: a high surrogate not
+// followed by a low surrogate, or a low surrogate not preceded by a high surrogate.
+function hasUnpairedSurrogate(text) {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code >= 0xD800 && code <= 0xDBFF) {
+      const next = i + 1 < text.length ? text.charCodeAt(i + 1) : -1;
+      if (next >= 0xDC00 && next <= 0xDFFF) {
+        i++;
+      } else {
+        return true;
+      }
+    } else if (code >= 0xDC00 && code <= 0xDFFF) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // A name is valid when its length in code points ([...text].length) is 1 to 64,
 // it holds no character with code 0-31 or 127-159, and no unpaired surrogate.
 function isValidName(text) {
@@ -40,7 +59,7 @@ function isValidName(text) {
     if (code <= 31 || (code >= 127 && code <= 159)) return false;
   }
   // unpaired surrogate check: high surrogate not followed by low, or low not preceded by high
-  if (/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(text)) return false;
+  if (hasUnpairedSurrogate(text)) return false;
   return true;
 }
 

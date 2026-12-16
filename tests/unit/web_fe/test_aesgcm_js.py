@@ -93,7 +93,8 @@ NODE_MIN_MINOR = 19
 # admin-health 13; measured on the assembled whole set).
 # 1267 = 1237 + 30 (the devices rename tests: devices-net, devices and devices-view;
 # measured on the assembled whole set).
-PASSED_COUNT = 1267
+# 1276 = 1267 + 9 (the devices rename surrogate-table tests; measured on the assembled whole set).
+PASSED_COUNT = 1276
 
 
 def _run(args, env=None):

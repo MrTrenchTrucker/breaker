@@ -617,6 +617,111 @@ test('renameOne: unpaired low surrogate refused', async () => {
   assert.equal(messages[0], MESSAGES.rename_bad);
 });
 
+test('renameOne: surrogate table: plain name accepted', async () => {
+  const net = netOf({
+    list: { status: 200, body: DEVICES_BODY },
+    rename: { status: 204, body: null },
+  });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  await flow.renameOne('d-1', 'Name'); // plain name, no surrogate
+  const renames = net.calls.filter((c) => c.op === 'rename');
+  assert.equal(renames.length, 1, 'plain name accepted: exactly one rename call');
+  assert.equal(renames[0].name, 'Name', 'plain name accepted: the name sent equals the text');
+  assert.equal(messages[0], MESSAGES.saving);
+});
+
+test('renameOne: surrogate table: well-formed pair accepted', async () => {
+  const net = netOf({
+    list: { status: 200, body: DEVICES_BODY },
+    rename: { status: 204, body: null },
+  });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  await flow.renameOne('d-1', 'Name\uD83D\uDE00'); // well-formed high+low pair
+  const renames = net.calls.filter((c) => c.op === 'rename');
+  assert.equal(renames.length, 1, 'well-formed pair accepted: exactly one rename call');
+  assert.equal(renames[0].name, 'Name\uD83D\uDE00', 'well-formed pair accepted: the name sent equals the text');
+  assert.equal(messages[0], MESSAGES.saving);
+});
+
+test('renameOne: surrogate table: two pairs in a row accepted', async () => {
+  const net = netOf({
+    list: { status: 200, body: DEVICES_BODY },
+    rename: { status: 204, body: null },
+  });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  await flow.renameOne('d-1', '\uD83D\uDE00\uD83D\uDE00'); // two well-formed pairs
+  const renames = net.calls.filter((c) => c.op === 'rename');
+  assert.equal(renames.length, 1, 'two pairs in a row accepted: exactly one rename call');
+  assert.equal(renames[0].name, '\uD83D\uDE00\uD83D\uDE00', 'two pairs in a row accepted: the name sent equals the text');
+  assert.equal(messages[0], MESSAGES.saving);
+});
+
+test('renameOne: surrogate table: lone high at the end refused', async () => {
+  const net = netOf({ list: { status: 200, body: DEVICES_BODY } });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  await flow.renameOne('d-1', 'Name\uD83D'); // lone high surrogate at the end
+  assert.equal(net.calls.filter((c) => c.op === 'rename').length, 0);
+  assert.equal(messages[0], MESSAGES.rename_bad);
+});
+
+test('renameOne: surrogate table: lone high in the middle refused', async () => {
+  const net = netOf({ list: { status: 200, body: DEVICES_BODY } });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  await flow.renameOne('d-1', 'A\uD83DB'); // lone high surrogate in the middle
+  assert.equal(net.calls.filter((c) => c.op === 'rename').length, 0);
+  assert.equal(messages[0], MESSAGES.rename_bad);
+});
+
+test('renameOne: surrogate table: lone low at the start refused', async () => {
+  const net = netOf({ list: { status: 200, body: DEVICES_BODY } });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  await flow.renameOne('d-1', '\uDE00Name'); // lone low surrogate at the start
+  assert.equal(net.calls.filter((c) => c.op === 'rename').length, 0);
+  assert.equal(messages[0], MESSAGES.rename_bad);
+});
+
+test('renameOne: surrogate table: lone low after a pair refused', async () => {
+  const net = netOf({ list: { status: 200, body: DEVICES_BODY } });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  await flow.renameOne('d-1', '\uD83D\uDE00\uDE00'); // lone low surrogate after a pair
+  assert.equal(net.calls.filter((c) => c.op === 'rename').length, 0);
+  assert.equal(messages[0], MESSAGES.rename_bad);
+});
+
+test('renameOne: surrogate table: two highs then a low refused', async () => {
+  const net = netOf({ list: { status: 200, body: DEVICES_BODY } });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  await flow.renameOne('d-1', '\uD83D\uD83D\uDE00'); // two highs then a low
+  assert.equal(net.calls.filter((c) => c.op === 'rename').length, 0);
+  assert.equal(messages[0], MESSAGES.rename_bad);
+});
+
+test('renameOne: surrogate table: a low then a high refused', async () => {
+  const net = netOf({ list: { status: 200, body: DEVICES_BODY } });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  await flow.renameOne('d-1', '\uDE00\uD83D'); // a low then a high
+  assert.equal(net.calls.filter((c) => c.op === 'rename').length, 0);
+  assert.equal(messages[0], MESSAGES.rename_bad);
+});
+
 test('renameOne: 400 shows rename_bad', async () => {
   const net = netOf({
     list: { status: 200, body: DEVICES_BODY },
