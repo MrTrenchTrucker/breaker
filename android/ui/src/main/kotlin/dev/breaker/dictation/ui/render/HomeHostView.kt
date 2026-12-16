@@ -117,6 +117,9 @@ internal class HomeHostView(
     /** The line the app last gave, drawn below the last-transcript box, or null for none. */
     private var line: String? = null
 
+    /** The notice the app last gave for the Home notice line, or null for none. */
+    private var shownNotice: String? = null
+
     /** Whether the big mic shows the recording look. */
     private var recording: Boolean = false
 
@@ -205,7 +208,7 @@ internal class HomeHostView(
      */
     private fun draw(state: HomeState) {
         this.state = state
-        val screen = handler.show(state)
+        val screen = handler.show(state.copy(notice = shownNotice))
         drawn = screen
         show(screen)
     }
@@ -296,6 +299,12 @@ internal class HomeHostView(
     /** Shows [line] below the last-transcript box, or nothing when it is null, and draws the screen again. */
     override fun showLine(line: String?) {
         this.line = line
+        draw(merged(drawn))
+    }
+
+    /** Shows [notice] in the Home notice line, or nothing when it is null, and draws the screen again. */
+    override fun showNotice(notice: String?) {
+        shownNotice = notice
         draw(merged(drawn))
     }
 

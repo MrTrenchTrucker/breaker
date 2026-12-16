@@ -314,6 +314,23 @@ class SettingsFileStore internal constructor(
     }
 
     /**
+     * Records the two account notice dates under the same lock [save] takes.
+     *
+     * As with [recordServerLastGood], the read and the write are one serialised step, and the
+     * write goes through [save] so the file format, the atomic move and the keystore handling
+     * are the ones a full save uses. Equal values write nothing.
+     */
+    override fun recordNoticesShown(resetMillis: Long, keysMillis: Long) {
+        synchronized(AtomicFileReplace.lock) {
+            val current = load()
+            if (current.accountResetShownMillis == resetMillis &&
+                current.keysChangedShownMillis == keysMillis
+            ) return
+            save(current.copy(accountResetShownMillis = resetMillis, keysChangedShownMillis = keysMillis))
+        }
+    }
+
+    /**
      * Puts back what [save] changed before the keystore call threw: the previous file,
      * or its absence, and then the previous reference, when it was read and the port
      * now holds a different one. The two steps run on their own, so a failure in the

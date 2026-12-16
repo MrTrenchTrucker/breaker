@@ -16,6 +16,7 @@ import dev.breaker.dictation.host.redrawSettingsAfterProbe
 import dev.breaker.dictation.host.selectedModelMb
 import dev.breaker.dictation.service.NotificationRoute
 import dev.breaker.dictation.wiring.ACCESSIBILITY_SERVICE_COMPONENT
+import dev.breaker.dictation.wiring.accountNoticeHomeOf
 import dev.breaker.dictation.wiring.FirstRunDoneStore
 import dev.breaker.dictation.wiring.FirstRunGate
 import dev.breaker.dictation.wiring.HomeTakeWiring
@@ -165,6 +166,7 @@ class SettingsLauncherActivity : android.app.Activity(), ModelDownloadNotice {
         app.tileHost.setDownloadListener(this)
         app.tileHost.setDeleteListener(dev.breaker.dictation.host.redrawOnDelete { settingsView as? dev.breaker.dictation.ui.DownloadControl })
         app.serviceStatusHome().onResume(homeView as? dev.breaker.dictation.ui.HomeControl)
+        accountNoticeHomeOf(app.compositionRoot).onResume(homeView as? dev.breaker.dictation.ui.HomeControl)
         when {
             firstRunShown -> downloadControlOf(true, firstRunView, settingsView)?.refresh()
             settingsShown -> downloadControlOf(false, firstRunView, settingsView)?.refresh()

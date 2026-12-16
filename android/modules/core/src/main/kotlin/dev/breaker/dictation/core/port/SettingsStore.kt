@@ -27,4 +27,16 @@ interface SettingsStore {
     fun recordServerLastGood(address: String) {
         save(load().copy(serverLastGood = address))
     }
+
+    /**
+     * Records the two account notice dates this device has shown, changing no other setting.
+     *
+     * The default is a read-modify-write through [load] and [save]; an implementation that
+     * serialises [save] under a lock should override it so its read and write are one
+     * serialised step. Without that, a user save landing between the read and the write is
+     * overwritten by a stale copy of the whole settings object.
+     */
+    fun recordNoticesShown(resetMillis: Long, keysMillis: Long) {
+        save(load().copy(accountResetShownMillis = resetMillis, keysChangedShownMillis = keysMillis))
+    }
 }

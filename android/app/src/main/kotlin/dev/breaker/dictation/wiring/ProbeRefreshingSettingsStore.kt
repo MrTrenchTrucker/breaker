@@ -23,6 +23,10 @@ internal class ProbeRefreshingSettingsStore(
 ) : SettingsStore {
     override fun load(): AppSettings = delegate.load()
 
+    /** Forwarded, not re-run here: the notice dates are not the address list, and the lock lives in the delegate. */
+    override fun recordNoticesShown(resetMillis: Long, keysMillis: Long) =
+        delegate.recordNoticesShown(resetMillis, keysMillis)
+
     override fun save(settings: AppSettings) {
         val before = delegate.load().serverAddressList()
         delegate.save(settings)

@@ -96,6 +96,10 @@ data class AppSettings(
     val serverAddresses: List<String> = listOf(),
     /** The address that answered last, or blank when none has. */
     val serverLastGood: String = "",
+    /** epoch milliseconds of the account reset date this device has shown; 0 when none */
+    val accountResetShownMillis: Long = 0L,
+    /** epoch milliseconds of the keys-changed date this device has shown; 0 when none */
+    val keysChangedShownMillis: Long = 0L,
     /** Voice control: the wake and send phrases are heard only when on; off by default. */
     val wakeListening: Boolean = false,
     /** Seconds Auto mode waits on the server before the phone takes over; 3..60, default 10. */

@@ -95,7 +95,15 @@ class SettingsMicrophoneAskedTest : SettingsFileStoreTestBase() {
         val written = SettingsPropertiesCodec.writtenKeys()
 
         assertTrue("microphone_asked is not among the written keys: $written", written.contains("microphone_asked"))
-        assertEquals("the number of written keys (sixteen since server_wait_seconds)", 16, written.size)
+        assertTrue(
+            "account_reset_shown_millis is not among the written keys: $written",
+            written.contains("account_reset_shown_millis"),
+        )
+        assertTrue(
+            "credentials_changed_shown_millis is not among the written keys: $written",
+            written.contains("credentials_changed_shown_millis"),
+        )
+        assertEquals("the number of written keys (eighteen)", 18, written.size)
     }
 
     @Test
