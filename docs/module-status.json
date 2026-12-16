@@ -334,7 +334,7 @@
     {
      "item": "release pipeline scripts (sign-manifest.sh, write-manifest.sh, build-apk.sh, sign-apk.sh, serve-release.sh), the install code print in install.sh, the releases volume and its mounts, and their tests",
      "status": "DONE",
-     "evidence": "server/modules/deploy/scripts/{sign-manifest,write-manifest,build-apk,sign-apk,serve-release,install}.sh; server/modules/deploy/docker-compose.yml; server/modules/deploy/images/web-fe/nginx.conf.template; tests/unit/server/deploy/{test_sign_manifest,test_write_manifest,test_build_apk,test_sign_apk,test_serve_release,test_install_code}.py"
+     "evidence": "server/modules/deploy/scripts/{sign-manifest,write-manifest,build-apk,sign-apk,serve-release,install}.sh; server/modules/deploy/docker-compose.yml; server/modules/deploy/images/web-fe/nginx.conf.template; tests/unit/server/deploy/{test_sign_manifest,test_write_manifest,test_build_apk,test_sign_apk,test_serve_release,test_install_code}.py; server/modules/deploy/scripts/verify-web-manifest.sh, server/modules/deploy/scripts/write-web-manifest.py, server/modules/deploy/scripts/make-manifest-key.sh; tests/unit/server/deploy/test_verify_web_manifest.py, tests/unit/server/deploy/test_write_web_manifest.py, tests/unit/server/deploy/test_make_manifest_key.py, tests/unit/server/deploy/test_make_manifest_key_docs.py"
     },
     {
      "item": "the one-port proxy (ADR-055): its image recipe, the compose service as the only published port, the health and bind steps through it, and their tests",
