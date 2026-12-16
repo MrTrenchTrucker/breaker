@@ -19,7 +19,9 @@
 #                                   through the one published port (ADR-055):
 #                                   http://HOST:PORT/health (the proxy) and
 #                                   /health/sync-api, /health/whisper-server,
-#                                   /health/web-fe; HOST from deploy_url_host
+#                                   /health/web-fe; HOST from deploy_url_host;
+#                                   a fifth, /health/training, only when
+#                                   deploy_training_mode prints on
 #   deploy_env_mode_ok PATH         exit 0 iff PATH is a regular file, mode 0600
 #   deploy_compose_version_ok ANSWER exit 0 iff the compose version named by a
 #                                   `docker compose version` ANSWER has a MAJOR
@@ -170,9 +172,11 @@ deploy_url_host() {
 
 # deploy_health_urls BIND PROXY_PORT -> four lines, one per health URL, all
 # through the proxy, the stack's one published port (ADR-055): the proxy's own
-# /health, then each service's /health as the proxy forwards it. Host taken
-# from deploy_url_host. Nothing else on stdout; a usage diagnostic goes to
-# stderr through deploy_fail.
+# /health, then each service's /health as the proxy forwards it. A fifth line,
+# /health/training, is added only when deploy_training_mode prints on; with
+# training off, or a bad BREAKER_TRAINING value, there are exactly four lines.
+# Host taken from deploy_url_host. Nothing else on stdout; a usage diagnostic
+# goes to stderr through deploy_fail.
 deploy_health_urls() {
     [ $# -eq 2 ] || {
         deploy_fail "deploy_health_urls requires BIND PROXY_PORT"
@@ -183,6 +187,9 @@ deploy_health_urls() {
     printf 'http://%s:%s/health/sync-api\n' "$_dhu_host" "$2"
     printf 'http://%s:%s/health/whisper-server\n' "$_dhu_host" "$2"
     printf 'http://%s:%s/health/web-fe\n' "$_dhu_host" "$2"
+    if [ "$(deploy_training_mode)" = "on" ]; then
+        printf 'http://%s:%s/health/training\n' "$_dhu_host" "$2"
+    fi
 }
 
 # deploy_env_mode_ok PATH -> 0 iff PATH is a regular file whose mode is

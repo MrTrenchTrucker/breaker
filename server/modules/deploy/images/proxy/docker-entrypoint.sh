@@ -84,9 +84,11 @@ case "${BREAKER_PROXY_TRAINING:-off}" in
         envsubst '${BREAKER_PROXY_TRAINING_UPSTREAM}' \
             < "$assets/training-on.conf.template" \
             > "$run_dir/training.conf"
+        printf 'proxy_pass http://%s/health;\nerror_page 502 504 = @training_down;\n' "$BREAKER_PROXY_TRAINING_UPSTREAM" > "$run_dir/training-health.conf"
         ;;
     off)
         cp "$assets/training-off.conf" "$run_dir/training.conf"
+        printf 'return 404;\n' > "$run_dir/training-health.conf"
         ;;
     *)
         fail "BREAKER_PROXY_TRAINING must be on or off"
