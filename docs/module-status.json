@@ -18,7 +18,7 @@
     {
      "item": "android_app (its own code)",
      "status": "DONE",
-     "evidence": "120 code files, 280 test files"
+     "evidence": "201 code files, 491 test files"
     }
    ]
   },
@@ -29,7 +29,7 @@
     {
      "item": "android_audio (its own code)",
      "status": "DONE",
-     "evidence": "21 code files, 62 test files"
+     "evidence": "21 code files, 65 test files"
     }
    ]
   },
@@ -40,7 +40,7 @@
     {
      "item": "android_auth_client (its own code)",
      "status": "DONE",
-     "evidence": "19 code files, 58 test files"
+     "evidence": "26 code files, 99 test files"
     }
    ]
   },
@@ -51,7 +51,7 @@
     {
      "item": "android_commit (its own code)",
      "status": "DONE",
-     "evidence": "12 code files, 25 test files"
+     "evidence": "14 code files, 31 test files"
     }
    ]
   },
@@ -78,7 +78,7 @@
     {
      "item": "android_core (its own code)",
      "status": "DONE",
-     "evidence": "51 code files, 56 test files"
+     "evidence": "53 code files, 67 test files"
     }
    ]
   },
@@ -125,7 +125,7 @@
     {
      "item": "android_format (its own code)",
      "status": "DONE",
-     "evidence": "4 code files, 11 test files"
+     "evidence": "4 code files, 13 test files"
     }
    ]
   },
@@ -136,7 +136,7 @@
     {
      "item": "android_gesture (its own code)",
      "status": "DONE",
-     "evidence": "4 code files, 1 test files"
+     "evidence": "4 code files, 3 test files"
     }
    ]
   },
@@ -163,7 +163,7 @@
     {
      "item": "android_http (its own code)",
      "status": "DONE",
-     "evidence": "11 code files, 13 test files"
+     "evidence": "11 code files, 19 test files"
     }
    ]
   },
@@ -201,7 +201,7 @@
     {
      "item": "android_settings (its own code)",
      "status": "DONE",
-     "evidence": "6 code files, 21 test files"
+     "evidence": "6 code files, 32 test files"
     }
    ]
   },
@@ -212,7 +212,7 @@
     {
      "item": "android_stt_ondevice (its own code)",
      "status": "DONE",
-     "evidence": "32 code files, 109 test files"
+     "evidence": "55 code files, 164 test files"
     }
    ]
   },
@@ -223,7 +223,7 @@
     {
      "item": "android_stt_server (its own code)",
      "status": "DONE",
-     "evidence": "14 code files, 28 test files"
+     "evidence": "14 code files, 34 test files"
     }
    ]
   },
@@ -254,8 +254,8 @@
    "items": [
     {
      "item": "android_training_client (its own code)",
-     "status": "PARTIAL",
-     "evidence": "recorder, sample store with its ledger, the typed server port, the client with the verified download and the core-port wrapper are written and unit-tested by reading only (not compiled, not run, not tried on a phone); 12 main files and 20 test files under android/modules/training-client/src; no screen, no real network client, no shared API operations, no server, no install of the downloaded model: not built"
+     "status": "DONE",
+     "evidence": "android/modules/training-client/src/main/kotlin/dev/breaker/dictation/training/client: PhraseRecorder.kt, GuidedRecording.kt, SampleStore.kt, TrainingServer.kt (the typed port), TrainingClient.kt and ModelVerifier.kt (the verified download) and PhraseTrainingAdapter.kt, 13 code files and 21 test files under android/modules/training-client/src; built outside the module: android/app/src/main/kotlin/dev/breaker/dictation/wiring/HttpTrainingServer.kt (the network client) and TrainingWiring.kt, android/ui/src/main/kotlin/dev/breaker/dictation/ui/screen/training/TrainingRecordScreen.kt and TrainingTrainScreen.kt (the screens), .../ui/screen/settings/SettingsTrainRows.kt (the Settings entry); unit-tested, not tried on a phone, and the training service has not run on a live server"
     }
    ]
   },
@@ -266,7 +266,7 @@
     {
      "item": "android_transport (its own code)",
      "status": "DONE",
-     "evidence": "6 code files, 31 test files"
+     "evidence": "7 code files, 36 test files"
     }
    ]
   },
@@ -366,6 +366,16 @@
      "item": "reset and re-key side effects",
      "status": "DONE",
      "evidence": "server/modules/sync-api/src/main/kotlin/dev/breaker/server/syncapi/reset/ResetStore.kt:47 (a reset clears the account's pending_sealed rows), server/modules/sync-api/src/main/kotlin/dev/breaker/server/syncapi/accounts/AccountStore.kt:217 (a key store does the same) and server/modules/sync-api/src/main/kotlin/dev/breaker/server/syncapi/passwordchange/PasswordChangeStore.kt:126 (a password change does the same)"
+    },
+    {
+     "item": "the configured transcription service: its table, the admin read and set routes and the address-checked connection test",
+     "status": "DONE",
+     "evidence": "server/modules/sync-api/src/main/kotlin/dev/breaker/server/syncapi/db/SchemaV12.kt:3 (migration 12, transcription_service table), server/modules/sync-api/src/main/kotlin/dev/breaker/server/syncapi/admin/AdminTranscriptionServiceRoute.kt, server/modules/sync-api/src/main/kotlin/dev/breaker/server/syncapi/admin/AdminTestServiceRoute.kt:42 (POST /v1/admin/test-service) and server/modules/sync-api/src/main/kotlin/dev/breaker/server/syncapi/admin/TranscriptionServiceProbe.kt"
+    },
+    {
+     "item": "dead session rows deleted after 30 days, and the rename of one signed-in device",
+     "status": "DONE",
+     "evidence": "server/modules/sync-api/src/main/kotlin/dev/breaker/server/syncapi/SessionPurgeSweep.kt and server/modules/sync-api/src/main/kotlin/dev/breaker/server/syncapi/auth/AuthDevicesRoute.kt:73 (PUT /v1/auth/devices/{id})"
     }
    ]
   },
@@ -397,7 +407,7 @@
     {
      "item": "server_web_fe (its own code)",
      "status": "PARTIAL",
-     "evidence": "52 code files under src/main/resources/web/js, index.html and signin.html, 69 .mjs files under src/test/js (62 *.test.mjs); the website page mounts history, devices, register, the complete-reset form, download and the admin view, which shows the server version line; not built: settings page, password change, transcription-service config; measured 2026-12-16"
+     "evidence": "58 code files under src/main/resources/web/js, index.html and signin.html, 73 .mjs files under src/test/js (67 *.test.mjs); the website page mounts history, devices, register, the complete-reset form, download and the admin view, which shows the server version line; not built: password change, delete all (own), the admin health detail and force update check, model downloads; measured 2026-12-16"
     }
    ]
   },
@@ -411,9 +421,14 @@
      "evidence": "whisper-server card: built; tests in src/test"
     },
     {
-     "item": "sealed copy of agent-token results for the owner's box key; SRT/VTT output and word timestamps",
-     "status": "NOT_STARTED",
-     "evidence": "whisper-server card lines 91-106 and 19-21: planned, not built; no seal code in src/main"
+     "item": "sealed copy of an agent-token result to the owner's box key and its hand-off to sync-api's pending-sealed intake",
+     "status": "DONE",
+     "evidence": "server/modules/whisper-server/src/main/kotlin/dev/breaker/server/whisper/worker/ResultSealer.kt, server/modules/whisper-server/src/main/kotlin/dev/breaker/server/whisper/worker/SealedForwardLoop.kt and server/modules/whisper-server/src/main/kotlin/dev/breaker/server/whisper/worker/HttpSealedHandOff.kt, wired at server/modules/whisper-server/src/main/kotlin/dev/breaker/server/whisper/WhisperServer.kt:192, with tests server/modules/whisper-server/src/test/kotlin/dev/breaker/server/whisper/worker/ResultSealerTest.kt, QueueWorkerSealTest.kt and HttpSealedHandOffTest.kt"
+    },
+    {
+     "item": "SRT and VTT output and word timestamps",
+     "status": "DONE",
+     "evidence": "server/modules/whisper-server/src/main/kotlin/dev/breaker/server/whisper/subtitle/SrtWriter.kt and VttWriter.kt with tests server/modules/whisper-server/src/test/kotlin/dev/breaker/server/whisper/subtitle/SrtWriterTest.kt and VttWriterTest.kt; the word timestamps setting is passed at server/modules/whisper-server/src/main/kotlin/dev/breaker/server/whisper/WhisperServer.kt:187"
     }
    ]
   },
@@ -467,7 +482,7 @@
     {
      "item": "shared_model_registry (its own code)",
      "status": "DONE",
-     "evidence": "1 code files, 2 test files"
+     "evidence": "1 code files, 5 test files"
     }
    ]
   },
@@ -478,7 +493,7 @@
     {
      "item": "shared_ui_tokens (its own code)",
      "status": "DONE",
-     "evidence": "1 code files, 4 test files"
+     "evidence": "2 code files, 4 test files"
     }
    ]
   },
@@ -536,8 +551,8 @@
  ],
  "summary": {
   "live": 36,
-  "done": 27,
-  "partial": 8,
+  "done": 29,
+  "partial": 6,
   "not_started": 1,
   "containers": 4,
   "retired": 1
