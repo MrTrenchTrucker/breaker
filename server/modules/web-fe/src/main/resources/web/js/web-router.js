@@ -9,6 +9,7 @@ export const ROUTES = Object.freeze({
   download: 'any',
   history: 'signed_in',
   devices: 'signed_in',
+  settings: 'signed_in',
   admin: 'admin',
 });
 

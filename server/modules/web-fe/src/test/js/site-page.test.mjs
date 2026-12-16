@@ -6,10 +6,10 @@ import { BOX_PUB, DEK, KEK, VERIFIER, isZero, loginAnswer, poisoned, saltAnswer,
 import { fakeDocument } from './site-dom-fixtures.mjs';
 
 const IDS = [
-  'view-home', 'view-reset', 'view-history', 'view-devices', 'view-download', 'view-admin',
-  'nav-history', 'nav-devices', 'nav-admin', 'nav-login', 'nav-logout', 'site-banner', 'site-who',
+  'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download', 'view-admin',
+  'nav-history', 'nav-devices', 'nav-settings', 'nav-admin', 'nav-login', 'nav-logout', 'site-banner', 'site-who',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'register-card',
-  'history-root', 'devices-root', 'download-root', 'register-root', 'reset-root',
+  'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root',
   'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root',
 ];
 const ORIGIN = 'http://breaker.lan:8080';
@@ -20,12 +20,14 @@ function reply(status, body) {
 
 // A page on fakes. The network answers the sign-in routes; the four views are recording fakes, so a test sees what
 // each was mounted with. Browser storage is poisoned, so any touch of it fails the test.
-function mountPage({ loginBody = {}, loginStatus = 200, available = true, hash = '', clipboardFails = false } = {}) {
+function mountPage({ loginBody = {}, loginStatus = 200, available = true, hash = '', clipboardFails = false, theme = null } = {}) {
   const doc = fakeDocument(IDS);
+  const attributes = theme === null ? {} : { 'data-theme': theme };
+  doc.documentElement = { setAttribute(name, value) { attributes[name] = value; }, getAttribute(name) { return Object.hasOwn(attributes, name) ? attributes[name] : null; }, removeAttribute(name) { delete attributes[name]; } };
   globalThis.document = doc;
   globalThis.localStorage = poisoned('localStorage');
   globalThis.sessionStorage = poisoned('sessionStorage');
-  const rec = { calls: [], mounted: [], replaced: [], copied: [], derived: [] };
+  const rec = { calls: [], mounted: [], replaced: [], copied: [], derived: [], attributes };
   const win = { listeners: [], addEventListener(type, fn) { win.listeners.push({ type, fn }); } };
   const location = { hash, origin: ORIGIN };
   const history = {
@@ -52,7 +54,7 @@ function mountPage({ loginBody = {}, loginStatus = 200, available = true, hash =
     return { load: async () => {} };
   };
   const mounts = {
-    register: record('register'), reset: record('reset'), transcriptions: record('history'), devices: record('devices'), download: record('download'),
+    register: record('register'), reset: record('reset'), transcriptions: record('history'), devices: record('devices'), settings: record('settings'), download: record('download'),
     admin: (roots, deps) => {
       rec.mounted.push({ name: 'admin', root: roots, deps, token: deps.getToken() });
       for (const root of Object.values(roots)) root.appendChild(globalThis.document.createElement('div'));
@@ -76,7 +78,7 @@ function mountPage({ loginBody = {}, loginStatus = 200, available = true, hash =
   return { page, el, rec, win, location, doc, signIn, navigate };
 }
 
-const visible = (el) => ['home', 'history', 'devices', 'download', 'admin'].filter((n) => el['view-' + n].hidden === false);
+const visible = (el) => ['home', 'history', 'devices', 'settings', 'download', 'admin'].filter((n) => el['view-' + n].hidden === false);
 const mountedNames = (rec) => rec.mounted.map((m) => m.name);
 
 test('signed out, the page shows home with the login and register cards and hides the signed-in links', () => {
@@ -85,6 +87,7 @@ test('signed out, the page shows home with the login and register cards and hide
   assert.equal(location.hash, '#home');
   assert.equal(el['nav-history'].hidden, true);
   assert.equal(el['nav-devices'].hidden, true);
+  assert.equal(el['nav-settings'].hidden, true);
   assert.equal(el['nav-logout'].hidden, true);
   assert.equal(el['nav-login'].hidden, false);
   assert.equal(el['login-card'].hidden, false);
@@ -118,6 +121,7 @@ test('signing in lands on history with the token and the data key, and shows the
   assert.equal(mount.root, el['history-root']);
   assert.equal(el['nav-history'].hidden, false);
   assert.equal(el['nav-devices'].hidden, false);
+  assert.equal(el['nav-settings'].hidden, false);
   assert.equal(el['nav-logout'].hidden, false);
   assert.equal(el['nav-login'].hidden, true);
   assert.equal(el['login-card'].hidden, true);
@@ -144,6 +148,38 @@ test('the devices view mounts with the token once signed in', async () => {
   const mount = page.rec.mounted.find((m) => m.name === 'devices');
   assert.equal(mount.token, sessionText);
   assert.equal(mount.root, page.el['devices-root']);
+});
+
+test('the settings view mounts with the page document and a setTheme that writes the data-theme attribute', async () => {
+  const page = mountPage();
+  await page.signIn();
+  await page.navigate('#settings');
+  assert.deepEqual(visible(page.el), ['settings']);
+  const mount = page.rec.mounted.find((m) => m.name === 'settings');
+  assert.equal(mount.root, page.el['settings-root']);
+  assert.equal(mount.deps.document, globalThis.document);
+  mount.deps.setTheme('dark');
+  assert.equal(page.rec.attributes['data-theme'], 'dark');
+  mount.deps.setTheme('light');
+  assert.equal(page.rec.attributes['data-theme'], 'light');
+  mount.deps.setTheme(null);
+  assert.equal(Object.hasOwn(page.rec.attributes, 'data-theme'), false);
+});
+
+test('the settings view is mounted with the theme the page already shows', async () => {
+  for (const [shown, expected] of [[null, null], ['dark', 'dark'], ['light', 'light'], ['sepia', null]]) {
+    const page = mountPage({ theme: shown });
+    await page.signIn();
+    await page.navigate('#settings');
+    const mount = page.rec.mounted.find((m) => m.name === 'settings');
+    assert.equal(mount.deps.initial, expected, 'shown theme ' + shown);
+  }
+});
+
+test('signed out, the settings link lands on home and mounts nothing', async () => {
+  const page = mountPage({ hash: '#settings' });
+  assert.deepEqual(visible(page.el), ['home']);
+  assert.equal(page.rec.mounted.some((m) => m.name === 'settings'), false);
 });
 
 test('a wrong password shows the session sentence, stays on home and lets the form be used again', async () => {
