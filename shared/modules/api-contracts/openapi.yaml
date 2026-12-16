@@ -2191,7 +2191,6 @@ paths:
         api_key_set — a boolean reporting whether an API key is stored. The key
         value itself is never returned here.
       operationId: adminGetTranscriptionService
-      x-status: planned
       security:
         - bearerAuth: []
       responses:
@@ -2224,6 +2223,15 @@ paths:
               example:
                 error: "forbidden"
                 message: "Admin role required"
+        "503":
+          description: "A storage failure while the caller is checked or the configured service is read gets this answer. The body is fixed and no part of the failure is echoed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "unavailable"
+                message: "The service is unavailable, try again later"
     put:
       summary: Configure the transcription service
       description: >-
@@ -2231,7 +2239,6 @@ paths:
         optional and write-only — omit it or send null to leave the stored key
         unchanged. The returned resource never echoes the key.
       operationId: adminPutTranscriptionService
-      x-status: planned
       security:
         - bearerAuth: []
       requestBody:
@@ -2257,6 +2264,15 @@ paths:
                 base_url: "https://example.com"
                 api_key_set: true
                 enabled: true
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "bad_request"
+                message: "transcription service settings are not valid"
         "401":
           description: Unauthorized
           content:
@@ -2275,6 +2291,24 @@ paths:
               example:
                 error: "forbidden"
                 message: "Admin role required"
+        "413":
+          description: Request entity too large
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "payload_too_large"
+                message: "Request body exceeds maximum allowed size"
+        "503":
+          description: "A storage failure while the caller is checked or the configured service is read or written gets this answer. The body is fixed and no part of the failure is echoed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "unavailable"
+                message: "The service is unavailable, try again later"
   /v1/admin/test-service:
     post:
       summary: Probe the transcription service connectivity

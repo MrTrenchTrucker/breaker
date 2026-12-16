@@ -185,12 +185,16 @@ class AdminResponseCodesTest(unittest.TestCase):
         self.assertIn("200", responses)
         self.assertIn("401", responses)
         self.assertIn("403", responses)
+        self.assertIn("503", responses)
 
     def test_transcription_service_put_response_codes(self):
         responses = self.paths["/v1/admin/transcription-service"]["put"]["responses"]
         self.assertIn("200", responses)
         self.assertIn("401", responses)
         self.assertIn("403", responses)
+        self.assertIn("400", responses)
+        self.assertIn("413", responses)
+        self.assertIn("503", responses)
 
     def test_test_service_response_codes(self):
         responses = self.paths["/v1/admin/test-service"]["post"]["responses"]
