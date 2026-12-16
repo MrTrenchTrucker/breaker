@@ -53,6 +53,7 @@ dev.breaker.dictation.audio.MicCaptureTakenReleaseTest
 dev.breaker.dictation.audio.MicCaptureTest
 dev.breaker.dictation.audio.MicReleaseFreeTest
 dev.breaker.dictation.audio.MicRoutePolicyTest
+dev.breaker.dictation.audio.OpenRefusalReasonTest
 dev.breaker.dictation.audio.PassThroughNoiseSuppressorTest
 dev.breaker.dictation.audio.Pcm16WavEncoderTest
 dev.breaker.dictation.audio.PcmRingBufferConcurrencyTest
@@ -1528,6 +1529,7 @@ dev.breaker.dictation.wiring.TrainingFlowBusyTest
 dev.breaker.dictation.wiring.TrainingFlowClearTest
 dev.breaker.dictation.wiring.TrainingFlowDeleteLastTest
 dev.breaker.dictation.wiring.TrainingFlowInstallAccountTest
+dev.breaker.dictation.wiring.TrainingFlowMicNotesTest
 dev.breaker.dictation.wiring.TrainingFlowOpenTakeTest
 dev.breaker.dictation.wiring.TrainingFlowPendingBeginTest
 dev.breaker.dictation.wiring.TrainingFlowPendingGuardTest

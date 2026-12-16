@@ -100,7 +100,9 @@ internal class TrainingFlow(
         mic.setState(TileState.IDLE)
         work.submit {
             val finished: FinishResult? = wiring.session()?.guided?.finish()
-            main.post { onFinished(finished) }
+            val endFailure: Throwable? = wiring.lastEndFailure()
+            if (endFailure != null && finished is FinishResult.Kept) wiring.session()?.guided?.discard(finished.kind, finished.id)
+            main.post { onFinished(finished, endFailure) }
         }
     }
 
@@ -152,15 +154,17 @@ internal class TrainingFlow(
         when (begun) {
             BeginResult.STARTED -> { recording = true; mic.setState(TileState.RECORDING) }
             BeginResult.AT_LIMIT -> note = TrainingControl.NOTE_NONE
-            BeginResult.BUSY, BeginResult.SOURCE_FAILED, null -> note = TrainingControl.NOTE_MIC_NOT_STARTED
+            BeginResult.SOURCE_FAILED -> note = noteOfStartFailure(wiring.lastStartFailure())
+            BeginResult.BUSY, null -> note = TrainingControl.NOTE_MIC_NOT_STARTED
         }
         publish()
     }
 
-    private fun onFinished(finished: FinishResult?) {
-        kept = finished is FinishResult.Kept
-        if (finished is FinishResult.Kept) lastKept = Pair(finished.kind, finished.id)
-        note = noteOfFinish(finished)
+    private fun onFinished(finished: FinishResult?, failure: Throwable?) {
+        val endNote: Int? = noteOfEndFailure(failure)
+        kept = finished is FinishResult.Kept && endNote == null
+        if (finished is FinishResult.Kept && endNote == null) lastKept = Pair(finished.kind, finished.id)
+        note = endNote ?: noteOfFinish(finished)
         publish()
     }
 

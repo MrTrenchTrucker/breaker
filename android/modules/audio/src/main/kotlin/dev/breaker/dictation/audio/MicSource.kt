@@ -50,5 +50,20 @@ class MicSourceException(
     val reason: Reason = Reason.DEVICE_FAILED,
 ) : RuntimeException(message, cause) {
     /** What went wrong. A taken microphone is told apart from every other failure. */
-    enum class Reason { DEVICE_FAILED, MICROPHONE_TAKEN }
+    enum class Reason { DEVICE_FAILED, MICROPHONE_TAKEN, PERMISSION_DENIED, IN_USE_AT_OPEN }
+}
+
+/**
+ * The reason an open was refused, from the two facts the platform gives: whether
+ * the permission is missing, and whether the microphone did not start recording.
+ * Permission is checked first; a microphone that did not start recording is in
+ * use; anything else is a device failure. No framework type, no thread.
+ */
+internal fun openRefusalReason(
+    permissionRefused: Boolean,
+    notRecording: Boolean,
+): MicSourceException.Reason = when {
+    permissionRefused -> MicSourceException.Reason.PERMISSION_DENIED
+    notRecording -> MicSourceException.Reason.IN_USE_AT_OPEN
+    else -> MicSourceException.Reason.DEVICE_FAILED
 }

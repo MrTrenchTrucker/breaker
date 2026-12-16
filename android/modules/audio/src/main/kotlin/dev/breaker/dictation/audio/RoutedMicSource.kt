@@ -135,13 +135,15 @@ internal class RoutedMicSource(
                 openDevice = builtIn
             } catch (second: MicSourceException) {
                 port.close()
-                throw couldNotOpen(second)
+                throw couldNotOpen(second, first.reason)
             }
         }
     }
 
-    private fun couldNotOpen(cause: MicSourceException) =
-        MicSourceException("audio: the microphone could not be opened", cause)
+    private fun couldNotOpen(
+        cause: MicSourceException,
+        reason: MicSourceException.Reason = cause.reason,
+    ) = MicSourceException("audio: the microphone could not be opened", cause, reason)
 
     /**
      * How many samples make up one ~100 ms interval at the port's rate. The

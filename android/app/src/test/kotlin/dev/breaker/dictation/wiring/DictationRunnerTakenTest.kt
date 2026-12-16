@@ -92,4 +92,21 @@ class DictationRunnerTakenTest {
         assertEquals("app: a reset after a taken take must not close the microphone", closesBefore, mic.closes.get())
         assertNull("app: a taken take that is reset has nothing left to send", runner.send())
     }
+
+    @Test
+    fun `an open refused for a permission or an in-use microphone is answered failed, as a device failure is`() {
+        for (reason in listOf(
+            MicSourceException.Reason.DEVICE_FAILED,
+            MicSourceException.Reason.PERMISSION_DENIED,
+            MicSourceException.Reason.IN_USE_AT_OPEN,
+        )) {
+            val mic = ScriptedMic()
+            mic.openError = MicSourceException("the microphone would not open", null, reason)
+            assertEquals(
+                "app: an open refused for a permission or an in-use microphone must answer failed, as a device failure is",
+                BeginResult.Failed(RunnerSentences.COULD_NOT_RECORD),
+                Built(mic = mic).runner.begin(),
+            )
+        }
+    }
 }

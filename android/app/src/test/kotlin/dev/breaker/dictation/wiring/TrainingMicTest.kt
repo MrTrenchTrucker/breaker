@@ -139,6 +139,28 @@ class TrainingMicTest {
         assertEquals("app: a taken microphone did not wait", listOf("taken"), events)
     }
 
+    @Test
+    fun `the last start failure and the last end failure are kept until the next start`() {
+        val startFailure = IllegalStateException("device")
+        val source = Source(failStart = startFailure)
+        val m = mic(source)
+        try {
+            m.start(listener)
+            throw AssertionError("app: the start failure was swallowed")
+        } catch (thrown: IllegalStateException) {
+            assertSame("app: another failure was thrown", startFailure, thrown)
+        }
+        assertSame("app: the last start failure was not kept", startFailure, m.lastStartFailure())
+        val endFailure = MicSourceException("device", null, MicSourceException.Reason.DEVICE_FAILED)
+        m.onTakeEnded(endFailure)
+        assertSame("app: the last end failure was not kept", endFailure, m.lastEndFailure())
+        assertSame("app: an end failure did not keep the start failure", startFailure, m.lastStartFailure())
+        source.failStart = null
+        m.start(listener)
+        assertSame("app: a new start kept the last start failure", null, m.lastStartFailure())
+        assertSame("app: a new start kept the last end failure", null, m.lastEndFailure())
+    }
+
     private fun guided(source: Source): GuidedRecording {
         var next = 0
         val store = SampleStore(folder.root, IdSource { "s${next++}" }, object : WavEncoder { override fun encode(pcm: FloatArray): ByteArray = ByteArray(1) })

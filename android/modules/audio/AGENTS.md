@@ -39,9 +39,10 @@ the registry line, and not reachable from outside the module):
   default-priority capture thread
 - `MicSource` — public; the capture source seam the capture session is driven through
 - `MicSourceException` — public; raised when a source fails or stops producing audio.
-  It carries a `reason`: `DEVICE_FAILED` by default, or `MICROPHONE_TAKEN` when another
-  app or a call took the microphone. It stays final; the reason is read as a value
-  (`e.reason`), not by type.
+  It carries a `reason`: `DEVICE_FAILED` by default, `MICROPHONE_TAKEN` when another
+  app or a call took the microphone, `PERMISSION_DENIED` when the permission is
+  missing, or `IN_USE_AT_OPEN` when the microphone did not start recording. It stays
+  final; the reason is read as a value (`e.reason`), not by type.
 - `NoiseSuppressor` — public; an optional neural suppressor (none chosen yet);
   skip if the AAR is not built with one
 - `PassThroughNoiseSuppressor` — public; the no-op `NoiseSuppressor` used when no neural
@@ -178,7 +179,9 @@ default null (nobody is told, and behaviour is exactly as before). It adds no pu
   without waiting for the caller's `stop()`. The audio already captured is still
   delivered, so the take stays whole. The release is observed within about one check
   interval of the platform silencing us (see below). Every other self-end reason keeps
-  the rule above: the device stays open until the caller's `stop()`.
+  the rule above: the device stays open until the caller's `stop()`. The open refusals
+  (`PERMISSION_DENIED`, `IN_USE_AT_OPEN`) happen when the source opens, before a take
+  starts, so they are not this exception.
 - **How the take notices.** The capture asks the recorder itself, at a bounded rate —
   about once per 100 ms of audio, counted in samples read, not by a clock — whether the
   platform is silencing this recorder (`AudioRecord.getActiveRecordingConfiguration()`,

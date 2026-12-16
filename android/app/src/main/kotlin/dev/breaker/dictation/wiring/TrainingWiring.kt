@@ -120,6 +120,12 @@ internal class TrainingWiring(
     /** The account signed in at this call, or null when nobody is signed in. Reads the stored identity and builds nothing. */
     fun signedInAccount(): Long? = accountId()
 
+    /** The failure the microphone's last start ended with, or null when that start did not fail. */
+    fun lastStartFailure(): Throwable? = mic.lastStartFailure()
+
+    /** The failure the last capture ended with, or null when it ended cleanly. */
+    fun lastEndFailure(): Throwable? = mic.lastEndFailure()
+
     private fun build(id: Long): TrainingSession {
         val store = SampleStore(File(File(filesDir, TRAINING_FOLDER), id.toString()), ids(), wav())
         val client = TrainingClient(store, AccountBoundServer(server, id, accountId))
@@ -185,11 +191,16 @@ internal fun trainingWiring(
     io: Background,
     install: UserModelInstall,
     transport: HttpTransport = JdkHttpTransport(serverUrl),
-): TrainingWiring = TrainingWiring(
-    filesDir = filesDir,
-    accountId = accountId,
-    server = HttpTrainingServer(transport, addressedSession, { serverUrl().isNotBlank() }),
-    mic = TrainingMic(capture, { phrase.beforeBegin() }, { phrase.afterTake() }, { phrase.afterTaken() }),
-    io = io,
-    install = install,
-)
+    takeEnds: TakeEndHandoff? = null,
+): TrainingWiring {
+    val mic = TrainingMic(capture, { phrase.beforeBegin() }, { phrase.afterTake() }, { phrase.afterTaken() })
+    if (takeEnds != null) takeEnds.bind(mic::onTakeEnded)
+    return TrainingWiring(
+        filesDir = filesDir,
+        accountId = accountId,
+        server = HttpTrainingServer(transport, addressedSession, { serverUrl().isNotBlank() }),
+        mic = mic,
+        io = io,
+        install = install,
+    )
+}

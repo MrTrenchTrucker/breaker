@@ -125,4 +125,22 @@ class RoutedMicSourceTakenTest {
             rig.port.silencedChecks,
         )
     }
+
+    @Test
+    fun `a refused first open keeps its reason through the built-in retry`() {
+        val rig = Rig(listOf(bt(1), builtIn(2)))
+        rig.port.refusalReasons[1] = MicSourceException.Reason.PERMISSION_DENIED
+        rig.port.refusalReasons[2] = MicSourceException.Reason.DEVICE_FAILED
+        val error = expectMicFailure("a refused first open") { rig.source.open() }
+        assertEquals(
+            "audio: the refused first open must keep its reason through the built-in retry",
+            MicSourceException.Reason.PERMISSION_DENIED,
+            error.reason,
+        )
+        assertEquals(
+            "audio: the refused first open must open device 1, close, open device 2, close",
+            listOf("open:BLUETOOTH:1", "close", "open:BUILT_IN:2", "close"),
+            rig.port.events,
+        )
+    }
 }

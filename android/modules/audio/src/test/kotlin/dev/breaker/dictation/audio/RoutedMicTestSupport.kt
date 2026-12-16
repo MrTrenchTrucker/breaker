@@ -57,6 +57,9 @@ internal class FakeMicInputPort(
     /** Device ids whose open throws [MicSourceException]. */
     val failingIds = mutableSetOf<Int>()
 
+    /** Device id to the refusal reason its open throws, for a refused open that names why. */
+    val refusalReasons = mutableMapOf<Int, MicSourceException.Reason>()
+
     /** Whether opening the system default input throws. */
     var failDefault = false
 
@@ -84,6 +87,8 @@ internal class FakeMicInputPort(
         events += openEvent(device)
         lostPending = false
         if (isOpen) fail("audio: the fake port was opened while already open (open without a close)")
+        val reason = device?.let { refusalReasons[it.id] }
+        if (reason != null) throw MicSourceException("fake: cannot open ${openEvent(device)}", reason = reason)
         val refused = if (device == null) failDefault else device.id in failingIds
         if (refused) throw MicSourceException("fake: cannot open ${openEvent(device)}")
         current = device
