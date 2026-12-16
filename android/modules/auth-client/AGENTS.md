@@ -202,6 +202,6 @@ agents, not required: an outside contributor may write the code themselves
     held slot (the next store overwrites the old record). Open: the app supplies the converter
     and calls the finish after sign-in; sync converts the record behind the port.
   - The notices: the login, register and complete-reset replies are read into
-    `lastAccountNotices` (dates). The app renders them; no screen in this module.
+    `lastAccountNotices` (dates). No app code renders them; this module has no screen.
   - The website half of the sign-in hand-off is built but switched off (ADR-036, web-fe); the phone and
     server halves are built.

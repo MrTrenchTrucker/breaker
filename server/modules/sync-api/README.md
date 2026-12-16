@@ -37,7 +37,7 @@ fractional digits and a fixed 503 for a store failure.
 Built on the server: the device list, `GET /v1/auth/devices`, and the two sign-out routes for the person's own
 devices, `DELETE /v1/auth/devices/{id}` and `POST /v1/auth/devices/sign-out-all` (204 no body; an agent token
 refused 403; one fixed 404 body for any id that is not the caller's live session; agent tokens never revoked).
-The website page that calls them, and the app's sign-out call, are not built. Built on the server: the
+The website device list calls them (`server/modules/web-fe/src/main/resources/web/js/devices-net.js`), and the app's sign-out call is not built. Built on the server: the
 admin end-session route, `DELETE /v1/admin/sessions/{id}` (204 no body; admin only, an admin session or an
 admin-scoped agent token; one fixed 404 body for any id that is not a live session of any account; agent
 tokens never revoked; the account's hand-off codes left alone). The

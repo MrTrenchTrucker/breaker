@@ -8,7 +8,7 @@ Built (ADR-035, ADR-036): signing in on the Breaker website hands the login to t
 
 Built outside this module (core, crypto, ui, app): the start of that sign-in: the one-time secret and key pair, the link to the website, the return link `breaker://handoff`, the start screen, the return activity and the Keystore-sealed file that holds the keys.
 
-Still open: the app supplies the converter and calls the finish after sign-in (see the card). The notices are passed through; the app shows them. The plaintext-to-sealed migration is not left here: sync's own-record migration does it. The full list is at the end of the card's Known Gotchas.
+Still open: the app supplies the converter and calls the finish after sign-in (see the card). The notices are passed through; no app screen shows them. The plaintext-to-sealed migration is not left here: sync's own-record migration does it. The full list is at the end of the card's Known Gotchas.
 
 logout has no reply body to map; `ServerAuthService.logout()` is built and always clears the vault.
 Full module card, including how to run its tests: `AGENTS.md` in this folder.
