@@ -11,7 +11,7 @@ import org.junit.Test
 internal class TokensSourceScanTest {
 
     private val forbidden = listOf(
-        "println(", "System.out", "System.err", "Logger", "slf4j", "printStackTrace",
+        "println(", "print(", "System.out", "System.err", "Logger", "slf4j", "printStackTrace",
         "contentEquals(", "Arrays.equals(", "MessageDigest.isEqual", "Arrays.compare",
         "Thread", "synchronized", "OR REPLACE", "ON CONFLICT", "REPLACE INTO",
     )
