@@ -2,7 +2,6 @@ package dev.breaker.dictation.wiring
 
 import dev.breaker.dictation.gates.AppSourceFiles
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -16,41 +15,56 @@ class TrainingFlowSourceRulesTest {
 
     private val forbidden: List<String> = listOf("Thread", "Handler", "Timer", "schedule", "sleep", "postDelayed")
 
-    /** The rule for one word: the word as a whole identifier in the code of a file. */
-    private fun names(word: String, code: String): Boolean = Regex("""\b${word}\b""").containsMatchIn(code)
+    /** The files the glob must find: a floor, not the scope. */
+    private val flowFiles: List<String> = listOf("wiring/TrainingFlow.kt", "wiring/TrainingFlowInstall.kt", "wiring/TrainingFlowDeletes.kt")
 
-    private fun flowCode(): String = AppSourceFiles.strip(AppSourceFiles.mainFile("kotlin/dev/breaker/dictation/wiring/TrainingFlow.kt")).code
+    /** The glob: every Training*.kt directly in wiring/; a file added later is read by itself. */
+    private fun flowSources(): Map<String, String> = AppSourceFiles.mainKotlinSources().filterKeys { it.startsWith("wiring/Training") && it.endsWith(".kt") && !it.removePrefix("wiring/").contains('/') }
+
+    /** The same word rule as before: one whole-identifier regex per forbidden word. */
+    private val rules: Map<String, Regex> = forbidden.associateWith { Regex("\\b$it\\b") }
 
     @Test
-    fun `the real flow source names none of the timer and thread words`() {
-        val code = flowCode()
-        assertTrue("app: the flow source has no code to read", code.length > 1000)
-        assertEquals("app: the word table has the wrong size", 6, forbidden.size)
-        for (word in forbidden) {
-            assertFalse("app: TrainingFlow.kt names $word, so the flow has a timer or a thread of its own", names(word, code))
-        }
+    fun `the glob finds the three flow files and never fewer than three`() {
+        val sources = flowSources()
+        val missing = flowFiles.filter { it !in sources }
+        assertTrue("app: the glob missed flow files: $missing", missing.isEmpty())
+        assertTrue("app: the glob found only ${sources.size} Training files, expected at least 3", sources.size >= 3)
     }
 
     @Test
-    fun `a broken sample naming each word is refused by the rule for that word`() {
-        for (word in forbidden) {
-            val sample = AppSourceFiles.strip(AppSourceFiles.mainFile("kotlin/dev/breaker/dictation/wiring/TrainingFlow.kt") + "\nfun go() {\n    $word()\n}\n").code
-            assertTrue("app: the rule did not refuse a sample that names $word", names(word, sample))
+    fun `every Training file of the wiring names none of the timer and thread words`() {
+        assertEquals("app: the word table has the wrong size", 6, forbidden.size)
+        for ((name, text) in flowSources()) {
+            assertTrue("app: $name has no code to read (a blank file must not pass)", AppSourceFiles.strip(text).code.length > 200)
+        }
+        val off = AppSourceFiles.offences(flowSources(), rules)
+        assertEquals("app: a Training file of the wiring names a timer or thread word: $off", emptyList<String>(), off)
+    }
+
+    @Test
+    fun `a word planted in each flow file is refused for that file and that word`() {
+        for (file in flowFiles) {
+            val real = AppSourceFiles.mainFile("kotlin/dev/breaker/dictation/" + file)
+            for (word in forbidden) {
+                val planted = real + "\nfun go() {\n    $word()\n}\n"
+                assertEquals("app: the rule did not refuse $word planted in $file",
+                    listOf("$file: $word x1"), AppSourceFiles.offences(mapOf(file to planted), rules))
+            }
         }
     }
 
     @Test
     fun `a word in a comment or in a string is not a use, so a quiet sample is accepted`() {
-        val quiet = AppSourceFiles.strip(AppSourceFiles.mainFile("kotlin/dev/breaker/dictation/wiring/TrainingFlow.kt") + "\n" +
+        for (file in flowFiles) {
+            val quiet = AppSourceFiles.mainFile("kotlin/dev/breaker/dictation/" + file) + "\n" +
             "// Thread and Timer are not used here\n" +
                 "fun go() {\n" +
                 "    val label = \"sleep and schedule are words, not calls\"\n" +
                 "    val cache = ThreadSafeCache()\n" +
                 "    main.post { draw() }\n" +
-                "}\n",
-        ).code
-        for (word in forbidden) {
-            assertFalse("app: the rule refused a quiet sample for $word", names(word, quiet))
+                "}\n"
+            assertEquals("app: the rule refused a quiet sample for $file", emptyList<String>(), AppSourceFiles.offences(mapOf(file to quiet), rules))
         }
     }
 }
