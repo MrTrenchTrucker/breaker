@@ -34,6 +34,7 @@ OPTIONAL_WHISPER = {
     'BREAKER_WHISPER_USER_RATE_LIMIT_PER_MIN': '60',
     'BREAKER_WHISPER_RESULT_TTL_S': '600',
     'BREAKER_WHISPER_WORD_TIMESTAMPS': 'false',
+    'BREAKER_WHISPER_WORKERS': '1',
 }
 
 # The training switch and the names only the training overlay needs: optional

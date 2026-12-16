@@ -93,6 +93,22 @@ phone has no rollback button (ADR-011, 2026-11-18).
       the **signed** APK and its `.sha256` from the owner's machine, never the CI artifact.
 - [ ] **owner** The gate rows in `docs/04-build-order.md` link this release's evidence.
 
+## Rotating the manifest key
+
+Scope: the server-side website update key list, `server/modules/deploy/web-update-keys.txt` in the release checkout, which `update.sh` and `rollback.sh` check the website manifest against. The app's own pinned keys are a separate list that changes only by a new app (deploy card, "Release keys"). Every step is the owner's call.
+
+- [ ] **owner** Make the new Ed25519 key pair on the owner's machine, out of band: never in a checkout, in CI or on a builder host. Keep the private key as a PKCS#8 PEM file with mode 600, as `sign-manifest.sh` requires. No script in the repo makes the key or prints its raw public key; check that the new public key verifies a test signature before publishing.
+- [ ] **owner** Build the NEW key list as the old public keys plus the new public key, one canonical base64 raw 32-byte key per line, so that BOTH keys verify during the changeover, because `verify-web-manifest.sh` accepts a signature from any listed key.
+- [ ] **owner** Sign the next release's `web-manifest.txt` with the NEW key: `sign-manifest.sh --key-file KEY --message-file web-manifest.txt`; the printed line is the `web-manifest.sig` content (check that the release tooling writes it in that form).
+- [ ] **owner** Publish that release with the new key list in `server/modules/deploy/web-update-keys.txt`.
+- [ ] **owner** On each server, run `update.sh --remote REMOTE --allow-web-key-change` ONCE. This is the one flag that accepts a key-list change. Before passing it, compare the sha256 of the incoming `web-update-keys.txt` with the fingerprint you published: `update.sh` does not check the new list against a fingerprint on that run. After a verified swap the server records the new list's sha256, so later updates do not need the flag for that same list.
+- [ ] **owner** After every server runs the release signed with the new key, publish a release whose key list drops the old key, run `update.sh --remote REMOTE --allow-web-key-change` on each server once more (a second key-list change), then retire the old private key.
+- [ ] **owner** Verify each release with `verify-web-manifest.sh --image IMAGE --manifest FILE --signature FILE --keys FILE`; a success prints one `N files verified` line.
+
+**A rollback cannot cross a key change.** `rollback.sh` checks the release it rolls back to against the installed key list and has no flag to accept a change; it refuses that release and names `update.sh --allow-web-key-change` as the way to install it.
+
+**A compromised key** takes the same two steps, done as soon as possible. Check the owner's process for the compromise first: the scripts have no revocation step. A server that has not yet run the second update keeps the old list and still accepts a manifest signed with the old key.
+
 ## 5. Phase 0 smoke test
 
 The Phase 0 gate (`docs/04-build-order.md`) needs "the base app built and smoke-tested". Run it on

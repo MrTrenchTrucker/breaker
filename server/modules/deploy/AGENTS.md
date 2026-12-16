@@ -98,6 +98,8 @@ Rotation: (b) ship an app that pins both the current and the next key, then sign
 
 The release tool that writes and signs the manifest is built (`write-manifest.sh` with `sign-manifest.sh`; it reads a key file by path and never prints it). The not-built list stays explicit: any key-generating script, the rotation slice (the app wiring that pins the key is built in android/app, not tried on a phone). The manifest schema is shared/modules/api-contracts/openapi.yaml, UpdateManifest, pinned by tests/unit/shared/api-contracts/test_updates_contract.py and tests/unit/server/deploy/test_manifest_schema_text.py. The dev signing key lives outside the repository with the gate owner (a development key while we build) and is never committed; before release a fresh key only the project owner holds replaces it, which costs one phone uninstall and reinstall, done before others install (the Android same-key rule).
 
+A change of the website update key list (`web-update-keys.txt`) is a step-by-step procedure in `docs/10-release-checklist.md`, section "Rotating the manifest key"; a rollback cannot cross that key change, because `rollback.sh` refuses the release whose key list differs from the installed one.
+
 ## Manifest fields
 
 `write-manifest.sh` writes (and `sign-manifest.sh` signs) a manifest of exactly six members in this order, as one line of ASCII JSON of at most 65,536 bytes. The sync-api route and the app's decoder read the same six.
@@ -149,7 +151,7 @@ Still unconfirmed: the BuildKit build-context listing (no buildx on the builder 
 - Port scan from non-VPN interface shows nothing (VPN-only bind, T3).
 - Exactly one host port is published, the proxy's; the proxy never forwards `/internal/` and never names sync-api's internal port as an upstream (ADR-055; `test_compose.py`, `test_proxy_routes.py`).
 - No API key, signing key, or secrets in logs/env dumps/git history (T2, T12).
-- whisper-server's optional settings (`BREAKER_WHISPER_AGENT_RATE_LIMIT_PER_MIN`, `BREAKER_WHISPER_USER_RATE_LIMIT_PER_MIN`, `BREAKER_WHISPER_RESULT_TTL_S`, `BREAKER_WHISPER_WORD_TIMESTAMPS`) are listed bare, with no value: compose passes each only when the env file sets it, so an unset one keeps its default. An empty default would reach whisper-server as a blank value, which it refuses (`test_compose.py`, G23).
+- whisper-server's optional settings (`BREAKER_WHISPER_AGENT_RATE_LIMIT_PER_MIN`, `BREAKER_WHISPER_USER_RATE_LIMIT_PER_MIN`, `BREAKER_WHISPER_RESULT_TTL_S`, `BREAKER_WHISPER_WORD_TIMESTAMPS`, `BREAKER_WHISPER_WORKERS` (jobs transcribed at once, 1 to 16; 1 when unset)) are listed bare, with no value: compose passes each only when the env file sets it, so an unset one keeps its default. An empty default would reach whisper-server as a blank value, which it refuses (`test_compose.py`, G23).
 - Signed APK + SHA-256 verify path tested; tampered APK refused (T11).
 - Every Breaker endpoint answers only on the VPN interface or a private-network address, never a public one (ADR-042; `scripts/vpn-bind.sh` checks it, and no deploy step runs it).
 
