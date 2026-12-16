@@ -467,7 +467,7 @@ A route or job marked Planned, not built below is not installed on main yet.
   one batch = one transaction), repeats an account while a batch comes back full up to
   `MAX_BATCHES_PER_ACCOUNT_PER_RUN` (10), catches one account's failure and logs only its class name without
   killing the schedule or echoing data. `nowMs` is read from the clock at each batch. It starts inside the existing
-  sweep job in `SyncApiMain.kt` beside the token sweep and stops inside `stopSweep`, before the database
+  sweep job in `SyncApiMain.kt` beside the other sweeps and stops inside `stopSweep`, before the database
   closes, exactly once. Live rows only, by `stored_at_ms`, never raises `purged_through`, never touches a
   delete record or another account. An account with no live session keeps its delete records until a
   session exists and pulls; growth is bounded by that account's own expired rows, one delete record per

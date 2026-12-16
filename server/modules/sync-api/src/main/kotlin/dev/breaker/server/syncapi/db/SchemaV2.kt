@@ -6,8 +6,8 @@ internal object SchemaV2 {
     // stays unique and revoking it again changes nothing.
     //
     // expires_at_ms is nullable for both kinds and no constraint forbids a value on
-    // a session token, so adding session expiry later needs no schema change; the
-    // Kotlin code never writes one for a session. A NULL means "never expires".
+    // a session token, so session expiry needs no schema change; the Kotlin code
+    // writes one for every session (see TokenStore). A NULL means "never expires".
     //
     // The CHECK constraints repeat the rules the Kotlin code enforces, as in version
     // 1: a code path that forgets a rule still cannot store a row that breaks it.
