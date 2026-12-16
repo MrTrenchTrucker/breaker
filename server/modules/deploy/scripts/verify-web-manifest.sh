@@ -102,6 +102,7 @@ done
 
 for _pair in "manifest:$manifest" "signature:$signature" "keys:$keys"; do
     _path="${_pair#*:}"
+    [ -L "$_path" ] && refuse "the ${_pair%%:*} file is a link"
     [ -f "$_path" ] || refuse "the ${_pair%%:*} file is missing or not a regular file"
 done
 
@@ -277,7 +278,7 @@ docker cp "$cid:$SERVED_ROOT/." "$extracted" >/dev/null 2>&1 \
     || refuse "cannot copy the served root out of the image"
 
 cat > "$tmpd/web_set.py" <<'PYEOF'
-import hashlib, os, sys
+import hashlib, os, stat, sys
 
 manifest_path, served = sys.argv[1], sys.argv[2]
 
@@ -298,6 +299,19 @@ for line in lines[1:]:
         print("malformed %s" % line)
         sys.exit(0)
     want[parts[0]] = parts[1]
+
+# A link or a special file is refused BEFORE anything is hashed. os.lstat never
+# follows a link; a link to a directory is listed in dirnames, so both lists are checked.
+bad = []
+for dirpath, dirnames, filenames in os.walk(served):
+    for name in dirnames + filenames:
+        full = os.path.join(dirpath, name)
+        mode = os.lstat(full).st_mode
+        if stat.S_ISLNK(mode) or not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+            bad.append(os.path.relpath(full, served).replace(os.sep, "/"))
+if bad:
+    print("link %s" % sorted(bad)[0])
+    sys.exit(0)
 
 have = {}
 for dirpath, dirnames, filenames in os.walk(served):
@@ -330,6 +344,7 @@ case "$count" in
     "no newline") refuse "the manifest does not end with a line feed" ;;
     "empty") refuse "the manifest holds no file lines" ;;
     "malformed "*) refuse "the manifest holds a malformed file line" ;;
+    link\ *) refuse "the image holds a link or a special file: ${count#link }" ;;
     missing\ *) refuse "a file the manifest lists is not in the image: ${count#missing }" ;;
     extra\ *) refuse "the image holds a file the manifest does not list: ${count#extra }" ;;
     mismatch\ *) refuse "a file in the image does not match its manifest hash: ${count#mismatch }" ;;

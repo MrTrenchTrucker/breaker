@@ -896,6 +896,7 @@ EOF
 # version.
 deploy_web_state_read() {
     _dwsr_path=$1
+    [ ! -L "$_dwsr_path" ] || return 1
     if [ ! -e "$_dwsr_path" ]; then
         return 0
     fi
