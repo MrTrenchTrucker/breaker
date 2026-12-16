@@ -382,9 +382,18 @@ A route or job marked Planned, not built below is not installed on main yet.
   the route through `syncApiModule` and one runs the real probe against a closed local port. No rate limit on this route,
   on purpose: the cache and the shared probe above bound it, and ADR-041 covers the open routes only. The deploy setting is
   built (the compose service address of whisper-server and the internal network are set by the deploy compose file).
-- `GET/PUT /v1/admin/transcription-service` — **admin-only**: read/update the
-  configured transcription endpoint (name, base URL, optional API key, enabled) (F26).
-  Planned, not built: no such route is installed.
+- `GET/PUT /v1/admin/transcription-service` - **admin-only**: read and update the
+  configured transcription endpoint (name, base URL, an optional key, enabled) (F26).
+  GET answers the stored name, base URL, enabled flag and a boolean saying whether a
+  key is set; the key value is never returned. PUT updates name, base URL and enabled;
+  the key member is optional and write-only - omit it or send null to leave the stored
+  key unchanged, and the answer never echoes it. A base URL the URL validator refuses,
+  or a bad body shape, answers 400 `bad_request` "transcription service settings are not
+  valid"; a body over the cap answers 413 `payload_too_large`; a store failure answers
+  the fixed 503. Mirror of `admin/AdminTranscriptionServiceRoute.kt`:
+  bearer 401 -> admin 403 -> body cap 413 -> body shape 400 -> fixed 503 on a
+  store failure -> read-back state. Admin only: 401 no bearer or an unknown one, 403 a non-admin
+  session or an agent token without admin scope; an agent token with admin scope is allowed.
 - `POST /v1/admin/test-service` — **admin-only**: probe the configured endpoint,
   return reachable/unreachable. URL validation (T20).
   Planned, not built: no such route is installed.
@@ -805,6 +814,7 @@ never the message, which can carry a path or a key; a cancellation is never swal
   (the lock of pending names at route level), `AuthKeysPendingTest.kt` (a pending account with a valid body gets
   409 and is not keyed; with a bad body it gets 400, not 409) and `AuthChangePasswordPendingTest.kt` (409 before
   the body and before the old verifier is checked).
+- Transcription service configuration route (BUILT): under `admin/`, `AdminTranscriptionServiceRouteTest.kt` (GET and PUT through the real module: 401 with no bearer or a malformed one, 403 for a non-admin session or an agent token without admin scope (a 4097 byte PUT body included), 200 for an agent token with admin scope, 200 reading back the stored name, base URL, enabled flag and whether a key is set, the empty-table answer of 200 with blanks, and 503 on a closed database) and `AdminTranscriptionServiceBodyTest.kt` (the PUT body rules: a base URL that is not http or https, one carrying a query, userinfo or a bare host, is refused 400; an omitted or null key keeps the stored key and a string replaces it; a body over 4096 bytes is 413 by declared length and by chunked bytes with no length; the 400 shapes).
 - Contract: `tests/contract/test_sync_api_contract.py`. Run: `python3 -m unittest discover -s tests/contract -t tests/contract -p test_sync_api_contract.py`
 - Every run must report more than 0 tests. A mistyped path or pattern runs nothing and still prints OK.
 

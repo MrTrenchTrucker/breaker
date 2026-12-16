@@ -97,8 +97,6 @@ _TRAINING_ANCHOR = "- **training** — six operations under `/v1/training/`"
 _TRAINING_UNBUILT = "no server and no client call it yet"
 ALLOW_LIST: dict[tuple[str, str], tuple[str, str, str, str]] = {
     ("POST", "/v1/admin/test-service"): ("UNBUILT", SYNC_API_CARD, "- `POST /v1/admin/test-service`", _SYNC_UNBUILT),
-    ("GET", "/v1/admin/transcription-service"): ("UNBUILT", SYNC_API_CARD, "- `GET/PUT /v1/admin/transcription-service`", _SYNC_UNBUILT),
-    ("PUT", "/v1/admin/transcription-service"): ("UNBUILT", SYNC_API_CARD, "- `GET/PUT /v1/admin/transcription-service`", _SYNC_UNBUILT),
     ("PUT", "/v1/training/samples/{x}/{x}"): ("UNBUILT", API_CONTRACTS_CARD, _TRAINING_ANCHOR, _TRAINING_UNBUILT),
     ("DELETE", "/v1/training/samples"): ("UNBUILT", API_CONTRACTS_CARD, _TRAINING_ANCHOR, _TRAINING_UNBUILT),
     ("POST", "/v1/training/jobs"): ("UNBUILT", API_CONTRACTS_CARD, _TRAINING_ANCHOR, _TRAINING_UNBUILT),
