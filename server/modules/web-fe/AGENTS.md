@@ -64,11 +64,11 @@ The page links `css/tokens.css`, which is not in this folder: the web-fe image c
 The `random` option of `createCipher` is a test hook: page code must never pass it.
 
 **Built now: the device list module (ADR-035, ADR-036), mounted by the website page (`#devices`).**
-Three ES modules with no page around them: `devices-net.js` (the three calls to the server's own
-device routes: list, sign out one, sign out all), `devices.js` (the flow, every dependency injected,
-the fixed message per status, no DOM access) and `devices-view.js` (`mountDevices(root, deps)`, the
-DOM part, textContent only). The view builds its own list, message element, one sign-out button per
-row and a "Sign out all my devices" control behind an in-view confirm step. A device name from the
+Three ES modules with no page around them: `devices-net.js` (the four calls to the server's own
+device routes: list, sign out one, sign out all, rename), `devices.js` (the flow, every dependency injected,
+the fixed message per status, the name check before a rename call, no DOM access) and `devices-view.js` (`mountDevices(root, deps)`, the
+DOM part, textContent only). The view builds its own list, message element, one sign-out button and one Rename button per
+row (Rename opens an inline editor: the Device name field, Save name and Cancel) and a "Sign out all my devices" control behind an in-view confirm step. A device name from the
 server is untrusted text and is written with textContent. `js/site-page.js` mounts it in the `#devices` view.
 
 **Built now: the pending-sealed conversion module (ADR-018), wired into the sign-in page (`js/signin-page.js:74-84`).**

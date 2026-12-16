@@ -96,6 +96,59 @@ export function mountDevices(root, { getToken, onSignedOut, net, format }) {
       });
       rowEl.appendChild(button);
 
+      const renameButton = document.createElement('button');
+      renameButton.type = 'button';
+      renameButton.textContent = 'Rename';
+      const editor = document.createElement('div');
+      editor.hidden = true;
+      const label = document.createElement('label');
+      const labelText = document.createElement('span');
+      labelText.textContent = 'Device name';
+      const input = document.createElement('input');
+      input.type = 'text';
+      label.appendChild(labelText);
+      label.appendChild(input);
+      const saveButton = document.createElement('button');
+      saveButton.type = 'button';
+      saveButton.textContent = 'Save name';
+      const cancelButton = document.createElement('button');
+      cancelButton.type = 'button';
+      cancelButton.textContent = 'Cancel';
+      editor.appendChild(label);
+      editor.appendChild(saveButton);
+      editor.appendChild(cancelButton);
+      rowEl.appendChild(renameButton);
+      rowEl.appendChild(editor);
+
+      let renameBusy = false;
+      const startingName = typeof row.name === 'string' && row.name !== '' ? row.name : '';
+      renameButton.addEventListener('click', () => {
+        input.value = startingName;
+        renameButton.hidden = true;
+        editor.hidden = false;
+      });
+      cancelButton.addEventListener('click', () => {
+        input.value = startingName;
+        editor.hidden = true;
+        renameButton.hidden = false;
+      });
+      saveButton.addEventListener('click', async () => {
+        if (renameBusy) return;
+        renameBusy = true;
+        saveButton.disabled = true;
+        try {
+          const held = getToken();
+          if (held === null || held === '') {
+            showSignedOut();
+            return;
+          }
+          await devices.renameOne(row.id, input.value);
+        } finally {
+          renameBusy = false;
+          saveButton.disabled = false;
+        }
+      });
+
       list.appendChild(rowEl);
     }
   }

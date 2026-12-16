@@ -91,7 +91,9 @@ NODE_MIN_MINOR = 19
 # measured on the assembled whole set).
 # 1237 = 1213 + 24 (the admin git-tag line tests: admin-health-net 6, admin-health-view 5,
 # admin-health 13; measured on the assembled whole set).
-PASSED_COUNT = 1237
+# 1267 = 1237 + 30 (the devices rename tests: devices-net, devices and devices-view;
+# measured on the assembled whole set).
+PASSED_COUNT = 1267
 
 
 def _run(args, env=None):

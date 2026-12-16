@@ -81,6 +81,10 @@ function netOf(answers = {}) {
       calls.push({ op: 'all', token });
       return answers.all ?? { status: 204, body: null };
     },
+    renameDevice: async (token, id, name) => {
+      calls.push({ op: 'rename', token, id, name });
+      return answers.rename ?? { status: 204, body: null };
+    },
   };
   return net;
 }
@@ -100,7 +104,12 @@ function confirmButtonOf(root) {
 function cancelButtonOf(root) {
   return confirmOf(root).children[2];
 }
-function signOutButton(row) { return row.children[row.children.length - 1]; }
+function signOutButton(row) { return row.children[row.children.length - 3]; }
+function renameButton(row) { return row.children[row.children.length - 2]; }
+function editorDiv(row) { return row.children[row.children.length - 1]; }
+function editorInput(editor) { return editor.children[0].children[1]; }
+function editorSaveButton(editor) { return editor.children[1]; }
+function editorCancelButton(editor) { return editor.children[2]; }
 function lastSeenCell(row) {
   for (const child of row.children) {
     if (Object.prototype.hasOwnProperty.call(child, 'title')) return child;
@@ -379,6 +388,7 @@ test('S6: two quick clicks on the confirm button send one sign-out-all', async (
       calls.push('all');
       return new Promise((resolve) => { resolveAll = resolve; });
     },
+    renameDevice: async () => ({ status: 204, body: null }),
   };
   const { root, signedOut } = mount({ net });
   await flush();
@@ -441,6 +451,7 @@ test('R1: a 404 whose reload signs the user out leaves the gone sentence unshown
     },
     signOutDevice: async () => ({ status: 404, body: null }),
     signOutAllDevices: async () => ({ status: 204, body: null }),
+    renameDevice: async () => ({ status: 204, body: null }),
   };
   const { root, signedOut } = mount({ net });
   await flush();
@@ -449,5 +460,161 @@ test('R1: a 404 whose reload signs the user out leaves the gone sentence unshown
   await flush();
   // The reload signs the user out: the gone sentence must not be the final message.
   assert.notEqual(messageOf(root).textContent, MESSAGES.gone, 'the gone sentence was written after a sign-out: ' + messageOf(root).writes);
+  assert.equal(signedOut.length, 1);
+});
+
+// --- Rename button and inline editor tests ---
+
+test('each row has a Rename button with the text "Rename"', async () => {
+  const { root, net } = mount({
+    net: netOf({ list: { status: 200, body: { devices: [{ id: 'd-1', name: 'Phone', last_seen: null, current: false }] } } }),
+  });
+  await flush();
+  const row = listOf(root).children[0];
+  const btn = renameButton(row);
+  assert.ok(btn, 'rename button must exist');
+  assert.equal(btn.textContent, 'Rename');
+});
+
+test('clicking Rename shows the inline editor with the starting name', async () => {
+  const { root, net } = mount({
+    net: netOf({ list: { status: 200, body: { devices: [{ id: 'd-1', name: 'My Phone', last_seen: null, current: false }] } } }),
+  });
+  await flush();
+  const row = listOf(root).children[0];
+  const btn = renameButton(row);
+  const ed = editorDiv(row);
+  assert.equal(ed.hidden, true, 'editor starts hidden');
+  assert.equal(btn.hidden, false, 'rename button starts visible');
+  btn.click();
+  await flush();
+  assert.equal(btn.hidden, true, 'rename button hides after click');
+  assert.equal(ed.hidden, false, 'editor shows after click');
+  assert.equal(editorInput(ed).value, 'My Phone', 'input gets the starting name');
+});
+
+test('Cancel hides the editor, shows the Rename button, resets input, sends nothing', async () => {
+  const { root, net } = mount({
+    net: netOf({ list: { status: 200, body: { devices: [{ id: 'd-1', name: 'My Phone', last_seen: null, current: false }] } } }),
+  });
+  await flush();
+  const row = listOf(root).children[0];
+  const btn = renameButton(row);
+  const ed = editorDiv(row);
+  btn.click();
+  await flush();
+  editorInput(ed).value = 'Changed but not saved';
+  editorCancelButton(ed).click();
+  await flush();
+  assert.equal(ed.hidden, true, 'editor hides after Cancel');
+  assert.equal(btn.hidden, false, 'rename button shows again after Cancel');
+  assert.equal(editorInput(ed).value, 'My Phone', 'input resets to starting value after Cancel');
+  assert.equal(net.calls.filter((c) => c.op === 'rename').length, 0, 'Cancel sends no rename call');
+});
+
+test('Save sends renameOne with the input text', async () => {
+  const { root, net } = mount({
+    net: netOf({
+      list: { status: 200, body: { devices: [{ id: 'd-1', name: 'My Phone', last_seen: null, current: false }] } },
+      rename: { status: 204, body: null },
+    }),
+  });
+  await flush();
+  const row = listOf(root).children[0];
+  const btn = renameButton(row);
+  const ed = editorDiv(row);
+  btn.click();
+  await flush();
+  editorInput(ed).value = 'New Name';
+  editorSaveButton(ed).click();
+  await flush();
+  const renames = net.calls.filter((c) => c.op === 'rename');
+  assert.equal(renames.length, 1);
+  assert.equal(renames[0].name, 'New Name');
+  assert.equal(renames[0].id, 'd-1');
+});
+
+test('a hostile text in the field is sent as plain text in the rename call', async () => {
+  const { root, net } = mount({
+    net: netOf({
+      list: { status: 200, body: { devices: [{ id: 'd-1', name: 'Phone', last_seen: null, current: false }] } },
+      rename: { status: 204, body: null },
+    }),
+  });
+  await flush();
+  const row = listOf(root).children[0];
+  const btn = renameButton(row);
+  const ed = editorDiv(row);
+  btn.click();
+  await flush();
+  editorInput(ed).value = HOSTILE;
+  editorSaveButton(ed).click();
+  await flush();
+  const renames = net.calls.filter((c) => c.op === 'rename');
+  assert.equal(renames.length, 1);
+  assert.equal(renames[0].name, HOSTILE);
+});
+
+test('a row whose name is null starts with an empty field', async () => {
+  const { root, net } = mount({
+    net: netOf({ list: { status: 200, body: { devices: [{ id: 'd-1', name: null, last_seen: null, current: false }] } } }),
+  });
+  await flush();
+  const row = listOf(root).children[0];
+  const btn = renameButton(row);
+  const ed = editorDiv(row);
+  btn.click();
+  await flush();
+  assert.equal(editorInput(ed).value, '', 'null name gives empty input');
+});
+
+test('a second click on Save while busy sends one call', async () => {
+  let resolveRename = null;
+  const calls = [];
+  const net = {
+    listDevices: async () => ({ status: 200, body: { devices: [{ id: 'd-1', name: 'Phone', last_seen: null, current: false }] } }),
+    signOutDevice: async () => ({ status: 204, body: null }),
+    signOutAllDevices: async () => ({ status: 204, body: null }),
+    renameDevice: async () => {
+      calls.push('rename');
+      return new Promise((resolve) => { resolveRename = resolve; });
+    },
+  };
+  const { root } = mount({ net });
+  await flush();
+  const row = listOf(root).children[0];
+  const btn = renameButton(row);
+  const ed = editorDiv(row);
+  btn.click();
+  await flush();
+  editorSaveButton(ed).click();
+  editorSaveButton(ed).click();
+  await flush();
+  assert.equal(calls.length, 1, 'the second click while the first is pending must not send');
+  resolveRename({ status: 204, body: null });
+  await flush();
+});
+
+test('no token on Save signs the view out and sends nothing', async () => {
+  let token = 'tok-abc';
+  let reads = 0;
+  const net = netOf({
+    list: { status: 200, body: { devices: [{ id: 'd-1', name: 'Phone', last_seen: null, current: false }] } },
+    rename: { status: 204, body: null },
+  });
+  const { root, signedOut } = mount({ net, getToken: () => { reads += 1; return token; } });
+  await flush();
+  const row = listOf(root).children[0];
+  const btn = renameButton(row);
+  const ed = editorDiv(row);
+  btn.click();
+  await flush();
+  token = '';
+  editorSaveButton(ed).click();
+  await flush();
+  // The view reads the token itself and stops there; if its check is broken the flow
+  // reads the token a third time before refusing, so the count proves the view's guard.
+  assert.equal(reads, 2, 'the view refuses before the flow reads the token again');
+  assert.equal(net.calls.filter((c) => c.op === 'rename').length, 0, 'no rename call without a token');
   assert.equal(signedOut.length, 1);
 });
