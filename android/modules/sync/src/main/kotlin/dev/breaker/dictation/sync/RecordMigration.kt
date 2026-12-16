@@ -60,6 +60,45 @@ internal class RecordMigration(
         }
     }
 
+    /**
+     * Re-seals every eligible record once and answers the numbers. It runs under the drain lock (see
+     * [QueuedSyncService.finishRekeyPass]) and never throws: null means the pass could not run (no
+     * key, a listing that did not answer, or an exception). It leaves [pending] and the cursor as
+     * they were, so the next ordinary [pass] walks as it would have.
+     */
+    fun rekeyPass(): RekeyPassCounts? {
+        val savedWalkProblem = walkProblem
+        return try {
+            rekeyOnce()
+        } catch (t: Throwable) {
+            null
+        } finally {
+            walkProblem = savedWalkProblem
+        }
+    }
+
+    private fun rekeyOnce(): RekeyPassCounts? {
+        val version = keys.currentKeyVersion()
+        if (version < 1) return null
+        val outcome = PullLoop.run(transport, null)
+        if (outcome !is PullOutcome.Ok) return null
+        val eligible = outcome.records
+            .filter { !it.deleted && (it.keyVersion ?: -1) in 0 until version && it.encrypted != null }
+            .sortedBy { it.change }
+        val before = replaced
+        var attempts = 0
+        for (record in eligible) {
+            val recordVersion = record.keyVersion ?: continue
+            val text = record.encrypted ?: continue
+            if (queue.isQueued(record.clientId)) continue
+            if (attempts == MAX_ATTEMPTS) break
+            attempts++
+            if (!attempt(record.clientId, recordVersion, text)) break
+        }
+        val converted = replaced - before
+        return RekeyPassCounts(converted, eligible.size - converted)
+    }
+
     private fun passOnce() {
         val version = keys.currentKeyVersion()
         if (version < 1) return

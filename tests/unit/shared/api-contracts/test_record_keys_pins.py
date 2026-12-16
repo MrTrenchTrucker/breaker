@@ -204,13 +204,38 @@ class RecordKeysPinsTest(unittest.TestCase):
         self.assertEqual(1, service.count("migration?.pass()"))
         self.assertEqual(1, service.count("RecordMigration("))
 
-    def test_the_migration_pass_is_one_guard_over_passonce(self):
+    def test_the_migration_file_holds_two_guards_one_in_pass_and_one_in_rekeypass(self):
         sample = "// catch (t: Throwable) in a comment\nfun passOnce() {}\n"
         self.assertEqual(0, code_of(sample).count("catch (t: Throwable)"), "control: comments")
         text = code_of(read_text(os.path.join(SYNC_MAIN, "RecordMigration.kt")))
-        self.assertEqual(1, text.count("catch (t: Throwable)"))
+        self.assertEqual(2, text.count("catch (t: Throwable)"), "RecordMigration.kt: two guards in the file")
         self.assertEqual(1, len(re.findall(r"\bfun passOnce\b", text)))
         self.assertEqual(1, len(re.findall(r"\bfun pass\(\)", text)))
+        self.assertEqual(1, len(re.findall(r"\bfun rekeyOnce\b", text)), "RecordMigration.kt: fun rekeyOnce once")
+        self.assertEqual(1, len(re.findall(r"\bfun rekeyPass\(\)", text)), "RecordMigration.kt: fun rekeyPass() once")
+
+        def body_of(source, name):
+            """The text from the `fun NAME(` match to the next line that starts with four spaces and fun."""
+            found = re.search(r"\bfun %s\(" % name, source)
+            if found is None:
+                return ""
+            rest = source[found.end():]
+            nxt = re.search(r"^    (?:private )?fun ", rest, re.M)
+            return rest if nxt is None else rest[:nxt.start()]
+
+        alpha = "    fun alpha() {\n        catch (t: Throwable)\n    }\n    private fun beta() {\n        val x = 1\n    }\n"
+        self.assertEqual(1, body_of(alpha, "alpha").count("catch (t: Throwable)"), "control: alpha holds its guard")
+        self.assertNotIn("beta", body_of(alpha, "alpha"), "control: the body stops at the next fun line")
+        self.assertIn("val x = 1", body_of(alpha, "beta"), "control: beta is found")
+        self.assertEqual(0, body_of(alpha, "beta").count("catch (t: Throwable)"), "control: beta holds none")
+        for name in ("pass", "rekeyPass", "passOnce", "rekeyOnce"):
+            self.assertTrue(body_of(text, name).strip(), "RecordMigration.kt: fun %s has a body" % name)
+        self.assertEqual(1, body_of(text, "pass").count("catch (t: Throwable)"), "RecordMigration.kt: pass() holds one guard")
+        self.assertEqual(
+            1, body_of(text, "rekeyPass").count("catch (t: Throwable)"), "RecordMigration.kt: rekeyPass() holds one guard",
+        )
+        self.assertEqual(0, body_of(text, "passOnce").count("catch (t: Throwable)"), "RecordMigration.kt: passOnce() holds none")
+        self.assertEqual(0, body_of(text, "rekeyOnce").count("catch (t: Throwable)"), "RecordMigration.kt: rekeyOnce() holds none")
 
     def test_the_service_file_stays_within_the_line_cap(self):
         text = read_text(SERVICE_PATH)

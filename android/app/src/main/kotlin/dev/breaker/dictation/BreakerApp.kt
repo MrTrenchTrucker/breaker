@@ -191,7 +191,7 @@ class BreakerApp : android.app.Application() {
             committer = textCommitter,
             micSource = realMicSource,
             background = OneShotBackground(),
-        ).also { it.accountChangeGuard = { accountChangeGuard } }
+        ).also { it.accountChangeGuard = { accountChangeGuard } }.also { it.rekey.pass = { syncService.finishRekeyPass() } }
     }
 
     /** One status refresh per Settings open: coalesced, bounded, drawn once on the main thread. */
