@@ -38,7 +38,7 @@ UPDATE_SRC = Path(os.environ.get("UPDATE_SRC", str(SCRIPT)))
 REMOTE = "https://example.invalid/breaker.git"
 PLACEHOLDER = "placeholder-value-42"
 # 43 characters of the URL-safe alphabet, the ServiceKeyFile.kt rule.
-KEY = "update-key-0123456789ABCDEFGHIJKLMNOPQRS"
+KEY = "K" * 43
 FORWARDER_URL = "http://10.20.30.12:9000"
 BIND = "10.8.0.5"
 SYNC_VERSION = 7
@@ -108,7 +108,7 @@ case "$*" in
         printf '%s\n' "${STUB_BUILDX_VERSION:-Docker buildx version 0.12.0}"
         exit "${STUB_BUILDX_RC:-0}"
         ;;
-    "compose -p breaker ps --format {{.Service}} {{.Image}}")
+    "compose --env-file $ENV_FILE -p breaker -f $COMPOSE_FILE ps --format {{.Service}} {{.Image}}" | "compose --env-file $ENV_FILE -p breaker -f $COMPOSE_FILE --profile training-service --profile training ps --format {{.Service}} {{.Image}}")
         # deploy_running_image_tag reads the whole running set here: one
         # "SERVICE IMAGE" line per running container, empty = nothing running.
         # STUB_PS_FAIL_FILE makes the read fail (the file's existence is the
@@ -468,6 +468,8 @@ class UpdateTest(unittest.TestCase):
             "HEALTH_WAIT": "2",
         })
         self.env.update(self.web.env())
+        self.env["ENV_FILE"] = str(self.env_file)
+        self.env["COMPOSE_FILE"] = str(COMPOSE)
 
     def tearDown(self):
         shutil.rmtree(str(self.tmp), ignore_errors=True)
@@ -1352,8 +1354,10 @@ class UpdateTest(unittest.TestCase):
         self.assertIn("update: running tag v1.1.0", r.stdout, r.stdout)
         self.assertNotIn("update: running tag v1.2.0", r.stdout)
         # the report is backed by a docker read taken AFTER the recovery attempt
-        self.assertGreater(log.rfind("compose -p breaker ps"),
-                           log.find("rollback --remote"), log)
+        self.assertGreater(
+            log.rfind("docker compose --env-file %s -p breaker -f %s ps --format "
+                      "{{.Service}} {{.Image}}" % (self.env_file, COMPOSE)),
+            log.find("rollback --remote"), log)
 
     def test_a_failed_recovery_with_an_unreadable_tag_reports_unknown(self):
         # Defect 3: when the running tag cannot be read after a failed
@@ -1431,7 +1435,7 @@ class UpdateTest(unittest.TestCase):
     # update_report is called with NO second argument in the no-schema-record
     # arm, the verdict-changed arm and the unknown-verdict arm. In all three
     # the tag must come from the REAL deploy_running_image_tag through the stub
-    # docker seam at test_update.py:98 (`compose -p breaker ps --format
+    # docker seam at test_update.py:98 (`compose --env-file $ENV_FILE -p breaker -f $COMPOSE_FILE ps --format
     # {{.Service}} {{.Image}}` answered from ${STUB_PS_FILE:-default-ps}), or be
     # `unknown`; the target is never a default.
 

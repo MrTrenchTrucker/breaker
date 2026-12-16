@@ -75,10 +75,12 @@ update_fail() {
 # the read cannot be made (missing, locked, not a database). Never guesses.
 update_read_version() {
     python3 - "$1" <<'PY'
+import os
 import sqlite3
 import sys
+import urllib.parse
 try:
-    conn = sqlite3.connect("file:%s?mode=ro" % sys.argv[1], uri=True)
+    conn = sqlite3.connect("file:" + urllib.parse.quote(os.path.abspath(sys.argv[1]), safe="/") + "?mode=ro", uri=True)
     try:
         row = conn.execute("PRAGMA user_version").fetchone()
     finally:
@@ -314,6 +316,7 @@ if [ "$KEY_OWNER" != "10001" ]; then
     update_fail "BREAKER_SYNC_API_SERVICE_KEY_HOST owner is not 10001: $KEY_HOST"
     exit 1
 fi
+deploy_service_key_ok "$KEY_HOST" || { update_fail "BREAKER_SYNC_API_SERVICE_KEY_HOST is not 43 characters of A-Z a-z 0-9 _ -"; exit 1; }
 
 # ---- 5. host build --------------------------------------------------------
 echo "update: build"

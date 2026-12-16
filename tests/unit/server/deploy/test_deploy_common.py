@@ -76,7 +76,7 @@ case "$*" in
         printf '%s\\n' "${STUB_BUILDX_VERSION:-Docker buildx version 0.12.0}"
         exit "${STUB_BUILDX_RC:-0}"
         ;;
-    "compose -p breaker ps --format {{.Service}} {{.Image}}")
+    "compose --env-file $ENV_FILE -p breaker -f $COMPOSE_FILE ps --format {{.Service}} {{.Image}}" | "compose --env-file $ENV_FILE -p breaker -f $COMPOSE_FILE --profile training-service --profile training ps --format {{.Service}} {{.Image}}")
         # `deploy_running_image_tag` reads the whole running set here: one
         # "SERVICE IMAGE" line per running container, empty = nothing running.
         _sd_ps_rc=${STUB_PS_RC:-0}
@@ -897,7 +897,8 @@ class DeployCommonTest(unittest.TestCase):
         result = self.running_tag()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(
-            "docker compose -p breaker ps --format {{.Service}} {{.Image}}",
+            "docker compose --env-file %s -p breaker -f %s ps --format {{.Service}} {{.Image}}"
+            % (self.env_file, COMPOSE),
             self.log_text())
 
     def test_deploy_running_image_tag_prints_the_mixed_detail_and_is_unknown(self):

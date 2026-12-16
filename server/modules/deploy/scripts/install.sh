@@ -494,6 +494,7 @@ else
         install_fail "the key file is not 43 characters"
         exit 1
     }
+    deploy_service_key_ok "$key_host" || { install_fail "the key file is not 43 characters of A-Z a-z 0-9 _ -"; exit 1; }
     file_key=''
     # For a release that reads the whisper key from the env file, an empty
     # line is filled from the key file and a differing value still refuses;
