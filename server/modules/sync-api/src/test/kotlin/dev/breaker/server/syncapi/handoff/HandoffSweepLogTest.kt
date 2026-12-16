@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -85,5 +86,6 @@ internal class HandoffSweepLogTest : TempDatabaseTest() {
             "sync-api: the log must not carry the exception message (it can hold a path or key), was: $message",
             message.contains("the database is closed"),
         )
+        assertNull("sync-api: the log record must carry no exception (its message can hold a path or key)", warns[0].thrown)
     }
 }

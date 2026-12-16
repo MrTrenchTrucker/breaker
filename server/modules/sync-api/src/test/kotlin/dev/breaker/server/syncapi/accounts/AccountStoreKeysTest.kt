@@ -242,6 +242,7 @@ internal class AccountStoreKeysTest : TempDatabaseTest() {
                 message.contains(String(bad, StandardCharsets.ISO_8859_1)),
             )
             assertFalse("sync-api: the message holds the value as numbers", message.contains("100, 101"))
+            assertTrue("sync-api: the message holds a number other than the size: $message", Regex("[0-9]+").findAll(message).all { it.value == expected })
         }
     }
 
