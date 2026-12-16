@@ -49,6 +49,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+import urllib.parse
 from pathlib import Path
 
 # Tables each database must contain (the schema on main).
@@ -64,10 +65,15 @@ EXPECTED_TABLES = {
 STAMP_RE = re.compile(r"^\d{8}T\d{6}Z$")
 
 
+def read_only_uri(path):
+    """The read-only sqlite URI for PATH; the path is percent-escaped, so ? # % in it are data."""
+    return "file:" + urllib.parse.quote(os.path.abspath(str(path)), safe="/") + "?mode=ro"
+
+
 def restore_check(backup_path, expected_tables):
     """Open a copy read-only: integrity check and expected tables. Returns problems."""
     try:
-        with contextlib.closing(sqlite3.connect("file:%s?mode=ro" % backup_path, uri=True)) as check:
+        with contextlib.closing(sqlite3.connect(read_only_uri(backup_path), uri=True)) as check:
             verdict = [row[0] for row in check.execute("PRAGMA integrity_check")]
             found = {row[0] for row in check.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     except sqlite3.Error as exc:
@@ -266,7 +272,7 @@ def run_record_schema(args):
     records = []
     for db in args.db:
         try:
-            with contextlib.closing(sqlite3.connect("file:%s?mode=ro" % db, uri=True)) as conn:
+            with contextlib.closing(sqlite3.connect(read_only_uri(db), uri=True)) as conn:
                 row = conn.execute("PRAGMA user_version").fetchone()
         except sqlite3.Error as exc:
             print("backup-data: cannot read %s: %s" % (db, exc), file=sys.stderr)

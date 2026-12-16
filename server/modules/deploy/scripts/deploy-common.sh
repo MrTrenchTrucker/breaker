@@ -192,6 +192,25 @@ deploy_env_mode_ok() {
     [ "$(stat -c '%a' "$1" 2>/dev/null)" = "600" ]
 }
 
+# deploy_service_key_ok FILE -> 0 iff FILE is a regular file (a link is refused)
+# whose content is exactly 43 characters of A-Z a-z 0-9 _ -, with at most one
+# trailing newline and nothing else. Counts are taken on bytes under LC_ALL=C.
+# The value is read through a pipe: it is never printed, never an argument and
+# never exported. Prints nothing.
+deploy_service_key_ok() {
+    [ -f "${1:-}" ] && [ ! -L "$1" ] || return 1
+    _dsk_alpha=$(LC_ALL=C tr -cd 'A-Za-z0-9_-' < "$1" | LC_ALL=C wc -c | tr -d ' ')
+    [ "$_dsk_alpha" -eq 43 ] || return 1
+    _dsk_other=$(LC_ALL=C tr -d '\055A-Za-z0-9_\n' < "$1" | LC_ALL=C wc -c | tr -d ' ')
+    [ "$_dsk_other" -eq 0 ] || return 1
+    _dsk_nl=$(LC_ALL=C tr -cd '\n' < "$1" | LC_ALL=C wc -c | tr -d ' ')
+    case "$_dsk_nl" in
+        0) return 0 ;;
+        1) [ "$(LC_ALL=C tail -c 1 "$1" | LC_ALL=C tr -d '\n' | LC_ALL=C wc -c | tr -d ' ')" -eq 0 ] ;;
+        *) return 1 ;;
+    esac
+}
+
 # deploy_dir_writable DIR -> 0 iff DIR is a directory whose owner-write bit
 # is set. Root bypasses `test -w`, so the mode itself is read.
 deploy_dir_writable() {
@@ -341,6 +360,11 @@ deploy_compose() {
 # what lets update and rollback move between the two layouts in either
 # direction.
 #
+# The decision reads COMPOSE_FILE alone, through its ${NAME:?...} names
+# (deploy_interpolated_names). The .env.example beside it only documents the
+# names and never decides here. A missing or unset COMPOSE_FILE names nothing,
+# so a leftover line is removed.
+#
 # The key is never an argument or an environment value: awk reads it from
 # KEYHOST with getline into a 0600 temp file beside ENV_FILE, which is then
 # moved over ENV_FILE. An ENV_FILE that is not 0600 is left alone (preflight
@@ -349,7 +373,7 @@ deploy_whisper_key_line() {
     _dwk_host=${1:-}
     _dwk_name=BREAKER_WHISPER_SYNC_API_SERVICE_KEY
     deploy_env_mode_ok "${ENV_FILE:-}" || return 0
-    if deploy_required_names "${COMPOSE_FILE:-}" | grep -qx "$_dwk_name"; then
+    if deploy_interpolated_names "${COMPOSE_FILE:-}" 2>/dev/null | grep -qx "$_dwk_name"; then
         if [ ! -f "$_dwk_host" ]; then
             deploy_fail "BREAKER_SYNC_API_SERVICE_KEY_HOST is missing or not a regular file"
             return 1
@@ -790,7 +814,17 @@ deploy_running_image_tag() {
         printf 'unknown\n'
         return 1
     fi
-    _drit_ps=$(docker compose -p "$_drit_project" ps --format '{{.Service}} {{.Image}}' 2>/dev/null) || {
+    # The same env file, compose file and training profiles as deploy_compose,
+    # so the read sees every service the switch selects.
+    _drit_mode=$(deploy_training_mode) || {
+        printf 'unknown\n'
+        return 1
+    }
+    set -- --env-file "$ENV_FILE" -p "$_drit_project" -f "$_drit_compose"
+    if [ "$_drit_mode" = "on" ]; then
+        set -- "$@" --profile training-service --profile training
+    fi
+    _drit_ps=$(unset COMPOSE_PROFILES; docker compose "$@" ps --format '{{.Service}} {{.Image}}' 2>/dev/null) || {
         printf 'unknown\n'
         return 1
     }
