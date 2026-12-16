@@ -21,6 +21,10 @@ function netOf(answers = {}) {
       calls.push({ op: 'all', token });
       return answers.all ?? { status: 204, body: null };
     },
+    renameDevice: async (token, id, name) => {
+      calls.push({ op: 'rename', token, id, name });
+      return answers.rename ?? { status: 204, body: null };
+    },
   };
   return net;
 }
@@ -314,6 +318,9 @@ test('MESSAGES holds the fixed sentences', () => {
   assert.equal(MESSAGES.retry, 'The server is unavailable. Try again in a moment.');
   assert.equal(MESSAGES.empty, 'No devices to show.');
   assert.equal(MESSAGES.list_failed, 'The list could not be loaded. Try again in a moment.');
+  assert.equal(MESSAGES.saving, 'Saving...');
+  assert.equal(MESSAGES.rename_bad, 'That name is not allowed. Use 1 to 64 characters and no control characters.');
+  assert.equal(MESSAGES.rename_gone, 'This device is not signed in any more.');
 });
 
 test('devices.js contains no DOM or storage tokens', () => {
@@ -458,4 +465,314 @@ test('R1: a token that vanishes between the two reads never writes the gone sent
   assert.equal(reads, 2, 'the token is read once for the call and once for the reload');
   assert.equal(messages.includes(MESSAGES.gone), false, 'the gone sentence must not be written: ' + messages.join(' | '));
   assert.equal(signedOut.length, 1, 'the reload signs the user out');
+});
+
+// --- renameOne tests ---
+
+test('renameOne: valid name sends one rename call with TRIMMED text, shows saving then reloads', async () => {
+  const events = [];
+  const sent = [];
+  const net = {
+    calls: [],
+    listDevices: async () => { events.push('list'); return { status: 200, body: DEVICES_BODY }; },
+    renameDevice: async (token, id, name) => { events.push('rename'); sent.push(name); return { status: 204, body: null }; },
+  };
+  const render = {
+    showDevices: () => { events.push('devices'); },
+    showMessage: (text) => { events.push('message:' + text); },
+    showSignedOut: () => { events.push('signedOut'); },
+  };
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  events.length = 0;
+  await flow.renameOne('d-1', '  New Laptop  ');
+  const savingAt = events.indexOf('message:' + MESSAGES.saving);
+  const renameAt = events.indexOf('rename');
+  const listAt = events.indexOf('list');
+  const devicesAt = events.indexOf('devices');
+  assert.ok(savingAt >= 0, 'saving message must be shown: ' + events.join(','));
+  assert.ok(renameAt > savingAt, 'rename call must come after saving: ' + events.join(','));
+  assert.ok(listAt > renameAt, 'list reload must come after rename call: ' + events.join(','));
+  assert.ok(devicesAt > listAt, 'devices render must come after list: ' + events.join(','));
+  const renames = sent;
+  assert.equal(renames.length, 1, 'exactly one rename call');
+  assert.equal(renames[0], 'New Laptop', 'name is trimmed');
+  const lists = events.filter((e) => e === 'list');
+  assert.equal(lists.length, 1, 'the list reloads once after the 204');
+});
+
+test('renameOne: a 64-code-point name is accepted', async () => {
+  const net = netOf({
+    list: { status: 200, body: DEVICES_BODY },
+    rename: { status: 204, body: null },
+  });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  const name64 = 'a'.repeat(64);
+  await flow.renameOne('d-1', name64);
+  const renames = net.calls.filter((c) => c.op === 'rename');
+  assert.equal(renames.length, 1, '64 code points accepted');
+  assert.equal(messages[0], MESSAGES.saving);
+});
+
+test('renameOne: a 65-code-point name is refused with NO call at all', async () => {
+  const net = netOf({
+    list: { status: 200, body: DEVICES_BODY },
+  });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  const name65 = 'a'.repeat(65);
+  await flow.renameOne('d-1', name65);
+  const renames = net.calls.filter((c) => c.op === 'rename');
+  assert.equal(renames.length, 0, 'no rename call for 65 code points');
+  assert.equal(messages[0], MESSAGES.rename_bad);
+});
+
+test('renameOne: empty name refused', async () => {
+  const net = netOf({ list: { status: 200, body: DEVICES_BODY } });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  await flow.renameOne('d-1', '');
+  assert.equal(net.calls.filter((c) => c.op === 'rename').length, 0);
+  assert.equal(messages[0], MESSAGES.rename_bad);
+});
+
+test('renameOne: whitespace-only name refused', async () => {
+  const net = netOf({ list: { status: 200, body: DEVICES_BODY } });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  await flow.renameOne('d-1', '   ');
+  assert.equal(net.calls.filter((c) => c.op === 'rename').length, 0);
+  assert.equal(messages[0], MESSAGES.rename_bad);
+});
+
+test('renameOne: control character U+0007 refused', async () => {
+  const net = netOf({ list: { status: 200, body: DEVICES_BODY } });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  await flow.renameOne('d-1', 'Name\u0007');
+  assert.equal(net.calls.filter((c) => c.op === 'rename').length, 0);
+  assert.equal(messages[0], MESSAGES.rename_bad);
+});
+
+test('renameOne: control character U+007F refused', async () => {
+  const net = netOf({ list: { status: 200, body: DEVICES_BODY } });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  await flow.renameOne('d-1', 'Name\u007F');
+  assert.equal(net.calls.filter((c) => c.op === 'rename').length, 0);
+  assert.equal(messages[0], MESSAGES.rename_bad);
+});
+
+test('renameOne: 33 emoji (2 UTF-16 each, 33 code points) accepted', async () => {
+  const net = netOf({
+    list: { status: 200, body: DEVICES_BODY },
+    rename: { status: 204, body: null },
+  });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  const emoji33 = '😀'.repeat(33); // 33 code points, 66 UTF-16 units
+  await flow.renameOne('d-1', emoji33);
+  const renames = net.calls.filter((c) => c.op === 'rename');
+  assert.equal(renames.length, 1, '33 emoji accepted');
+  assert.equal(messages[0], MESSAGES.saving);
+});
+
+test('renameOne: 65 emoji refused', async () => {
+  const net = netOf({ list: { status: 200, body: DEVICES_BODY } });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  const emoji65 = '😀'.repeat(65); // 65 code points
+  await flow.renameOne('d-1', emoji65);
+  const renames = net.calls.filter((c) => c.op === 'rename');
+  assert.equal(renames.length, 0, '65 emoji refused');
+  assert.equal(messages[0], MESSAGES.rename_bad);
+});
+
+test('renameOne: unpaired high surrogate refused', async () => {
+  const net = netOf({ list: { status: 200, body: DEVICES_BODY } });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  await flow.renameOne('d-1', 'Name\uD800'); // unpaired high surrogate
+  assert.equal(net.calls.filter((c) => c.op === 'rename').length, 0);
+  assert.equal(messages[0], MESSAGES.rename_bad);
+});
+
+test('renameOne: unpaired low surrogate refused', async () => {
+  const net = netOf({ list: { status: 200, body: DEVICES_BODY } });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  await flow.renameOne('d-1', 'Name\uDC00'); // unpaired low surrogate
+  assert.equal(net.calls.filter((c) => c.op === 'rename').length, 0);
+  assert.equal(messages[0], MESSAGES.rename_bad);
+});
+
+test('renameOne: 400 shows rename_bad', async () => {
+  const net = netOf({
+    list: { status: 200, body: DEVICES_BODY },
+    rename: { status: 400, body: null },
+  });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  await flow.renameOne('d-1', 'Valid Name');
+  assert.equal(messages[0], MESSAGES.saving);
+  assert.equal(messages[1], MESSAGES.rename_bad);
+  const renames = net.calls.filter((c) => c.op === 'rename');
+  assert.equal(renames.length, 1);
+});
+
+test('renameOne: 404 reloads then shows rename_gone only when reload is ok', async () => {
+  const events = [];
+  const sent = [];
+  const net = {
+    calls: [],
+    listDevices: async () => { events.push('list'); return { status: 200, body: DEVICES_BODY }; },
+    renameDevice: async (token, id, name) => { events.push('rename'); sent.push(name); return { status: 404, body: null }; },
+  };
+  const render = {
+    showDevices: () => { events.push('devices'); },
+    showMessage: (text) => { events.push('message:' + text); },
+    showSignedOut: () => { events.push('signedOut'); },
+  };
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  events.length = 0;
+  await flow.renameOne('d-gone');
+  const savingAt = events.indexOf('message:' + MESSAGES.saving);
+  const renameAt = events.indexOf('rename');
+  const listAt = events.indexOf('list');
+  const devicesAt = events.indexOf('devices');
+  const goneAt = events.indexOf('message:' + MESSAGES.rename_gone);
+  assert.ok(savingAt >= 0, 'saving message must be shown: ' + events.join(','));
+  assert.ok(renameAt > savingAt, 'rename call must come after saving: ' + events.join(','));
+  assert.ok(listAt > renameAt, 'list reload must come after rename call: ' + events.join(','));
+  assert.ok(devicesAt > listAt, 'devices render must come after list: ' + events.join(','));
+  assert.ok(goneAt > devicesAt, 'rename_gone must come after reload: ' + events.join(','));
+  const renames = sent;
+  assert.equal(renames.length, 1);
+  const lists = events.filter((e) => e === 'list');
+  assert.equal(lists.length, 1, 'the list reloads once after the 404');
+});
+
+// Order test for renameOne 404: the list reload must happen before the rename_gone message
+// Full sequence: saving -> rename -> list -> devices -> rename_gone
+test('renameOne: the 404 reload happens before the rename_gone message is shown', async () => {
+  const events = [];
+  const net = {
+    calls: [],
+    listDevices: async () => { events.push('list'); return { status: 200, body: { devices: [] } }; },
+    signOutDevice: async () => ({ status: 204, body: null }),
+    signOutAllDevices: async () => ({ status: 204, body: null }),
+    renameDevice: async () => { events.push('rename'); return { status: 404, body: null }; },
+  };
+  const render = {
+    showDevices: () => { events.push('devices'); },
+    showMessage: (text) => { events.push('message:' + text); },
+    showSignedOut: () => { events.push('signedOut'); },
+  };
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  events.length = 0; // ignore the first load
+  await flow.renameOne('d-gone');
+  const savingAt = events.indexOf('message:' + MESSAGES.saving);
+  const renameAt = events.indexOf('rename');
+  const listAt = events.indexOf('list');
+  const devicesAt = events.indexOf('devices');
+  const goneAt = events.indexOf('message:' + MESSAGES.rename_gone);
+  assert.ok(savingAt >= 0, 'saving message must be shown: ' + events.join(','));
+  assert.ok(renameAt > savingAt, 'rename call must come after saving: ' + events.join(','));
+  assert.ok(listAt > renameAt, 'the list reload must happen after the rename call: ' + events.join(','));
+  assert.ok(devicesAt > listAt, 'devices render must come after list: ' + events.join(','));
+  assert.ok(goneAt > devicesAt, 'the rename_gone message must come after the reload: ' + events.join(','));
+});
+
+test('renameOne: 404 whose reload fails keeps reload message, not rename_gone', async () => {
+  const net = netOf({
+    list: { status: 503, body: null },
+    rename: { status: 404, body: null },
+  });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.renameOne('d-gone', 'Valid');
+  assert.equal(messages[0], MESSAGES.saving);
+  assert.equal(messages[1], MESSAGES.retry, 'failed reload owns the message');
+  assert.equal(messages.includes(MESSAGES.rename_gone), false);
+});
+
+test('renameOne: 401 shows signed out after saving', async () => {
+  const net = netOf({ rename: { status: 401, body: null } });
+  const { render, signedOut, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.renameOne('d-1', 'Valid');
+  assert.equal(signedOut.length, 1);
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0], MESSAGES.saving);
+});
+
+test('renameOne: 403 shows signed out after saving', async () => {
+  const net = netOf({ rename: { status: 403, body: null } });
+  const { render, signedOut, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.renameOne('d-1', 'Valid');
+  assert.equal(signedOut.length, 1);
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0], MESSAGES.saving);
+});
+
+test('renameOne: 500 shows retry', async () => {
+  const net = netOf({
+    list: { status: 200, body: DEVICES_BODY },
+    rename: { status: 500, body: null },
+  });
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  await flow.renameOne('d-1', 'Valid');
+  assert.equal(messages[0], MESSAGES.saving);
+  assert.equal(messages[1], MESSAGES.retry);
+});
+
+test('renameOne: thrown fetch shows retry', async () => {
+  const net = netOf({
+    list: { status: 200, body: DEVICES_BODY },
+    rename: { status: 204, body: null },
+  });
+  net.renameDevice = async () => { throw new Error('down'); };
+  const { render, messages } = renderOf();
+  const flow = createDevices({ getToken: () => 'tok', net, format: (iso) => iso, render });
+  await flow.load();
+  await flow.renameOne('d-1', 'Valid');
+  assert.equal(messages[0], MESSAGES.saving);
+  assert.equal(messages[1], MESSAGES.retry);
+});
+
+test('renameOne: null token signs out without calling net', async () => {
+  const net = netOf({});
+  const { render, signedOut, messages } = renderOf();
+  const flow = createDevices({ getToken: () => null, net, format: (iso) => iso, render });
+  await flow.renameOne('d-1', 'Valid');
+  assert.equal(signedOut.length, 1);
+  assert.equal(messages.length, 0);
+  assert.equal(net.calls.filter((c) => c.op === 'rename').length, 0);
+});
+
+test('renameOne: empty token signs out without calling net', async () => {
+  const net = netOf({});
+  const { render, signedOut, messages } = renderOf();
+  const flow = createDevices({ getToken: () => '', net, format: (iso) => iso, render });
+  await flow.renameOne('d-1', 'Valid');
+  assert.equal(signedOut.length, 1);
+  assert.equal(messages.length, 0);
+  assert.equal(net.calls.filter((c) => c.op === 'rename').length, 0);
 });

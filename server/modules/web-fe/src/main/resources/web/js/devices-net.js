@@ -1,14 +1,16 @@
-// The three calls the devices view makes to the server's own routes: list the devices,
-// sign out one device, sign out all devices. Every call carries the bearer token, no
-// cookies, no cache, and no body. The fetch function is passed in and is called as a plain function.
+// The four calls the devices view makes to the server's own routes: list the devices,
+// sign out one device, sign out all devices, rename a device. Every call carries the
+// bearer token, no cookies, no cache; the rename call sends a JSON body. The fetch
+// function is passed in and is called as a plain function.
 export function createDevicesNet({ baseUrl, fetchFn }) {
-  function deviceCall(method, path, token) {
-    return fetchFn(`${baseUrl}${path}`, {
-      method,
-      headers: { Authorization: 'Bearer ' + token },
-      credentials: 'omit',
-      cache: 'no-store',
-    });
+  function deviceCall(method, path, token, body) {
+    const headers = { Authorization: 'Bearer ' + token };
+    const init = { method, headers, credentials: 'omit', cache: 'no-store' };
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      init.body = body;
+    }
+    return fetchFn(`${baseUrl}${path}`, init);
   }
 
   // The parsed answer, or null when the text is not JSON.
@@ -35,5 +37,10 @@ export function createDevicesNet({ baseUrl, fetchFn }) {
     return { status: response.status, body: await readBody(response) };
   }
 
-  return { listDevices, signOutDevice, signOutAllDevices };
+  async function renameDevice(token, id, name) {
+    const response = await deviceCall('PUT', '/v1/auth/devices/' + encodeURIComponent(String(id)), token, JSON.stringify({ name }));
+    return { status: response.status, body: await readBody(response) };
+  }
+
+  return { listDevices, signOutDevice, signOutAllDevices, renameDevice };
 }

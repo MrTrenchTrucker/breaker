@@ -1,6 +1,6 @@
 // Device list flow: list the signed-in user's devices, sign one out, sign every device out.
 // Everything is injected: getToken() -> token string or null; net is the device-calls
-// object ({ listDevices, signOutDevice, signOutAllDevices }); format(iso) turns a
+// object ({ listDevices, signOutDevice, signOutAllDevices, renameDevice }); format(iso) turns a
 // last_seen stamp into display text; render is { showDevices(rows), showMessage(text),
 // showSignedOut() }. No DOM access, no browser storage. The token is never kept beyond
 // the one call it is used for.
@@ -11,6 +11,9 @@ export const MESSAGES = Object.freeze({
   retry: 'The server is unavailable. Try again in a moment.',
   empty: 'No devices to show.',
   list_failed: 'The list could not be loaded. Try again in a moment.',
+  saving: 'Saving...',
+  rename_bad: 'That name is not allowed. Use 1 to 64 characters and no control characters.',
+  rename_gone: 'This device is not signed in any more.',
 });
 
 function isObject(value) {
@@ -25,6 +28,20 @@ function rowOf(device, format) {
     current: device.current === true,
     last_seen_text: format(device.last_seen),
   };
+}
+
+// A name is valid when its length in code points ([...text].length) is 1 to 64,
+// it holds no character with code 0-31 or 127-159, and no unpaired surrogate.
+function isValidName(text) {
+  const codePoints = [...text];
+  if (codePoints.length < 1 || codePoints.length > 64) return false;
+  for (const ch of codePoints) {
+    const code = ch.codePointAt(0);
+    if (code <= 31 || (code >= 127 && code <= 159)) return false;
+  }
+  // unpaired surrogate check: high surrogate not followed by low, or low not preceded by high
+  if (/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(text)) return false;
+  return true;
 }
 
 export function createDevices({ getToken, net, format, render }) {
@@ -118,5 +135,41 @@ export function createDevices({ getToken, net, format, render }) {
     render.showMessage(MESSAGES.retry);
   }
 
-  return { load, signOutOne, signOutAll };
+  async function renameOne(id, name) {
+    const text = String(name).trim();
+    if (!isValidName(text)) {
+      render.showMessage(MESSAGES.rename_bad);
+      return;
+    }
+
+    const token = await tokenOrSignedOut();
+    if (token === null) return;
+
+    render.showMessage(MESSAGES.saving);
+    const answer = await call(net.renameDevice, token, id, text);
+
+    const status = answer.status;
+    if (status === 204) {
+      await load();
+      return;
+    }
+    if (status === 400) {
+      render.showMessage(MESSAGES.rename_bad);
+      return;
+    }
+    if (status === 401 || status === 403) {
+      render.showSignedOut();
+      return;
+    }
+    if (status === 404) {
+      // same order and reason as the 404 branch of signOutOne
+      const outcome = await load();
+      if (outcome === 'ok') render.showMessage(MESSAGES.rename_gone);
+      return;
+    }
+    // any other status: MESSAGES.retry
+    render.showMessage(MESSAGES.retry);
+  }
+
+  return { load, signOutOne, signOutAll, renameOne };
 }

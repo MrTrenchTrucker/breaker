@@ -67,6 +67,18 @@ test('signOutAllDevices POSTs sign-out-all with no body and no Content-Type', as
   assert.deepEqual(answer, { status: 204, body: null });
 });
 
+test('renameDevice PUTs the encoded id with JSON body and Content-Type', async () => {
+  const { fetchFn, calls } = recordingFetch(fakeResponse({ status: 204, text: '' }));
+  const answer = await createDevicesNet({ baseUrl: BASE, fetchFn }).renameDevice(TOKEN, 'phone one/ two', 'Laptop');
+  assert.equal(calls[0].url, BASE + '/v1/auth/devices/' + encodeURIComponent('phone one/ two'));
+  assert.equal(calls[0].init.method, 'PUT');
+  assert.deepEqual(calls[0].init.headers, { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' });
+  assert.equal(calls[0].init.credentials, 'omit');
+  assert.equal(calls[0].init.cache, 'no-store');
+  assert.equal(calls[0].init.body, JSON.stringify({ name: 'Laptop' }));
+  assert.deepEqual(answer, { status: 204, body: null });
+});
+
 test('listDevices gives a null body when the answer is not JSON', async () => {
   const { fetchFn } = recordingFetch(fakeResponse({ status: 500, text: 'plain words' }));
   assert.deepEqual(await createDevicesNet({ baseUrl: BASE, fetchFn }).listDevices(TOKEN), { status: 500, body: null });
@@ -78,9 +90,10 @@ test('the fetch function is called as a plain function with no this', async () =
   assert.equal(calls[0].self, undefined);
 });
 
-test('a rejecting fetch rejects all three calls', async () => {
+test('a rejecting fetch rejects all four calls', async () => {
   const net = createDevicesNet({ baseUrl: BASE, fetchFn: () => Promise.reject(new Error('offline')) });
   await assert.rejects(net.listDevices(TOKEN), /offline/);
   await assert.rejects(net.signOutDevice(TOKEN, '1'), /offline/);
   await assert.rejects(net.signOutAllDevices(TOKEN), /offline/);
+  await assert.rejects(net.renameDevice(TOKEN, '1', 'Name'), /offline/);
 });
