@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { PANEL_MESSAGES, mountAdminPanel } from '../../main/resources/web/js/admin-panel.js';
 import { mountAdminUsers } from '../../main/resources/web/js/admin-users-view.js';
 import { mountAdminSettings } from '../../main/resources/web/js/admin-settings-view.js';
+import { mountAdminService } from '../../main/resources/web/js/admin-service-view.js';
 import { SERVER_DOWN, TRANSCRIPTION_DOWN } from '../../main/resources/web/js/status-banner.js';
 import { allText, fakeDocument, fakeElement } from './site-dom-fixtures.mjs';
 
@@ -14,6 +15,7 @@ function roots() {
   return {
     status: fakeElement('div'), users: fakeElement('div'), tokens: fakeElement('div'),
     store: fakeElement('div'), settings: fakeElement('div'), gitTag: fakeElement('div'),
+    service: fakeElement('div'),
   };
 }
 
@@ -35,7 +37,7 @@ function statusFetch(answer) {
 function recordingMounts() {
   const mounted = [];
   const make = (name) => (root, deps) => { mounted.push({ name, root, deps }); };
-  return { mounted, mounts: { users: make('users'), tokens: make('tokens'), store: make('store'), settings: make('settings') } };
+  return { mounted, mounts: { users: make('users'), tokens: make('tokens'), store: make('store'), settings: make('settings'), service: make('service') } };
 }
 
 function panel(answer, extra = {}) {
@@ -61,7 +63,7 @@ const WHISPER_DOWN = reply(200, { services: [{ name: 'sync-api', up: true }, { n
 
 test('each admin view is mounted into its own root with the token getter', () => {
   const { r, mounted } = panel(UP);
-  assert.deepEqual(mounted.map((m) => m.name), ['users', 'tokens', 'store', 'settings']);
+  assert.deepEqual(mounted.map((m) => m.name), ['users', 'tokens', 'store', 'settings', 'service']);
   for (const m of mounted) {
     assert.equal(m.root, r[m.name]);
     assert.equal(m.deps.getToken(), TOKEN);
@@ -70,6 +72,9 @@ test('each admin view is mounted into its own root with the token getter', () =>
   assert.equal(typeof mounted.find((m) => m.name === 'tokens').deps.onSignedOut, 'function');
   assert.equal(mounted.find((m) => m.name === 'tokens').deps.format('x'), 'Fx');
   assert.equal(typeof mounted.find((m) => m.name === 'store').deps.onSignedOut, 'function');
+  const serviceMount = mounted.find((m) => m.name === 'service');
+  assert.ok(serviceMount);
+  assert.equal(typeof serviceMount.deps.onSignedOut, 'function');
 });
 
 test('every service up draws the all-up line', async () => {
@@ -143,7 +148,18 @@ test('the real admin views mount into the panel without a throw', () => {
   const r = roots();
   const fetchFn = async () => reply(200, {});
   mountAdminPanel(r, { getToken: () => TOKEN, onSignedOut() {}, fetchFn, format: (x) => String(x), now: () => 0 });
-  for (const name of ['users', 'tokens', 'store', 'settings', 'gitTag']) assert.ok(r[name].children.length > 0, name);
+  for (const name of ['users', 'tokens', 'store', 'settings', 'gitTag', 'service']) assert.ok(r[name].children.length > 0, name);
+});
+
+test('the service mount is called with its root and a net built on the same fetch', () => {
+  const { r, mounted } = panel(UP);
+  const serviceMount = mounted.find((m) => m.name === 'service');
+  assert.ok(serviceMount);
+  assert.equal(serviceMount.root, r.service);
+  assert.equal(typeof serviceMount.deps.net, 'object');
+  assert.equal(typeof serviceMount.deps.net.getService, 'function');
+  assert.equal(typeof serviceMount.deps.net.putService, 'function');
+  assert.equal(typeof serviceMount.deps.net.testService, 'function');
 });
 
 // The panel hands onSignedOut to the users and settings mounts, so a
@@ -161,7 +177,7 @@ test('a 401 in the users view drops the session through the panel hand-over', as
     fetchFn,
     format: (x) => String(x),
     now: () => 0,
-    mounts: { users: mountAdminUsers, tokens: () => {}, store: () => {}, settings: () => {} },
+    mounts: { users: mountAdminUsers, tokens: () => {}, store: () => {}, settings: () => {}, service: () => {} },
   });
   r.users.children[0].value = 'alice';
   await r.users.children[1].click();              // make admin: opens the confirm
@@ -184,7 +200,7 @@ test('a 401 in the settings view drops the session through the panel hand-over',
     fetchFn,
     format: (x) => String(x),
     now: () => 0,
-    mounts: { users: () => {}, tokens: () => {}, store: () => {}, settings: mountAdminSettings },
+    mounts: { users: () => {}, tokens: () => {}, store: () => {}, settings: mountAdminSettings, service: () => {} },
   });
   for (let i = 0; i < 30; i += 1) await Promise.resolve();  // let the mount-time load finish
   const control = r.settings.children[0].children[2];

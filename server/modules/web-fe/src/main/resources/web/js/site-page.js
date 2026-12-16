@@ -120,7 +120,7 @@ export function initSitePage({
   };
   const adminRoots = {
     status: $('admin-status'), users: $('admin-users-root'), tokens: $('admin-tokens-root'),
-    store: $('admin-store-root'), settings: $('admin-settings-root'), gitTag: $('admin-git-tag-root'),
+    store: $('admin-store-root'), settings: $('admin-settings-root'), service: $('admin-service-root'), gitTag: $('admin-git-tag-root'),
   };
 
   const fetchFn = (url, init) => fetch(url, init);
