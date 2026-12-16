@@ -395,8 +395,30 @@ A route or job marked Planned, not built below is not installed on main yet.
   store failure -> read-back state. Admin only: 401 no bearer or an unknown one, 403 a non-admin
   session or an agent token without admin scope; an agent token with admin scope is allowed.
 - `POST /v1/admin/test-service` — **admin-only**: probe the configured endpoint,
-  return reachable/unreachable. URL validation (T20).
-  Planned, not built: no such route is installed.
+  return reachable/unreachable. The URL is validated before any probe (T20).
+  **Built**: the route installs `POST /v1/admin/test-service` (`AdminTestServiceRoute.kt`);
+  the order is bearer token (401 `unauthorized`), admin role (403 `forbidden`),
+  store read (503 `unavailable`), then the probe. When the table is empty, the
+  service is disabled, or the stored base_url is refused by the validator, the
+  answer is 200 `{"reachable":false}` and the probe is not called. Otherwise
+  the probe runs against the exact stored string (trailing slash kept):
+  200 `{"reachable":true}` on success, 200 `{"reachable":false}` on any
+  probe failure or exception (no exception text in the body), and
+  CancellationException is rethrown. No request body is read.
+  The probe is `probeServiceBaseUrl` in `admin/TranscriptionServiceProbe.kt` (the
+  address rules are in `admin/TranscriptionServiceProbeAddress.kt`). It checks the
+  URL with the validator again, resolves a name host once, and answers false with no
+  connection when ANY resolved address is link-local (169.254.0.0/16, fe80::/10),
+  zero-network (0.0.0.0/8, ::) or an IPv4-mapped, IPv4-compatible or NAT64 form that
+  carries one of those; loopback (127.0.0.1 and ::1) and private addresses are
+  allowed. It connects to the first checked address only and never falls back to
+  another, layers TLS over that connected socket with the host NAME for the
+  certificate check and the server name, sends one GET with four headers and no key,
+  reads only the status line, follows no redirect and counts any HTTP 1.0 or 1.1
+  status as reachable. A connect is given up after one second. The two seconds of the probe
+  bound the connect, the TLS handshake and the read of the status line; the lookup of a
+  host name is NOT counted in them and takes the resolver's own time. A cancellation is
+  rethrown.
 - `POST /v1/admin/agent-tokens` — **admin-only**: create a scoped token (name,
   optional expiry, owner account). `GET /v1/admin/agent-tokens` — **admin-only**: list
   the live agent tokens. `DELETE /v1/admin/agent-tokens/{id}` — revoke (F27).
@@ -815,6 +837,7 @@ never the message, which can carry a path or a key; a cancellation is never swal
   409 and is not keyed; with a bad body it gets 400, not 409) and `AuthChangePasswordPendingTest.kt` (409 before
   the body and before the old verifier is checked).
 - Transcription service configuration route (BUILT): under `admin/`, `AdminTranscriptionServiceRouteTest.kt` (GET and PUT through the real module: 401 with no bearer or a malformed one, 403 for a non-admin session or an agent token without admin scope (a 4097 byte PUT body included), 200 for an agent token with admin scope, 200 reading back the stored name, base URL, enabled flag and whether a key is set, the empty-table answer of 200 with blanks, and 503 on a closed database) and `AdminTranscriptionServiceBodyTest.kt` (the PUT body rules: a base URL that is not http or https, one carrying a query, userinfo or a bare host, is refused 400; an omitted or null key keeps the stored key and a string replaces it; a body over 4096 bytes is 413 by declared length and by chunked bytes with no length; the 400 shapes).
+- Test-service route and probe (BUILT): under `admin/`, `AdminTestServiceRouteTest.kt` (POST through the route with a recording probe: 401 with no or a malformed bearer, 403 for a user session, 503 when the store throws, 200 `reachable:false` with zero probe calls on an empty table, a disabled row and a stored URL the validator refuses, the exact stored string handed to the probe, probe true and false, an exception text kept out of the body, a cancellation not answered 200, and a GET on the path not answered 200) and `TranscriptionServiceProbeTest.kt` (the safety rules of `probeServiceBaseUrl` against loopback listeners and fake resolvers: no resolution or connection for a refused URL, one resolution per name, any refused address refuses the whole probe even with loopback listed first, the first address only, the four request header names, status line only with no hold from an endless or a 50 MB body, redirects not followed, the timeouts, cancellation, and the TLS identification and server name).
 - Contract: `tests/contract/test_sync_api_contract.py`. Run: `python3 -m unittest discover -s tests/contract -t tests/contract -p test_sync_api_contract.py`
 - Every run must report more than 0 tests. A mistyped path or pattern runs nothing and still prints OK.
 

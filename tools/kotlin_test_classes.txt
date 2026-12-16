@@ -1632,6 +1632,7 @@ dev.breaker.server.syncapi.admin.AdminRevokeAgentTokenRouteSchemeTest
 dev.breaker.server.syncapi.admin.AdminRevokeAgentTokenRouteTest
 dev.breaker.server.syncapi.admin.AdminSetRoleRouteTest
 dev.breaker.server.syncapi.admin.AdminStoreFailure503Test
+dev.breaker.server.syncapi.admin.AdminTestServiceRouteTest
 dev.breaker.server.syncapi.admin.AdminTranscriptionServiceBodyTest
 dev.breaker.server.syncapi.admin.AdminTranscriptionServiceRouteTest
 dev.breaker.server.syncapi.admin.AdminUnavailableBodyTest
@@ -1640,6 +1641,7 @@ dev.breaker.server.syncapi.admin.AdminWrongPwLimitFlowTest
 dev.breaker.server.syncapi.admin.AdminWrongPwLimitRouteTest
 dev.breaker.server.syncapi.admin.AgentTokenHuntHazardsTest
 dev.breaker.server.syncapi.admin.AuthAdminEndSessionRouteTest
+dev.breaker.server.syncapi.admin.TranscriptionServiceProbeTest
 dev.breaker.server.syncapi.admin.TranscriptionServiceUrlTest
 dev.breaker.server.syncapi.auth.AuthAccountStoreFailureTest
 dev.breaker.server.syncapi.auth.AuthBodyLimitTest
