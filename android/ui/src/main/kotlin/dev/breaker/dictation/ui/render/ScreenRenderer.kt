@@ -195,6 +195,7 @@ internal class ScreenRenderer(private val context: Context) {
             setTextColor(theme.argbOf(node.color))
             textAlignment = alignmentOf(node.align)
             text = displayText(node.text, node.caps)
+            node.description?.let { contentDescription = it }
             layoutParams = rowParams()
         }
 

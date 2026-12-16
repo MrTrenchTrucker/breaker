@@ -2,6 +2,7 @@ package dev.breaker.dictation.ui.screen
 
 import dev.breaker.dictation.ui.gate.mainSourceOf
 import dev.breaker.dictation.ui.gate.withoutCommentsAndStrings
+import dev.breaker.dictation.ui.theme.PaletteSlot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -72,5 +73,19 @@ class ActionDescriptionTest {
         val withIt = "private fun kitActionOf(kit: KitLook, node: Action): View {\n" +
             "    node.description?.let { view.contentDescription = it }\n    return view\n}"
         assertTrue(readsAndSetsDescription(bodyOf(withoutCommentsAndStrings(withIt), "kitActionOf")))
+    }
+
+    @Test
+    fun theRendererReadsTheDescriptionOfALabel() {
+        val code = withoutCommentsAndStrings(mainSourceOf(renderer))
+        val body = bodyOf(code, "labelOf")
+        assertTrue("labelOf was not found in $renderer", body.isNotEmpty())
+        assertTrue("labelOf does not read node.description into contentDescription", readsAndSetsDescription(body))
+    }
+
+    @Test
+    fun aLabelHasNoDescriptionUnlessOneIsGiven() {
+        assertNull(Label("a.id", "text", TypeRole.BODY, PaletteSlot.TEXT).description)
+        assertEquals("words", Label("a.id", "text", TypeRole.BODY, PaletteSlot.TEXT, description = "words").description)
     }
 }

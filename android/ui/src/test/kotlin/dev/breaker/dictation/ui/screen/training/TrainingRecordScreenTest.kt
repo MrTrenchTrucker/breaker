@@ -133,6 +133,7 @@ class TrainingRecordScreenTest {
         assertLabel(s, "training.record.phrase", TrainingTexts.PHRASE_1, TypeRole.DISPLAY, PaletteSlot.TEXT, TextAlign.CENTER, caps = true)
         assertLabel(s, "training.record.surroundings", TrainingTexts.SURROUNDINGS, TypeRole.BODY, PaletteSlot.TEXT_MUTED)
         assertLabel(s, "training.record.count", TrainingTexts.progressLine(0, 15, 20), TypeRole.BODY, PaletteSlot.TEXT)
+        assertEquals(TrainingTexts.progressDescription(0, 15, 20), labelOf(s, "training.record.count").description)
         assertLabel(s, "training.record.extra", TrainingTexts.extraLine(0, 10) ?: "", TypeRole.BODY, PaletteSlot.TEXT_MUTED)
         assertLabel(s, "training.record.micword", TrainingTexts.RECORD, TypeRole.DISPLAY, PaletteSlot.TEXT, TextAlign.CENTER, caps = true)
         assertEquals(listOf("training.record.micword"), childIds(s, "training.record.words"))
@@ -146,6 +147,7 @@ class TrainingRecordScreenTest {
     fun threeStoredShowsTheCountTheExtraLineAndTheDeleteControls() {
         val s = state(stored = 3, anyStored = true)
         assertLabel(s, "training.record.count", TrainingTexts.progressLine(3, 15, 20), TypeRole.BODY, PaletteSlot.TEXT)
+        assertEquals(TrainingTexts.progressDescription(3, 15, 20), labelOf(s, "training.record.count").description)
         assertLabel(s, "training.record.extra", TrainingTexts.extraLine(3, 10) ?: "", TypeRole.BODY, PaletteSlot.TEXT_MUTED)
         assertEquals(listOf("training.record.deletelast"), childIds(s, "training.record.buttons"))
         assertLabel(s, "training.record.leave", TrainingTexts.STAY_NOTE, TypeRole.BODY, PaletteSlot.TEXT_MUTED)
@@ -171,6 +173,7 @@ class TrainingRecordScreenTest {
     fun fifteenStoredShowsTheAddMoreLine() {
         val s = state(stored = 15, anyStored = true, canNext = true)
         assertLabel(s, "training.record.count", TrainingTexts.progressLine(15, 15, 20), TypeRole.BODY, PaletteSlot.TEXT)
+        assertEquals(TrainingTexts.progressDescription(15, 15, 20), labelOf(s, "training.record.count").description)
         assertNull(nodeOf(s, "training.record.extra"))
     }
 
@@ -178,6 +181,7 @@ class TrainingRecordScreenTest {
     fun twentyStoredSaysThatIsTheMost() {
         val s = state(stored = 20, anyStored = true, canNext = true)
         assertLabel(s, "training.record.count", "20 recorded. That is the most.", TypeRole.BODY, PaletteSlot.TEXT)
+        assertEquals(TrainingTexts.progressDescription(20, 15, 20), labelOf(s, "training.record.count").description)
     }
 
     @Test

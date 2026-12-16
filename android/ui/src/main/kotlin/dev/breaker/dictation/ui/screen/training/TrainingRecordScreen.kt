@@ -36,7 +36,8 @@ internal class TrainingRecordScreen {
                 add(centredLine(TrainingIds.RECORD_SAY, TrainingTexts.SAY_THIS_PHRASE, PaletteSlot.TEXT_MUTED))
                 add(bigWord(TrainingIds.RECORD_PHRASE, TrainingTexts.phraseWord(state.phrase)))
                 add(mutedLine(TrainingIds.RECORD_SURROUNDINGS, TrainingTexts.SURROUNDINGS))
-                add(bodyLabel(TrainingIds.RECORD_COUNT, TrainingTexts.progressLine(state.stored, state.usual, state.most), PaletteSlot.TEXT))
+                add(bodyLabel(TrainingIds.RECORD_COUNT, TrainingTexts.progressLine(state.stored, state.usual, state.most), PaletteSlot.TEXT)
+                    .copy(description = TrainingTexts.progressDescription(state.stored, state.usual, state.most)))
                 TrainingTexts.extraLine(state.stored, state.minimum)?.let { add(mutedLine(TrainingIds.RECORD_EXTRA, it)) }
             }))
             add(Spacer(TrainingIds.RECORD_GAP_MIC, Space.XL))

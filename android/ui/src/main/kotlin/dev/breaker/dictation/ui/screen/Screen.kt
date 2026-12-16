@@ -53,6 +53,8 @@ internal data class Label(
     val caps: Boolean = false,
     /** Drawn in the italic face of its role. */
     val italic: Boolean = false,
+    /** The words a screen reader says for the label instead of its text, or null for the text. */
+    val description: String? = null,
 ) : Node()
 
 /** A control the user can act on. It is at least the token touch-target size. */
