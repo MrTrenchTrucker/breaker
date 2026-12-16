@@ -9,7 +9,14 @@ import dev.breaker.dictation.core.port.AuthService
 import dev.breaker.dictation.core.port.CryptoService
 import dev.breaker.dictation.core.port.HandoffReceipt
 import dev.breaker.dictation.core.port.HandoffReceiver
+import dev.breaker.dictation.elapsedMillisNow
 import dev.breaker.dictation.sync.RekeyPassCounts
+
+/**
+ * The total time the rekey finish may spend between its first round and the start of any further round.
+ * It is checked before each round, so a round that starts in time may end after it.
+ */
+internal const val REKEY_FINISH_DEADLINE_MS: Long = 30_000L
 
 /**
  * The sync pass of a held previous key, run after a sign-in. Each round re-seals at most 50 records, so
@@ -19,15 +26,25 @@ import dev.breaker.dictation.sync.RekeyPassCounts
  * [pass] gives the current round function, or null when the sync side is not known now; a round that
  * answers null ends the run with false. The keys the port passes in are not used here: the key port
  * inside the sync module holds them.
+ *
+ * The deadline ([deadlineMs], counted by [now] from the start of the finish) is checked between rounds only:
+ * before each round, once the deadline has passed no further round starts. A round that is already running
+ * still ends by its own transport limits (connect 10 s and read 30 s for each call), so the total can pass
+ * the deadline by one round. After the deadline the answer is false: a silent wait, with no throw and no line,
+ * and the rest is retried at the next sign-in.
  */
 internal class RekeyPendingConverter(
     private val pass: () -> (() -> RekeyPassCounts?)?,
     private val maxRounds: Int = 20,
+    private val now: () -> Long = ::elapsedMillisNow,
+    private val deadlineMs: Long = REKEY_FINISH_DEADLINE_MS,
 ) : PendingRecordConverter {
 
     override fun convertPending(previousKey: DataEncryptionKey, currentKeys: AccountKeys): Boolean {
         val run = pass() ?: return false
+        val start = now()
         repeat(maxRounds) {
+            if (now() - start >= deadlineMs) return false
             val counts = run() ?: return false
             if (counts.left == 0) return true
             if (counts.converted == 0) return false

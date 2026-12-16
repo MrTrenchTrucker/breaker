@@ -399,6 +399,7 @@ dev.breaker.dictation.gates.RecordGateWiringGateTest
 dev.breaker.dictation.gates.RefHolderAtomicMoveGateTest
 dev.breaker.dictation.gates.RefusalRoutingGateTest
 dev.breaker.dictation.gates.RefusalWiringGateTest
+dev.breaker.dictation.gates.RekeyClockSourceGateTest
 dev.breaker.dictation.gates.RekeyJointsSourceGateTest
 dev.breaker.dictation.gates.ReturnListenerOnlyPostsTest
 dev.breaker.dictation.gates.RootSlotsGateTest
@@ -1439,6 +1440,7 @@ dev.breaker.dictation.wiring.RebuiltTest
 dev.breaker.dictation.wiring.RecordReadinessRecentServerTest
 dev.breaker.dictation.wiring.RecordReadinessTest
 dev.breaker.dictation.wiring.RecordRefusalTapTest
+dev.breaker.dictation.wiring.RekeyDeadlineTest
 dev.breaker.dictation.wiring.RekeyEndToEndThroughRootTest
 dev.breaker.dictation.wiring.RekeyFinishingAuthServiceTest
 dev.breaker.dictation.wiring.RekeyFinishingHandoffTest
