@@ -35,7 +35,7 @@ internal class SchemaV11MigrationTest : TempDatabaseTest() {
     fun `migration 11 applies to a fresh database with the rate_limit_counters columns`() {
         val temp = openTemp()
         inTransaction(temp) { connection ->
-            assertEquals("sync-api: fresh database user_version", 11, TestDatabases.userVersion(connection))
+            assertEquals("sync-api: fresh database user_version", 12, TestDatabases.userVersion(connection))
             assertEquals(
                 "sync-api: rate_limit_counters columns",
                 listOf("route", "address", "count", "window_start_ms"),
@@ -68,7 +68,7 @@ internal class SchemaV11MigrationTest : TempDatabaseTest() {
         }
         val second = reopen(first)
         inTransaction(second) { connection ->
-            assertEquals("sync-api: user_version after the upgrade", 11, TestDatabases.userVersion(connection))
+            assertEquals("sync-api: user_version after the upgrade", 12, TestDatabases.userVersion(connection))
             assertEquals(
                 "sync-api: the account row is kept with its id",
                 listOf(aliceId),
