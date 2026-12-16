@@ -71,6 +71,9 @@ internal object SettingsTexts {
     const val SIGNED_OUT = "You are signed out."
     const val SIGN_IN = "Sign in"
 
+    /** The row that opens the change-password screen, shown while signed in and a callback is given. */
+    const val CHANGE_PASSWORD = "Change password"
+
     /** The three actions a speech model row offers: download it, delete it, or use it. Owner words. */
     const val MODEL_DOWNLOAD = "Download"
     const val MODEL_DELETE = "Delete"

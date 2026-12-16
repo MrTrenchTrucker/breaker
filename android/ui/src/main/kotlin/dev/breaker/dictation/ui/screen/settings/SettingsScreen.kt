@@ -91,7 +91,7 @@ internal class SettingsScreen {
      * it was handed in through the host, or null when no provider was wired. The
      * screen never probes or reads an address itself: it only draws what it is told.
      */
-    fun render(settings: AppSettings?, theme: ThemeState, notice: Notice?, model: ModelRow = ModelRow.READY, signedOut: Boolean = false, serverAddressStatus: ServerAddressStatus? = null, trainingRow: Int = TrainingControl.ROW_HIDDEN): Screen =
+    fun render(settings: AppSettings?, theme: ThemeState, notice: Notice?, model: ModelRow = ModelRow.READY, signedOut: Boolean = false, serverAddressStatus: ServerAddressStatus? = null, trainingRow: Int = TrainingControl.ROW_HIDDEN, changePasswordShown: Boolean = false): Screen =
         Screen(
             id = SCREEN_ID,
             title = TITLE,
@@ -112,6 +112,10 @@ internal class SettingsScreen {
                     add(Spacer(SettingsIds.GAP_SIGNED_OUT, Space.L))
                     add(Label(SettingsIds.SIGNED_OUT, SettingsTexts.SIGNED_OUT, TypeRole.BODY, PaletteSlot.TEXT))
                     add(Action(SettingsIds.SIGN_IN, SettingsTexts.SIGN_IN, intent = ScreenIntent.Home(HomeActions.SIGN_IN), kit = KitLook.TEXT))
+                }
+                if (changePasswordShown) {
+                    add(Spacer(SettingsIds.GAP_ACCOUNT, Space.L))
+                    add(Action(SettingsIds.CHANGE_PASSWORD, SettingsTexts.CHANGE_PASSWORD, intent = ScreenIntent.Home(HomeActions.CHANGE_PASSWORD), kit = KitLook.TEXT))
                 }
                 add(BottomStripes(SettingsIds.STRIPE_ID, plain = true))
             },

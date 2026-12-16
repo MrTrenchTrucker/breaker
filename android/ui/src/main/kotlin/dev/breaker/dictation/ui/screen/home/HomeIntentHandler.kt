@@ -27,6 +27,7 @@ internal object HomeActions {
     const val CANCEL = "CANCEL"
     const val SIGN_OUT_ASK = "SIGN_OUT_ASK"
     const val SIGN_OUT_CONFIRM = "SIGN_OUT_CONFIRM"
+    const val CHANGE_PASSWORD = "CHANGE_PASSWORD"
 }
 
 /**

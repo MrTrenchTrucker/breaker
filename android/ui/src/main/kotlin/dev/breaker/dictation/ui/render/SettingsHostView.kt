@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import dev.breaker.dictation.ui.ChangePasswordRow
 import dev.breaker.dictation.ui.DownloadControl
 import dev.breaker.dictation.ui.render.controls.DownloadBarView
 import dev.breaker.dictation.ui.screen.ModelActions
@@ -80,7 +81,14 @@ internal class SettingsHostView(
     private val onDownloadModelId: (String) -> Unit = {},
     private val onDeleteModel: (String) -> Unit = {},
     private val onUseModel: (String) -> Unit = {},
-) : ScrollView(context), DownloadControl {
+) : ScrollView(context), DownloadControl, ChangePasswordRow {
+    /** The change-password callback the app sets after it builds the view; null is no row and a tap does nothing. Setting it draws the screen again. */
+    override var onChangePassword: (() -> Unit)? = null
+        set(value) {
+            field = value
+            show(refreshed())
+        }
+
     /** Answers the row that opens the training pages (a TrainingControl ROW constant), or null for no row; set once after construction. */
     internal var trainingRow: (() -> Int)? = null
 
@@ -129,6 +137,7 @@ internal class SettingsHostView(
     /** The speech model row and the screen as the handler draws them now. */
     private fun refreshed(): Rendered {
         handler.showingTrainingRow(trainingRow?.invoke() ?: 0)
+        handler.showingChangePassword(onChangePassword != null && !signedOut())
         handler.showing(rowNow())
         handler.showingSignedOut(signedOut())
         handler.showingServerAddressStatus(serverAddressStatus?.invoke())
@@ -183,6 +192,7 @@ internal class SettingsHostView(
      */
     private fun onIntent(intent: ScreenIntent) {
         handler.showingTrainingRow(trainingRow?.invoke() ?: 0)
+        handler.showingChangePassword(onChangePassword != null && !signedOut())
         when {
             intent == ScreenIntent.Back -> (context as? android.app.Activity)?.onBackPressed()
             intent is ScreenIntent.Setup && intent.action == SettingsIds.DOWNLOAD_ACTION -> onDownloadModel()
@@ -195,6 +205,7 @@ internal class SettingsHostView(
             }
             intent is ScreenIntent.Setup && intent.action == TrainingActions.OPEN -> onOpenTraining()
             intent is ScreenIntent.Home && intent.action == HomeActions.SIGN_IN -> onSignIn()
+            intent is ScreenIntent.Home && intent.action == HomeActions.CHANGE_PASSWORD -> onChangePassword?.invoke()
             else -> {
                 handler.showing(rowNow())
                 handler.showingSignedOut(signedOut())
