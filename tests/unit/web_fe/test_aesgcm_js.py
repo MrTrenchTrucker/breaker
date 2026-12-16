@@ -96,7 +96,8 @@ NODE_MIN_MINOR = 19
 # 1276 = 1267 + 9 (the devices rename surrogate-table tests; measured on the assembled whole set).
 # 1344 = 1276 + 68 (the transcription-service admin screen tests: admin-service-net 9, admin-service 40,
 # admin-service-view 18, admin-panel 1; measured on the assembled whole set).
-PASSED_COUNT = 1344
+# 1348 = 1344 + 4 (the admin-service save-413, load-413, unused-state and own-card heading tests; measured on the assembled whole set).
+PASSED_COUNT = 1348
 
 
 def _run(args, env=None):

@@ -76,12 +76,12 @@ test('load 403 is a dead session: signs out and shows no sentence', async () => 
   assert.equal(signedOut.length, 1);
 });
 
-test('load 503 shows the unknown-status sentence', async () => {
+test('load 503 shows the unavailable sentence', async () => {
   const net = netOf({ getService: { status: 503, body: null } });
   const { render, messages } = renderOf();
   const outcome = await flowOf(net, render).load();
   assert.equal(outcome, '503');
-  assert.deepEqual(messages, [ADMIN_SETTINGS_TEXTS.unknown_status]);
+  assert.deepEqual(messages, [SERVICE_TEXTS.unavailable]);
 });
 
 test('load malformed 200 (wrong shape) shows unknown sentence', async () => {
@@ -197,12 +197,12 @@ test('save 403 is a dead session: signs out and shows no sentence', async () => 
   assert.equal(signedOut.length, 1);
 });
 
-test('save 503 shows the unknown-status sentence', async () => {
+test('save 503 shows the unavailable sentence', async () => {
   const net = netOf({ putService: { status: 503, body: null } });
   const { render, messages } = renderOf();
   const outcome = await flowOf(net, render).save({ name: 'whisper', baseUrl: 'https://example', enabled: true, apiKey: 'secret' });
   assert.equal(outcome, '503');
-  assert.deepEqual(messages, [ADMIN_SETTINGS_TEXTS.unknown_status]);
+  assert.deepEqual(messages, [SERVICE_TEXTS.unavailable]);
 });
 
 test('save 418 shows unknown sentence', async () => {
@@ -248,10 +248,10 @@ test('test with empty baseUrl shows nothing-to-test and sends nothing', async ()
   });
   const { render } = renderOf();
   const flow = flowOf(net, render);
-  await flow.load(); // populate lastReadBack
-  // Now manually tamper lastReadBack via the flow's internal state - we can't directly, so test via fresh flow
-  // Actually we need a fresh flow with a lastReadBack that has empty baseUrl
-  // Since lastReadBack is internal, we test by having load() return a state with empty baseUrl
+  await flow.load(); // the screen decides from the fresh read; no stored read-back
+  // the flow internals are not reachable from outside, so the case below
+  // uses a fresh flow: its load() returns a state with an empty base url,
+  // and the test runs from there
   const net2 = netOf({
     getService: { status: 200, body: { name: 'x', base_url: '', enabled: true, api_key_set: true } },
   });
@@ -347,7 +347,7 @@ test('test 403 is a dead session: signs out', async () => {
   assert.equal(signedOut.length, 1);
 });
 
-test('test 503 shows the unknown-status sentence', async () => {
+test('test 503 shows the unavailable sentence', async () => {
   const net = netOf({
     getService: { status: 200, body: { name: 'x', base_url: 'https://example', enabled: true, api_key_set: true } },
     testService: { status: 503, body: null },
@@ -357,7 +357,7 @@ test('test 503 shows the unknown-status sentence', async () => {
   await flow.load();
   const outcome = await flow.test();
   assert.equal(outcome, '503');
-  assert.equal(messages[messages.length - 1], ADMIN_SETTINGS_TEXTS.unknown_status);
+  assert.equal(messages[messages.length - 1], SERVICE_TEXTS.unavailable);
 });
 
 test('test 418 shows unknown sentence', async () => {
@@ -438,6 +438,14 @@ test('SERVICE_TEXTS is frozen and holds the exact words', () => {
   assert.equal(SERVICE_TEXTS.answered, 'The address answered. This does not check your key.');
   assert.equal(SERVICE_TEXTS.did_not_answer, 'The address did not answer.');
   assert.equal(SERVICE_TEXTS.nothing_to_test, 'Add an address and turn it on first.');
+  assert.equal(SERVICE_TEXTS.unavailable, 'The server is unavailable. Try again in a moment.');
+  assert.equal(SERVICE_TEXTS.too_large, 'The request was too large.');
+});
+
+test('the service block is its own admin card with the heading Transcription service', () => {
+  const page = readFileSync(new URL('../../main/resources/web/index.html', import.meta.url), 'utf8');
+  assert.match(page, /<section class="card">\s*<h2>Transcription service<\/h2>\s*<div id="admin-service-root" class="admin-service"><\/div>\s*<\/section>/);
+  assert.equal(page.split('id="admin-service-root"').length, 2);
 });
 
 test('admin-service.js contains no DOM or storage tokens', () => {
@@ -503,5 +511,30 @@ test('test: a failed re-read sends no test and shows its own sentence', async ()
     assert.deepEqual(net.calls.map((c) => c.op), ['getService']);
     assert.equal(signedOut.length, expected === 'signed_out' ? 1 : 0);
     assert.equal(messages.includes(SERVICE_TEXTS.answered), false);
+    if (answer.status === 503) {
+      assert.deepEqual(messages, [SERVICE_TEXTS.unavailable]);
+    }
   }
+});
+
+test('save 413 shows the too-large sentence', async () => {
+  const net = netOf({ putService: { status: 413, body: null } });
+  const { render, messages } = renderOf();
+  const outcome = await flowOf(net, render).save({ name: 'whisper', baseUrl: 'https://example', enabled: true, apiKey: 'secret' });
+  assert.equal(outcome, '413');
+  assert.deepEqual(messages, [SERVICE_TEXTS.too_large]);
+});
+
+test('load 413 keeps the unknown-status sentence', async () => {
+  const net = netOf({ getService: { status: 413, body: null } });
+  const { render, messages } = renderOf();
+  const outcome = await flowOf(net, render).load();
+  assert.equal(outcome, '413');
+  assert.deepEqual(messages, [ADMIN_SETTINGS_TEXTS.unknown_status]);
+});
+
+test('admin-service.js has no unused state', () => {
+  const source = readFileSync(new URL('../../main/resources/web/js/admin-service.js', import.meta.url), 'utf8');
+  const deadWord = 'last' + 'ReadBack';
+  assert.equal(source.includes(deadWord), false, 'unused state present');
 });
