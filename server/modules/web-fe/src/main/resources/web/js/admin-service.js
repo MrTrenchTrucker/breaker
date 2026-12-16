@@ -12,6 +12,8 @@ export const SERVICE_TEXTS = Object.freeze({
   answered: 'The address answered. This does not check your key.',
   did_not_answer: 'The address did not answer.',
   nothing_to_test: 'Add an address and turn it on first.',
+  unavailable: 'The server is unavailable. Try again in a moment.',
+  too_large: 'The request was too large.',
 });
 
 function isObject(value) {
@@ -29,7 +31,6 @@ function stateOf(body) {
 }
 
 export function createAdminService({ getToken, net, render }) {
-  let lastReadBack = null;
 
   async function call(fn, ...args) {
     try {
@@ -53,7 +54,6 @@ export function createAdminService({ getToken, net, render }) {
         render.showMessage(ADMIN_SETTINGS_TEXTS.unknown_status);
         return 'unknown';
       }
-      lastReadBack = state;
       render.showForm(state);
       return 'ok';
     }
@@ -64,6 +64,10 @@ export function createAdminService({ getToken, net, render }) {
     if (status === 0) {
       render.showMessage(ADMIN_SETTINGS_TEXTS.network_failed);
       return 'network';
+    }
+    if (status === 503) {
+      render.showMessage(SERVICE_TEXTS.unavailable);
+      return '503';
     }
     render.showMessage(ADMIN_SETTINGS_TEXTS.unknown_status);
     return String(status);
@@ -87,7 +91,6 @@ export function createAdminService({ getToken, net, render }) {
         render.showMessage(ADMIN_SETTINGS_TEXTS.unknown_status);
         return 'unknown';
       }
-      lastReadBack = state;
       render.showForm(state);
       render.showMessage(SERVICE_TEXTS.saved);
       return 'ok';
@@ -103,6 +106,14 @@ export function createAdminService({ getToken, net, render }) {
     if (status === 0) {
       render.showMessage(ADMIN_SETTINGS_TEXTS.network_failed);
       return 'network';
+    }
+    if (status === 503) {
+      render.showMessage(SERVICE_TEXTS.unavailable);
+      return '503';
+    }
+    if (status === 413) {
+      render.showMessage(SERVICE_TEXTS.too_large);
+      return '413';
     }
     render.showMessage(ADMIN_SETTINGS_TEXTS.unknown_status);
     return String(status);
@@ -125,12 +136,15 @@ export function createAdminService({ getToken, net, render }) {
       render.showMessage(ADMIN_SETTINGS_TEXTS.network_failed);
       return 'network';
     }
+    if (fresh.status === 503) {
+      render.showMessage(SERVICE_TEXTS.unavailable);
+      return 'unknown';
+    }
     const state = fresh.status === 200 ? stateOf(fresh.body) : null;
     if (state === null) {
       render.showMessage(ADMIN_SETTINGS_TEXTS.unknown_status);
       return 'unknown';
     }
-    lastReadBack = state;
     if (state.baseUrl.trim() === '' || state.enabled === false) {
       render.showMessage(SERVICE_TEXTS.nothing_to_test);
       return 'nothing_to_test';
@@ -157,6 +171,10 @@ export function createAdminService({ getToken, net, render }) {
     if (status === 0) {
       render.showMessage(ADMIN_SETTINGS_TEXTS.network_failed);
       return 'network';
+    }
+    if (status === 503) {
+      render.showMessage(SERVICE_TEXTS.unavailable);
+      return '503';
     }
     render.showMessage(ADMIN_SETTINGS_TEXTS.unknown_status);
     return String(status);
