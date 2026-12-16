@@ -135,7 +135,7 @@ internal class ExpirySchedulerTest : TempDatabaseTest() {
         val seen = ArrayList<String>()
         val handler = object : Handler() {
             override fun publish(record: LogRecord) {
-                seen.add(record.message ?: "")
+                seen.add((record.message ?: "") + (record.thrown?.let { " thrown: " + it } ?: ""))
             }
 
             override fun flush() {}
