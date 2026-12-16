@@ -44,7 +44,7 @@ class GuidedRecordingTest {
         assertEquals("training-client: the wake phrase count moved", 10, g.progress(PhraseKind.WAKE).have)
         assertTrue("training-client: the new id is not on disk for send", kept.id in g.storedIds(PhraseKind.SEND))
         val bytes = (fx.store.read(PhraseKind.SEND, kept.id) as StoreResult.Ok).value
-        assertArrayEquals("training-client: the stored sample is not the take", fx.encoder.expected(FloatArray(RecorderBounds.MIN_SAMPLES)), bytes)
+        assertArrayEquals("training-client: the stored sample is not the take", fx.encoder.expected(FloatArray(RecorderBounds.MIN_SAMPLES) { 0.5f }), bytes)
         assertNull("training-client: a finished take is still recording", g.recordingKind)
     }
 

@@ -26,7 +26,7 @@ internal class AuthChangePasswordRouteSafetyTest : AuthChangePasswordRouteTestBa
             "BEGIN SELECT RAISE(ABORT, 'forced'); END"
 
     private val forbidden = listOf(
-        "println(", "System.out", "System.err", "Logger", "slf4j", "Thread", "synchronized",
+        "println(", "print(", "System.out", "System.err", "Logger", "slf4j", "Thread", "synchronized",
     )
 
     // Gradle runs tests with the module folder as the working directory.
@@ -174,11 +174,12 @@ internal class AuthChangePasswordRouteSafetyTest : AuthChangePasswordRouteTestBa
 
     @Test
     fun `the scan reports forbidden tokens in a text that holds them and none in a clean one`() {
-        val dirty = scan(listOf("fake.kt" to "println(x); System.out.flush(); val t = Thread(); synchronized(t) {}"))
+        val dirty = scan(listOf("fake.kt" to "println(x); print(y); System.out.flush(); val t = Thread(); synchronized(t) {}"))
         assertTrue("println( must be reported: $dirty", dirty.contains("fake.kt contains println("))
         assertTrue("System.out must be reported: $dirty", dirty.contains("fake.kt contains System.out"))
         assertTrue("Thread must be reported: $dirty", dirty.contains("fake.kt contains Thread"))
         assertTrue("synchronized must be reported: $dirty", dirty.contains("fake.kt contains synchronized"))
+        assertTrue("print( must be reported: $dirty", dirty.contains("fake.kt contains print("))
         assertEquals("a clean text must report nothing", emptyList<String>(), scan(listOf("clean.kt" to "val x = 1")))
     }
 }
