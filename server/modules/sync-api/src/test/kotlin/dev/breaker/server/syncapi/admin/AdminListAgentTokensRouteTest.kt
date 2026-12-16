@@ -140,6 +140,8 @@ internal class AdminListAgentTokensRouteTest : TempDatabaseTest() {
             val body = response.bodyAsText()
             assertFalse("no token key", body.contains("\"token\""))
             assertFalse("no token value", body.contains(secret))
+            val keys = Regex("\"([a-z_]+)\":").findAll(body).map { it.groupValues[1] }.toSet()
+            assertEquals("only the documented keys", setOf("id", "name", "owner_username", "scope", "expires_at"), keys)
         }
     }
 
