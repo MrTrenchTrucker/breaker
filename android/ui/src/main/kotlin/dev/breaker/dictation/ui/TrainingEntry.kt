@@ -223,6 +223,9 @@ interface TrainingControl {
         /** The trained model could not be turned on. */
         const val FAIL_NOT_TURNED_ON = 9
 
+        /** The server did not accept the recordings, so nothing was trained. */
+        const val FAIL_UPLOAD_REFUSED = 10
+
         /** No confirmation is shown. */
         const val CONFIRM_NONE = 0
 

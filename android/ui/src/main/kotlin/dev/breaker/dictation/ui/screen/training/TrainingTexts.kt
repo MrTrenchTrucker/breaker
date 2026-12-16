@@ -75,6 +75,7 @@ internal object TrainingTexts {
     const val PLAIN_HTTP_REFUSED = "Training is done, but your server uses plain http, so Breaker will not download the result. Switch to an https address and try again."
     const val DELETE_PENDING = "Your recordings are removed from this phone. The server has not confirmed the delete yet. Breaker tries again the next time you press Train my voice or delete."
     const val NOT_TURNED_ON = "Your trained phrases could not be turned on. Breaker keeps using the standard phrases."
+    const val UPLOAD_REFUSED = "The server did not accept your recordings, so nothing was trained. Breaker keeps using the standard phrases. Record the phrases again and try once more."
     const val PRIVACY = "Your recordings are kept only on this phone and your own server account. The phone deletes each one after the server has it, and you can delete everything at any time."
 
     // Training screen: back to the standard phrases, and delete everything

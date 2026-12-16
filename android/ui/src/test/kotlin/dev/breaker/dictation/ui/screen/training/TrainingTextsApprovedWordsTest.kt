@@ -109,6 +109,7 @@ class TrainingTextsApprovedWordsTest {
         assertEquals(w("U15g", "NOT_SAVED"), TrainingTexts.NOT_SAVED)
         assertEquals(w("U15h", "NOT_SAVED"), TrainingTexts.NOT_SAVED)
         assertEquals(w("U15i", "DELETE_PENDING"), TrainingTexts.DELETE_PENDING)
+        assertEquals(w("U15j", "UPLOAD_REFUSED"), TrainingTexts.UPLOAD_REFUSED)
         assertEquals(w("U16a", "INSTALLED"), TrainingTexts.INSTALLED)
         assertEquals(w("U16b", "NOT_TURNED_ON"), TrainingTexts.NOT_TURNED_ON)
     }

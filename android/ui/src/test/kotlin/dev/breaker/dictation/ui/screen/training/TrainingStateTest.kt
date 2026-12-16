@@ -101,12 +101,13 @@ class TrainingStateTest {
             TrainingControl.FAIL_THIS_PHONE to TrainFailure.THIS_PHONE,
             TrainingControl.FAIL_DELETE_PENDING to TrainFailure.DELETE_PENDING,
             TrainingControl.FAIL_NOT_TURNED_ON to TrainFailure.NOT_TURNED_ON,
+            TrainingControl.FAIL_UPLOAD_REFUSED to TrainFailure.UPLOAD_REFUSED,
         )
-        assertEquals(9, pairs.size)
+        assertEquals(10, pairs.size)
         for ((code, failure) in pairs) {
             assertEquals("failure code $code", failure, trainFacts(failure = code).toState().failure)
         }
-        assertEquals(9, pairs.map { it.second }.distinct().size)
+        assertEquals(10, pairs.map { it.second }.distinct().size)
         assertEquals(TrainFailure.NONE, trainFacts(failure = TrainingControl.FAIL_NONE).toState().failure)
     }
 

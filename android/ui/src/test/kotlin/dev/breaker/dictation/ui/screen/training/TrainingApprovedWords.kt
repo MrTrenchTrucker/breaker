@@ -58,6 +58,7 @@ internal object TrainingApprovedWords {
         ApprovedWord("U15g", "NOT_SAVED", "Breaker could not save this on your phone. Free some space and try again."),
         ApprovedWord("U15h", "NOT_SAVED", "Breaker could not save this on your phone. Free some space and try again."),
         ApprovedWord("U15i", "DELETE_PENDING", "Your recordings are removed from this phone. The server has not confirmed the delete yet. Breaker tries again the next time you press Train my voice or delete."),
+        ApprovedWord("U15j", "UPLOAD_REFUSED", "The server did not accept your recordings, so nothing was trained. Breaker keeps using the standard phrases. Record the phrases again and try once more."),
         ApprovedWord("U16a", "INSTALLED", "Your trained phrases are now in use."),
         ApprovedWord("U16b", "NOT_TURNED_ON", "Your trained phrases could not be turned on. Breaker keeps using the standard phrases."),
         ApprovedWord("U17", "USING_TRAINED", "Using: your trained phrases"),

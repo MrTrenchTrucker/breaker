@@ -113,7 +113,7 @@ class TrainingEntryShapeTest {
                 TrainingControl.FAIL_NONE, TrainingControl.FAIL_NOT_SIGNED_IN, TrainingControl.FAIL_NO_SERVER,
                 TrainingControl.FAIL_TRY_LATER, TrainingControl.FAIL_TRAINING_FAILED, TrainingControl.FAIL_NEEDS_MORE,
                 TrainingControl.FAIL_MODEL_REFUSED, TrainingControl.FAIL_THIS_PHONE, TrainingControl.FAIL_DELETE_PENDING,
-                TrainingControl.FAIL_NOT_TURNED_ON,
+                TrainingControl.FAIL_NOT_TURNED_ON, TrainingControl.FAIL_UPLOAD_REFUSED,
             ),
         )
         assertFamily(

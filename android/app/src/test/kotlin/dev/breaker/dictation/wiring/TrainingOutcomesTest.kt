@@ -33,6 +33,15 @@ class TrainingOutcomesTest {
         TrainingFailure.UNAVAILABLE to TrainingControl.FAIL_TRY_LATER,
     )
 
+    private val uploadRows: List<Pair<TrainingFailure, Int>> = listOf(
+        TrainingFailure.NOT_SIGNED_IN to TrainingControl.FAIL_NOT_SIGNED_IN,
+        TrainingFailure.NO_SERVER to TrainingControl.FAIL_NO_SERVER,
+        TrainingFailure.REFUSED to TrainingControl.FAIL_UPLOAD_REFUSED,
+        TrainingFailure.TOO_LARGE to TrainingControl.FAIL_UPLOAD_REFUSED,
+        TrainingFailure.NETWORK to TrainingControl.FAIL_TRY_LATER,
+        TrainingFailure.UNAVAILABLE to TrainingControl.FAIL_TRY_LATER,
+    )
+
     /** The failure a downloaded model's failure shows (downloadFailureConstant): a refused or too large model is the model-refused line. */
     private val downloadRows: List<Pair<TrainingFailure, Int>> = listOf(
         TrainingFailure.NOT_SIGNED_IN to TrainingControl.FAIL_NOT_SIGNED_IN,
@@ -65,6 +74,14 @@ class TrainingOutcomesTest {
         assertEquals("app: the download failure table does not list every training failure", TrainingFailure.entries.size, downloadRows.map { it.first }.toSet().size)
         for ((failure, expected) in downloadRows) {
             assertEquals("app: downloadFailureConstant($failure)", expected, downloadFailureConstant(failure))
+        }
+    }
+
+    @Test
+    fun `the upload failure rows cover every training failure once`() {
+        assertEquals("app: the upload failure table does not list every training failure", TrainingFailure.entries.size, uploadRows.map { it.first }.toSet().size)
+        for ((failure, expected) in uploadRows) {
+            assertEquals("app: uploadFailureConstant($failure)", expected, uploadFailureConstant(failure))
         }
     }
 
@@ -114,11 +131,13 @@ class TrainingOutcomesTest {
 
     @Test
     fun `an upload that failed, a start that was not offered and a job not started show the failure of their reason, one row per failure`() {
-        for ((failure, expected) in plainRows) {
+        for ((failure, expected) in uploadRows) {
             assertEquals("app: UploadFailed($failure)", expected, startFailureOf(StartResult.UploadFailed(failure)))
+            assertEquals("app: startOutcomeOf UploadFailed($failure) is not idle", TrainingControl.STEP_IDLE, startOutcomeOf(StartResult.UploadFailed(failure)).step)
+        }
+        for ((failure, expected) in plainRows) {
             assertEquals("app: NotOffered($failure)", expected, startFailureOf(StartResult.NotOffered(failure)))
             assertEquals("app: JobNotStarted($failure)", expected, startFailureOf(StartResult.JobNotStarted(failure)))
-            assertEquals("app: startOutcomeOf UploadFailed($failure) is not idle", TrainingControl.STEP_IDLE, startOutcomeOf(StartResult.UploadFailed(failure)).step)
         }
     }
 

@@ -14,7 +14,7 @@ internal enum class TrainStep { IDLE, CHECKING_EARLIER, UPLOADING, QUEUED, RUNNI
 /** The failure the training page shows, one per failure line. */
 internal enum class TrainFailure {
     NONE, NOT_SIGNED_IN, NO_SERVER, TRY_LATER, TRAINING_FAILED, NEEDS_MORE,
-    MODEL_REFUSED, THIS_PHONE, DELETE_PENDING, NOT_TURNED_ON,
+    MODEL_REFUSED, THIS_PHONE, DELETE_PENDING, NOT_TURNED_ON, UPLOAD_REFUSED,
 }
 
 /** Which confirmation block is open on the training page. */
@@ -151,6 +151,7 @@ private fun failureOf(code: Int): TrainFailure = when (code) {
     TrainingControl.FAIL_THIS_PHONE -> TrainFailure.THIS_PHONE
     TrainingControl.FAIL_DELETE_PENDING -> TrainFailure.DELETE_PENDING
     TrainingControl.FAIL_NOT_TURNED_ON -> TrainFailure.NOT_TURNED_ON
+    TrainingControl.FAIL_UPLOAD_REFUSED -> TrainFailure.UPLOAD_REFUSED
     else -> TrainFailure.NONE
 }
 
