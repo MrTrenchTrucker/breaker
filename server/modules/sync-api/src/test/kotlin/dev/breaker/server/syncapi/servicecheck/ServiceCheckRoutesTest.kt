@@ -206,6 +206,7 @@ internal class ServiceCheckRoutesTest : TempDatabaseTest() {
         val seen = out.toString("UTF-8") + err.toString("UTF-8") + bodies.toString()
         assertFalse("sync-api: the key text appears", seen.contains("test-key"))
         assertFalse("sync-api: the token text appears", seen.contains(token))
+        assertEquals("sync-api: nothing is printed", "", out.toString("UTF-8") + err.toString("UTF-8"))
     }
 
     @Test
