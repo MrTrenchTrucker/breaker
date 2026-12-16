@@ -61,6 +61,10 @@ EXPECTED_TABLES = {
     "whisper-server": {"jobs"},
 }
 
+# Shown in --help and appended to the module docstring: the one definition of the note.
+TRAINING_NOTE = "Training data (samples and models) is not backed up; a restore means recording and training again."
+__doc__ += "\n" + TRAINING_NOTE + "\n"
+
 # A UTC stamp directory name: YYYYMMDDTHHMMSSZ. Lexicographic order = chronology.
 STAMP_RE = re.compile(r"^\d{8}T\d{6}Z$")
 
@@ -321,7 +325,7 @@ def run_has_data(args):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Consistent online backup of Breaker's SQLite databases.")
+    parser = argparse.ArgumentParser(description="Consistent online backup of Breaker's SQLite databases. " + TRAINING_NOTE)
     parser.add_argument("--out", help="output root directory")
     parser.add_argument("--sync-db", help="sync-api database (default: $BREAKER_SYNC_API_DB)")
     parser.add_argument("--whisper-db", help="whisper-server database (default: $BREAKER_WHISPER_DB)")
