@@ -12,7 +12,7 @@ import org.junit.Test
 internal class AccountsSourceScanTest {
 
     private val forbidden = listOf(
-        "contentEquals(", "Arrays.equals(", "println(", "System.out", "System.err",
+        "contentEquals(", "Arrays.equals(", "println(", "print(", "System.out", "System.err", "printStackTrace",
         "Logger", "slf4j", "Thread", "synchronized",
     )
 
@@ -52,8 +52,10 @@ internal class AccountsSourceScanTest {
 
     @Test
     fun `the scan reports forbidden tokens in a text that holds them and none in a clean one`() {
-        val dirty = scan(listOf("fake.kt" to "println(x); a.contentEquals(b)"))
+        val dirty = scan(listOf("fake.kt" to "println(x); print(y); a.contentEquals(b); e.printStackTrace()"))
         assertTrue("println( must be reported: $dirty", dirty.contains("fake.kt contains println("))
+        assertTrue("print( must be reported: $dirty", dirty.contains("fake.kt contains print("))
+        assertTrue("printStackTrace must be reported: $dirty", dirty.contains("fake.kt contains printStackTrace"))
         assertTrue("contentEquals( must be reported: $dirty", dirty.contains("fake.kt contains contentEquals("))
         assertEquals("a clean text must report nothing", emptyList<String>(), scan(listOf("clean.kt" to "val x = 1")))
     }
