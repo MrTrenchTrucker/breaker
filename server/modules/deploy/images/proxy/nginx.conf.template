@@ -10,6 +10,7 @@
 # regex location, so no other rule applies):
 #   /health                      the proxy's own answer
 #   /health/<service>            that service's own /health
+#   /health/training             training's own /health when the switch is on, else 404
 #   /internal/                   404, never forwarded (the token check lives on
 #                                sync-api's internal port, which is no upstream)
 #   /v1/audio/transcriptions     whisper-server
@@ -83,6 +84,12 @@ http {
 
         location = /health/web-fe {
             proxy_pass http://${BREAKER_PROXY_WEB_FE_UPSTREAM}/health;
+        }
+
+        # Rendered by docker-entrypoint.sh: training's /health when the training
+        # switch is on (the same 503 fallback as /v1/training/), else 404 from here.
+        location = /health/training {
+            include /var/lib/nginx/training-health.conf;
         }
 
         location ^~ /internal/ {
