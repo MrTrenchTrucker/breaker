@@ -149,6 +149,20 @@ class TrainingOutcomesTest {
             StartResult.JobNotSaved,
         )
         assertEquals("app: the start answer table has the wrong size", 9, answers.map { nameOfStart(it) }.toSet().size)
+        val expected: List<TrainingOutcome> = listOf(
+            outcome(TrainingControl.STEP_QUEUED, TrainingControl.FAIL_NONE),
+            outcome(TrainingControl.STEP_IDLE, TrainingControl.FAIL_NEEDS_MORE),
+            outcome(TrainingControl.STEP_IDLE, TrainingControl.FAIL_THIS_PHONE),
+            outcome(TrainingControl.STEP_IDLE, TrainingControl.FAIL_THIS_PHONE),
+            outcome(TrainingControl.STEP_IDLE, TrainingControl.FAIL_TRY_LATER),
+            outcome(TrainingControl.STEP_IDLE, TrainingControl.FAIL_NO_SERVER),
+            outcome(TrainingControl.STEP_IDLE, TrainingControl.FAIL_DELETE_PENDING),
+            outcome(TrainingControl.STEP_IDLE, TrainingControl.FAIL_TRY_LATER),
+            outcome(TrainingControl.STEP_IDLE, TrainingControl.FAIL_THIS_PHONE),
+        )
+        for (index in answers.indices) {
+            assertEquals("app: the start answer at row $index does not map to its row", expected[index], startOutcomeOf(answers[index]))
+        }
     }
 
     @Test

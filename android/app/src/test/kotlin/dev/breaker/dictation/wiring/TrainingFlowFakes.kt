@@ -92,6 +92,7 @@ internal class FakeFlowServer : TrainingServer {
     var deleteSamples: TrainingResult<Unit> = TrainingResult.Ok(Unit)
     var deleteModel: TrainingResult<Unit> = TrainingResult.Ok(Unit)
     var duringDeleteSamples: (() -> Unit)? = null
+    var duringDownload: (() -> Unit)? = null
 
     override fun uploadSample(kind: PhraseKind, sampleId: String, wav: ByteArray): TrainingResult<Unit> {
         calls.add("upload")
@@ -110,6 +111,7 @@ internal class FakeFlowServer : TrainingServer {
 
     override fun downloadModel(job: JobId, kind: PhraseKind): TrainingResult<ModelReply> {
         calls.add("download")
+        duringDownload?.invoke()
         return download
     }
 

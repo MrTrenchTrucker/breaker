@@ -1527,7 +1527,10 @@ dev.breaker.dictation.wiring.TrainingFactsTest
 dev.breaker.dictation.wiring.TrainingFlowBusyTest
 dev.breaker.dictation.wiring.TrainingFlowClearTest
 dev.breaker.dictation.wiring.TrainingFlowDeleteLastTest
+dev.breaker.dictation.wiring.TrainingFlowInstallAccountTest
+dev.breaker.dictation.wiring.TrainingFlowOpenTakeTest
 dev.breaker.dictation.wiring.TrainingFlowPendingBeginTest
+dev.breaker.dictation.wiring.TrainingFlowPendingGuardTest
 dev.breaker.dictation.wiring.TrainingFlowSourceRulesTest
 dev.breaker.dictation.wiring.TrainingFlowStartTest
 dev.breaker.dictation.wiring.TrainingFlowTakeTest

@@ -117,6 +117,9 @@ internal class TrainingWiring(
         current.getAndSet(null)?.guided?.cancel()
     }
 
+    /** The account signed in at this call, or null when nobody is signed in. Reads the stored identity and builds nothing. */
+    fun signedInAccount(): Long? = accountId()
+
     private fun build(id: Long): TrainingSession {
         val store = SampleStore(File(File(filesDir, TRAINING_FOLDER), id.toString()), ids(), wav())
         val client = TrainingClient(store, AccountBoundServer(server, id, accountId))

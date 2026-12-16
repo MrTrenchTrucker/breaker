@@ -50,7 +50,7 @@ internal data class RecordState(
     /** Delete last is offered while this phrase has a recording and no take runs. */
     val deleteLastOffered: Boolean get() = stored > 0 && !recording
 
-    /** Next phrase or Done recording is offered when this phrase has the minimum and no take runs. */
+    /** Next phrase or Done recording is offered when canNext is set and no take runs. The app sets canNext from the stored count against its minimum (TrainingFacts.kt, recordFactsOf); this page does not compare counts. */
     val nextOffered: Boolean get() = canNext && !recording
 }
 
