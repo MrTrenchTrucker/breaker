@@ -385,7 +385,7 @@ else
     update_fail "no installed web state file; refusing. The incoming key file sha256 is ${_incoming_key_sha:-unreadable}. Pass --allow-web-key-change only after comparing it with the fingerprint you published."
     exit 1
 fi
-if ! deploy_verify_web "breaker/web-fe:$(deploy_env_value BREAKER_IMAGE_TAG)" \
+if ! deploy_verify_web "breaker/web-fe:$BREAKER_IMAGE_TAG" \
         "$WEB_MANIFEST" "$WEB_SIGNATURE" "$WEB_KEYS" \
         "$WEB_INSTALLED_VER" "$WEB_INSTALLED_SHA" \
         "$ALLOW_UNSIGNED_WEB" "$ALLOW_WEB_KEY_CHANGE"; then
