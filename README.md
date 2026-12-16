@@ -78,9 +78,14 @@ The four words, once: **Built** means the module's code and tests are on `main` 
 |---|---|---|---|
 | `agent-skills` | — | Built (instructions for AI agents, no code) | Instructions only, no code, so the status tool counts it as not started. |
 | `android/modules/core` | — | Built |  |
+| `android/modules/http` | — | Built | The one HTTP client for calls from the phone to the server and to the update host: GET, POST, PUT and DELETE, no redirect following, a reply-size cap the caller names, and no header or body in any log or error text. |
 | `shared/modules/format-prompts` | — | Built |  |
 | `shared/modules/ui-tokens` | — | Built |  |
 | `shared/modules/seal` | — | Built |  |
+| `shared/modules/web-libs/libsodium` | — | Built | Vendored libsodium 0.8.4 (`libsodium-sumo.mjs`, `libsodium-wrappers.mjs`) for the web client's crypto layer: unmodified copies, pinned by hash, never copied to a served path (ADR-040). |
+| `shared/modules/web-libs/noble-ciphers` | — | Built | Vendored @noble/ciphers 2.4.0 for the web client's crypto layer: unmodified copies, pinned by hash. |
+| `shared/modules/web-libs/noble-curves` | — | Built | Vendored @noble/curves 2.4.0 for the web client's crypto layer: unmodified copies, pinned by hash. |
+| `shared/modules/web-libs/noble-hashes` | — | Built | Vendored @noble/hashes 2.4.0 for the web client's crypto layer: unmodified copies, pinned by hash. |
 | `android/app` | 1 | Built |  |
 | `android/ui` | 1 | Built |  |
 | `android/modules/audio` | 2 | Partly built | Voice-activity detection and noise suppression exist but are not switched on. |
@@ -88,13 +93,14 @@ The four words, once: **Built** means the module's code and tests are on `main` 
 | `android/modules/settings` | 2 | Built |  |
 | `shared/modules/model-registry` | before 2 | Built |  |
 | `android/modules/stt-ondevice` | 3 | Built |  |
-| `shared/modules/api-contracts` | — | Partly built | The sync, auth, transcription and training contracts are built. |
+| `shared/modules/api-contracts` | — | Built | The sync, auth, transcription, updates, admin and training contracts are built; the streaming route is not specified. |
 | `server/modules/whisper-server` | 4 | Partly built | The transcription queue works, and a finished result of an agent-token job is sealed to its owner's key and handed to the sync server (`server/modules/whisper-server/src/main/kotlin/dev/breaker/server/whisper/worker/ResultSealer.kt`, `SealedForwardLoop.kt`); the streaming route is not built. |
 | `android/modules/stt-server` | 5 | Built |  |
 | `android/modules/transport` | 5 | Built |  |
 | `android/modules/gesture` | 6 | Built |  |
 | `android/modules/overlay` | 6 | Partly built | The floating tile works; one open bug: the mic's cancel and confirm marks on Home do not answer a tap while recording, and the check that the tile window is still ours is not built. |
 | `android/modules/commit` | 7 | Built |  |
+| `android/modules/commit/accessibility` | 7 | Built | The accessibility text insert (ADR-022): a service that finds the focused editable field and inserts the text there, merging at the cursor with ACTION_SET_TEXT, refuses password fields and publishes the focused field to its parent module; ACTION_PASTE is not used (ADR-049). |
 | `android/modules/format` | 8 | Built |  |
 | `android/modules/phrases` | 10 | Partly built | Spoken send is active only when the keyword model is installed; the app downloads that model by itself on an unmetered network while Voice control is on (built, not tried on a phone), and waking by voice while the app is idle runs only while Voice control is on, off by default (ADR-056; built, unit-tested, not tried on a phone). |
 | `android/modules/auth-client` | 11 | Built |  |

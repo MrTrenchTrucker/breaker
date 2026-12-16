@@ -48,7 +48,7 @@ in the spec and every spec operation has a route, except the 9 it allows with a 
 - **status and updates**
   - `GET /v1/status` - which services are up, names and up/down only (any signed-in user)
   - `GET /v1/updates/latest.json` — the update manifest (served by sync-api from a release manifest file)
-- **training** (specified only, ADR-051; no server and no client call it yet)
+- **training** (ADR-051; the training service serves it and the phone's training client calls it)
   - `PUT /v1/training/samples/{kind}/{sample_id}`, `DELETE /v1/training/samples`
   - `POST /v1/training/jobs`, `GET /v1/training/jobs/{job_id}`, `GET /v1/training/jobs/{job_id}/model`
   - `DELETE /v1/training/model`

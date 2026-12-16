@@ -65,9 +65,9 @@
      "evidence": "commit/accessibility card: built with tests"
     },
     {
-     "item": "ACTION_PASTE (named in Owns; the decision on it is open)",
-     "status": "NOT_STARTED",
-     "evidence": "modules.toml Owns and the card Purpose: not built"
+     "item": "ACTION_PASTE is not used (ADR-049): the accessibility insert is ACTION_SET_TEXT merging at the cursor, and a refused field keeps the clipboard fallback",
+     "status": "DONE",
+     "evidence": "modules.toml:120 (Owns: ACTION_PASTE is not used, ADR-049); decisions/ADR-049-no-paste-fallback-for-accessibility-insert.md:3 (Status: accepted); android/modules/commit/accessibility/AGENTS.md:15 and :35"
     }
    ]
   },
@@ -442,9 +442,9 @@
      "evidence": "api-contracts card: shipped groups; spec and Kotlin types with tests"
     },
     {
-     "item": "training paths and types (Owns names training; none exists in the spec)",
-     "status": "NOT_STARTED",
-     "evidence": "api-contracts card 234-235: planned, not built; no training path in openapi.yaml"
+     "item": "training paths and types",
+     "status": "DONE",
+     "evidence": "shared/modules/api-contracts/openapi.yaml at lines 3282, 3413, 3476, 3555, 3653, 3789 (the six /v1/training paths); shared/modules/api-contracts/src/main/kotlin/dev/breaker/shared/api/TrainingJob.kt, TrainingJobState.kt, TrainingJobStatus.kt, TrainingJobFailure.kt, TrainingKind.kt and training/TrainingContract.kt; tests shared/modules/api-contracts/src/test/kotlin/dev/breaker/shared/api/TrainingContractTest.kt and tests/unit/shared/api-contracts/test_training_contract.py; served by server/modules/training/src/main/kotlin/dev/breaker/server/training/http/TrainingApi.kt and called by android/app/src/main/kotlin/dev/breaker/dictation/wiring/HttpTrainingServer.kt"
     }
    ]
   },
@@ -551,8 +551,8 @@
  ],
  "summary": {
   "live": 36,
-  "done": 29,
-  "partial": 6,
+  "done": 31,
+  "partial": 4,
   "not_started": 1,
   "containers": 4,
   "retired": 1

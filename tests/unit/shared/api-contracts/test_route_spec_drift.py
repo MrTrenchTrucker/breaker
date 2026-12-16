@@ -1,5 +1,5 @@
-"""Route-to-spec drift guard: every literal Ktor route registration in the two server
-modules must have a matching openapi.yaml path+method, and every spec path+method must
+"""Route-to-spec drift guard: every literal Ktor route registration in the three server
+modules (sync-api, whisper-server, training) must have a matching openapi.yaml path+method, and every spec path+method must
 have code. No Gradle, no .kt.
 
 Run: python3 -m unittest tests.unit.shared.api-contracts.test_route_spec_drift
@@ -26,6 +26,7 @@ import yaml_subset  # stdlib-compatible reader the tier already uses (test_updat
 
 SYNC_MAIN = ROOT / "server" / "modules" / "sync-api" / "src" / "main" / "kotlin"
 WHISPER_MAIN = ROOT / "server" / "modules" / "whisper-server" / "src" / "main" / "kotlin"
+TRAINING_MAIN = ROOT / "server" / "modules" / "training" / "src" / "main" / "kotlin"
 SPEC = ROOT / "shared" / "modules" / "api-contracts" / "openapi.yaml"
 
 # Ktor DSL: get/post/put/delete/patch("<literal path>"){ ... }
@@ -45,7 +46,7 @@ def _normalise(path: str) -> str:
 
 
 def _collect_code_routes() -> set[tuple[str, str]]:
-    """Scan src/main of sync-api and whisper-server for literal route registrations.
+    """Scan src/main of sync-api, whisper-server and training for literal route registrations.
 
     Returns a set of (METHOD.upper(), normalised_path).
     Excludes the internal /internal/v1 token-check routes: they are mounted only on
@@ -53,7 +54,7 @@ def _collect_code_routes() -> set[tuple[str, str]]:
     or the VPN interface, and they are not in openapi.yaml.
     """
     found: set[tuple[str, str]] = set()
-    for root_dir in (SYNC_MAIN, WHISPER_MAIN):
+    for root_dir in (SYNC_MAIN, WHISPER_MAIN, TRAINING_MAIN):
         for kt in root_dir.rglob("*.kt"):
             text = kt.read_text(encoding="utf-8")
             for method, raw_path in _ROUTE_RE.findall(text):
@@ -91,18 +92,13 @@ def _collect_spec_routes() -> set[tuple[str, str]]:
 # still contain `marker`. test_allow_list_cites_are_true checks it, so a cite cannot go
 # stale the way a line number does.
 SYNC_API_CARD = "server/modules/sync-api/AGENTS.md"
-API_CONTRACTS_CARD = "shared/modules/api-contracts/AGENTS.md"
 _SYNC_UNBUILT = "Planned, not built: no such route is installed."
-_TRAINING_ANCHOR = "- **training** — six operations under `/v1/training/`"
-_TRAINING_UNBUILT = "no server and no client call it yet"
-ALLOW_LIST: dict[tuple[str, str], tuple[str, str, str, str]] = {
-    ("PUT", "/v1/training/samples/{x}/{x}"): ("UNBUILT", API_CONTRACTS_CARD, _TRAINING_ANCHOR, _TRAINING_UNBUILT),
-    ("DELETE", "/v1/training/samples"): ("UNBUILT", API_CONTRACTS_CARD, _TRAINING_ANCHOR, _TRAINING_UNBUILT),
-    ("POST", "/v1/training/jobs"): ("UNBUILT", API_CONTRACTS_CARD, _TRAINING_ANCHOR, _TRAINING_UNBUILT),
-    ("GET", "/v1/training/jobs/{x}"): ("UNBUILT", API_CONTRACTS_CARD, _TRAINING_ANCHOR, _TRAINING_UNBUILT),
-    ("GET", "/v1/training/jobs/{x}/model"): ("UNBUILT", API_CONTRACTS_CARD, _TRAINING_ANCHOR, _TRAINING_UNBUILT),
-    ("DELETE", "/v1/training/model"): ("UNBUILT", API_CONTRACTS_CARD, _TRAINING_ANCHOR, _TRAINING_UNBUILT),
-}
+ALLOW_LIST: dict[tuple[str, str], tuple[str, str, str, str]] = {}
+
+
+def _stale_entries(allow_list, code, spec):
+    """(entries a code route now exists for, entries whose spec path is gone)."""
+    return sorted(set(allow_list) & code), sorted(e for e in allow_list if e not in spec)
 
 
 def _card_bullet(card_text: str, anchor: str) -> str | None:
@@ -144,7 +140,7 @@ class RouteSpecDriftTest(unittest.TestCase):
     def test_vacuity_guard_scanner_finds_known_routes(self):
         """The scanner must not pass by matching nothing.
 
-        On this base it finds 36 distinct method+path registrations (GET /health counted
+        On this base it finds 46 distinct method+path registrations (GET /health counted
         once, though both servers serve it) including POST /v1/auth/login,
         GET /health and GET /v1/jobs/{job_id}.
         """
@@ -152,6 +148,9 @@ class RouteSpecDriftTest(unittest.TestCase):
         self.assertIn(("POST", "/v1/auth/login"), self.code)
         self.assertIn(("GET", "/health"), self.code)
         self.assertIn(("GET", "/v1/jobs/{x}"), self.code)
+        # the training service is scanned too: its six operations are real code routes
+        self.assertIn(("PUT", "/v1/training/samples/{x}/{x}"), self.code)
+        self.assertIn(("DELETE", "/v1/training/model"), self.code)
 
     def test_code_route_has_spec_entry(self):
         """Every code route names a spec path+method (missing = drift)."""
@@ -171,8 +170,7 @@ class RouteSpecDriftTest(unittest.TestCase):
 
     def test_allow_list_is_not_stale(self):
         """An allow-list entry fails when a code route exists for it or its spec path is gone."""
-        stale_code = sorted(set(ALLOW_LIST) & self.code)
-        stale_spec = sorted(e for e in ALLOW_LIST if e not in self.spec)
+        stale_code, stale_spec = _stale_entries(ALLOW_LIST, self.code, self.spec)
         self.assertFalse(
             stale_code,
             "stale allow-list entries (code route now exists): "
@@ -209,6 +207,17 @@ class RouteSpecDriftTest(unittest.TestCase):
         self.assertIn("has no bullet", problems[1])
         self.assertIn("unknown kind", problems[2])
         self.assertIn("no longer says", problems[3])
+
+    def test_stale_check_is_not_vacuous(self):
+        """With a made-up allow list, an entry that has a code route and an entry whose spec path
+        is gone are each reported, and a live unbuilt entry is not."""
+        entries = {("GET", "/a"): (), ("GET", "/b"): (), ("GET", "/c"): ()}
+        code = {("GET", "/a")}
+        spec = {("GET", "/a"), ("GET", "/c")}
+        stale_code, stale_spec = _stale_entries(entries, code, spec)
+        self.assertEqual(stale_code, [("GET", "/a")])
+        self.assertEqual(stale_spec, [("GET", "/b")])
+
 
 if __name__ == "__main__":
     unittest.main()

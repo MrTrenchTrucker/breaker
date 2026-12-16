@@ -352,6 +352,6 @@ agents, not required: an outside contributor may write the code themselves
 
 ## Parked
 
-- The admin view's transcription-service config, health detail and force update check are not built, and neither are delete all (own) or the model downloads: `ls src/main/resources/web/*.html` answers `index.html` and `signin.html`, and `js/web-router.js` names home, reset, history, devices, settings, download and admin.
+- The admin view's transcription-service config is built (`js/admin-service.js`, `js/admin-service-net.js`, `js/admin-service-view.js`, mounted by `js/admin-panel.js`); its server health detail and the force update check are not built (the latest git tag, `js/admin-health*.js`, is the only health line), and neither are delete all (own) or the model downloads: `ls src/main/resources/web/*.html` answers `index.html` and `signin.html`, and `js/web-router.js` names home, reset, history, devices, settings, download and admin.
 - `css/tokens.css` is not in this folder: `signin.html:8` and `index.html:8` link it and `ls src/main/resources/web/css/` answers `signin.css` only; the web-fe image copies it from `shared/modules/ui-tokens/src/main/resources/tokens.css`.
 - The libsodium pair is vendored and pinned but never served: `server/modules/web-fe/build.gradle.kts:19-21` ("libsodium pair vendored + pinned but NOT copied to serving").
