@@ -215,6 +215,22 @@ class QueuedSyncService internal constructor(
             drain.unlock()
         }
     }
+
+    /**
+     * Runs one re-seal pass now, under the drain lock, and answers its numbers. Null means "not known
+     * now": no migration is built (no port or no pull transport), another call holds the drain lock,
+     * or the pass could not list the records. It never throws. It sends the same uploads the drain's
+     * migration sends.
+     */
+    fun finishRekeyPass(): RekeyPassCounts? {
+        if (!drain.tryLock()) return null
+        try {
+            return migration?.rekeyPass()
+        } finally {
+            drain.unlock()
+        }
+    }
+
     /** True when a row with [clientId] is in the queue (parked rows count). */
     fun isQueued(clientId: String): Boolean = database.isQueued(clientId)
 

@@ -398,6 +398,7 @@ dev.breaker.dictation.gates.RecordGateWiringGateTest
 dev.breaker.dictation.gates.RefHolderAtomicMoveGateTest
 dev.breaker.dictation.gates.RefusalRoutingGateTest
 dev.breaker.dictation.gates.RefusalWiringGateTest
+dev.breaker.dictation.gates.RekeyJointsSourceGateTest
 dev.breaker.dictation.gates.ReturnListenerOnlyPostsTest
 dev.breaker.dictation.gates.RootSlotsGateTest
 dev.breaker.dictation.gates.ServerKeyFromOneReadGateTest
@@ -929,6 +930,8 @@ dev.breaker.dictation.sync.RecordKeysServicePullTest
 dev.breaker.dictation.sync.RecordMigrationStopTest
 dev.breaker.dictation.sync.RecordMigrationTest
 dev.breaker.dictation.sync.RecordMigrationWalkMarkTest
+dev.breaker.dictation.sync.RekeyPassTest
+dev.breaker.dictation.sync.RekeyPassWalkFlagTest
 dev.breaker.dictation.sync.ResaveRowTest
 dev.breaker.dictation.sync.SaveBackfillSyncOffTest
 dev.breaker.dictation.sync.SaveBackfillWalkExceptionSafetyTest
@@ -1430,6 +1433,12 @@ dev.breaker.dictation.wiring.RebuiltTest
 dev.breaker.dictation.wiring.RecordReadinessRecentServerTest
 dev.breaker.dictation.wiring.RecordReadinessTest
 dev.breaker.dictation.wiring.RecordRefusalTapTest
+dev.breaker.dictation.wiring.RekeyEndToEndThroughRootTest
+dev.breaker.dictation.wiring.RekeyFinishingAuthServiceTest
+dev.breaker.dictation.wiring.RekeyFinishingHandoffTest
+dev.breaker.dictation.wiring.RekeyPendingConverterTest
+dev.breaker.dictation.wiring.RekeyThroughRootTest
+dev.breaker.dictation.wiring.RekeyWiringTest
 dev.breaker.dictation.wiring.RootBackgroundReachesFlowTest
 dev.breaker.dictation.wiring.SaveBackfillAnomalyTest
 dev.breaker.dictation.wiring.SaveBackfillWalkWiringTest

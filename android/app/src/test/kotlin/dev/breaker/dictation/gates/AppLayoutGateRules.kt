@@ -35,7 +35,7 @@ open class AppLayoutGateRules {
         "wiring/ServerWaitCap.kt",
         "wiring/CompositeLevelSink.kt", "wiring/HomeLevelFeed.kt", "wiring/LevelMap.kt", "wiring/LevelMeter.kt", "wiring/LevelFeed.kt", "wiring/LevelTap.kt", "wiring/NoiseFloor.kt",
         "wiring/AuthHttpAdapter.kt", "wiring/AuthFailureLine.kt", "wiring/HttpTrainingServer.kt", "wiring/TrainingReplyJson.kt", "wiring/TrainingMic.kt", "wiring/TrainingWiring.kt", "wiring/TrainingFlow.kt", "wiring/TrainingClearHook.kt", "wiring/TrainingOutcomes.kt", "wiring/TrainingFacts.kt", "wiring/TrainingFlowDeletes.kt", "wiring/TrainingFlowInstall.kt", "wiring/AccountBoundServer.kt",
-        "wiring/AuthServiceWiring.kt", "wiring/AccountKeyPortsWiring.kt",
+        "wiring/AuthServiceWiring.kt", "wiring/AccountKeyPortsWiring.kt", "wiring/RekeyConverterWiring.kt",
         "wiring/SignOutHandler.kt",
         "wiring/Backfill.kt", "wiring/SaveBackfillWiring.kt",
         "wiring/ServerTargetWiring.kt",

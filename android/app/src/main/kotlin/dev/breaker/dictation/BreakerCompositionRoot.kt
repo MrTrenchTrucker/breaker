@@ -153,7 +153,6 @@ class BreakerCompositionRoot(
 
     val keystore: dev.breaker.dictation.settings.Keystore =
         FileCredentialRefHolder(File(filesDir, "credential-ref"))
-
     val settingsStore: SettingsStore =
         SettingsFileStore(File(filesDir, "settings.properties"), keystore)
 
@@ -165,12 +164,13 @@ class BreakerCompositionRoot(
 
     /** The latest return state, taken by the launcher when it comes back to the front. */
     val signInReturnStore: SignInReturnStore = SignInReturnStore()
+    internal val rekey = dev.breaker.dictation.wiring.RekeyWiring(cryptoService) { serverAuth }
 
     /** The flow the return activity hands its link to: it reads the link and records the state. */
     val handoffReturnFlow: HandoffReturnFlow = HandoffReturnFlow(
         SignInStartWiring(
             signInHolder,
-            HandoffReceiver { code, attempt -> handoffFinish.onHandoff(code, attempt) },
+            rekey.handoff(HandoffReceiver { code, attempt -> handoffFinish.onHandoff(code, attempt) }),
         ),
         signInReturnStore,
         background,
@@ -209,7 +209,7 @@ class BreakerCompositionRoot(
 
     /** The one auth service, built on first use over the stored address provider and the factories. */
     private val serverAuth: ServerAuthService by lazy {
-        buildAuthService(serverUrl, sessionVault, authHttp(serverUrl), keyDerivation(), accountKeyPorts(credentialVault, cryptoService()), accountChangeGuard = guardDelegate)
+        buildAuthService(serverUrl, sessionVault, authHttp(serverUrl), keyDerivation(), accountKeyPorts(credentialVault, rekey.crypto, rekey.converter), accountChangeGuard = guardDelegate)
     }
 
     /** The hand-off finish, built on the first return over its own exchange and logout transports. */
@@ -218,7 +218,7 @@ class BreakerCompositionRoot(
             serverUrl,
             exchangeHttp(serverUrl),
             logoutHttp(serverUrl),
-            cryptoService(),
+            rekey.crypto,
             credentialVault,
             sessionVault,
             deviceName = ::appDeviceName,

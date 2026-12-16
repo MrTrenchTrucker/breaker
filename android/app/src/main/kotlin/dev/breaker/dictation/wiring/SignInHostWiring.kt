@@ -100,7 +100,7 @@ internal fun mountSignInHost(
     openScreen: () -> Unit,
     closeToHome: () -> Unit,
 ): SignInHost {
-    val handler = SignInSubmitHandler(root.authService, root.sessionLive, MainLooperPost(), OneShotBackground())
+    val handler = SignInSubmitHandler(RekeyFinishingAuthService(root.authService, root.rekey.finish), root.sessionLive, MainLooperPost(), OneShotBackground())
     val host = SignInHost(activity, root.settingsStore, handler, openScreen, closeToHome)
     handler.onSettled = { live -> if (live) host.close() }
     return host
