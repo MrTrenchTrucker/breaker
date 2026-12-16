@@ -14,8 +14,10 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -140,6 +142,17 @@ internal class TranscriptionServiceProbeTest {
         override fun resolve(host: String): List<InetAddress> {
             hosts.add(host)
             return script(hosts.size - 1)
+        }
+    }
+
+    /** Blocks for [blockMs] on every lookup, then answers loopback; records every name it is asked for. */
+    private class SlowResolver(private val blockMs: Long) : HostResolver {
+        val hosts: MutableList<String> = CopyOnWriteArrayList<String>()
+
+        override fun resolve(host: String): List<InetAddress> {
+            hosts.add(host)
+            Thread.sleep(blockMs)
+            return listOf(LOOPBACK)
         }
     }
 
@@ -760,5 +773,57 @@ internal class TranscriptionServiceProbeTest {
         val source = probeSource()
         assertTrue("sync-api: endpoint identification is HTTPS", source.contains("\"HTTPS\""))
         assertTrue("sync-api: the SNI server name is set", source.contains("SNIHostName("))
+    }
+
+    // ---------- slow host name lookup ----------
+
+    @Test(timeout = TEST_TIMEOUT_MS)
+    fun `a host name lookup that never answers is given up on within the total timeout`() = runBlocking<Unit> {
+        val server = newServer { socket, srv ->
+            srv.record(socket.readHead())
+            socket.awaitPeerClose()
+        }
+        val resolver = SlowResolver(2000L)
+        val started = System.nanoTime()
+        val result = probeServiceBaseUrl(url("whisper-server", server.port), resolver, CONNECT_MS, TOTAL_MS)
+        val elapsed = elapsedMs(started)
+        assertFalse("sync-api: a lookup that never answers is down", result)
+        assertTrue("sync-api: given up within ${TOTAL_MS + 500} ms, took $elapsed ms", elapsed < TOTAL_MS + 500)
+        assertEquals("sync-api: the name is resolved once", 1, resolver.hosts.size)
+        Thread.sleep((2600L - elapsed).coerceAtLeast(0L))
+        assertEquals("sync-api: a lookup that answers late connects nowhere", 0, server.connections)
+    }
+
+    @Test(timeout = TEST_TIMEOUT_MS)
+    fun `a probe cancelled during a slow lookup is cancelled at once`() = runBlocking<Unit> {
+        val server = newServer { socket, srv ->
+            srv.record(socket.readHead())
+            socket.awaitPeerClose()
+        }
+        val resolver = SlowResolver(2000L)
+        val job = launch(Dispatchers.Default) {
+            probeServiceBaseUrl(url("whisper-server", server.port), resolver, CONNECT_MS, TOTAL_MS)
+        }
+        delay(200)
+        job.cancel()
+        val cancelStarted = System.nanoTime()
+        val joined = withTimeoutOrNull(700) { job.join() }
+        val joinElapsed = elapsedMs(cancelStarted)
+        assertTrue("sync-api: the cancelled job reports cancelled", job.isCancelled)
+        assertTrue("sync-api: the join returns within 700 ms of the cancel, took $joinElapsed ms", joined != null && joinElapsed < 700)
+    }
+
+    @Test(timeout = TEST_TIMEOUT_MS)
+    fun `a host name lookup slower than the connect timeout but inside the total is used`() = runBlocking<Unit> {
+        val server = newServer { socket, srv ->
+            srv.record(socket.readHead())
+            answer(socket, "HTTP/1.1 200 OK")
+        }
+        val resolver = SlowResolver(500L)
+        val started = System.nanoTime()
+        val result = probeServiceBaseUrl(url("whisper-server", server.port), resolver, CONNECT_MS, TOTAL_MS)
+        val elapsed = elapsedMs(started)
+        assertTrue("sync-api: a slow lookup inside the total is used", result)
+        assertEquals("sync-api: the listener saw one connection", 1, server.connections)
     }
 }

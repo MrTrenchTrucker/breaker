@@ -416,8 +416,10 @@ A route or job marked Planned, not built below is not installed on main yet.
   certificate check and the server name, sends one GET with four headers and no key,
   reads only the status line, follows no redirect and counts any HTTP 1.0 or 1.1
   status as reachable. A connect is given up after one second. The two seconds of the probe
-  bound the connect, the TLS handshake and the read of the status line; the lookup of a
-  host name is NOT counted in them and takes the resolver's own time. A cancellation is
+  bound the connect, the TLS handshake, the read of the status line and the lookup of a
+  host name. A lookup that has not answered when the two seconds end is given up and the
+  answer is false; it may run on in the background, holding one thread until the resolver
+  returns. A cancellation is
   rethrown.
 - `POST /v1/admin/agent-tokens` — **admin-only**: create a scoped token (name,
   optional expiry, owner account). `GET /v1/admin/agent-tokens` — **admin-only**: list
