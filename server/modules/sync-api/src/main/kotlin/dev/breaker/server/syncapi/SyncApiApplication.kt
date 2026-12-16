@@ -4,6 +4,7 @@ import dev.breaker.server.syncapi.accounts.AccountStore
 import dev.breaker.server.syncapi.admin.adminCreateAgentTokenRoute
 import dev.breaker.server.syncapi.admin.adminListAgentTokensRoute
 import dev.breaker.server.syncapi.admin.adminRegistrationOpenRoute
+import dev.breaker.server.syncapi.admin.adminTestServiceRoute
 import dev.breaker.server.syncapi.admin.adminTranscriptionServiceRoute
 import dev.breaker.server.syncapi.settings.TranscriptionServiceStore
 import dev.breaker.server.syncapi.admin.adminResetAccountRoute
@@ -83,6 +84,7 @@ internal fun Application.syncApiModule(
         adminRateLimitsRoute(tokenStore, accountStore.settings)
         adminRegistrationOpenRoute(tokenStore, accountStore.settings)
         adminTranscriptionServiceRoute(tokenStore, TranscriptionServiceStore(accountStore.db))
+        adminTestServiceRoute(tokenStore, TranscriptionServiceStore(accountStore.db))
         adminHealthRoute(tokenStore, gitTag)
         statusRoute(tokenStore, whisperStatus)
         syncRoutes(tokenStore, transcriptionStore, counterStore, accountStore.settings)
