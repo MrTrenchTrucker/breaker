@@ -10,7 +10,7 @@ import org.junit.Test
 internal class ServiceCheckSourceScanTest {
 
     private val forbidden = listOf(
-        "println(", "System.out", "System.err", "Logger", "slf4j", "printStackTrace",
+        "println(", "print(", "System.out", "System.err", "Logger", "slf4j", "printStackTrace",
     )
 
     // Gradle runs tests with the module folder as the working directory.

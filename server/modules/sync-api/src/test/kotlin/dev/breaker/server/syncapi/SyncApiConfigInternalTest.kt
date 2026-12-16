@@ -183,6 +183,7 @@ class SyncApiConfigInternalTest {
         val error = refused(db to "state/bad\u0000.db")
         assertNamed(error, db)
         assertFalse("sync-api: the refusal copied the path text", error.message!!.contains("state/bad"))
+        assertFalse("sync-api: the refusal copied the file name", error.message!!.contains("bad"))
         assertFalse("sync-api: the refusal holds a NUL character", error.message!!.contains("\u0000"))
     }
 
