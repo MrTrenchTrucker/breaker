@@ -14,8 +14,11 @@ import javax.net.ssl.SSLSocketFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Resolves a host name to addresses. Throws java.net.UnknownHostException (or any Exception) when it cannot. */
 internal fun interface HostResolver {
@@ -26,6 +29,13 @@ internal fun interface HostResolver {
 internal object SystemHostResolver : HostResolver {
     override fun resolve(host: String): List<InetAddress> = InetAddress.getAllByName(host).toList()
 }
+
+/**
+ * Scope that runs host-name lookups. A lookup still running after its timeout is abandoned on purpose:
+ * it holds one thread of [Dispatchers.IO] until the resolver returns. The SupervisorJob keeps one slow
+ * lookup from cancelling the others.
+ */
+private val lookupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 /**
  * True when the service answered an HTTP/1.0 or HTTP/1.1 status line. Only the status line is read; the body is
@@ -42,7 +52,15 @@ internal suspend fun probeServiceBaseUrl(url: String, resolver: HostResolver = S
         val addresses: List<InetAddress> = when {
             literal != null -> listOf(literal)
             target.bracketed -> emptyList()
-            else -> withContext(Dispatchers.IO) { resolver.resolve(target.hostName) }
+            else -> {
+                val lookup = lookupScope.async { resolver.resolve(target.hostName) }
+                val resolved = withTimeoutOrNull(remainingMillis(deadlineNs)) { lookup.await() }
+                if (resolved == null) {
+                    lookup.cancel()
+                    return false
+                }
+                resolved
+            }
         }
         when {
             addresses.isEmpty() -> false
