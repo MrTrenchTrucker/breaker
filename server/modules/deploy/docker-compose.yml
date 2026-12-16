@@ -82,6 +82,7 @@ services:
       BREAKER_WHISPER_USER_RATE_LIMIT_PER_MIN:
       BREAKER_WHISPER_RESULT_TTL_S:
       BREAKER_WHISPER_WORD_TIMESTAMPS:
+      BREAKER_WHISPER_WORKERS:
     volumes:
       - breaker_whisper_data:/var/lib/breaker/whisper-server
     healthcheck:
