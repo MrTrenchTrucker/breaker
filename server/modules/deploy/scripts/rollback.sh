@@ -340,9 +340,19 @@ if ! _web_state=$(deploy_web_state_read "$WEB_STATE_FILE"); then
     deploy_fail "the installed web state file cannot be read; the rollback is refused" || exit 1
 fi
 WEB_INSTALLED_SHA=$(printf '%s\n' "$_web_state" | sed -n '2p')
-if ! deploy_verify_web "breaker/web-fe:$BREAKER_IMAGE_TAG" \
+# The verifier's own text is kept, so the one key-change refusal can add its
+# remedy line after that text. Every other outcome prints what it printed before.
+if _wv_out=$(deploy_verify_web "breaker/web-fe:$BREAKER_IMAGE_TAG" \
         "$WEB_MANIFEST" "$WEB_SIGNATURE" "$WEB_KEYS" \
-        "" "$WEB_INSTALLED_SHA" 0 0; then
+        "" "$WEB_INSTALLED_SHA" 0 0 2>&1); then
+    printf '%s\n' "$_wv_out"
+else
+    printf '%s\n' "$_wv_out" >&2
+    case "$_wv_out" in
+        *"differs from the installed one"*)
+            echo "rollback: this release was signed for a different key list; a rollback cannot cross a key change. Use update.sh --allow-web-key-change to install it." >&2
+            ;;
+    esac
     deploy_fail "the website manifest did not verify; the rollback is refused and the running version is unchanged" || exit 1
 fi
 

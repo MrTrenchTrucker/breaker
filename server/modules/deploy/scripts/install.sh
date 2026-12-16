@@ -581,7 +581,7 @@ if [ -e "$WEB_STATE_FILE" ]; then
 else
     printf 'install: web update state absent; first run, this release key file bootstraps the anchor one time\n'
 fi
-if ! deploy_verify_web "breaker/web-fe:$(deploy_env_value BREAKER_IMAGE_TAG)" \
+if ! deploy_verify_web "breaker/web-fe:$BREAKER_IMAGE_TAG" \
         "$WEB_MANIFEST" "$WEB_SIGNATURE" "$WEB_KEYS" \
         "$WEB_INSTALLED_VER" "$WEB_INSTALLED_SHA" \
         "$ALLOW_UNSIGNED_WEB" "$ALLOW_WEB_KEY_CHANGE"; then
