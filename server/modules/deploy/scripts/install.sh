@@ -28,7 +28,7 @@
 # a release and removes it for a release that reads the file.
 #
 # Training is off unless the env file says BREAKER_TRAINING=on; then every
-# compose call adds docker-compose.training.yml and the host build adds the
+# compose call selects the two training profiles of docker-compose.yml and the host build adds the
 # training module (deploy_compose, deploy_training_build_task).
 #
 # The install code step (last, after vpn-bind passes): while no account exists
