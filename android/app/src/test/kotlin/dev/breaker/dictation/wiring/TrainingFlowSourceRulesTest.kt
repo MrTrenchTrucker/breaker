@@ -34,14 +34,14 @@ class TrainingFlowSourceRulesTest {
     @Test
     fun `a broken sample naming each word is refused by the rule for that word`() {
         for (word in forbidden) {
-            val sample = AppSourceFiles.strip("fun go() {\n    $word()\n}\n").code
+            val sample = AppSourceFiles.strip(AppSourceFiles.mainFile("kotlin/dev/breaker/dictation/wiring/TrainingFlow.kt") + "\nfun go() {\n    $word()\n}\n").code
             assertTrue("app: the rule did not refuse a sample that names $word", names(word, sample))
         }
     }
 
     @Test
     fun `a word in a comment or in a string is not a use, so a quiet sample is accepted`() {
-        val quiet = AppSourceFiles.strip(
+        val quiet = AppSourceFiles.strip(AppSourceFiles.mainFile("kotlin/dev/breaker/dictation/wiring/TrainingFlow.kt") + "\n" +
             "// Thread and Timer are not used here\n" +
                 "fun go() {\n" +
                 "    val label = \"sleep and schedule are words, not calls\"\n" +

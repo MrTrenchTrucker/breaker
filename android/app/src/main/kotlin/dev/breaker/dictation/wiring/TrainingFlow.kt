@@ -4,9 +4,7 @@ import dev.breaker.dictation.core.model.PhraseKind
 import dev.breaker.dictation.core.model.TrainedPhraseModel
 import dev.breaker.dictation.overlay.TileState
 import dev.breaker.dictation.training.client.BeginResult
-import dev.breaker.dictation.training.client.FetchResult
 import dev.breaker.dictation.training.client.FinishResult
-import dev.breaker.dictation.training.client.PollResult
 import dev.breaker.dictation.training.client.TrainingClient
 import dev.breaker.dictation.ui.TrainingControl
 
@@ -42,11 +40,13 @@ internal class TrainingFlow(
     /** The take kept last, for delete last. After a restart no take is remembered. */
     private var lastKept: Pair<PhraseKind, String>? = null
     private val deletes: TrainingFlowDeletes = TrainingFlowDeletes(wiring, work, main)
+    private val installs: TrainingFlowInstall = TrainingFlowInstall(wiring, main, io, installModel, ::showStep, ::settle)
 
     /** Opens the screens: the training page with a check of the saved job when there is one, else the recording page for the wake phrase. */
     fun open() {
         if (serverBusy) { publish(); return }
         if (pending) cancelMark = true
+        if (recording) { recording = false; mic.setState(TileState.IDLE); work.submit { wiring.session()?.guided?.cancel() } }
         work.submit {
             val job: Boolean = wiring.session()?.store?.loadJob() != null
             val snapshot: TrainingCounts = counts()
@@ -56,7 +56,6 @@ internal class TrainingFlow(
                 phrase = 1
                 lastKept = null
                 kept = false
-                if (recording) { recording = false; mic.setState(TileState.IDLE) }
                 note = TrainingControl.NOTE_NONE
                 confirm = TrainingControl.CONFIRM_NONE
                 failure = TrainingControl.FAIL_NONE
@@ -78,16 +77,20 @@ internal class TrainingFlow(
 
     /** The mic was tapped: starts one take of the current phrase on the take worker. */
     fun micTap() {
-        if (recording || serverBusy) return
-        if (!pending) cancelMark = false
-        pending = true
+        if (recording || pending || serverBusy) return
+        cancelMark = false
         note = TrainingControl.NOTE_NONE
         kept = false
         val kind: PhraseKind = kindOf(phrase)
         work.submit {
-            val begun: BeginResult? = wiring.session()?.guided?.begin(kind)
-            main.post { onBegun(begun) }
+            var begun: BeginResult? = null
+            try {
+                begun = wiring.session()?.guided?.begin(kind)
+            } finally {
+                main.post { onBegun(begun) }
+            }
         }
+        pending = true
     }
 
     /** The check was tapped while a take runs: ends it on the take worker and judges it. */
@@ -162,7 +165,7 @@ internal class TrainingFlow(
     }
 
     private fun next() {
-        if (serverBusy) return
+        if (serverBusy || pending) return
         note = TrainingControl.NOTE_NONE; kept = false
         if (phrase == 1) {
             phrase = 2
@@ -200,43 +203,7 @@ internal class TrainingFlow(
 
     private fun poll() {
         serverBusy = true
-        io.submit {
-            val client: TrainingClient? = wiring.session()?.client
-            if (client == null) {
-                main.post { settle(TrainingControl.STEP_IDLE, TrainingControl.FAIL_NOT_SIGNED_IN) }
-                return@submit
-            }
-            val polled: PollResult = client.pollJob()
-            if (polled !is PollResult.Ready) {
-                val outcome: TrainingOutcome = pollOutcomeOf(polled)
-                main.post { settle(outcome.step, outcome.failure) }
-                return@submit
-            }
-            main.post { showStep(TrainingControl.STEP_DONE, TrainingControl.FAIL_NONE) }
-            fetchAndInstall(client)
-        }
-    }
-
-    private fun fetchAndInstall(client: TrainingClient) {
-        val fetched: FetchResult = client.fetchModel()
-        if (fetched is FetchResult.Ready) {
-            val model: TrainedPhraseModel = fetched.model
-            main.post {
-                showStep(TrainingControl.STEP_INSTALLING, TrainingControl.FAIL_NONE)
-                installModel(model) { answer -> main.post { onInstalled(answer) } }
-            }
-            return
-        }
-        val outcome: TrainingOutcome = fetchOutcomeOf(fetched)
-        main.post { settle(outcome.step, outcome.failure) }
-    }
-
-    private fun onInstalled(answer: UserModelInstallResult) {
-        if (answer is UserModelInstallResult.Installed) {
-            settle(TrainingControl.STEP_INSTALLED, TrainingControl.FAIL_NONE)
-        } else {
-            settle(TrainingControl.STEP_IDLE, TrainingControl.FAIL_NOT_TURNED_ON)
-        }
+        installs.poll()
     }
 
     private fun backToDefault() {
