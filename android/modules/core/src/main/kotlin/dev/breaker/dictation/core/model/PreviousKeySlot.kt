@@ -14,9 +14,9 @@ package dev.breaker.dictation.core.model
  * - [Set]: write this previous data key at [version]. Written only by the sign-in flow after it
  *   has successfully opened a previous key the server reported. The version is bounded by the
  *   reader (1 <= version < the current version); anything else is refused, never coerced.
- * - [Drop]: remove the previous slot and zero its bytes. Written only on the explicit completion
- *   signal (the migration reports no rows below the current version, or the server reports the
- *   previous wrapped key gone).
+ * - [Drop]: remove the previous slot and zero its bytes. Written only when the converter the app
+ *   supplies reports that no record is left sealed under the previous key. A login reply that
+ *   names no previous wrap does not drop it: the held key is kept until the converter is done.
  *
  * [Set] is deliberately NOT a data class and does not hand out the array it holds, for the same
  * reason [StoredAccountKeys] is not one: a previous data key is as sensitive as a current one, so
