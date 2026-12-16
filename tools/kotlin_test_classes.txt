@@ -1638,6 +1638,7 @@ dev.breaker.server.syncapi.admin.AdminWrongPwLimitFlowTest
 dev.breaker.server.syncapi.admin.AdminWrongPwLimitRouteTest
 dev.breaker.server.syncapi.admin.AgentTokenHuntHazardsTest
 dev.breaker.server.syncapi.admin.AuthAdminEndSessionRouteTest
+dev.breaker.server.syncapi.admin.TranscriptionServiceUrlTest
 dev.breaker.server.syncapi.auth.AuthAccountStoreFailureTest
 dev.breaker.server.syncapi.auth.AuthBodyLimitTest
 dev.breaker.server.syncapi.auth.AuthChangePasswordPendingTest
@@ -1748,6 +1749,7 @@ dev.breaker.server.syncapi.servicecheck.ServiceKeyTest
 dev.breaker.server.syncapi.servicecheck.ServiceKeyTimingTest
 dev.breaker.server.syncapi.settings.ServerSettingsStoreRegistrationOpenTest
 dev.breaker.server.syncapi.settings.ServerSettingsStoreTest
+dev.breaker.server.syncapi.settings.TranscriptionServiceStoreTest
 dev.breaker.server.syncapi.status.StatusProbeTest
 dev.breaker.server.syncapi.status.StatusRouteTest
 dev.breaker.server.syncapi.status.StatusWiringTest
