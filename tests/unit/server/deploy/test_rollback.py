@@ -18,6 +18,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from web_deploy_fixture import WebFixture, with_web_cases
+
 ZERO_SHA = "0" * 40  # a fake tag target; built, not typed, so no hash-like literal sits in the tree
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -35,7 +37,7 @@ BACKUP_PY = ROLLBACK_SRC.parent / "backup-data.py"
 REMOTE = "https://example.invalid/breaker.git"
 PLACEHOLDER = "placeholder-value-42"
 # 43 characters of the URL-safe alphabet, the ServiceKeyFile.kt rule.
-KEY = "rollback-key-0123456789ABCDEFGHIJKLMNOPQRS"
+KEY = "K" * 43
 # ruling 2(b): a URL can carry credentials, so it is never printed either.
 FORWARDER_URL = "http://10.20.30.12:9000"
 
@@ -77,6 +79,9 @@ if [ "$is_clone" = 1 ]; then
     cp "$STUB_BIN/default-compose.yml" "$dest/server/modules/deploy/docker-compose.yml"
     cp "$STUB_BIN/default-env-example" "$dest/server/modules/deploy/.env.example"
     cp "$STUB_BIN/gradlew" "$dest/gradlew"
+    cp "$STUB_BIN/default-web-manifest.txt" "$dest/server/modules/deploy/web-manifest.txt"
+    cp "$STUB_BIN/default-web-manifest.sig" "$dest/server/modules/deploy/web-manifest.sig"
+    cp "$STUB_BIN/default-web-update-keys.txt" "$dest/server/modules/deploy/web-update-keys.txt"
     if [ "${STUB_GRADLEW_EXEC:-1}" = 1 ]; then chmod +x "$dest/gradlew"; else chmod 644 "$dest/gradlew"; fi
     exit 0
 fi
@@ -154,6 +159,11 @@ exit 0
 """
 
 STUB_PYTHON3 = r"""#!/bin/sh
+case "$1" in
+    */web_*.py)
+        exec "${STUB_REAL_PYTHON3:-python3}" "$@"
+        ;;
+esac
 printf 'python3 %s\n' "$*" >> "$STUB_LOG"
 # Only the real backup tool runs for real: the stub records the argv, then
 # execs the REAL backup-data.py under the real interpreter, so the backup
@@ -221,7 +231,7 @@ exit "${STUB_GRADLEW_RC:-0}"
 # The core utilities the real sibling scripts and the stubs need on PATH.
 CORE_TOOLS = ("sh", "dirname", "sed", "awk", "sort", "grep", "tail", "cat",
               "basename", "cut", "tr", "date", "pwd", "chmod", "cp", "mkdir",
-              "mv", "rm")
+              "mv", "rm", "wc", "mktemp", "openssl", "sha256sum")
 
 
 def env_example_names():
@@ -262,7 +272,7 @@ class RollbackTest(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="breaker-rollback-test-"))
         self.bin = self.tmp / "bin"
         self.bin.mkdir()
-        for name, text in (("git", STUB_GIT), ("docker", STUB_DOCKER),
+        for name, text in (("git", STUB_GIT), ("docker", with_web_cases(STUB_DOCKER)),
                            ("curl", STUB_CURL), ("ss", STUB_SS),
                            ("python3", STUB_PYTHON3), ("stat", STUB_STAT),
                            ("chown", STUB_CHOWN), ("gradlew", STUB_GRADLEW),
@@ -303,6 +313,9 @@ class RollbackTest(unittest.TestCase):
         self.staging = self.tmp / "staging"
         self.backup_out = self.tmp / "backups"
         self.log = self.tmp / "stub.log"
+        self.web = WebFixture(self.tmp)
+        self.web.defaults_into(self.bin)
+        self.web.write_state()
         self.env = dict(os.environ)
         for name in list(self.env):
             if name.startswith("BREAKER_"):
@@ -322,6 +335,7 @@ class RollbackTest(unittest.TestCase):
         # bound without sleeping so the suite stays fast.
         self.env["HEALTH_STEP"] = "0"
         self.env["HEALTH_WAIT"] = "2"
+        self.env.update(self.web.env())
 
     def tearDown(self):
         shutil.rmtree(str(self.tmp), ignore_errors=True)

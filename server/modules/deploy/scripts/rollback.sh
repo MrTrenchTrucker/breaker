@@ -19,7 +19,8 @@
 #
 # --recovery is INTERNAL: it is set ONLY by update.sh's option-C UNCHANGED
 # arm and is not a user-facing switch. It skips the pre-rollback backup; this
-# script never takes a schema record.
+# script never takes a schema record. Every rollback, and --recovery too, verifies
+# the website manifest (signature and key list) before the swap; no flag changes that.
 #
 # Steps, in order: preflight part 1; pull the previous tag; preflight part 2
 # (env file, required names, bind class) and the service-key check; host build;
@@ -286,6 +287,10 @@ if [ "$KEY_OWNER" != "10001" ]; then
     deploy_fail "BREAKER_SYNC_API_SERVICE_KEY_HOST owner is not uid 10001: $KEY_HOST"
     exit 1
 fi
+if ! deploy_service_key_ok "$KEY_HOST"; then
+    deploy_fail "BREAKER_SYNC_API_SERVICE_KEY_HOST is not 43 characters of A-Z a-z 0-9 _ -"
+    exit 1
+fi
 
 # ---- 4. host build, 5. image build --------------------------------------
 echo "rollback: host build"
@@ -315,6 +320,30 @@ fi
 # this release. A failed build stops before anything starts; nothing is pulled.
 if ! deploy_training_images "$STAGING"; then
     deploy_fail "training image build failed" || exit 1
+fi
+
+# ---- website manifest verification -----------------------------------------
+# The release rolled back to is verified like an update: the signature and the
+# key list are always checked, and the INSTALLED anchor decides the key. There
+# is no no-older check here (going back is the point of a rollback) and no
+# escape flag of any kind. This runs before the backup and the swap, so a
+# refusal leaves what is running untouched; it also runs on --recovery.
+echo "rollback: verify website manifest"
+WEB_STATE_FILE=${BREAKER_WEB_STATE_FILE:-/etc/breaker/web-update-state}
+WEB_KEYS="$STAGING/server/modules/deploy/web-update-keys.txt"
+WEB_MANIFEST="$STAGING/server/modules/deploy/web-manifest.txt"
+WEB_SIGNATURE="$STAGING/server/modules/deploy/web-manifest.sig"
+if [ ! -e "$WEB_STATE_FILE" ]; then
+    deploy_fail "no installed web state file; the rollback is refused" || exit 1
+fi
+if ! _web_state=$(deploy_web_state_read "$WEB_STATE_FILE"); then
+    deploy_fail "the installed web state file cannot be read; the rollback is refused" || exit 1
+fi
+WEB_INSTALLED_SHA=$(printf '%s\n' "$_web_state" | sed -n '2p')
+if ! deploy_verify_web "breaker/web-fe:$BREAKER_IMAGE_TAG" \
+        "$WEB_MANIFEST" "$WEB_SIGNATURE" "$WEB_KEYS" \
+        "" "$WEB_INSTALLED_SHA" 0 0; then
+    deploy_fail "the website manifest did not verify; the rollback is refused and the running version is unchanged" || exit 1
 fi
 
 # ---- 6. backup ----------------------------------------------------------
@@ -373,6 +402,14 @@ fi
 echo "rollback: swap in the previous tag"
 if ! deploy_compose up -d --pull never; then
     deploy_fail "the swap failed" || exit 1
+fi
+
+# The web anchor is written only after the verified swap, the way update does,
+# so the next normal update is judged against what is really running.
+WEB_MANIFEST_VERSION=$(sed -n '1p' "$WEB_MANIFEST")
+if ! deploy_web_state_write "$WEB_STATE_FILE" "$WEB_MANIFEST_VERSION" \
+        "$(sha256sum "$WEB_KEYS" | cut -d' ' -f1)"; then
+    deploy_fail "the swap succeeded but the web state file could not be written" || exit 1
 fi
 
 # ---- 8. health ----------------------------------------------------------
