@@ -77,6 +77,8 @@ RUNNER_FILES = sorted([
     "reset-view.test.mjs",
     "reset.test.mjs",
     "sealed-copy-vector.test.mjs",
+    "settings.test.mjs",
+    "settings-view.test.mjs",
     "signin-box-aad.test.mjs",
     "signin-box.test.mjs",
     "signin-conversion.test.mjs",

@@ -44,6 +44,13 @@ test('signed in without admin, every other view opens', () => {
   }
 });
 
+test('the settings route is signed_in and opens for signed-in users', () => {
+  assert.equal(ROUTES.settings, 'signed_in');
+  assert.equal(resolve('#settings', { signedIn: true, isAdmin: false }), 'settings');
+  assert.equal(resolve('#settings', { signedIn: true, isAdmin: true }), 'settings');
+  assert.equal(resolve('#settings', { signedIn: false }), HOME);
+});
+
 test('an empty fragment is home signed out and the history view signed in', () => {
   assert.equal(resolve('', { signedIn: false }), HOME);
   assert.equal(resolve('', { signedIn: true }), SIGNED_IN_HOME);

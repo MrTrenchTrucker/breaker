@@ -4,7 +4,6 @@
 // list, the device list and the app download. Every sentence is written with textContent.
 import * as cryptoModule from './signin-crypto.js';
 import { createNet } from './signin-net.js';
-import { conversionSummaryText } from './signin.js';
 import { createBootstrapCrypto } from './bootstrap-crypto.js';
 import { createBootstrapNet } from './bootstrap-net.js';
 import { createCipher } from './aesgcm.js';
@@ -29,44 +28,18 @@ import { createDevicesNet } from './devices-net.js';
 import { mountDownload } from './download-view.js';
 import { createDownloadNet } from './download.js';
 import { mountAdminPanel } from './admin-panel.js';
-
-export const PAGE_MESSAGES = Object.freeze({
-  not_available: 'Signing in is not available in this browser.',
-  signing_in: 'Signing in. This takes a few seconds.',
-  signed_out: 'You are signed out.',
-  session_ended: 'Your session ended, so sign in again.',
-  registered: 'Your account is ready. Sign in with it below.',
-  reset_done: 'Your password is reset. Sign in with your new password.',
-  reset: 'This account was reset on ',
-  rekeyed: 'The keys of this account last changed on ',
-});
+import { mountSettings } from './settings-view.js';
+import { PAGE_MESSAGES, formatStamp, bannerText } from './site-text.js';
+export { PAGE_MESSAGES, formatStamp, bannerText } from './site-text.js';
 
 const TITLES = Object.freeze({
-  home: 'Breaker', reset: 'Complete your reset', history: 'History', devices: 'Devices', download: 'Get the App', admin: 'Admin',
+  home: 'Breaker', reset: 'Complete your reset', history: 'History', devices: 'Devices', settings: 'Settings', download: 'Get the App', admin: 'Admin',
 });
-
-// A stored_at or last_seen stamp as local text; a stamp that does not parse is shown as it came.
-export function formatStamp(iso) {
-  if (typeof iso !== 'string' || iso === '') return '';
-  const ms = Date.parse(iso);
-  return Number.isNaN(ms) ? iso : new Date(ms).toLocaleString();
-}
-
-// The one banner line after a sign-in: the reset and re-key dates (each only when the login carried one) and the
-// pending conversion counts (only when there was something to convert).
-export function bannerText(info, format = formatStamp) {
-  const parts = [];
-  if (info.resetAt !== null) parts.push(PAGE_MESSAGES.reset + format(info.resetAt) + '.');
-  if (info.rekeyedAt !== null) parts.push(PAGE_MESSAGES.rekeyed + format(info.rekeyedAt) + '.');
-  const c = info.conversion;
-  if (c.converted + c.skipped + c.failed > 0) parts.push(conversionSummaryText(c));
-  return parts.join(' ');
-}
 
 function defaultMounts() {
   return {
     register: mountRegister, reset: mountReset, transcriptions: mountTranscriptions, devices: mountDevices, download: mountDownload,
-    admin: mountAdminPanel,
+    admin: mountAdminPanel, settings: mountSettings,
   };
 }
 
@@ -104,7 +77,7 @@ export function initSitePage({
   const $ = (id) => document.getElementById(id);
   const views = {};
   for (const name of Object.keys(ROUTES)) views[name] = $('view-' + name);
-  const nav = { history: $('nav-history'), devices: $('nav-devices'), admin: $('nav-admin') };
+  const nav = { history: $('nav-history'), devices: $('nav-devices'), settings: $('nav-settings'), admin: $('nav-admin') };
   const loginLink = $('nav-login');
   const logoutButton = $('nav-logout');
   const banner = $('site-banner');
@@ -116,7 +89,7 @@ export function initSitePage({
   const status = $('login-status');
   const signedOutCards = [$('login-card'), $('register-card')];
   const roots = {
-    history: $('history-root'), devices: $('devices-root'), download: $('download-root'), register: $('register-root'), reset: $('reset-root'),
+    history: $('history-root'), devices: $('devices-root'), download: $('download-root'), register: $('register-root'), reset: $('reset-root'), settings: $('settings-root'),
   };
   const adminRoots = {
     status: $('admin-status'), users: $('admin-users-root'), tokens: $('admin-tokens-root'),
@@ -134,6 +107,7 @@ export function initSitePage({
   let sessionMark = 0;
   let running = false;
   function say(text) { status.textContent = text; }
+  function shownTheme() { const v = document.documentElement.getAttribute('data-theme'); return v === 'light' || v === 'dark' ? v : null; }
   function showBanner(text) { banner.textContent = text; banner.hidden = text === ''; }
   function empty(root) { while (root.firstChild !== null) root.removeChild(root.firstChild); }
   // Empties every root of one view; the admin view has five.
@@ -168,6 +142,14 @@ export function initSitePage({
     devices: (root) => mounts.devices(root, {
       getToken, onSignedOut, net: createDevicesNet({ baseUrl: '', fetchFn }), format: formatStamp,
     }),
+    settings: (root) => mounts.settings(root, {
+      initial: shownTheme(),
+      setTheme: (value) => {
+        if (value === null) document.documentElement.removeAttribute('data-theme');
+        else document.documentElement.setAttribute('data-theme', value);
+      },
+      document,
+    }),
     download: (root) => mounts.download(root, { net: createDownloadNet({ baseUrl: '', fetchFn }), origin: location.origin }).load(),
     reset: (root) => mounts.reset(root, { reset: createReset({ random: randomBytes, derive: crypto.derive, completeReset: createResetNet({ baseUrl: '', fetchFn }).completeReset, bootstrap: createBootstrapCrypto().bootstrap, postKeys: createBootstrapNet({ baseUrl: '', fetchFn }).postKeys }).run, onReset: () => { go(HOME); say(PAGE_MESSAGES.reset_done); username.focus(); } }),
     admin: () => {
@@ -187,6 +169,7 @@ export function initSitePage({
     if (location.hash !== hashFor(route)) history.replaceState(null, '', hashFor(route));
     nav.history.hidden = !signedIn;
     nav.devices.hidden = !signedIn;
+    nav.settings.hidden = !signedIn;
     nav.admin.hidden = !session.isAdmin();
     loginLink.hidden = signedIn;
     logoutButton.hidden = !signedIn;

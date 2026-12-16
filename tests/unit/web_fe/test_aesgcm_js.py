@@ -97,7 +97,8 @@ NODE_MIN_MINOR = 19
 # 1344 = 1276 + 68 (the transcription-service admin screen tests: admin-service-net 9, admin-service 40,
 # admin-service-view 18, admin-panel 1; measured on the assembled whole set).
 # 1348 = 1344 + 4 (the admin-service save-413, load-413, unused-state and own-card heading tests; measured on the assembled whole set).
-PASSED_COUNT = 1348
+# 1373 = 1348 + 25 (the web settings page: settings 13, settings-view 8, web-router 1, site-page 3; measured on the assembled whole set).
+PASSED_COUNT = 1373
 
 
 def _run(args, env=None):

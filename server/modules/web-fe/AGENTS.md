@@ -239,7 +239,11 @@ automatically; it looks like the Android app.
   interrupted — there is no lighter re-wrap path, and no
   special case for a change that happens to follow a reset, ADR-006/ADR-018),
   **logout**, **delete account** (hidden/blocked for the last remaining
-  admin, F33), theme toggle (light/dark/system).
+  admin, F33), theme toggle (light/dark/system). **Built now:** mounted by
+  `#settings` in `js/web-router.js`, implemented in `js/settings.js` and
+  `js/settings-view.js`, wired through `js/site-page.js` and the nav link in
+  `index.html`. Only the theme choice (System, Light, Dark) is built: it is kept in
+  memory only, nothing is stored, and a reload returns to System.
 - **Admin panel** — users/roles, transcription service config + test, agent
   tokens, store clear (per-user/all), health, force update check, reset
   account (shows the one-time code once).
@@ -282,7 +286,7 @@ The website page `index.html`, with its stylesheet `css/site.css` and its entry 
 - Contract: `tests/contract/test_web_fe_contract.py`. Run: `python3 -m unittest discover -s tests/contract -t tests/contract -p test_web_fe_contract.py`
 - JavaScript (AES-GCM layer): `server/modules/web-fe/src/test/js/aesgcm.test.mjs`. Run: `python3 -m unittest discover -s tests/unit/web_fe` (the runner assembles the web-libs test tree first; `node --test` alone in the source tree fails to find the vendored libraries; needs node 20.19.0 or newer).
 - JavaScript (pending-sealed conversion): `pending-sealed.test.mjs` and `pending-sealed-net.test.mjs` in the same test folder as `aesgcm.test.mjs`, run by the same command as the line above.
-- JavaScript (the website page): `login-steps.test.mjs`, `web-session.test.mjs`, `web-router.test.mjs`, `download.test.mjs`, `download-view.test.mjs`, `site-page.test.mjs` and `admin-panel.test.mjs`, with the helper `site-dom-fixtures.mjs` (not a test file), in the same test folder as `aesgcm.test.mjs`, run by the same command as the line above.
+- JavaScript (the website page): `login-steps.test.mjs`, `web-session.test.mjs`, `web-router.test.mjs`, `download.test.mjs`, `download-view.test.mjs`, `settings.test.mjs`, `settings-view.test.mjs`, `site-page.test.mjs` and `admin-panel.test.mjs`, with the helper `site-dom-fixtures.mjs` (not a test file), in the same test folder as `aesgcm.test.mjs`, run by the same command as the line above.
 - JavaScript (admin status banner): `status-net.test.mjs` and `status-banner.test.mjs` in the same test folder as `aesgcm.test.mjs`, run by the same command as the line above.
 - JavaScript (sign-in page logic): `signin-link.test.mjs`, `signin.test.mjs`, `signin-kdf.test.mjs`, `signin-crypto.test.mjs`, `signin-flow.test.mjs`, `signin-edge.test.mjs`, `signin-net.test.mjs`, `signin-logout.test.mjs`, `signin-page.test.mjs` and `signin-wire.test.mjs` in the same test folder as `aesgcm.test.mjs`, run by the same command as the line above. The fixtures for them are in `signin-fixtures.mjs`, `signin-page-fixtures.mjs` and `signin-vectors.mjs`, helpers and not test files. With the AES-GCM tests and the three devices test files (`devices-net.test.mjs`, `devices.test.mjs`, `devices-view.test.mjs`) the runner runs the whole set, and the count of passing tests it must report is pinned in `tests/unit/web_fe/test_aesgcm_js.py`, which is the one place the count lives.
 - JavaScript (the newer modules): `bootstrap-crypto.test.mjs` and `bootstrap-net.test.mjs` (the first-login key bootstrap); `conversion-encrypt.test.mjs` and `conversion-upload.test.mjs` (the pending-sealed conversion); `register-net.test.mjs`, `register-policy.test.mjs`, `register-view.test.mjs` and `register.test.mjs` (registration); `transcriptions-net.test.mjs`, `transcriptions-view.test.mjs` and `transcriptions.test.mjs` (transcriptions); `unseal.test.mjs` (the sealed-box opener); `signin-box-aad.test.mjs`, `signin-box.test.mjs`, `signin-conversion.test.mjs`, `signin-e2e.test.mjs` and `signin-seal.test.mjs` (the sign-in crypto, seal, conversion and the end-to-end page run); `noble-curves-served.test.mjs` (the served noble-curves copy); `admin-settings-net.test.mjs`, `admin-settings-view.test.mjs`, `admin-settings.test.mjs`, `admin-store-net.test.mjs`, `admin-store-view.test.mjs`, `admin-store.test.mjs`, `admin-tokens-net.test.mjs`, `admin-tokens-view.test.mjs`, `admin-tokens.test.mjs`, `admin-users-net.test.mjs`, `admin-users-view.test.mjs` and `admin-users.test.mjs` (the admin client tests), in the same test folder as `aesgcm.test.mjs`, run by the same command as the line above.
@@ -348,6 +352,6 @@ agents, not required: an outside contributor may write the code themselves
 
 ## Parked
 
-- The Settings page of Pages/Screens is not built, nor the admin view's transcription-service config, health detail and force update check, and neither are delete all (own), the theme toggle or the model downloads: `ls src/main/resources/web/*.html` answers `index.html` and `signin.html`, and `js/web-router.js` names only home, reset, history, devices, download and admin.
+- The admin view's transcription-service config, health detail and force update check are not built, and neither are delete all (own) or the model downloads: `ls src/main/resources/web/*.html` answers `index.html` and `signin.html`, and `js/web-router.js` names home, reset, history, devices, settings, download and admin.
 - `css/tokens.css` is not in this folder: `signin.html:8` and `index.html:8` link it and `ls src/main/resources/web/css/` answers `signin.css` only; the web-fe image copies it from `shared/modules/ui-tokens/src/main/resources/tokens.css`.
 - The libsodium pair is vendored and pinned but never served: `server/modules/web-fe/build.gradle.kts:19-21` ("libsodium pair vendored + pinned but NOT copied to serving").
