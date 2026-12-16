@@ -318,6 +318,7 @@ dev.breaker.dictation.format.ServerLlmFormatterTest
 dev.breaker.dictation.gates.AboutRowsBindFirstGateTest
 dev.breaker.dictation.gates.AccountChangeGuardSupplyGateTest
 dev.breaker.dictation.gates.AccountKeyWiringSourceGateTest
+dev.breaker.dictation.gates.AccountNoticeJointsSourceGateTest
 dev.breaker.dictation.gates.ActivityUnwatchSwitchGateTest
 dev.breaker.dictation.gates.AppClipboardSensitiveGateTest
 dev.breaker.dictation.gates.AppCommitGateTest
@@ -668,6 +669,7 @@ dev.breaker.dictation.settings.SettingsLineEndingTest
 dev.breaker.dictation.settings.SettingsMicrophoneAskedTest
 dev.breaker.dictation.settings.SettingsModelIdTest
 dev.breaker.dictation.settings.SettingsNoFallbackTest
+dev.breaker.dictation.settings.SettingsNoticesShownTest
 dev.breaker.dictation.settings.SettingsParakeetModelTest
 dev.breaker.dictation.settings.SettingsPersistenceTest
 dev.breaker.dictation.settings.SettingsPreloadModelTest
@@ -1266,6 +1268,9 @@ dev.breaker.dictation.wiring.AccountChangeGuardProviderTest
 dev.breaker.dictation.wiring.AccountChangeGuardThroughRootTest
 dev.breaker.dictation.wiring.AccountKeyLoginKeysTest
 dev.breaker.dictation.wiring.AccountKeyPortsWiringTest
+dev.breaker.dictation.wiring.AccountNoticeHomeTest
+dev.breaker.dictation.wiring.AccountNoticeKeepsStoredDateTest
+dev.breaker.dictation.wiring.AccountNoticeThroughRootTest
 dev.breaker.dictation.wiring.AesSessionSealPurposeTest
 dev.breaker.dictation.wiring.AesSessionSealTest
 dev.breaker.dictation.wiring.ApplyInsetsTest
@@ -1422,6 +1427,7 @@ dev.breaker.dictation.wiring.PhraseSendHandlerGapTest
 dev.breaker.dictation.wiring.PhraseSendHandlerIdleTest
 dev.breaker.dictation.wiring.PhraseSendHandlerTest
 dev.breaker.dictation.wiring.PrivateKeywordsFileWriterTest
+dev.breaker.dictation.wiring.ProbeRefreshingNoticesForwardTest
 dev.breaker.dictation.wiring.ProbeRefreshingSettingsStoreTest
 dev.breaker.dictation.wiring.PullChainWiringTest
 dev.breaker.dictation.wiring.PullHttpTransportTest

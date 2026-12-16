@@ -36,6 +36,8 @@ internal val NONDEFAULT: AppSettings = AppSettings(
     serverLastGood = "https://srv.example.invalid:8443",
     wakeListening = true,
     serverWaitSeconds = 45,
+    accountResetShownMillis = 1_700_000_000_000L,
+    keysChangedShownMillis = 1_700_000_100_000L,
 )
 
 /**

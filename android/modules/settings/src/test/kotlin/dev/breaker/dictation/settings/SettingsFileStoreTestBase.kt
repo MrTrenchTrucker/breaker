@@ -58,6 +58,8 @@ internal val THE_WRITTEN_KEYS: Set<String> = setOf(
     KEY_MICROPHONE_ASKED,
     KEY_WAKE_LISTENING,
     KEY_SERVER_WAIT_SECONDS,
+    "account_reset_shown_millis",
+    "credentials_changed_shown_millis",
 )
 
 /**

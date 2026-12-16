@@ -34,6 +34,7 @@ tile_position, language, preload_model,
 formatting_enabled, theme_mode, microphone_asked, wake_listening (off when missing or
 damaged; issue #16; tested by `SettingsWakeListeningTest`).
 server_wait_seconds (the server wait of Auto mode, 3..60, default 10; out of range or unparsable reads as the default; file-only, there is no Settings screen row; tested by `SettingsServerWaitTest`).
+account_reset_shown_millis and credentials_changed_shown_millis (the account notice dates this device has shown, epoch milliseconds; missing, unparsable or negative reads as 0; written by `recordNoticesShown`; tested by `SettingsNoticesShownTest`).
 
 **Model registry:** `ModelCatalog` reads `shared/model-registry` (model list,
 sizes, URLs, SHA-256 pins); `stt-ondevice` reads the same registry for download
@@ -118,7 +119,7 @@ agents, not required: an outside contributor may write the code themselves
   unit tests prove is narrower: that the store routes the reference through the
   `Keystore` port and never writes it to the settings file. A fake port lives in the
   same process, so it cannot prove survival across process death; only a run on a device can.
-- The settings file holds **sixteen** keys. `api_key` is deliberately
+- The settings file holds **eighteen** keys. `api_key` is deliberately
   absent: the credential reference travels through the `Keystore` port, never through
   `java.util.Properties`. A reader counting keys will find one short and that is
   correct.

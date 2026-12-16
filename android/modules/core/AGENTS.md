@@ -17,7 +17,7 @@ modules implement, and the use cases that run a dictation.
 - `TextCommitter` — `commit(CommitRequest): CommitOutcomeResult` (accessibility insert or clipboard)
 - `CommitOutcomeResult` — the value `TextCommitter` returns: the outcome plus a short reason
 - `HistoryStore` — `save(Transcription)`, `saveReportingResave(Transcription)`, `list(limit)`, `delete(id)`
-- `SettingsStore` — `load()`, `save(AppSettings)`, `recordServerLastGood(address)`
+- `SettingsStore` — `load()`, `save(AppSettings)`, `recordServerLastGood(address)`, `recordNoticesShown(resetMillis, keysMillis)`
 - `ConnectivityProbe` — `isServerReachable(): Boolean` (TTL-cached), `invalidate()` (drops the cached answer so the next question dials again; the default does nothing)
 - `PhraseTrigger` — `start(onPhrase)`, `stop()`, `isListening`; the callback gets a
   `PhraseEvent`. `PhraseEvent.Wake` carries nothing: the capture starts after the wake
@@ -95,7 +95,7 @@ modules implement, and the use cases that run a dictation.
   (IDLE|ARMED|RECORDING|TRANSCRIBING|SENDING|ERROR), and `DictationResult` (Success|Failure)
 - `AppSettings(mode: AUTO|LOCAL|SERVER, modelSize, serverUrl, apiKeyRef,
   wakeGestureMode, tilePosition, language, preloadModel, formattingEnabled,
-  themeMode: SYSTEM|LIGHT|DARK, microphoneAsked, serverAddresses, serverLastGood, wakeListening,
+  themeMode: SYSTEM|LIGHT|DARK, microphoneAsked, serverAddresses, serverLastGood, accountResetShownMillis, keysChangedShownMillis, wakeListening,
   serverWaitSeconds)`,
   `SttMode`, `ThemeMode`, `TilePosition`
   `microphoneAsked` is bookkeeping: whether the system microphone prompt was shown once. It is not a user setting.
@@ -106,6 +106,10 @@ modules implement, and the use cases that run a dictation.
   default constant sits beside the minimum and maximum constants) is how long Auto mode
   waits on the server before the phone takes over; it is refused outside 3..60 and is settable only in the
   settings file (there is no Settings screen row).
+- `accountResetShownMillis` and `keysChangedShownMillis` (Long, 0 when none: the account notice dates this
+  device has shown, epoch milliseconds) sit after `serverLastGood` and before `wakeListening`, not last, so a
+  positional `AppSettings(...)` call that reaches past `serverLastGood` must be checked. `recordNoticesShown` on
+  `SettingsStore` changes only those two fields.
 - `AppSettings.modelSize` defaults to ONE literal, because this module cannot see the model registry; the default model is the registry entry marked `default: true`, and a test in the settings module pins the literal equal to that entry's id (ADR-050 J, models are data).
 - `WakeGestureMode` (ALWAYS|KEYBOARD_ONLY|OFF) — the user wake-gesture preference stored in settings
 - `SttRequest`, `SttResult`, `SttSegment`, `AudioFormat` (16 kHz, one channel), and

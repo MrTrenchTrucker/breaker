@@ -131,6 +131,9 @@ interface HomeControl {
     /** Shows [line] below the last-transcript box, or nothing when it is null. */
     fun showLine(line: String?)
 
+    /** Shows [notice] in the Home notice line, or nothing when it is null. */
+    fun showNotice(notice: String?) {}
+
     /** Shows the recording look on the big mic while [recording] is true. */
     fun showRecording(recording: Boolean)
 

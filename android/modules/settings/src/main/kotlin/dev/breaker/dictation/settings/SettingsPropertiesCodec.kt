@@ -59,6 +59,8 @@ internal object SettingsPropertiesCodec {
     private const val KEY_MICROPHONE_ASKED = "microphone_asked"
     private const val KEY_WAKE_LISTENING = "wake_listening"
     private const val KEY_SERVER_WAIT_SECONDS = "server_wait_seconds"
+    private const val KEY_ACCOUNT_RESET_SHOWN = "account_reset_shown_millis"
+    private const val KEY_CREDENTIALS_CHANGED_SHOWN = "credentials_changed_shown_millis"
 
     /** The keys this module writes, in no particular order on disk. */
     private val WRITTEN_KEYS = arrayOf(
@@ -78,6 +80,8 @@ internal object SettingsPropertiesCodec {
         KEY_MICROPHONE_ASKED,
         KEY_WAKE_LISTENING,
         KEY_SERVER_WAIT_SECONDS,
+        KEY_ACCOUNT_RESET_SHOWN,
+        KEY_CREDENTIALS_CHANGED_SHOWN,
     )
 
     /** Every key this codec writes; used by tests to prove nothing extra is written. */
@@ -110,6 +114,8 @@ internal object SettingsPropertiesCodec {
         properties[KEY_MICROPHONE_ASKED] = settings.microphoneAsked.toString()
         properties[KEY_WAKE_LISTENING] = settings.wakeListening.toString()
         properties[KEY_SERVER_WAIT_SECONDS] = settings.serverWaitSeconds.toString()
+        properties[KEY_ACCOUNT_RESET_SHOWN] = settings.accountResetShownMillis.toString()
+        properties[KEY_CREDENTIALS_CHANGED_SHOWN] = settings.keysChangedShownMillis.toString()
         return properties
     }
 
@@ -181,7 +187,15 @@ internal object SettingsPropertiesCodec {
                 properties.getProperty(KEY_SERVER_WAIT_SECONDS), defaults.serverWaitSeconds,
                 MIN_SERVER_WAIT_SECONDS, MAX_SERVER_WAIT_SECONDS,
             ),
+            accountResetShownMillis = millisOrZero(properties.getProperty(KEY_ACCOUNT_RESET_SHOWN)),
+            keysChangedShownMillis = millisOrZero(properties.getProperty(KEY_CREDENTIALS_CHANGED_SHOWN)),
         )
+    }
+
+    /** An epoch-milliseconds value from [raw]; 0 when it is absent, unparsable or negative. */
+    private fun millisOrZero(raw: String?): Long {
+        val parsed = raw?.trim()?.toLongOrNull() ?: return 0L
+        return if (parsed >= 0L) parsed else 0L
     }
 
     /**
