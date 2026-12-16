@@ -116,7 +116,7 @@ On 2026-11-01 the project owner confirmed the design and ordered this update: "B
   **Built on the phone:** A local delete followed
   by a local save of the same id clears the local tombstone, so the row is live again.
   **Device name:** the session row has a nullable device name, and that column is built (migration 4). The
-  app sending a name at sign-in is built; the person renaming it is decided, not built. The device list is built
+  app sending a name at sign-in is built; the server route that renames a device (`PUT /v1/auth/devices/{id}`) is built, and the phone's rename is decided, not built. The device list is built
   on the server and, on the phone, as a call of the auth service (`ServerAuthService.devices()`); no screen shows
   it yet. There is no devices table: the device list has one row per session, with a last-seen date derived from the session's
   expiry.
