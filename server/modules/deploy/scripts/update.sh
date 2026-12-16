@@ -10,7 +10,8 @@
 # (ONLY when at least one named volume resolves to a host path and a database
 # file already exists; an ABSENT volume is not data and a LISTED volume that
 # cannot be resolved is a hard failure, while the backup alone is skipped with
-# the explicit --no-backup); swap; health; post-swap option C; vpn-bind.
+# the explicit --no-backup); swap; health; the web state anchor (written only
+# after the health check passes); post-swap option C; vpn-bind.
 # Order is load-bearing.
 #
 # Option C: when the health check fails after the swap, the schema versions
@@ -22,7 +23,9 @@
 # tag to redeploy and a guess is never deployed. Any CHANGED, a read that
 # cannot be made, or a run with no data (nothing recorded) leaves the stack as
 # it is and reports; it never redeploys blind. The exit is non-zero in every
-# health-failure arm.
+# health-failure arm. The web state anchor is not written while the health
+# check runs, so it still holds the release installed before this update when
+# the recovery verifies the previous release against it.
 #
 # update.sh NEVER creates or regenerates the service key; it only checks it.
 # The one env-file line it may change is the whisper key line, to match the
@@ -502,16 +505,6 @@ if ! deploy_compose up -d --pull never; then
     exit 1
 fi
 
-# The anchor is written ONLY after a verified swap, so a release that did not
-# verify never becomes the installed trust anchor. It lives outside the git
-# checkout, so a pull cannot change it.
-WEB_MANIFEST_VERSION=$(sed -n '1p' "$WEB_MANIFEST")
-if ! deploy_web_state_write "$WEB_STATE_FILE" "$WEB_MANIFEST_VERSION" \
-        "$(sha256sum "$WEB_KEYS" | cut -d' ' -f1)"; then
-    update_fail "the swap succeeded but the web update state file could not be written"
-    exit 1
-fi
-
 # ---- 10. health -----------------------------------------------------------
 echo "update: health"
 bind=$(deploy_env_value BREAKER_BIND_ADDR)
@@ -598,6 +591,19 @@ if ! deploy_check_health $_health_urls; then
             exit 1
             ;;
     esac
+fi
+
+# The anchor is written ONLY after the new release is verified AND healthy. A
+# release that did not verify never becomes the installed trust anchor, and a
+# release that verified but failed its health check leaves the previous anchor
+# in place, so the option-C recovery verifies the previous release against it.
+# It lives outside the git checkout, so a pull cannot change it. Every arm of
+# the health block above exits, so this block runs on the success path only.
+WEB_MANIFEST_VERSION=$(sed -n '1p' "$WEB_MANIFEST")
+if ! deploy_web_state_write "$WEB_STATE_FILE" "$WEB_MANIFEST_VERSION" \
+        "$(sha256sum "$WEB_KEYS" | cut -d' ' -f1)"; then
+    update_fail "the swap succeeded but the web update state file could not be written"
+    exit 1
 fi
 
 # ---- 12. vpn-bind (fail closed) -------------------------------------------
