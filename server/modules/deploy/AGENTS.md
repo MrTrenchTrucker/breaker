@@ -60,7 +60,7 @@ and ship updates. One port is published, the proxy's (ADR-055, proposed): the ph
   The proxy reads the same switch (`BREAKER_PROXY_TRAINING`, written `${BREAKER_TRAINING:-off}`,
   the second defaulted variable the compose file admits): on forwards `/v1/training/` to
   training's address and port; off answers a fixed 503 and connects to nothing. The deploy
-  health URLs do not include training, and the backup does not cover the training volume.
+  health URLs include `/health/training` only when the training switch is on, and the backup does not cover the training volume (samples and models are not backed up; a restore means recording and training again).
 - **Persistence (F31):** all server data (DB, models, config, signing key)
   lives on **docker volumes / disk** — nothing in ephemeral container layers, so
   recovery via an admin-scoped token is always possible.
