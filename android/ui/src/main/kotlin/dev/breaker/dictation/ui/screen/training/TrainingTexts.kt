@@ -94,6 +94,13 @@ internal object TrainingTexts {
         else -> "$stored of $usual recorded"
     }
 
+    /** The screen-reader words for the count line of one phrase: [stored] against the usual count, and the most allowed. */
+    fun progressDescription(stored: Int, usual: Int, most: Int): String = when {
+        stored >= most -> "$stored recordings made for this phrase. That is the most."
+        stored >= usual -> "$stored recordings made for this phrase. You can add more, up to $most."
+        else -> "$stored of $usual recordings made for this phrase"
+    }
+
     /** The line under the count while [stored] is below [minimum], or null when it is not. */
     fun extraLine(stored: Int, minimum: Int): String? =
         if (stored < minimum) "At least $minimum are needed." else null
