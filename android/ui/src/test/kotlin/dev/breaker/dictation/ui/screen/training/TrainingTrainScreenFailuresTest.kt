@@ -60,8 +60,9 @@ class TrainingTrainScreenFailuresTest {
             TrainFailure.NEEDS_MORE to TrainingTexts.NEEDS_MORE,
             TrainFailure.THIS_PHONE to TrainingTexts.NOT_SAVED,
             TrainFailure.NOT_TURNED_ON to TrainingTexts.NOT_TURNED_ON,
+            TrainFailure.UPLOAD_REFUSED to TrainingTexts.UPLOAD_REFUSED,
         )
-        assertEquals(7, failures.size)
+        assertEquals(8, failures.size)
         for ((failure, words) in failures) {
             val line = labelOf(state(failure = failure), "training.train.failure")
             assertEquals("text for $failure", words, line.text)

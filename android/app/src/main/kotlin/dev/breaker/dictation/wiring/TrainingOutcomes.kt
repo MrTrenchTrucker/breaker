@@ -42,7 +42,7 @@ internal fun startFailureOf(started: StartResult): Int = when (started) {
     is StartResult.TooFewSamples -> TrainingControl.FAIL_NEEDS_MORE
     is StartResult.SampleTooLarge, is StartResult.StoreFailed, is StartResult.JobNotSaved -> TrainingControl.FAIL_THIS_PHONE
     is StartResult.ServerDeletePending -> TrainingControl.FAIL_DELETE_PENDING
-    is StartResult.UploadFailed -> trainingFailureConstant(started.failure)
+    is StartResult.UploadFailed -> uploadFailureConstant(started.failure)
     is StartResult.NotOffered -> trainingFailureConstant(started.reason)
     is StartResult.JobNotStarted -> trainingFailureConstant(started.failure)
 }
@@ -82,6 +82,10 @@ internal fun everythingFailureOf(deleted: EverythingDeleted): Int {
 /** The failure a download answer shows: a refused or too large model is the model-refused line, the rest as any other failure. */
 internal fun downloadFailureConstant(failure: TrainingFailure): Int =
     if (failure == TrainingFailure.TOO_LARGE || failure == TrainingFailure.REFUSED) TrainingControl.FAIL_MODEL_REFUSED else trainingFailureConstant(failure)
+
+/** The failure an upload answer shows: a refused or too large upload is the upload-refused line, the rest as any other failure. */
+internal fun uploadFailureConstant(failure: TrainingFailure): Int =
+    if (failure == TrainingFailure.REFUSED || failure == TrainingFailure.TOO_LARGE) TrainingControl.FAIL_UPLOAD_REFUSED else trainingFailureConstant(failure)
 
 /** The failure constant for one training failure. */
 internal fun trainingFailureConstant(failure: TrainingFailure): Int = when (failure) {

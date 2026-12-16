@@ -126,5 +126,6 @@ internal class TrainingTrainScreen {
         TrainFailure.THIS_PHONE -> TrainingTexts.NOT_SAVED
         TrainFailure.DELETE_PENDING -> TrainingTexts.DELETE_PENDING
         TrainFailure.NOT_TURNED_ON -> TrainingTexts.NOT_TURNED_ON
+        TrainFailure.UPLOAD_REFUSED -> TrainingTexts.UPLOAD_REFUSED
     }
 }
