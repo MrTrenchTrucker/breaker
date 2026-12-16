@@ -12,7 +12,7 @@
 # Steps, in order: preflight part 1, pull, env file, service key, preflight
 # part 2, host build, image build, backup and schema record (only when a
 # database file already exists in the volumes; an unresolvable volume is a
-# hard failure, and --no-backup skips the backup alone), swap, health,
+# hard failure, and --no-backup skips the backup alone), swap, health, web state (after a passing health check),
 # vpn-bind, install code. One line per step goes to stdout; a secret VALUE (any NAME
 # containing KEY/TOKEN/PASSWORD/SECRET, or the key file content) and
 # BREAKER_WHISPER_FORWARDER_URL are never printed, logged, or placed in an
@@ -563,7 +563,7 @@ fi
 # The trust anchor is what was INSTALLED, never this checkout. With no state
 # file there is nothing installed to anchor to, so this release's own key file
 # bootstraps the record ONE time and that fact is logged by name; the state
-# file is written only after a verified swap.
+# file is written only after the health check passes.
 printf 'install: verify website manifest\n'
 WEB_STATE_FILE=${BREAKER_WEB_STATE_FILE:-/etc/breaker/web-update-state}
 WEB_KEYS="$STAGING/server/modules/deploy/web-update-keys.txt"
@@ -683,16 +683,6 @@ if ! deploy_compose up -d --pull never; then
     exit 1
 fi
 
-# The anchor is written ONLY after a verified swap, so a release that did not
-# verify never becomes the installed trust anchor. It lives outside the git
-# checkout, so a pull cannot change it.
-WEB_MANIFEST_VERSION=$(sed -n '1p' "$WEB_MANIFEST")
-if ! deploy_web_state_write "$WEB_STATE_FILE" "$WEB_MANIFEST_VERSION" \
-        "$(sha256sum "$WEB_KEYS" | cut -d' ' -f1)"; then
-    install_fail "the swap succeeded but the web update state file could not be written"
-    exit 1
-fi
-
 # ---- 10. health -----------------------------------------------------------
 printf 'install: health\n'
 bind=$(deploy_env_value BREAKER_BIND_ADDR)
@@ -706,6 +696,19 @@ health_urls=$(deploy_health_urls "$bind" "$proxy_port") || {
 # shellcheck disable=SC2086
 if ! deploy_check_health $health_urls; then
     install_fail "health check failed"
+    exit 1
+fi
+
+# The anchor is written ONLY after the new release is verified AND healthy. A
+# release that did not verify never becomes the installed trust anchor, and a
+# release that verified but failed its health check leaves the anchor as it
+# was (none on a first install). It lives outside the git checkout, so a pull
+# cannot change it. Every arm of the health block above exits, so this block
+# runs on the success path only.
+WEB_MANIFEST_VERSION=$(sed -n '1p' "$WEB_MANIFEST")
+if ! deploy_web_state_write "$WEB_STATE_FILE" "$WEB_MANIFEST_VERSION" \
+        "$(sha256sum "$WEB_KEYS" | cut -d' ' -f1)"; then
+    install_fail "the swap succeeded but the web update state file could not be written"
     exit 1
 fi
 
