@@ -38,7 +38,7 @@ not the APK that is signed and shipped.
       a link to its evidence (section 5 below is the Phase 0 smoke test).
 - [ ] **owner** The two release keys exist, made out of band (deploy card, "Release keys"):
       (a) the APK signing keystore (PKCS12) and (b) the Ed25519 update-manifest key (PKCS#8 PEM).
-      Neither is ever committed, put in CI, or given to a builder host.
+      Neither is ever committed, put in CI, or given to a builder host. The manifest key pair can be made with `scripts/make-manifest-key.sh --out PATH` on the owner's machine only.
 - [ ] **owner** The public update-key list (one base64 raw 32-byte public key per line) is written
       to a file kept with the release tools; it is public, but it is not committed either.
 - [ ] The builder image `breaker-android-builder:jdk25-api36-1` exists on the builder
@@ -97,7 +97,7 @@ phone has no rollback button (ADR-011, 2026-11-18).
 
 Scope: the server-side website update key list, `server/modules/deploy/web-update-keys.txt` in the release checkout, which `update.sh` and `rollback.sh` check the website manifest against. The app's own pinned keys are a separate list that changes only by a new app (deploy card, "Release keys"). Every step is the owner's call.
 
-- [ ] **owner** Make the new Ed25519 key pair on the owner's machine, out of band: never in a checkout, in CI or on a builder host. Keep the private key as a PKCS#8 PEM file with mode 600, as `sign-manifest.sh` requires. No script in the repo makes the key or prints its raw public key; check that the new public key verifies a test signature before publishing.
+- [ ] **owner** Make the new Ed25519 key pair on the owner's machine, out of band: never in a checkout, in CI or on a builder host. Keep the private key as a PKCS#8 PEM file with mode 600, as `sign-manifest.sh` requires; check that the new public key verifies a test signature before publishing. The new pair can be made with `scripts/make-manifest-key.sh --out PATH` on the owner's machine only.
 - [ ] **owner** Build the NEW key list as the old public keys plus the new public key, one canonical base64 raw 32-byte key per line, so that BOTH keys verify during the changeover, because `verify-web-manifest.sh` accepts a signature from any listed key.
 - [ ] **owner** Sign the next release's `web-manifest.txt` with the NEW key: `sign-manifest.sh --key-file KEY --message-file web-manifest.txt`; the printed line is the `web-manifest.sig` content (check that the release tooling writes it in that form).
 - [ ] **owner** Publish that release with the new key list in `server/modules/deploy/web-update-keys.txt`.
