@@ -45,11 +45,18 @@ internal class TrainingFlowRig(
         fixedId ?: scriptedIds.getOrNull(n) ?: "s$n"
     }
 
+    val sampleMic = TrainingMic(capture, {}, {}, {})
+    val ends = TakeEndHandoff()
+
+    init {
+        ends.bind(sampleMic::onTakeEnded)
+    }
+
     val wiring: TrainingWiring = TrainingWiring(
         filesDir = root,
         accountId = { if (signedIn) ACCOUNT else null },
         server = server,
-        mic = TrainingMic(capture, {}, {}, {}),
+        mic = sampleMic,
         io = io,
         install = UserModelInstall(take, slot, {}, {}, { false }),
         ids = { ids },

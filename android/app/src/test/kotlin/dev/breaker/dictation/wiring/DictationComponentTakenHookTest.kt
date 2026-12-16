@@ -65,4 +65,27 @@ class DictationComponentTakenHookTest {
         built.assertMicWasStopped()
         built.component.close()
     }
+
+    @Test
+    fun `a take ended by a permission refusal or an in-use microphone calls the device-failure fallback, not the taken hook`() {
+        for (reason in listOf(
+            MicSourceException.Reason.PERMISSION_DENIED,
+            MicSourceException.Reason.IN_USE_AT_OPEN,
+        )) {
+            var micTakenCount = 0
+            var takeEndedCount = 0
+            val mic = ScriptedMic()
+            mic.readError = MicSourceException("the microphone stopped", null, reason)
+            val built = Built(
+                mic = mic,
+                onMicTaken = { micTakenCount += 1 },
+                onTakeEnded = { takeEndedCount += 1 },
+            )
+            assertEquals("app: the capture should start", BeginResult.Recording, built.runner.begin())
+            built.assertEndedBySelfThenPayStop()
+            assertEquals("app: a permission refusal or an in-use microphone must not run the taken hook", 0, micTakenCount)
+            assertEquals("app: the wrapper end still runs once for a permission refusal or an in-use microphone", 1, takeEndedCount)
+            built.component.close()
+        }
+    }
 }

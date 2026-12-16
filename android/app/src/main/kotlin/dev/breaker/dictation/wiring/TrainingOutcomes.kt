@@ -1,5 +1,6 @@
 package dev.breaker.dictation.wiring
 
+import dev.breaker.dictation.audio.MicSourceException
 import dev.breaker.dictation.training.client.DeleteResult
 import dev.breaker.dictation.training.client.FetchResult
 import dev.breaker.dictation.training.client.FinishResult
@@ -28,6 +29,20 @@ internal fun noteOfReject(reason: RejectReason): Int = when (reason) {
     RejectReason.TOO_LONG -> TrainingControl.NOTE_TOO_LONG
     RejectReason.SILENT -> TrainingControl.NOTE_SILENT
     RejectReason.NOT_RECORDING -> TrainingControl.NOTE_NONE
+}
+
+/** The note for a take that could not start: the microphone held by another app, the permission missing, or the device. */
+internal fun noteOfStartFailure(failure: Throwable?): Int = when ((failure as? MicSourceException)?.reason) {
+    MicSourceException.Reason.IN_USE_AT_OPEN -> TrainingControl.NOTE_MIC_TAKEN
+    MicSourceException.Reason.PERMISSION_DENIED -> TrainingControl.NOTE_MIC_PERMISSION
+    else -> TrainingControl.NOTE_MIC_NOT_STARTED
+}
+
+/** The note for a take that ended badly: null when it ended cleanly, the taken line when another app took it, else the failed line. */
+internal fun noteOfEndFailure(failure: Throwable?): Int? = when {
+    failure == null -> null
+    (failure as? MicSourceException)?.reason == MicSourceException.Reason.MICROPHONE_TAKEN -> TrainingControl.NOTE_MIC_TAKEN_MID_TAKE
+    else -> TrainingControl.NOTE_MIC_FAILED
 }
 
 /** The step and failure a start answer shows. */

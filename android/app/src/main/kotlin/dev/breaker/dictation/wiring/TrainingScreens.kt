@@ -57,15 +57,17 @@ internal class TrainingScreens(
         val install: UserModelInstall = userModelInstallFor(app.tileHost.takeWorker, app.phraseHandler, app.filesDir) {
             app.tileHost.micBusy.micBusy()
         }
+        val handoff = TakeEndHandoff()
         val wiring: TrainingWiring = trainingWiring(
             filesDir = app.filesDir,
             serverUrl = { app.compositionRoot.serverUrl() },
             addressedSession = { app.compositionRoot.addressedSession() },
             accountId = { accountIdOf(app.compositionRoot.previousIdentity()) },
-            capture = MicCapture(app.compositionRoot.micSource, onTakeEnded = { _ -> }),
+            capture = MicCapture(app.compositionRoot.micSource, onTakeEnded = { failure -> handoff.deliver(failure) }),
             phrase = app.phraseHandler,
             io = io,
             install = install,
+            takeEnds = handoff,
         )
         TrainingFlow(
             wiring = wiring,

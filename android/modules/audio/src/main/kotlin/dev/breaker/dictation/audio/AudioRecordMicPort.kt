@@ -125,14 +125,21 @@ internal class AudioRecordMicPort(private val audioManager: AudioManager) : MicI
             registerCallback()
             created.startRecording()
             if (created.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-                throw MicSourceException("audio: the microphone is in use by another app")
+                throw MicSourceException(
+                    "audio: the microphone is in use by another app",
+                    reason = openRefusalReason(permissionRefused = false, notRecording = true),
+                )
             }
         } catch (e: MicSourceException) {
             close()
             throw e
         } catch (e: SecurityException) {
             close()
-            throw MicSourceException("audio: the microphone permission is missing", e)
+            throw MicSourceException(
+                "audio: the microphone permission is missing",
+                e,
+                reason = openRefusalReason(permissionRefused = true, notRecording = false),
+            )
         } catch (e: IllegalStateException) {
             close()
             throw MicSourceException("audio: the microphone could not be started", e)
