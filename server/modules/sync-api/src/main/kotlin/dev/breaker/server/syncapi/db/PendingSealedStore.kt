@@ -24,9 +24,12 @@ internal const val PENDING_PER_ACCOUNT_MAX: Int = 100
 // again into a record of 12 nonce + (S - 48) + 16 tag = S - 20 bytes (ADR-006; the wire framing of that
 // record is decided, not built). Its base64 text is 4 * ceil((S - 20) / 3) characters, and the JSON body
 // around it is at most 107 characters ({"client_id":"<36>","key_version":<10 digits>,"encrypted":"...",
-// "resave":false}), taken as 109 to leave 2 spare. With S = 786,368: 4 * ceil(786,348 / 3) = 4 * 262,116
-// = 1,048,464, and 1,048,464 + 109 = 1,048,573, which is at most SYNC_BODY_CAP_BYTES (1,048,576).
-// One byte more (S = 786,369) gives 4 * 262,117 + 109 = 1,048,577, over the cap.
+// "resave":false}), taken as 109 to leave 2 spare. Measured on a real push through the sync route: the body
+// without the "resave" member is the base64 text plus 92 characters, and with it plus 107. With S = 786,368:
+// 4 * ceil(786,348 / 3) = 4 * 262,116 = 1,048,464, so the longest body is 1,048,464 + 107 = 1,048,571, which is
+// at most SYNC_BODY_CAP_BYTES (1,048,576), and the route answered it with 204. One byte more (S = 786,369) gives
+// 4 * 262,117 + 107 = 1,048,575, still under the cap (the route answered 204 too), so the 2 spare bytes are
+// margin kept on purpose, not the exact edge. The first S whose body is over the cap is 786,372.
 internal const val MAX_SEALED_BYTES: Int = 786_368
 
 internal class PendingSealedStore(private val db: SqliteDatabase) {
