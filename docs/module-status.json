@@ -342,7 +342,12 @@
      "evidence": "server/modules/deploy/images/proxy/; server/modules/deploy/docker-compose.yml; server/modules/deploy/scripts/{deploy-common,install,update,rollback}.sh; tests/unit/server/deploy/{test_proxy_routes,test_compose,test_images,test_deploy_common}.py"
     },
     {
-     "item": "key-generating script, auth key rotation, and a run of the release pipeline on a real build",
+     "item": "the owner's update-manifest key pair (make-manifest-key.sh)",
+     "status": "DONE",
+     "evidence": "server/modules/deploy/scripts/make-manifest-key.sh; tests/unit/server/deploy/test_make_manifest_key.py, tests/unit/server/deploy/test_make_manifest_key_docs.py"
+    },
+    {
+     "item": "auth key rotation, and a run of the release pipeline on a real build",
      "status": "NOT_STARTED",
      "evidence": "deploy card Status on main: these are not built or not verified"
     }

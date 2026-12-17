@@ -54,7 +54,7 @@
    file in the sync-api data volume holds it until the first account exists.
 6. Later: `update.sh --remote <git URL>` moves to the newest release, and
    `rollback.sh --remote <git URL>` goes back to the previous one. Both back up
-   the databases first.
+   the databases first, unless you pass `--no-backup`.
 7. Training (phrase training on the server, Step 4.4) is off:
    `BREAKER_TRAINING=off` in `stack.env`. Set it to `on` only for a release that
    includes the training service; the installer then also builds the two
@@ -72,7 +72,7 @@
 ## Step 3 — Download & install the APK
 
 > The release files are served once the admin has published a release on the
-> server (`serve-release.sh`). A Downloads page on the web FE is planned, not built.
+> server (`serve-release.sh`). A Downloads page on the web FE is built (`#download`): it shows the latest release's version, notes and SHA-256, and a download link when the APK address is on the same origin as the page.
 
 1. Ask the admin for the APK link and open it in the phone's browser. It has the form
    `http://<server address>:<port>/releases/<version>-<version code>/breaker.apk`
@@ -95,14 +95,13 @@
 2. **Grant permissions** (F11): after a short welcome, the app asks for the
    microphone, display over other apps, notifications and the accessibility
    service, one screen each — approve all.
-3. **Enable high-power mode** (F12): if Android power-saving is on, the app prompts
-   you to switch to high-performance mode.
+3. **High-power mode** (F12): not built yet; skip this step.
 4. **Train your phrases** (F16, optional but recommended): record the wake phrase
    ("Breaker Breaker") and end phrase ("And I'm Gone") 10–20 times each in your
    environment (car, home, etc.). The server trains your personal model; the phone
    downloads it.
 
-> Planned, not built: high-power mode (nothing in the app checks power-saving) and phrase training (neither the server-side training nor the phone-side download exists).
+> Planned, not built: high-power mode (nothing in the app checks power-saving). Phrase training is built in the code: the server training service (tested in the Python tier, not run on a real server) and the phone-side training client.
 5. **Enable Breaker's accessibility service** (one time): Settings →
    Accessibility → Installed apps → **Breaker** → turn it on. This is what
    lets Breaker put your dictated text into whatever app you're typing in; it
@@ -134,7 +133,7 @@
 
 ## For admins: transcription service + agent tokens
 
-> Planned, not built: the admin panels (the web FE is the sign-in page only). On the server, an agent token can be revoked; no route creates one and no transcription-service route is installed.
+> Built: the admin view in the web FE (shown to admins only), with the users, agent tokens, transcription store, settings and transcription service panels, and the server routes behind them. Not built in that view: the server health detail and the force update check.
 
 - **Transcription service** (Admin panel → Transcription Services): point
   Breaker at your transcription service of choice — a container on the same
@@ -150,10 +149,7 @@
 
 > Built, not tried on a phone: the daily check, the APK download and signature check, the install through the system installer and the daily timer are wired into the app, but nothing has run on a phone yet. An admin sees the Check for updates row on About; the Install row appears once an update is available and held, and runs the install in the background (wired, not tried on a phone). There is no phone rollback (project owner's decision 2026-11-18, ADR-011).
 
-- Breaker checks for updates **once a day** automatically. A notification
-  ("Breaker X.Y.Z is available — update?") is planned but **not built yet** (tracked in #762): today
-  only an admin sees an offered update, on the About screen (**Install update**),
-  and installs it from there. Your data and settings are preserved.
+- Breaker checks for updates **once a day** automatically. The app posts one notification per new version to every user who allows notifications, with the title "Breaker update ready" and the text "Version X.Y.Z is available. Tap to install." Tapping it opens the About screen, where every signed-in user can install the update (**Install update**). Your data and settings are preserved.
 - **Admins:** the first account to register is admin by default and has a
   **force-check** button (Home menu → About → Check for updates) for immediate checks.
 - Updates are **signed APKs** verified against the published SHA-256 before
@@ -168,4 +164,4 @@
 | APK won't install | Enable "Install unknown apps" for your browser (Step 2) |
 | Wake phrase not responding | Train your phrases (Step 4.4); check mic permission |
 | Text goes to the clipboard instead of the field | The accessibility service is off or restricted (Step 4.5), or the field is a password field (never filled, by design) |
-| Sync stuck | Confirm VPN connectivity; sync retries automatically once the sync module is wired into the app (it is not wired yet) |
+| Sync stuck | Confirm VPN connectivity; sync retries automatically when sync is on. Sync is on in debug builds and off in release builds until the sync release gate passes |
