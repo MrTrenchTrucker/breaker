@@ -198,4 +198,6 @@ def scan_checkpoint(path):
             data = z.read(pickles[0])
     except zipfile.BadZipFile as e:
         raise UnsafeCheckpoint("the checkpoint is not in the zip format") from e
+    except OSError as e:
+        raise UnsafeCheckpoint("the checkpoint cannot be read") from e
     scan_pickle(data)

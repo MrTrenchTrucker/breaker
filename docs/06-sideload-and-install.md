@@ -47,7 +47,8 @@
    host, and a path Docker cannot see (for example a file inside another
    container or in that container's /tmp) is mounted as an empty directory,
    so the services cannot read a key. Never copy the value anywhere else. To
-   change it, see the sync-api card's Rotation section.
+   change it, run `rotate-service-key.sh` on the Docker host; it replaces the file by rename
+   (see the sync-api card's Rotation section).
 5. At the end the installer checks that the port listens only on the VPN or
    private address, then prints the **install code** once, for the first
    account (Step 4). Only to a terminal: if you missed it, the `install-code`

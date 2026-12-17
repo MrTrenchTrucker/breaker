@@ -52,7 +52,8 @@ def _check_wav(path):
                 and w.getcomptype() == "NONE"
             )
             frames = w.getnframes()
-    except (wave.Error, EOFError) as e:
+    # The wave module raises RuntimeError, not its own Error, for a chunk that claims a size past its parent: a refusal too.
+    except (wave.Error, EOFError, RuntimeError) as e:
         raise InputError(f"{path.parent.name}/{path.name} is not a readable WAV") from e
     if not ok:
         raise InputError(f"{path.parent.name}/{path.name} is not 16 kHz mono 16-bit PCM")

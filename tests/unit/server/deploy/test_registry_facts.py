@@ -25,11 +25,7 @@ KEY_FILE_REL = ('server/modules/sync-api/src/main/kotlin/dev/breaker/server/'
                 'syncapi/servicecheck/ServiceKeyFile.kt')
 
 HELPER_SCRIPTS = ('deploy-common.sh',)
-WORDS = ('One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen '
-         'Fourteen Fifteen Sixteen Seventeen Eighteen Nineteen Twenty').split()
-NUMBER_WORDS = dict((word, index + 1) for index, word in enumerate(WORDS))
-
-COUNT_RE = re.compile(r'public = "(\w+) command-line scripts under scripts/: (.*?), '
+COUNT_RE = re.compile(r'public = "(\d+) command-line scripts under scripts/: (.*?), '
                       r'with the shared deploy-common\.sh helpers\.')
 CITE_RE = re.compile(r'ServiceKeyFile\.kt:(\d+(?:, :\d+)*) \(([^)]*)\)')
 COMPOSE_RE = re.compile(r'docker-compose[\w.-]*\.ya?ml')
@@ -60,9 +56,9 @@ def registry_problem(toml_text, scripts):
     found = COUNT_RE.findall(toml_text)
     if len(found) != 1:
         return 'modules.toml: the script count sentence is not found once'
-    word, listed_text = found[0]
-    if NUMBER_WORDS.get(word) != len(scripts):
-        return 'modules.toml: the sentence says %s scripts, the scripts folder holds %d' % (word, len(scripts))
+    number, listed_text = found[0]
+    if int(number) != len(scripts):
+        return 'modules.toml: the sentence says %s scripts, the scripts folder holds %d' % (number, len(scripts))
     if sorted(re.split(r', | and ', listed_text)) != sorted(scripts):
         return 'modules.toml: the names listed are not the command-line scripts in scripts/'
     return None
@@ -148,7 +144,7 @@ class RegistryScriptCount(unittest.TestCase):
         listed = ', '.join(self.scripts)
         self.control = COUNT_RE.sub(
             lambda m: 'public = "%s command-line scripts under scripts/: %s, '
-                      'with the shared deploy-common.sh helpers.' % (WORDS[len(self.scripts) - 1], listed),
+                      'with the shared deploy-common.sh helpers.' % (len(self.scripts), listed),
             self.real, count=1)
 
     def test_real_registry_sentence_matches_the_scripts(self):
@@ -157,9 +153,14 @@ class RegistryScriptCount(unittest.TestCase):
     def test_a_correct_sentence_is_accepted(self):
         self.assertIsNone(registry_problem(self.control, self.scripts))
 
-    def test_a_wrong_number_word_is_rejected(self):
-        word = COUNT_RE.search(self.control).group(1)
-        wrong = self.control.replace(word + ' command-line', WORDS[len(self.scripts) - 2] + ' command-line', 1)
+    def test_a_wrong_number_is_rejected(self):
+        number = COUNT_RE.search(self.control).group(1)
+        wrong = self.control.replace(number + ' command-line', str(len(self.scripts) - 1) + ' command-line', 1)
+        self.assertNotEqual(wrong, self.control)
+        self.assertTrue(registry_problem(wrong, self.scripts))
+
+    def test_a_number_written_as_a_word_is_rejected(self):
+        wrong = self.control.replace(str(len(self.scripts)) + ' command-line', 'Twenty-two command-line', 1)
         self.assertNotEqual(wrong, self.control)
         self.assertTrue(registry_problem(wrong, self.scripts))
 

@@ -23,7 +23,13 @@ KEY_EVIDENCE = (
     "tests/unit/server/deploy/test_make_manifest_key.py, "
     "tests/unit/server/deploy/test_make_manifest_key_docs.py"
 )
-NOT_BUILT_ITEM = "auth key rotation, and a run of the release pipeline on a real build"
+NOT_BUILT_ITEM = "manifest key rotation, and a run of the release pipeline on a real build"
+ROTATION_ITEM = "service-key rotation (rotate-service-key.sh)"
+ROTATION_EVIDENCE = (
+    "server/modules/deploy/scripts/rotate-service-key.sh; "
+    "tests/unit/server/deploy/test_rotate_service_key.py; "
+    "built and tested against a fake docker; not run on a real stack"
+)
 PHRASE = "key-generating script"
 
 
@@ -63,6 +69,17 @@ def row_problems(doc: dict) -> list[str]:
         problems.append("key-script item is not directly before the not-built item")
     if nb_item.get("status") != "NOT_STARTED":
         problems.append(f"not-built item status is {nb_item.get('status')!r}, not NOT_STARTED")
+    rotations = _find_items(doc, ROTATION_ITEM)
+    if len(rotations) != 1:
+        problems.append(f"expected one rotation item, found {len(rotations)}")
+        return problems
+    r_row, r_position, r_item = rotations[0]
+    if r_row != DEPLOY_ROW or r_position != nb_position + 1:
+        problems.append("rotation item is not directly after the not-built item")
+    if r_item.get("status") != "PARTIAL":
+        problems.append(f"rotation item status is {r_item.get('status')!r}, not PARTIAL")
+    if r_item.get("evidence") != ROTATION_EVIDENCE:
+        problems.append("rotation item evidence is not the expected text")
     return problems
 
 
@@ -102,6 +119,24 @@ class KeyScriptRowPins(unittest.TestCase):
                     item["item"] = "key-generating script, " + NOT_BUILT_ITEM
         problems = row_problems(doc)
         self.assertTrue(any(PHRASE in p for p in problems), problems)
+
+    def _rotation_item(self, doc: dict) -> dict:
+        rotations = _find_items(doc, ROTATION_ITEM)
+        self.assertEqual(len(rotations), 1, "the service-key rotation item is missing from the status file")
+        return rotations[0][2]
+
+    def test_a_copy_with_the_rotation_item_not_done_is_refused(self):
+        doc = copy.deepcopy(self.doc)
+        self._rotation_item(doc)["status"] = "NOT_STARTED"
+        problems = row_problems(doc)
+        self.assertTrue(any("rotation item status" in p for p in problems), problems)
+
+    def test_a_copy_without_the_rotation_item_is_refused(self):
+        doc = copy.deepcopy(self.doc)
+        for module in doc["modules"]:
+            module["items"] = [i for i in module["items"] if i.get("item") != ROTATION_ITEM]
+        problems = row_problems(doc)
+        self.assertIn("expected one rotation item, found 0", problems)
 
 
 if __name__ == "__main__":

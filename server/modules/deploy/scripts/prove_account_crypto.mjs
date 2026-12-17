@@ -7,6 +7,7 @@
  *   <helper> op kdf        (JSON on stdin) -> {argon2id_hex,kek_hex,verifier_hex}
  *   <helper> op wrap       (JSON on stdin) -> {wrapped_hex}
  *   <helper> op x25519_pub (JSON on stdin) -> {public_hex}
+ *   <helper> op open       (JSON on stdin) -> {plain_hex}
  *   (the crypto test also calls `node <this file>` with the same JSON on stdin,
  *    the op name then sitting in the JSON's "op" field)
  *
@@ -109,6 +110,7 @@ async function loadModules(webJs) {
   const curves = await import(join(webJs, 'vendor/noble-curves/ed25519.js'));
   const hashesUtils = await import(join(webJs, 'vendor/noble-hashes/utils.js'));
   const argon2 = await import(join(webJs, 'vendor/noble-hashes/argon2.js'));
+  const sealed = await import(join(webJs, 'unseal.js'));
   return {
     stretch: kdf.stretch,
     createCipher: aes.createCipher,
@@ -116,6 +118,7 @@ async function loadModules(webJs) {
     hexToBytes: hashesUtils.hexToBytes,
     bytesToHex: hashesUtils.bytesToHex,
     argon2idAsync: argon2.argon2idAsync,
+    unseal: sealed.unseal,
   };
 }
 
@@ -157,7 +160,24 @@ async function x25519Pub(mod, input) {
   return { public_hex: mod.bytesToHex(pub) };
 }
 
-const OPS = { kdf, wrap, x25519_pub: x25519Pub };
+// The sealed-box opener from the repo's unseal.js. A bad input type, a bad hex string, a wrong length and every
+// refusal the opener makes (it answers null) all become the same error: exit 1, nothing on stdout.
+async function open(mod, input) {
+  if (typeof input.box_hex !== 'string' || typeof input.private_hex !== 'string') throw new Error('open refused');
+  let box;
+  let priv;
+  try {
+    box = mod.hexToBytes(input.box_hex);
+    priv = mod.hexToBytes(input.private_hex);
+  } catch {
+    throw new Error('open refused');
+  }
+  const plain = mod.unseal(box, priv);
+  if (plain === null) throw new Error('open refused');
+  return { plain_hex: mod.bytesToHex(plain) };
+}
+
+const OPS = { kdf, wrap, x25519_pub: x25519Pub, open };
 
 async function readStdin() {
   return await new Promise((res) => {

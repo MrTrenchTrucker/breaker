@@ -84,7 +84,7 @@ The app now drives `setLevel` while recording: it works out the level from the m
 - What the module does: the tile is tap-only (no text input of any kind), and the tile view asks the system to
   drop touches that arrive while another window covers it (`setFilterTouchesWhenObscured(true)`).
 - What the module does NOT do: it does not verify window ownership and makes no such claim. The check is decided in
-  ADR-048 (remember the window at take start, compare at commit; cross-window only) and is not built yet.
+  ADR-048 (remember the window at take start, compare at commit; cross-window only) and is built outside this module: the commit module (TakeStartAnchor, TakeStartCapture, FocusedField.focusedWindow), its accessibility adapter (NodeFocusedField), and the app wiring (TakeStartRecorder, DictationComponent).
 - Not stealing focus is a property of the window flag above (`FLAG_NOT_FOCUSABLE`); T4 is about spoofing.
 
 **Theme:** the app passes the theme the tile should show, light or dark (ui-tokens `ThemeMode`, not core's
@@ -132,7 +132,7 @@ get darker and are flat, and white in the dark theme. They sit on the dark body.
   texture of ADR-024 item 4 is not built.
 
 **Not built yet:**
-- Words on the tile of its own, sound or haptics, the window-ownership check (T4), the
+- Words on the tile of its own, sound or haptics, the
   audio capture and the audio-level feed (the app's), the foreground service (the app's), asking the user for the
   overlay permission (the app's), and any gesture or phrase code.
 - (Home mic, from the phone test) (a) BLOCKER, cause found and fixed in code by PR #608 and PR #610 (2026-11-13): holding the X or check on a Home that did not fit one screen let the page scroll take the press, and the take got stuck. #608 makes Home fit one screen; #610 adds `TouchHold` so the mic keeps its touch for the whole press (`ScreenMic.kt`, `TouchHold.kt`). Not yet tried on a phone build that includes them. Required: X cancels, check finishes, a second tap on the mic finishes. (b) Built in code, not confirmed on a phone: the app pushes `IDLE`, `ARMED`, `RECORDING`, `MIC_BUSY` (the same signal as the tile) and `SENDING` (from the end of recording until the result) to the Home mic (`homeMicFace` in `HomeTakeWiring.kt`); `ScreenMic` draws the busy sign for `MIC_BUSY` and has no busy pulse. (c) Built in code, not confirmed on a phone: the Home mic is handed the stored theme (`HomeScreenMic.setTheme`, called from `ActivityHelpers.kt`).

@@ -81,6 +81,16 @@ class PickleScanTest(unittest.TestCase):
             pickle_scan.scan_pickle(data)
         self.assertIn("BINPERSID", str(caught.exception))
 
+    def test_a_path_that_cannot_be_opened_is_refused_as_an_unsafe_checkpoint(self):
+        """Catches an unreadable checkpoint path escaping scan_checkpoint as a raw OS error instead of a refusal."""
+        for case, path in (("a directory", self.root), ("a missing file", self.root / "absent.pt")):
+            with self.subTest(case=case):
+                with self.assertRaises(
+                    pickle_scan.UnsafeCheckpoint,
+                    msg="scan_checkpoint must refuse an unreadable path as UnsafeCheckpoint (pickle_scan.py; see AGENTS.md)",
+                ):
+                    pickle_scan.scan_checkpoint(path)
+
 
 if __name__ == "__main__":
     unittest.main()

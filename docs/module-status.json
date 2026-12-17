@@ -347,9 +347,14 @@
      "evidence": "server/modules/deploy/scripts/make-manifest-key.sh; tests/unit/server/deploy/test_make_manifest_key.py, tests/unit/server/deploy/test_make_manifest_key_docs.py"
     },
     {
-     "item": "auth key rotation, and a run of the release pipeline on a real build",
+     "item": "manifest key rotation, and a run of the release pipeline on a real build",
      "status": "NOT_STARTED",
      "evidence": "deploy card Status on main: these are not built or not verified"
+    },
+    {
+     "item": "service-key rotation (rotate-service-key.sh)",
+     "status": "PARTIAL",
+     "evidence": "server/modules/deploy/scripts/rotate-service-key.sh; tests/unit/server/deploy/test_rotate_service_key.py; built and tested against a fake docker; not run on a real stack"
     }
    ]
   },
