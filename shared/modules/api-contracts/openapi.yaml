@@ -2466,6 +2466,91 @@ paths:
               example:
                 error: "unavailable"
                 message: "The service is unavailable, try again later"
+  /v1/admin/unlock-account:
+    post:
+      summary: Clear the wrong-password rows of one account name
+      description: >-
+        Admin only: deletes every wrong-password row of one account, named by
+        user name (any letter case): the row of the account name and every row
+        paired with it, one per address. The lock that those rows hold clears
+        with them.
+        It touches no session, token, password or key: the account's sessions,
+        agent tokens, keys and transcriptions stay as they are.
+        Callable with an admin session token OR an admin-scoped agent token -
+        the single bearerAuth scheme cannot distinguish these two callers, so
+        both are accepted. The order of the checks is: the token (401), the
+        admin role (403), the size (413, cap 4096 bytes), the body (400: exactly
+        one member, username, a string), then the name (404 for a name that is
+        not valid and for an unknown account). A storage failure gets the fixed
+        503 and clears nothing.
+      operationId: adminUnlockAccount
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUnlockAccountRequest"
+            example:
+              username: "alice"
+      responses:
+        "204":
+          description: The wrong-password rows of the account name are deleted. Nothing else changes, and the answer has no body.
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "unauthorized"
+                message: "Invalid or missing token"
+        "403":
+          description: Forbidden (non-admin)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "forbidden"
+                message: "Admin role required"
+        "400":
+          description: Bad request. The body is not exactly one string member, username.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "bad_request"
+                message: "Invalid request body"
+        "404":
+          description: Account not found (also for a user name that is not valid)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "not_found"
+                message: "Account not found"
+        "413":
+          description: Request entity too large. The body is over 4096 bytes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "payload_too_large"
+                message: "Request body exceeds maximum allowed size"
+        "503":
+          description: A storage failure gets this answer. The body is fixed and nothing is cleared.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "unavailable"
+                message: "The service is unavailable, try again later"
   /v1/admin/clear-store:
     post:
       summary: Clear the transcription store for one or all users
@@ -4717,6 +4802,14 @@ components:
       type: object
       required:
         - username
+      properties:
+        username:
+          type: string
+    AdminUnlockAccountRequest:
+      type: object
+      required:
+        - username
+      additionalProperties: false
       properties:
         username:
           type: string
