@@ -490,21 +490,18 @@ test('search calls only the render object and never the server', async () => {
   assert.equal(used.calls.length, callsAfterLoad, 'search must not call the server');
 });
 
-test('no transcriptions source file exposes a delete-all call', () => {
-  const files = [
-    new URL('../../main/resources/web/js/transcriptions.js', import.meta.url),
-    new URL('../../main/resources/web/js/transcriptions-net.js', import.meta.url),
-    new URL('../../main/resources/web/js/transcriptions-view.js', import.meta.url),
-  ];
-  for (const file of files) {
-    const source = readFileSync(file, 'utf8');
-    assert.equal(source.includes('deleteAll'), false, file.pathname + ' contains deleteAll');
-  }
+test('the delete-all logic lives in transcriptions-delete.js and transcriptions-net.js has no delete-all surface', () => {
+  const deleteSource = readFileSync(new URL('../../main/resources/web/js/transcriptions-delete.js', import.meta.url), 'utf8');
+  assert.equal(deleteSource.includes('function deleteAll('), true, 'transcriptions-delete.js defines deleteAll');
+  const netSource = readFileSync(new URL('../../main/resources/web/js/transcriptions-net.js', import.meta.url), 'utf8');
+  assert.equal(netSource.includes('deleteAll'), false, 'transcriptions-net.js contains deleteAll');
+  const flowSource = readFileSync(new URL('../../main/resources/web/js/transcriptions.js', import.meta.url), 'utf8');
+  assert.equal(flowSource.includes('function deleteAll('), false, 'transcriptions.js must not define deleteAll');
 });
 
-test('createTranscriptions returns exactly its five calls and no delete-all call', () => {
+test('createTranscriptions returns exactly its six calls, deleteAll among them', () => {
   const { flow } = flowOf({ net: netOf() });
-  assert.deepEqual(Object.keys(flow).sort(), ['copyText', 'deleteOne', 'load', 'loadOlder', 'search']);
+  assert.deepEqual(Object.keys(flow).sort(), ['copyText', 'deleteAll', 'deleteOne', 'load', 'loadOlder', 'search']);
 });
 
 // --- delete one ------------------------------------------------------------------
