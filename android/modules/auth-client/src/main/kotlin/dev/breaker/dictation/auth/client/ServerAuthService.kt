@@ -55,6 +55,8 @@ class ServerAuthService(
         serverAddresses, guard,
     )
 
+    private val signOut = DeviceSignOut(baseUrl, http, serverAddresses, ops::loadOrNull)
+
     override fun register(username: String, password: CharArray): AuthSession =
         try {
             lock.withLock { ops.doRegister(username, password) }
@@ -98,6 +100,27 @@ class ServerAuthService(
      */
     fun devices(): List<DeviceRow>? =
         lock.withLock { ops.doDevices() }
+
+    /**
+     * Signs one device of the signed-in account out at the server. True when the server answered 204
+     * (the device is now signed out), false when it answered 404 (the device was already gone), and
+     * null when nothing was sent: no readable record, or a stored address that is not one of the
+     * configured server addresses. A 401 is [AuthFailureReason.BAD_CREDENTIALS]; any other refusal,
+     * and a failure to reach the server, is an [AuthFailure] as in [devices]. The request is a DELETE
+     * with the stored bearer as its only header and no body. The vault is never cleared by this call.
+     */
+    fun signOutDevice(id: Long): Boolean? =
+        lock.withLock { signOut.device(id) }
+
+    /**
+     * Signs every other device of the signed-in account out: the device list is read as [devices]
+     * reads it, then one DELETE is sent for each row whose current flag is false, in list order, at
+     * most 50 rows. A 404 for one row counts as gone and the calls go on; any other failure stops
+     * the calls and is thrown. Returns the number of rows counted, or null when nothing was sent.
+     * The current device is never deleted and the vault is never cleared by this call.
+     */
+    fun signOutOthers(): Int? =
+        lock.withLock { signOut.others() }
 
     /**
      * Changes the password of the signed-in account: it re-keys every time (ADR-006). The stored

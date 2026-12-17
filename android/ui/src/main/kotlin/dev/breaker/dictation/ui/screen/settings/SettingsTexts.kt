@@ -74,6 +74,9 @@ internal object SettingsTexts {
     /** The row that opens the change-password screen, shown while signed in and a callback is given. */
     const val CHANGE_PASSWORD = "Change password"
 
+    /** The row that opens the devices screen, shown while signed in and a callback is given. */
+    const val DEVICES = "Devices"
+
     /** The three actions a speech model row offers: download it, delete it, or use it. Owner words. */
     const val MODEL_DOWNLOAD = "Download"
     const val MODEL_DELETE = "Delete"

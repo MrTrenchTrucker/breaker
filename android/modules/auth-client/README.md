@@ -11,4 +11,6 @@ Built outside this module (core, crypto, ui, app): the start of that sign-in: th
 Still open: the app supplies the converter and calls the finish after sign-in (see the card). The notices are passed through; no app screen shows them. The plaintext-to-sealed migration is not left here: sync's own-record migration does it. The full list is at the end of the card's Known Gotchas.
 
 logout has no reply body to map; `ServerAuthService.logout()` is built and always clears the vault.
+
+The Devices screen's two sign-out calls are built here too. `signOutDevice(id)` signs one device of the account out: true when the server signed it out, false when it was already gone, and null when nothing was sent. `signOutOthers()` signs out every other device of the account, one request for each, and returns how many. The phone's own session is never among them, and neither call clears the vault.
 Full module card, including how to run its tests: `AGENTS.md` in this folder.

@@ -84,6 +84,7 @@ dev.breaker.dictation.auth.client.CompleteResetSentenceTest
 dev.breaker.dictation.auth.client.CompleteResetWireTest
 dev.breaker.dictation.auth.client.DeviceListDecoderTest
 dev.breaker.dictation.auth.client.DeviceListRefusalTest
+dev.breaker.dictation.auth.client.DeviceSignOutTest
 dev.breaker.dictation.auth.client.EndpointRulesTest
 dev.breaker.dictation.auth.client.ExchangeAnswerCarriesIdTest
 dev.breaker.dictation.auth.client.ExchangeDecoderTest
@@ -342,6 +343,7 @@ dev.breaker.dictation.gates.DeleteListenerLifecycleGateTest
 dev.breaker.dictation.gates.DeleteListenerSlotTest
 dev.breaker.dictation.gates.DeviceFailureWiringGateTest
 dev.breaker.dictation.gates.DeviceNameWiringGateTest
+dev.breaker.dictation.gates.DevicesJointsSourceGateTest
 dev.breaker.dictation.gates.DisplayWiringGateTest
 dev.breaker.dictation.gates.EffectiveAddressSourceGateTest
 dev.breaker.dictation.gates.FirstRunModelWiringGateTest
@@ -1130,6 +1132,11 @@ dev.breaker.dictation.ui.screen.completereset.CompleteResetMaskedBoxesTest
 dev.breaker.dictation.ui.screen.completereset.CompleteResetSurfaceNamesTest
 dev.breaker.dictation.ui.screen.completereset.CompleteResetTextsTest
 dev.breaker.dictation.ui.screen.completereset.CompleteResetViewMappingTest
+dev.breaker.dictation.ui.screen.devices.DevicesIntentHandlerTest
+dev.breaker.dictation.ui.screen.devices.DevicesNodeIdsTest
+dev.breaker.dictation.ui.screen.devices.DevicesSurfaceNamesTest
+dev.breaker.dictation.ui.screen.devices.DevicesTextsTest
+dev.breaker.dictation.ui.screen.devices.DevicesViewMappingTest
 dev.breaker.dictation.ui.screen.firstrun.FirstRunControllerDownloadTest
 dev.breaker.dictation.ui.screen.firstrun.FirstRunControllerFlowTest
 dev.breaker.dictation.ui.screen.firstrun.FirstRunControllerLaterTest
@@ -1208,9 +1215,12 @@ dev.breaker.dictation.ui.screen.settings.ServerAddressListTest
 dev.breaker.dictation.ui.screen.settings.SettingsAppearanceTest
 dev.breaker.dictation.ui.screen.settings.SettingsChangePasswordHostRulesTest
 dev.breaker.dictation.ui.screen.settings.SettingsChangePasswordRowTest
+dev.breaker.dictation.ui.screen.settings.SettingsDevicesHostRulesTest
+dev.breaker.dictation.ui.screen.settings.SettingsDevicesRowTest
 dev.breaker.dictation.ui.screen.settings.SettingsHostRulesTest
 dev.breaker.dictation.ui.screen.settings.SettingsHostSignedOutRulesTest
 dev.breaker.dictation.ui.screen.settings.SettingsIntentHandlerChangePasswordTest
+dev.breaker.dictation.ui.screen.settings.SettingsIntentHandlerDevicesTest
 dev.breaker.dictation.ui.screen.settings.SettingsIntentHandlerSetupTest
 dev.breaker.dictation.ui.screen.settings.SettingsIntentHandlerSignedOutTest
 dev.breaker.dictation.ui.screen.settings.SettingsIntentHandlerTest
@@ -1322,6 +1332,11 @@ dev.breaker.dictation.wiring.DeviceFailureChainTest
 dev.breaker.dictation.wiring.DeviceFailureSentencesTest
 dev.breaker.dictation.wiring.DeviceFailureYieldTest
 dev.breaker.dictation.wiring.DeviceNameTest
+dev.breaker.dictation.wiring.DevicesHandlerTest
+dev.breaker.dictation.wiring.DevicesItemsTest
+dev.breaker.dictation.wiring.DevicesMountTest
+dev.breaker.dictation.wiring.DevicesRowPinTest
+dev.breaker.dictation.wiring.DevicesThroughRootTest
 dev.breaker.dictation.wiring.DictationComponentDeviceFailureTest
 dev.breaker.dictation.wiring.DictationComponentLevelTest
 dev.breaker.dictation.wiring.DictationComponentServerWaitTest

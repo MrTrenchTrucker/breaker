@@ -18,7 +18,7 @@ open class AppLayoutGateRules {
 
     /** Main files that touch no Android type, by path below the package folder. */
     protected val plainFiles: Set<String> = setOf(
-        "AppStartPurge.kt", "BreakerCompositionRoot.kt", "EffectiveAddress.kt", "EffectiveServerUrl.kt", "FileCredentialRefHolder.kt", "PurgeScope.kt", "SystemClockAdapter.kt", "AutomaticTimeOn.kt", "ElapsedMillis.kt", "wiring/ChangePasswordWiring.kt", "wiring/ResetWiring.kt", "PurgeBookkeepingStore.kt", "PurgeGuard.kt", "StartUpSequence.kt", "ServiceStatusHomeWire.kt",
+        "AppStartPurge.kt", "BreakerCompositionRoot.kt", "EffectiveAddress.kt", "EffectiveServerUrl.kt", "FileCredentialRefHolder.kt", "PurgeScope.kt", "SystemClockAdapter.kt", "AutomaticTimeOn.kt", "ElapsedMillis.kt", "wiring/ChangePasswordWiring.kt", "wiring/ResetWiring.kt", "wiring/DevicesWiring.kt", "PurgeBookkeepingStore.kt", "PurgeGuard.kt", "StartUpSequence.kt", "ServiceStatusHomeWire.kt",
         "service/DictationServiceController.kt", "service/NotificationRoute.kt", "service/ReportingMicSource.kt",
         "service/ServiceStartDecision.kt", "service/ServiceStartHandler.kt", "service/ServiceTypes.kt",
         "wiring/DictationComponent.kt", "wiring/DictationRunner.kt", "wiring/TakeStartRecorder.kt", "wiring/Insets.kt", "wiring/LazyHistoryStore.kt", "wiring/FirstRunDoneStore.kt",
@@ -64,7 +64,7 @@ open class AppLayoutGateRules {
 
     /** Main files that are the layer over the platform and name Android types. */
     protected val androidFiles: Set<String> = setOf(
-        "BreakerApp.kt", "SettingsLauncherActivity.kt", "wiring/ChangePasswordHostWiring.kt", "wiring/ResetHostWiring.kt", "AndroidAutomaticTimeOn.kt", "service/AndroidMicPermission.kt",
+        "BreakerApp.kt", "SettingsLauncherActivity.kt", "wiring/ChangePasswordHostWiring.kt", "wiring/ResetHostWiring.kt", "wiring/DevicesHostWiring.kt", "AndroidAutomaticTimeOn.kt", "service/AndroidMicPermission.kt",
         "service/AndroidServiceLauncher.kt", "service/DictationForegroundService.kt", "service/DictationNotification.kt",
         "service/ModelNotifications.kt", "service/UpdaterNotifications.kt", "host/AppThreads.kt", "host/OverlayTilePort.kt", "host/TileHost.kt", "host/DisplayChangeAndroid.kt",
         "host/LauncherEntry.kt", "wiring/AndroidSwaps.kt", "wiring/AndroidInsets.kt", "wiring/ThemedScreens.kt",
