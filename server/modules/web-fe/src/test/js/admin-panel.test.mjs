@@ -15,7 +15,7 @@ function roots() {
   return {
     status: fakeElement('div'), users: fakeElement('div'), tokens: fakeElement('div'),
     store: fakeElement('div'), settings: fakeElement('div'), gitTag: fakeElement('div'),
-    service: fakeElement('div'),
+    service: fakeElement('div'), updates: fakeElement('div'),
   };
 }
 
@@ -37,7 +37,7 @@ function statusFetch(answer) {
 function recordingMounts() {
   const mounted = [];
   const make = (name) => (root, deps) => { mounted.push({ name, root, deps }); };
-  return { mounted, mounts: { users: make('users'), tokens: make('tokens'), store: make('store'), settings: make('settings'), service: make('service') } };
+  return { mounted, mounts: { users: make('users'), tokens: make('tokens'), store: make('store'), settings: make('settings'), service: make('service'), updates: make('updates') } };
 }
 
 function panel(answer, extra = {}) {
@@ -63,18 +63,23 @@ const WHISPER_DOWN = reply(200, { services: [{ name: 'sync-api', up: true }, { n
 
 test('each admin view is mounted into its own root with the token getter', () => {
   const { r, mounted } = panel(UP);
-  assert.deepEqual(mounted.map((m) => m.name), ['users', 'tokens', 'store', 'settings', 'service']);
+  assert.deepEqual(mounted.map((m) => m.name), ['users', 'tokens', 'store', 'settings', 'service', 'updates']);
   for (const m of mounted) {
     assert.equal(m.root, r[m.name]);
-    assert.equal(m.deps.getToken(), TOKEN);
     assert.equal(typeof m.deps.net, 'object');
   }
-  assert.equal(typeof mounted.find((m) => m.name === 'tokens').deps.onSignedOut, 'function');
+  // Updates mount does not get a token getter (public manifest, no token)
+  const updatesMount = mounted.find((m) => m.name === 'updates');
+  assert.ok(updatesMount);
+  assert.equal('getToken' in updatesMount.deps, false, 'updates mount should not receive a token getter');
+  // Other mounts get token getter
+  for (const name of ['users', 'tokens', 'store', 'settings', 'service']) {
+    const m = mounted.find((mm) => mm.name === name);
+    assert.ok(m, name);
+    assert.equal(m.deps.getToken(), TOKEN, name);
+    assert.equal(typeof m.deps.onSignedOut, 'function', name);
+  }
   assert.equal(mounted.find((m) => m.name === 'tokens').deps.format('x'), 'Fx');
-  assert.equal(typeof mounted.find((m) => m.name === 'store').deps.onSignedOut, 'function');
-  const serviceMount = mounted.find((m) => m.name === 'service');
-  assert.ok(serviceMount);
-  assert.equal(typeof serviceMount.deps.onSignedOut, 'function');
 });
 
 test('every service up draws the all-up line', async () => {
@@ -148,7 +153,7 @@ test('the real admin views mount into the panel without a throw', () => {
   const r = roots();
   const fetchFn = async () => reply(200, {});
   mountAdminPanel(r, { getToken: () => TOKEN, onSignedOut() {}, fetchFn, format: (x) => String(x), now: () => 0 });
-  for (const name of ['users', 'tokens', 'store', 'settings', 'gitTag', 'service']) assert.ok(r[name].children.length > 0, name);
+  for (const name of ['users', 'tokens', 'store', 'settings', 'gitTag', 'service', 'updates']) assert.ok(r[name].children.length > 0, name);
 });
 
 test('the service mount is called with its root and a net built on the same fetch', () => {
@@ -177,7 +182,7 @@ test('a 401 in the users view drops the session through the panel hand-over', as
     fetchFn,
     format: (x) => String(x),
     now: () => 0,
-    mounts: { users: mountAdminUsers, tokens: () => {}, store: () => {}, settings: () => {}, service: () => {} },
+    mounts: { users: mountAdminUsers, tokens: () => {}, store: () => {}, settings: () => {}, service: () => {}, updates: () => {} },
   });
   r.users.children[0].value = 'alice';
   await r.users.children[1].click();              // make admin: opens the confirm
@@ -200,7 +205,7 @@ test('a 401 in the settings view drops the session through the panel hand-over',
     fetchFn,
     format: (x) => String(x),
     now: () => 0,
-    mounts: { users: () => {}, tokens: () => {}, store: () => {}, settings: mountAdminSettings, service: () => {} },
+    mounts: { users: () => {}, tokens: () => {}, store: () => {}, settings: mountAdminSettings, service: () => {}, updates: () => {} },
   });
   for (let i = 0; i < 30; i += 1) await Promise.resolve();  // let the mount-time load finish
   const control = r.settings.children[0].children[2];

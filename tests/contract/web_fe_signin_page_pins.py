@@ -33,7 +33,7 @@ NOT_AVAILABLE = ("Signing in through the website is not available yet, so this p
 # The import map's own sha256, the source its inline script needs in script-src, and the integrity
 # of the entry script it loads. Both come from the served tree, so tools/check_web_sri.py is the
 # gate that notices when a module changes and the page must be regenerated.
-MAP_SOURCE = "sha256-jan/1zqPi6UzP5+M/NLhG+rVlUjCHBGO5NZuOdLXVRs="
+MAP_SOURCE = "sha256-lj4RgEbPr4juDa6eL7e6RR4Ucyvq3WYadtlLreQPQi0="
 ENTRY_INTEGRITY = "sha256-lU5KO79qOArLsN6r55wgvffw8NK6qhMEQJBhQ5+K4Fs="
 CSP_VALUE = ("default-src 'none'; script-src 'self' '" + MAP_SOURCE + "'; style-src 'self'; connect-src 'self'; "
              "img-src 'self'; base-uri 'none'; form-action 'none'")
@@ -478,9 +478,9 @@ GOOD_HTML = "\n".join([
     '<meta name="viewport" content="width=device-width, initial-scale=1">' + CSP_META,
     "<title>Sign in</title>",
     '<link rel="stylesheet" href="css/tokens.css"><link rel="stylesheet" href="css/signin.css">',
-    # The real map, so the control baseline holds the same served keys and the same hash the CSP
+    # The real map from signin.html, so the control baseline holds the same served keys and the same hash the CSP
     # source names. The secret scans are exempt on it exactly as they are on the real page.
-    SRI.map_block(SRI.served_files()).rstrip("\n"),
+    '<script type="importmap">' + SRI.map_content(_read(os.path.join(WEB, HTML))) + '</script>',
     '<script type="module" src="js/signin-page.js" integrity="' + ENTRY_INTEGRITY + '"></script></head><body>',
     '<form id="signin-form">',
     '<input id="signin-username" name="username" type="text" autocomplete="username" required>',

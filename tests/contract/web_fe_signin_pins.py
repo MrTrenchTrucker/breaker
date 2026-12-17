@@ -36,6 +36,7 @@ TEST_SIDE = [
     CONVERSION_FIXTURES,
 ]
 RUNNER_FILES = sorted([
+    "admin-panel-updates.test.mjs",
     "admin-panel.test.mjs",
     "admin-health-net.test.mjs",
     "admin-health-view.test.mjs",
@@ -52,6 +53,12 @@ RUNNER_FILES = sorted([
     "admin-tokens-net.test.mjs",
     "admin-tokens-view.test.mjs",
     "admin-tokens.test.mjs",
+    "admin-updates-dom.test.mjs",
+    "admin-updates-net.test.mjs",
+    "admin-updates-no-storage.test.mjs",
+    "admin-updates-view.test.mjs",
+    "admin-updates-words-once.test.mjs",
+    "admin-updates.test.mjs",
     "admin-users-net.test.mjs",
     "admin-users-view.test.mjs",
     "admin-users.test.mjs",
@@ -95,6 +102,7 @@ RUNNER_FILES = sorted([
     "signin-wire.test.mjs",
     "signin.test.mjs",
     "site-page.test.mjs",
+    "site-page-updates.test.mjs",
     "status-banner.test.mjs",
     "status-net.test.mjs",
     "transcriptions-net.test.mjs",

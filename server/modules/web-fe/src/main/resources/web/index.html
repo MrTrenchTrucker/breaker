@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-jan/1zqPi6UzP5+M/NLhG+rVlUjCHBGO5NZuOdLXVRs='; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-lj4RgEbPr4juDa6eL7e6RR4Ucyvq3WYadtlLreQPQi0='; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Breaker</title>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/site.css">
@@ -12,7 +12,7 @@
   "/js/admin-health-net.js": "sha256-dDMq6CVInUkraHEZvmr/SCKAkyhogrXW/rmNN3ZPKh0=",
   "/js/admin-health-view.js": "sha256-DA/90MBBEOuX4qJr4Cqcx1QElr1AkDKjjnBYty/FlZM=",
   "/js/admin-health.js": "sha256-9g8CdMjXf3Ml2TvL4z8j0Xmr1qE07zpa4bnq12KYtEM=",
-  "/js/admin-panel.js": "sha256-WyUEiOHTxW8bmjD2rO4K9wB07AS8ghPOMefR6ZMaX7c=",
+  "/js/admin-panel.js": "sha256-NlScM/B1osSIZIAO0PoxL7XBdd7H/01IailZBzCkKds=",
   "/js/admin-service-net.js": "sha256-fJA+aC1vA6soIsrcXjWopPK2wGQHzFMkIdmeM909n1k=",
   "/js/admin-service-view.js": "sha256-LOZXpuWD4h5WVmdx2OL4degcb7kMfoJRcUKIu4NKnnc=",
   "/js/admin-service.js": "sha256-wmzqMo+6l+2uIU2xhrE5LneeQksGjvLKguGY+lebkx0=",
@@ -25,6 +25,9 @@
   "/js/admin-tokens-net.js": "sha256-ux6HTiv2yGKwLF1dkAazCSH+xKz1AyKAjqldqb+a8A0=",
   "/js/admin-tokens-view.js": "sha256-C47+446BHBufn3+sbAFHSongnkVu+4ZbIbX5E0luNIU=",
   "/js/admin-tokens.js": "sha256-dsycmUhpXTW8GtOlL2+d9gv1qQl9YFetSze2d8ih5tg=",
+  "/js/admin-updates-net.js": "sha256-L9Vo2JwOb6uuWKPE/HfN8nb1oeBjPMfuwf5KdgCcYp8=",
+  "/js/admin-updates-view.js": "sha256-uCCRKeyl6OceRuj0xM1lcf1M+yI+AvtRkE+9m+lzf8s=",
+  "/js/admin-updates.js": "sha256-tUNGkEv0MDobF4DMSUhP8zPO43wofmNJKzZJypG7t9I=",
   "/js/admin-users-net.js": "sha256-LSK5gv4g03LD3TFEJ/Df3tRcRyqohrsVKUuo0jpl6D0=",
   "/js/admin-users-view.js": "sha256-iMH6mHw1ujtqIa6kJsP7XRSljIT4Ju1Y90Hkf3YHPN8=",
   "/js/admin-users.js": "sha256-+v+9e+sZ5Z4i76d24tIopufwHR4xzztYbcl4REMsXQo=",
@@ -57,7 +60,7 @@
   "/js/signin-page.js": "sha256-lU5KO79qOArLsN6r55wgvffw8NK6qhMEQJBhQ5+K4Fs=",
   "/js/signin-seal.js": "sha256-IXpBkDeHIOpmELkc4LTRzEIaDOsM+a36QLllri5ISHA=",
   "/js/signin.js": "sha256-2rXgo3GK+XMDrllV1+TyFVGjLkMCkJqYWmHAgkcMDos=",
-  "/js/site-page.js": "sha256-1AlNisCwxAVAvOqultDxQXm4QqQHPAbkzY38FlgZO0Q=",
+  "/js/site-page.js": "sha256-07KG4s1T+iug2i3LesHIUw7tU8MCbHY8Fv0/b923Xio=",
   "/js/site-text.js": "sha256-hRL64mZbNUP9dis0YzBjacnEyiPd+SIbqKWPG53U2VM=",
   "/js/status-banner.js": "sha256-cy1UIYN6m7OK3Va3RIDE+j3+k6EABPU83sPV17C93rM=",
   "/js/status-net.js": "sha256-osHtbvIdAiopUNWKU367S3k803qk091TsAllxsXtcbY=",
@@ -94,7 +97,7 @@
   "/js/web-session.js": "sha256-8nio1Et9Fc37zeDFjVru+5t50fq2qqTMi6D8HS3YeEM="
 }}
 </script>
-<script type="module" src="js/site-page.js" integrity="sha256-1AlNisCwxAVAvOqultDxQXm4QqQHPAbkzY38FlgZO0Q="></script>
+<script type="module" src="js/site-page.js" integrity="sha256-07KG4s1T+iug2i3LesHIUw7tU8MCbHY8Fv0/b923Xio="></script>
 </head>
 <body>
 <header class="site-header">
@@ -198,6 +201,9 @@
 <section class="card">
 <h2>Transcription service</h2>
 <div id="admin-service-root" class="admin-service"></div>
+</section>
+<section class="card">
+<div id="admin-updates-root" class="admin-updates"></div>
 </section>
 </section>
 </main>
