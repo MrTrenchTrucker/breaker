@@ -337,6 +337,7 @@ dev.breaker.dictation.gates.BreakerAppStartUpSourceTest
 dev.breaker.dictation.gates.BreakerAppSweepSourceTest
 dev.breaker.dictation.gates.BuildFileGateTest
 dev.breaker.dictation.gates.BuildFileSherpaGateTest
+dev.breaker.dictation.gates.ChangePasswordJointsSourceGateTest
 dev.breaker.dictation.gates.DeleteListenerLifecycleGateTest
 dev.breaker.dictation.gates.DeleteListenerSlotTest
 dev.breaker.dictation.gates.DeviceFailureWiringGateTest
@@ -1118,6 +1119,10 @@ dev.breaker.dictation.ui.screen.auth.AuthRefusedLineTest
 dev.breaker.dictation.ui.screen.auth.AuthStateTest
 dev.breaker.dictation.ui.screen.auth.AuthSubmitStepTest
 dev.breaker.dictation.ui.screen.auth.AuthTextsTest
+dev.breaker.dictation.ui.screen.changepassword.ChangePasswordIntentHandlerTest
+dev.breaker.dictation.ui.screen.changepassword.ChangePasswordSurfaceNamesTest
+dev.breaker.dictation.ui.screen.changepassword.ChangePasswordTextsTest
+dev.breaker.dictation.ui.screen.changepassword.ChangePasswordViewMappingTest
 dev.breaker.dictation.ui.screen.firstrun.FirstRunControllerDownloadTest
 dev.breaker.dictation.ui.screen.firstrun.FirstRunControllerFlowTest
 dev.breaker.dictation.ui.screen.firstrun.FirstRunControllerLaterTest
@@ -1194,8 +1199,11 @@ dev.breaker.dictation.ui.screen.settings.ModelRowDefaultTest
 dev.breaker.dictation.ui.screen.settings.ServerAddressEntryTest
 dev.breaker.dictation.ui.screen.settings.ServerAddressListTest
 dev.breaker.dictation.ui.screen.settings.SettingsAppearanceTest
+dev.breaker.dictation.ui.screen.settings.SettingsChangePasswordHostRulesTest
+dev.breaker.dictation.ui.screen.settings.SettingsChangePasswordRowTest
 dev.breaker.dictation.ui.screen.settings.SettingsHostRulesTest
 dev.breaker.dictation.ui.screen.settings.SettingsHostSignedOutRulesTest
+dev.breaker.dictation.ui.screen.settings.SettingsIntentHandlerChangePasswordTest
 dev.breaker.dictation.ui.screen.settings.SettingsIntentHandlerSetupTest
 dev.breaker.dictation.ui.screen.settings.SettingsIntentHandlerSignedOutTest
 dev.breaker.dictation.ui.screen.settings.SettingsIntentHandlerTest
@@ -1290,6 +1298,11 @@ dev.breaker.dictation.wiring.BackfillTest
 dev.breaker.dictation.wiring.BackfillWalkTest
 dev.breaker.dictation.wiring.BreakerSwitchAdapterTest
 dev.breaker.dictation.wiring.BulkClearTest
+dev.breaker.dictation.wiring.ChangePasswordMountTest
+dev.breaker.dictation.wiring.ChangePasswordOutcomeTest
+dev.breaker.dictation.wiring.ChangePasswordRowPinTest
+dev.breaker.dictation.wiring.ChangePasswordSubmitHandlerTest
+dev.breaker.dictation.wiring.ChangePasswordThroughRootTest
 dev.breaker.dictation.wiring.ClearOnStartAudioTest
 dev.breaker.dictation.wiring.CompositeLevelSinkTest
 dev.breaker.dictation.wiring.CredentialFileVaultIntegrityTest

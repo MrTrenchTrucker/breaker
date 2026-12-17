@@ -79,6 +79,9 @@ internal class SettingsIntentHandler(
     /** Whether the signed-out block should show; set by the host on each drawing. */
     private var signedOut: Boolean = false
 
+    /** Whether the change-password row is drawn; set by the host on each drawing, off until then. */
+    private var changePasswordShown: Boolean = false
+
     /**
      * The app's reading of the stored server addresses, or null when no provider was wired.
      *
@@ -98,6 +101,11 @@ internal class SettingsIntentHandler(
     /** Sets whether the signed-out block is drawn. */
     fun showingSignedOut(signedOut: Boolean) {
         this.signedOut = signedOut
+    }
+
+    /** Sets whether the change-password row is drawn. */
+    fun showingChangePassword(shown: Boolean) {
+        changePasswordShown = shown
     }
 
     /**
@@ -227,7 +235,7 @@ internal class SettingsIntentHandler(
      */
     private fun render(): Rendered =
         Rendered(
-            screen = screen.render(known, themes.state, notice, model, signedOut = signedOut, serverAddressStatus = serverAddressStatus, trainingRow = trainingRow),
+            screen = screen.render(known, themes.state, notice, model, signedOut = signedOut, serverAddressStatus = serverAddressStatus, trainingRow = trainingRow, changePasswordShown = changePasswordShown),
             theme = Themes.of(themes.state.shown),
         )
 }

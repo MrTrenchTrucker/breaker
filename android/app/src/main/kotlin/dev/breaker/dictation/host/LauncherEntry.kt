@@ -85,6 +85,7 @@ internal fun buildSettingsRebuilt(
     downloadLine: () -> String?,
     onSignIn: () -> Unit,
     onOpenTraining: () -> Unit,
+    onChangePassword: (() -> Unit)? = null,
 ): Rebuilt<android.view.View> {
     val refreshing = WakeSwitchSettingsStore(ProbeRefreshingSettingsStore(
         delegate = app.settingsStore,
@@ -109,7 +110,7 @@ internal fun buildSettingsRebuilt(
             onUseModel = { id -> app.tileHost.useModel(id) },
             trainingRow = { dev.breaker.dictation.wiring.trainingRowFor(app) },
             onOpenTraining = onOpenTraining,
-        )
+        ).also { (it as? dev.breaker.dictation.ui.ChangePasswordRow)?.onChangePassword = onChangePassword }
     }
 }
 
