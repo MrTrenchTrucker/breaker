@@ -342,10 +342,11 @@ A route or job marked Planned, not built below is not installed on main yet.
   server clock through `formatInstantMs`. A store failure other than cancellation is the fixed 503 `unavailable`;
   cancellation is passed on. `MAX_SEALED_BYTES` is chosen so the owner's re-upload fits `POST /v1/sync`: the owner
   unseals S sealed bytes to S - 48, encrypts them into a record of S - 20 bytes (12 nonce + 16 tag), the base64
-  of that is 4 times ceil((S - 20) / 3) characters, and the JSON body around it is at most 107 characters (taken
-  as 109); at S = 786,368 that is 1,048,573, at most the 1,048,576 cap, and one byte more is 1,048,577. The wire
-  framing of the record is decided, not built, so this arithmetic follows ADR-006 and is NOT measured against a
-  real client.
+  of that is 4 times ceil((S - 20) / 3) characters, and the JSON body around it is at most 107 characters (measured
+  with a push through the sync route). At S = 786,368 the longest body is 1,048,571, under the 1,048,576 cap, and the
+  route answers it with 204; the first S whose body is over the cap is 786,372, so the limit keeps a small margin on
+  purpose. The wire framing of the record is decided, not built, so this arithmetic follows ADR-006 and is NOT
+  measured against a real client.
 - `GET /v1/updates/latest.json` — the update manifest FILE read from the path in
   `BREAKER_SYNC_API_MANIFEST_FILE`: `{ version, version_code, apk_url, sha256,
   signature, notes }` (F20/F21, ADR-011). **Built**, public, no session.
