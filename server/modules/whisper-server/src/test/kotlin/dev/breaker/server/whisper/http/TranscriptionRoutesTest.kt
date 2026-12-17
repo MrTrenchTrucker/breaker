@@ -185,7 +185,7 @@ internal class TranscriptionRoutesTest {
             val overCap = ByteArray((MAX_AUDIO_BYTES + 1).toInt())
             val response = client.postAudio(multipartBody(file = overCap, model = "m"))
             assertEquals(413, response.status.value)
-            assertEquals("{\"error\":\"the audio is larger than the limit\"}", response.bodyAsText())
+            assertEquals("{\"error\":\"payload_too_large\"}", response.bodyAsText())
         }
     }
 

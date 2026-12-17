@@ -203,7 +203,7 @@ data class WhisperConfig(
             val agentRateLimitPerMin = if (agentRateLimitRaw == null) {
                 null
             } else {
-                val parsed = agentRateLimitRaw.toIntOrNull()
+                val parsed = agentRateLimitRaw.trim().toIntOrNull()
                     ?: throw IllegalStateException(
                 "$ENV_AGENT_RATE_LIMIT is not a number: $agentRateLimitRaw"
             )
@@ -224,7 +224,7 @@ data class WhisperConfig(
             val userRateLimitPerMin = if (userRateLimitRaw == null) {
                 null
             } else {
-                val parsed = userRateLimitRaw.toIntOrNull()
+                val parsed = userRateLimitRaw.trim().toIntOrNull()
                     ?: throw IllegalStateException(
                 "$ENV_USER_RATE_LIMIT is not a number: $userRateLimitRaw"
             )

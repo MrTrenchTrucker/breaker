@@ -72,7 +72,7 @@ internal class HttpTokenCheckEarlyStopTest {
     @Test(timeout = 20_000)
     fun shortAnswerIsLive() {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        val body = "{\"account_id\":7}"
+        val body = "{\"account_id\":7,\"kind\":\"session\"}"
         val bytes = body.toByteArray()
         server.createContext("/internal/v1/token/use") { exchange ->
             exchange.sendResponseHeaders(200, bytes.size.toLong())

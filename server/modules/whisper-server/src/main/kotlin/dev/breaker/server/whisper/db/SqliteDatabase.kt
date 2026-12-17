@@ -3,6 +3,7 @@ package dev.breaker.server.whisper.db
 import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.SQLException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
@@ -24,6 +25,9 @@ internal class SqliteDatabase private constructor(
     // suspending, so nothing can interleave inside one.
     private val dispatcher = Dispatchers.IO.limitedParallelism(1)
 
+    // True from a checkpoint that did not finish until a later one does. The purge tick reads it and retries.
+    private val checkpointPending = AtomicBoolean(false)
+
     suspend fun <T> transaction(block: (Connection) -> T): T = withContext(dispatcher) {
         check(!connection.isClosed) { "whisper-server: the database is closed" }
         // autoCommit stays on and BEGIN is sent by hand. With autoCommit off the
@@ -42,7 +46,8 @@ internal class SqliteDatabase private constructor(
 
     /**
      * Empties the write-ahead log into the main file and truncates it. Returns true
-     * when nothing was left behind, false when the checkpoint could not finish.
+     * when nothing was left behind, false when the checkpoint could not finish. A false
+     * stays pending ([hasPendingCheckpoint]) until a later checkpoint finishes.
      */
     suspend fun checkpointTruncate(): Boolean = withContext(dispatcher) {
         check(!connection.isClosed) { "whisper-server: the database is closed" }
@@ -52,7 +57,7 @@ internal class SqliteDatabase private constructor(
         // same lane after the caller's transaction has returned. It is best effort:
         // a reader that holds the log open makes it report busy, and that is not an
         // error for the caller, whose own change is already committed.
-        try {
+        val finished = try {
             connection.createStatement().use { statement ->
                 statement.executeQuery("PRAGMA wal_checkpoint(TRUNCATE)").use { rows ->
                     // The first column is 1 when the checkpoint was blocked.
@@ -62,7 +67,12 @@ internal class SqliteDatabase private constructor(
         } catch (failure: SQLException) {
             false
         }
+        checkpointPending.set(!finished)
+        finished
     }
+
+    /** True while the last checkpoint did not finish, until a later one does. */
+    fun hasPendingCheckpoint(): Boolean = checkpointPending.get()
 
     // JDBC makes a second close a no-op, so cleanup code need not track who closed first.
     fun isClosed(): Boolean = connection.isClosed

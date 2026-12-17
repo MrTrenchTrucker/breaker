@@ -51,7 +51,7 @@ internal class HttpTokenCheckBoundTest {
     fun `exactly 4096 bytes with account_id at the start is live`() {
         val exactly4096 = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         exactly4096.createContext("/internal/v1/token/use") { exchange ->
-            val prefix = "{\"account_id\":7,"
+            val prefix = "{\"account_id\":7,\"kind\":\"session\","
             val padding = " ".repeat(4096 - prefix.length - 1)
             val body = prefix + padding + "}"
             val bytes = body.toByteArray(Charsets.UTF_8)

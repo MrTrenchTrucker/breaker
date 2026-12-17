@@ -155,7 +155,7 @@ class HttpTranscriptionForwarder(
                 append("}")
             }
             append("]")
-            if (parsed.words.isNotEmpty()) {
+            if (config.wordTimestamps && parsed.words.isNotEmpty()) {
                 append(",\"words\":[")
                 parsed.words.forEachIndexed { i, word ->
                     if (i > 0) append(",")
