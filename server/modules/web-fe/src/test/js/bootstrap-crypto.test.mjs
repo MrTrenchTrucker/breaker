@@ -201,4 +201,8 @@ test('exports verified', async () => {
   const m = await import('../../main/resources/web/js/bootstrap-crypto.js');
   assert.equal(typeof m.createBootstrapCrypto, 'function');
   assert.equal(typeof m.BootstrapRefused, 'function');
+  // The factory answers a data key whose wrap opens under the KEK through the real cipher.
+  const { source } = scriptedSource([patterned(0xa0, 32), patterned(0xc0, 32), patterned(0x50, 12), patterned(0x60, 12)]);
+  const out = m.createBootstrapCrypto({ random: source }).bootstrap(KEK);
+  assert.equal(hex(createCipher(KEK).unwrapDek(out.wrappedDek)), hex(out.dek));
 });

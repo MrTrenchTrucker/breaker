@@ -179,4 +179,7 @@ test('exports verified', async () => {
   assert.equal(typeof m.createBootstrapNet, 'function');
   assert.equal(typeof m.MESSAGES, 'object');
   assert.equal(Object.isFrozen(m.MESSAGES), true);
+  // The factory refuses an empty token with the signed-out message, and makes no call.
+  const net = m.createBootstrapNet({ baseUrl: BASE, fetchFn: () => { throw new Error('must not be called'); } });
+  assert.deepEqual(await net.postKeys('', MEMBERS), { ok: false, code: 'unauthorized', message: m.MESSAGES.unauthorized });
 });

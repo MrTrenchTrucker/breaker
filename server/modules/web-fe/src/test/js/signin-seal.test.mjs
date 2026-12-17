@@ -92,8 +92,10 @@ test('two seals of the 65 byte package with no ephemeral key differ and both ope
 
 test('a supplied ephemeral key, the plaintext and the recipient key are left unchanged', () => {
   const before = [hex(PLAIN), hex(RECIPIENT_PUBLIC), hex(EPHEMERAL_PRIVATE)];
-  seal(PLAIN, RECIPIENT_PUBLIC, EPHEMERAL_PRIVATE);
+  const out = seal(PLAIN, RECIPIENT_PUBLIC, EPHEMERAL_PRIVATE);
   assert.deepEqual([hex(PLAIN), hex(RECIPIENT_PUBLIC), hex(EPHEMERAL_PRIVATE)], before);
+  assert.ok(out instanceof Uint8Array, 'the seal answers bytes, not null');
+  assert.equal(out.length, 113, 'the box is the 32 byte ephemeral key, the 16 byte tag and the 65 byte package');
 });
 
 test('seal refuses a bad plaintext with null and no throw', () => {
@@ -144,3 +146,32 @@ test('the facade still exports exactly four names and available is exactly true'
   assert.deepEqual(Object.keys(facade).sort(), ['available', 'boxPublicKey', 'derive', 'seal']);
   assert.strictEqual(facade.available, true);
 });
+
+// The module seal read back by the independent opener above: the module makes each box, the opener reads it.
+const R1_BODY = SEAL_VECTORS.find((row) => row.name === 'r1-server-body');
+
+for (const row of SEAL_VECTORS) {
+  test('the module seal of ' + row.name + ' opens with the independent opener to its plain bytes', () => {
+    const box = seal(fromHex(row.plainHex), fromHex(row.recipientPublicHex), fromHex(row.ephemeralPrivateHex));
+    // Control: the module makes the shared box for this row before the opener is asked to read it.
+    assert.equal(hex(box), row.boxHex, 'the module makes the shared box');
+    let opened = null;
+    try { opened = openBox(box, fromHex(row.recipientPrivateHex)); } catch { opened = null; }
+    assert.equal(opened === null ? null : hex(opened), row.plainHex, 'the opener reads the module box to its plain bytes');
+  });
+}
+
+for (const row of SEAL_REFUSALS) {
+  test('the module seal is refused by the independent opener for ' + row.name, () => {
+    const base = row.name.startsWith('signin-package') ? PACKAGE : R1_BODY;
+    const box = seal(fromHex(base.plainHex), fromHex(base.recipientPublicHex), fromHex(base.ephemeralPrivateHex));
+    // Control: the right key opens the untouched module box, so the refusal below is the thing that differs.
+    let control = null;
+    try { control = openBox(box, fromHex(base.recipientPrivateHex)); } catch { control = null; }
+    assert.equal(control === null ? null : hex(control), base.plainHex, 'control: the right key opens it');
+    const probe = new Uint8Array(box);
+    if (row.name.endsWith('flipped-bit')) probe[probe.length - 1] ^= 0x01;
+    const key = row.name.endsWith('wrong-recipient') ? fromHex(row.recipientPrivateHex) : fromHex(base.recipientPrivateHex);
+    assert.throws(() => openBox(probe, key), Error, row.name);
+  });
+}

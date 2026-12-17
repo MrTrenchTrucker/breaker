@@ -232,7 +232,23 @@ test('mountSettings never touches document.documentElement', () => {
   const doc = makeDocument();
   const origCreate = doc.createElement.bind(doc);
   doc.createElement = (tag) => { if (tag === 'html' || tag === 'documentElement') docTouched = true; return origCreate(tag); };
+  let rootRead = false;
+  Object.defineProperty(doc, 'documentElement', { get() { rootRead = true; return null; } });
   mountSettings(root, { setTheme, document: doc });
-  // The view should only create elements for its own DOM, not touch document.documentElement
-  // This is verified by the forbidden token check above
+  assert.equal(docTouched, false, 'an html element was created');
+  assert.equal(rootRead, false, 'document.documentElement was read');
+  assert.equal(root._children.length, 1, 'the view did not mount exactly one element into its root');
+  assert.equal(root._children[0].tag, 'fieldset', 'the mounted element is not the settings fieldset');
+
+  // Controls: the same two probes see a create and a read that do happen, so the checks above can go red.
+  let controlCreate = false;
+  let controlRead = false;
+  const control = makeDocument();
+  const origControlCreate = control.createElement.bind(control);
+  control.createElement = (tag) => { if (tag === 'html') controlCreate = true; return origControlCreate(tag); };
+  Object.defineProperty(control, 'documentElement', { get() { controlRead = true; return null; } });
+  control.createElement('html');
+  void control.documentElement;
+  assert.equal(controlCreate, true, 'the control create was not seen');
+  assert.equal(controlRead, true, 'the control read was not seen');
 });

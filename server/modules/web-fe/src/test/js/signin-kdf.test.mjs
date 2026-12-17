@@ -93,6 +93,20 @@ for (const c of RFC5869_HKDF) {
   });
 }
 
+// The module's own composition, built from the library calls with the module's labels: no vector is needed to reach it.
+test('stretch gives the kek and verifier that the library derives from the same Argon2id tag', async () => {
+  const tag = argon2id(passwordToBytes(MAIN.password), fromHex(MAIN.saltHex), {
+    t: MAIN.iterations, m: MAIN.memoryKib, p: MAIN.parallelism, dkLen: 32,
+  });
+  const kek = hkdf(sha256, tag, new Uint8Array(0), new TextEncoder().encode('breaker-kek-v1'), 32);
+  const verifier = hkdf(sha256, tag, new Uint8Array(0), new TextEncoder().encode('breaker-auth-verifier-v1'), 32);
+  // Control: the composition built here is the published Android kek, so the comparison below rests on a true expectation.
+  assert.equal(hex(kek), MAIN.kek);
+  const r = await mainRun();
+  assert.equal(hex(r.kek), hex(kek));
+  assert.equal(hex(r.verifier), hex(verifier));
+});
+
 test('kek and verifier are two distinct 32 byte arrays and neither is the Argon2id tag', async () => {
   const r = await mainRun();
   assert.ok(r.kek instanceof Uint8Array && r.kek.length === 32);

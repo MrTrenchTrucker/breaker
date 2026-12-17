@@ -78,8 +78,14 @@ function ready(overrides = {}, input = {}) {
   return { reset, rec, input: { username: USERNAME, newPassword: TYPED, confirmPassword: TYPED, resetCode: CODE, ...input } };
 }
 
-test('the default derivation parameters are the Android floor and the version is one', () => {
+test('the default derivation parameters are the Android floor and the version is one', async () => {
   assert.deepEqual(DEFAULT_KDF_PARAMS, { memoryKib: 65536, iterations: 3, parallelism: 1 });
+  // The version is not exported. The flow sends it on the complete-reset call, so the flow is read here.
+  const { reset, rec, input } = ready();
+  await reset.run(input);
+  assert.equal(rec.completeReset.length, 1);
+  assert.equal(rec.completeReset[0].kdfVersion, 1);
+  assert.deepEqual(rec.completeReset[0].kdfParams, { memory_kib: 65536, iterations: 3, parallelism: 1 });
 });
 
 test('a happy keyless reset runs every step in order and reports ok', async () => {
@@ -259,6 +265,8 @@ test('a throwing derive gives derive_refused, not network', async () => {
 
 test('the fixed refusal sentence is exactly the server text and never a secret', () => {
   assert.equal(MESSAGES.refused, 'Invalid username or reset code');
+  // Control: the same includes form reports a secret that is present in a sentence.
+  assert.equal(('Invalid username or reset code ' + TYPED).includes(TYPED), true);
   assert.equal(MESSAGES.refused.includes(TYPED), false);
   assert.equal(MESSAGES.refused.includes(CODE), false);
 });

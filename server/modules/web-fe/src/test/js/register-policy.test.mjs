@@ -11,6 +11,9 @@ test('the minimum is exactly twelve characters and the refusal is one fixed sent
   assert.equal(MIN_PASSWORD_CHARS, 12);
   assert.equal(MESSAGES.too_short, 'The password must be at least twelve characters.');
   assert.equal(Object.isFrozen(MESSAGES), true);
+  // The constant is the floor the check uses: exactly the floor passes, one character less fails.
+  assert.equal(checkPassword('a'.repeat(MIN_PASSWORD_CHARS)).ok, true);
+  assert.equal(checkPassword('a'.repeat(MIN_PASSWORD_CHARS - 1)).ok, false);
 });
 
 test('twelve characters pass and eleven characters fail', () => {

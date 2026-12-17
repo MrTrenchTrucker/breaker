@@ -335,8 +335,11 @@ test('the three users source files contain no DOM or storage tokens', () => {
     new URL('../../main/resources/web/js/admin-users-view.js', import.meta.url),
   ];
   const tokens = ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'localStorage', 'sessionStorage', 'document.cookie', 'window.confirm', 'console.'];
+  // Control arm: the same includes form answers true on a text that holds the token.
+  assert.equal(('x ' + tokens[0] + ' y').includes(tokens[0]), true);
   for (const file of files) {
     const source = readFileSync(file, 'utf8');
+    assert.ok(source.length > 0, file.pathname + ' is empty');
     for (const token of tokens) {
       assert.equal(source.includes(token), false, file.pathname + ' contains forbidden token: ' + token);
     }

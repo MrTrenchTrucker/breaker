@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  KDF_RANGES, readLoginAnswer, readSaltAnswer, sameBytes, unwrapKeys,
+  KDF_RANGES, isBytes, readLoginAnswer, readSaltAnswer, sameBytes, unwrapKeys,
 } from '../../main/resources/web/js/login-steps.js';
 import { encodeBase64Padded } from '../../main/resources/web/js/signin-link.js';
 import {
@@ -102,5 +102,17 @@ test('a box blob wrapped without its purpose is refused', () => {
 test('sameBytes compares every byte', () => {
   assert.equal(sameBytes(KEK, new Uint8Array(KEK)), true);
   assert.equal(sameBytes(KEK, flipped(KEK)), false);
+  // A second path: a difference in the first byte alone, and one in the middle alone, must each be seen.
+  const firstByte = new Uint8Array(KEK);
+  firstByte[0] ^= 1;
+  const middleByte = new Uint8Array(KEK);
+  middleByte[16] ^= 1;
+  assert.equal(sameBytes(KEK, firstByte), false);
+  assert.equal(sameBytes(KEK, middleByte), false);
   assert.equal(isZero(new Uint8Array(4)), true);
+  // isBytes: a typed array of the exact length passes; a plain array of that length, a short one and a long one do not.
+  assert.equal(isBytes(new Uint8Array(32), 32), true);
+  assert.equal(isBytes(new Array(32).fill(0), 32), false);
+  assert.equal(isBytes(new Uint8Array(31), 32), false);
+  assert.equal(isBytes(new Uint8Array(33), 32), false);
 });

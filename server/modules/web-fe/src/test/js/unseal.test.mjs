@@ -160,9 +160,12 @@ test('bad inputs are null and never a throw', () => {
 
 // --- the caller's key is not wiped; the module's own intermediates are ---
 test('the recipient private key is left unchanged', () => {
-  const before = hex(RECIPIENT_PRIVATE);
-  unseal(fromHex(PACKAGE.boxHex), RECIPIENT_PRIVATE);
-  assert.equal(hex(RECIPIENT_PRIVATE), before);
+  const key = new Uint8Array(RECIPIENT_PRIVATE);
+  const before = hex(key);
+  const plain = unseal(fromHex(PACKAGE.boxHex), key);
+  // Control: the same call opens the box, so the call really ran the opener before the key is compared.
+  assert.equal(hex(plain), PACKAGE.plainHex);
+  assert.equal(hex(key), before);
 });
 
 test('the module wipes every intermediate in its finally block', () => {

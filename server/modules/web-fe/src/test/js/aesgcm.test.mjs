@@ -455,4 +455,9 @@ test('exports verified', async () => {
   assert.equal(typeof m.createCipher, 'function');
   assert.equal(typeof m.AesGcmRefused, 'function');
   assert.equal(typeof m.BYTE_LIMIT, 'number');
+  // The factory answers a cipher whose four functions work: a sealed record opens back to its bytes.
+  const cipher = m.createCipher(new Uint8Array(32));
+  for (const name of ['seal', 'open', 'wrapDek', 'unwrapDek']) assert.equal(typeof cipher[name], 'function', name);
+  const sealed = cipher.seal(new Uint8Array(8));
+  assert.equal(cipher.open({ nonce: sealed.nonce, ciphertext: sealed.ciphertext, tag: sealed.tag }, new Uint8Array(0)).length, 8);
 });

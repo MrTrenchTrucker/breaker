@@ -398,7 +398,7 @@ test('a delete record never reaches the list', async () => {
 
 test('transcriptions-view.js writes no markup anywhere', () => {
   const source = readFileSync(new URL('../../main/resources/web/js/transcriptions-view.js', import.meta.url), 'utf8');
-  for (const token of ['innerHTML', 'outerHTML', 'insertAdjacentHTML']) {
+  for (const token of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'createContextualFragment', 'document.write', 'DOMParser']) {
     assert.equal(source.includes(token), false, 'transcriptions-view.js contains ' + token);
   }
 });
