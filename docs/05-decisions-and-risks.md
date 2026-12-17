@@ -87,8 +87,7 @@ other admins. Server-enforced; no self-promotion (F22, T16).
 
 **D18 — FIFO transcription queue.**
 The server queues transcription jobs first-in-first-out: `POST
-/v1/audio/transcriptions` enqueues and returns a job_id; a single worker
-processes one job at a time; `GET /v1/jobs/{id}` returns status. Jobs persist in
+/v1/audio/transcriptions` enqueues and returns a job_id; one worker by default (`BREAKER_WHISPER_WORKERS`, 1 to 16) takes the jobs in order, and no two jobs of one account run at once; `GET /v1/jobs/{id}` returns status. Jobs persist in
 SQLite (restart-safe). No priority in v1 — strict FIFO is fair across users (F23).
 
 **D19 — Encryption by default (per-user DEK, client-derived, split
@@ -143,10 +142,8 @@ logos. Light + dark modes. Shared theme tokens in `shared/ui-tokens` (CSS
 variables / plain Kotlin values) — one-file swap (F25).
 
 **D21 — Configurable transcription service.**
-The transcription endpoint is not hardcoded: admins configure it in the web FE
-(Docker network, IP, or external URL) with a connectivity test. The server
-proxies audio to it, so service API keys never reach phones and the FIFO queue
-works regardless of which service is configured (F26).
+The transcription endpoint is not hardcoded: in 1.0 it is set by `BREAKER_WHISPER_FORWARDER_URL` in the server's environment.
+The web FE also lets admins store a service row (Docker network, IP, or external URL) with a connectivity test; `whisper-server` does not read that row yet. `whisper-server` forwards the audio, so service API keys never reach phones and the FIFO queue works whatever service is set (F26).
 
 **D22 — Agent tokens.**
 Admins generate scoped API tokens (name, optional expiry, owner account) for AI
@@ -267,7 +264,7 @@ An admin-scoped `registration_open` switch (`GET`/`PUT /v1/admin/registration-op
 | R28 | **Admin-scoped agent token leaked** | Med | Scoped tokens, revocation, audit (F31, T19, ADR-018); a leaked admin-scoped token can trigger an account reset (it wipes the account's keys and transcriptions and never sets the password itself) |
 | R29 | **Account deletion data loss** | Med | Destructive + irreversible; confirmation + type-to-confirm + clear warning (F33) |
 | R30 | **Last-admin lockout** | Low | Prevented by rule: last admin cannot delete or be demoted (F33) |
-| R31 | **How whisper-server learns that a token is live — RULED and BUILT. The client and the sync-api routes are built and used by both job routes** | — | Jobs are to be owned by the token's account, and a missing, unknown, revoked or expired token refused with nothing enqueued, under the same expiry rule as sync-api (ADR-031). The maintainers ruled that whisper-server asks sync-api over HTTP (ADR-015, amended): the enqueue is the use that moves a session token's expiry; polls and the result fetch use a read-only check with the same live rule; if sync-api cannot be reached the request is refused with a plain 503 (nothing enqueued; amended 2026-11-10, a refused token stays a plain 401) and the phone falls back to on-device; the sync-api route is internal only, never on the VPN-facing interface, protected by a service key the server stack makes for itself at first start; a revoke never lags. Rejected: a shared database file, the token code as a shared library, a self-contained signed token. Where the route listens and where the key is kept belong to the deploy design and are not decided here. Today the job API checks no token and every job has one fixed owner. |
+| R31 | **How whisper-server learns that a token is live — RULED and BUILT. The client and the sync-api routes are built and used by both job routes** | — | Jobs are to be owned by the token's account, and a missing, unknown, revoked or expired token refused with nothing enqueued, under the same expiry rule as sync-api (ADR-031). The maintainers ruled that whisper-server asks sync-api over HTTP (ADR-015, amended): the enqueue is the use that moves a session token's expiry; polls and the result fetch use a read-only check with the same live rule; if sync-api cannot be reached the request is refused with a plain 503 (nothing enqueued; amended 2026-11-10, a refused token stays a plain 401) and the phone falls back to on-device; the sync-api route is internal only, never on the VPN-facing interface, protected by a service key the server stack makes for itself at first start; a revoke never lags. Rejected: a shared database file, the token code as a shared library, a self-contained signed token. Where the route listens and where the key is kept belong to the deploy design and are not decided here. The job routes check the caller's token, and each job is owned by the account that token resolves to. |
 
 ## Deferred / out of scope (user decisions)
 - **Auth hardening** (brute-force protection, refresh) — the VPN perimeter is the

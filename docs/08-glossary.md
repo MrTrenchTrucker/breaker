@@ -274,11 +274,8 @@ repo-wide naming rule, not a style preference (root `AGENTS.md` rule 2;
 `ADR-022-accessibility-text-insert.md`, which supersedes the IME-first
 mechanism in `ADR-005-ime-commit.md`).
 
-**Transcription service** — The downstream speech-to-text backend
-`whisper-server` forwards audio to. Admin-configured in the web FE (name,
-base URL, optional API key, enabled) with a connectivity test — never
-hardcoded; the default configured target is the existing Whisper X
-container (`docs/01-requirements.md` F26; `ADR-008-configurable-service.md`).
+**Transcription service** — The downstream speech-to-text backend `whisper-server` forwards audio to. In 1.0 its address is `BREAKER_WHISPER_FORWARDER_URL` in the server's environment; the default target is the existing Whisper X container (`docs/01-requirements.md` F26).
+The web FE also has an admin row for it (name, base URL, optional API key, enabled) with a connectivity test; sync-api stores that row, and `whisper-server` does not read it yet (`ADR-008-configurable-service.md`).
 
 **Unit test** — A module's own-language test (JUnit for Kotlin, `unittest`
 for the one Python module that has one so far), listed per card under "Test
@@ -308,9 +305,9 @@ streaming ASR + phrase matching; a trained KWS model is the upgrade path
 **`whisper-server`** — Breaker's own server module and container — **not**
 the existing Whisper X container, which it forwards to and never modifies.
 Exposes the job API and serializes every caller (multiple users, plus any
-agent tokens) through one FIFO worker before forwarding to the
+agent tokens) through FIFO workers before forwarding to the
 admin-configured transcription service (`ADR-015-transcription-queue.md`;
-`server/modules/whisper-server/AGENTS.md`).
+`server/modules/whisper-server/AGENTS.md`). One worker by default; `BREAKER_WHISPER_WORKERS` sets 1 to 16, and no two jobs of one account run at once.
 
 **Work order** — One assigned piece of work. In Breaker, that's **a GitHub
 issue and the pull request that closes it** (`agent-skills/README.md` "Words
