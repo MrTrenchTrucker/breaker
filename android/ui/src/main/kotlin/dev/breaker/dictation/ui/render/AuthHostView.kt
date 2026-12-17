@@ -7,6 +7,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import dev.breaker.dictation.ui.AuthControl
+import dev.breaker.dictation.ui.CompleteResetSwitch
 import dev.breaker.dictation.ui.screen.Action
 import dev.breaker.dictation.ui.screen.Box
 import dev.breaker.dictation.ui.screen.Label
@@ -19,6 +20,7 @@ import dev.breaker.dictation.ui.screen.auth.AuthNodeIds
 import dev.breaker.dictation.ui.screen.auth.AuthState
 import dev.breaker.dictation.ui.screen.auth.AuthTexts
 import dev.breaker.dictation.ui.screen.auth.submitThenWipe
+import dev.breaker.dictation.ui.screen.completereset.CompleteResetTexts
 import dev.breaker.dictation.ui.theme.PaletteSlot
 import dev.breaker.dictation.ui.theme.Theme
 
@@ -43,10 +45,20 @@ internal class AuthHostView(
     context: Context,
     private val theme: Theme,
     private val handler: AuthIntentHandler,
-) : ScrollView(context), AuthControl {
+) : ScrollView(context), AuthControl, CompleteResetSwitch {
 
     /** The state last drawn, carried into the next drawing so taps read what is on screen. */
     private var drawn: AuthState = handler.current()
+
+    /**
+     * The action the app runs when the user taps the reset switch; null means no switch, and a tap does nothing.
+     * Setting it draws the screen again, so the switch appears or goes at once.
+     */
+    override var onCompleteReset: (() -> Unit)? = null
+        set(value) {
+            field = value
+            show(handler.current())
+        }
 
     private val density: Float = context.resources.displayMetrics.density
     private val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -87,7 +99,7 @@ internal class AuthHostView(
         place(codeCaption, title, codeSegment())
         codeCaption.visibility = if (codeShown) View.VISIBLE else View.GONE
         codeField.visibility = if (codeShown) View.VISIBLE else View.GONE
-        place(bottomHolder, title, bottomSegment(state))
+        place(bottomHolder, title, bottomSegment(state, showReset = onCompleteReset != null))
         setBackgroundColor(theme.color(PaletteSlot.BACKGROUND).argb)
         scrollTo(0, held)
     }
@@ -110,6 +122,7 @@ internal class AuthHostView(
                     show(drawn)
                 }
                 AuthNodeIds.SUBMIT -> submitNow()
+                AuthNodeIds.FACE_COMPLETERESET -> onCompleteReset?.invoke()
                 else -> show(handler.current())
             }
         } else {
@@ -191,7 +204,7 @@ private fun codeSegment(): Box = Box(
 )
 
 /** The kit nodes below the install code box: the face toggle, the submit control and the state line. */
-private fun bottomSegment(state: AuthState): Box {
+private fun bottomSegment(state: AuthState, showReset: Boolean = false): Box {
     val register = state.register
     return Box(
         id = "auth.bottom",
@@ -203,6 +216,10 @@ private fun bottomSegment(state: AuthState): Box {
             } else {
                 val face = ScreenIntent.Setup(AuthNodeIds.FACE_LOGIN)
                 add(Action("face.login", AuthTexts.FACE_LOGIN, intent = face))
+            }
+            if (showReset) {
+                val reset = ScreenIntent.Setup(AuthNodeIds.FACE_COMPLETERESET)
+                add(Action(AuthNodeIds.FACE_COMPLETERESET, CompleteResetTexts.TITLE, intent = reset))
             }
             val submitText = if (register) AuthTexts.SUBMIT_REGISTER else AuthTexts.SUBMIT_LOGIN
             add(Action("submit", submitText, intent = ScreenIntent.Setup(AuthNodeIds.SUBMIT)))

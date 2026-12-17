@@ -402,6 +402,7 @@ dev.breaker.dictation.gates.RefusalRoutingGateTest
 dev.breaker.dictation.gates.RefusalWiringGateTest
 dev.breaker.dictation.gates.RekeyClockSourceGateTest
 dev.breaker.dictation.gates.RekeyJointsSourceGateTest
+dev.breaker.dictation.gates.ResetJointsSourceGateTest
 dev.breaker.dictation.gates.ReturnListenerOnlyPostsTest
 dev.breaker.dictation.gates.RootSlotsGateTest
 dev.breaker.dictation.gates.ServerKeyFromOneReadGateTest
@@ -1002,6 +1003,7 @@ dev.breaker.dictation.transport.TcpConnectivityProbeThrowingConnectTest
 dev.breaker.dictation.transport.TcpConnectivityProbeUncaughtHandlerTest
 dev.breaker.dictation.transport.TcpConnectivityProbeWedgedLookupTest
 dev.breaker.dictation.ui.AboutEntryNoticesPinTest
+dev.breaker.dictation.ui.AuthResetSwitchRulesTest
 dev.breaker.dictation.ui.HomeEntryTest
 dev.breaker.dictation.ui.HomeModeDeliveryGateTest
 dev.breaker.dictation.ui.ModelStepControlDefaultsTest
@@ -1123,6 +1125,11 @@ dev.breaker.dictation.ui.screen.changepassword.ChangePasswordIntentHandlerTest
 dev.breaker.dictation.ui.screen.changepassword.ChangePasswordSurfaceNamesTest
 dev.breaker.dictation.ui.screen.changepassword.ChangePasswordTextsTest
 dev.breaker.dictation.ui.screen.changepassword.ChangePasswordViewMappingTest
+dev.breaker.dictation.ui.screen.completereset.CompleteResetIntentHandlerTest
+dev.breaker.dictation.ui.screen.completereset.CompleteResetMaskedBoxesTest
+dev.breaker.dictation.ui.screen.completereset.CompleteResetSurfaceNamesTest
+dev.breaker.dictation.ui.screen.completereset.CompleteResetTextsTest
+dev.breaker.dictation.ui.screen.completereset.CompleteResetViewMappingTest
 dev.breaker.dictation.ui.screen.firstrun.FirstRunControllerDownloadTest
 dev.breaker.dictation.ui.screen.firstrun.FirstRunControllerFlowTest
 dev.breaker.dictation.ui.screen.firstrun.FirstRunControllerLaterTest
@@ -1460,6 +1467,11 @@ dev.breaker.dictation.wiring.RekeyFinishingHandoffTest
 dev.breaker.dictation.wiring.RekeyPendingConverterTest
 dev.breaker.dictation.wiring.RekeyThroughRootTest
 dev.breaker.dictation.wiring.RekeyWiringTest
+dev.breaker.dictation.wiring.ResetHookPinTest
+dev.breaker.dictation.wiring.ResetMountTest
+dev.breaker.dictation.wiring.ResetOutcomeTest
+dev.breaker.dictation.wiring.ResetSubmitHandlerTest
+dev.breaker.dictation.wiring.ResetThroughRootTest
 dev.breaker.dictation.wiring.RootBackgroundReachesFlowTest
 dev.breaker.dictation.wiring.SaveBackfillAnomalyTest
 dev.breaker.dictation.wiring.SaveBackfillWalkWiringTest

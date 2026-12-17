@@ -72,12 +72,14 @@ internal class SignInHost(
     private val submitHandler: SignInSubmitHandler,
     private val openScreen: () -> Unit,
     private val closeToHome: () -> Unit,
+    private val onCompleteReset: (() -> Unit)? = null,
 ) {
     /** Runs the held open, then builds the sign-in view and shows it in place of the home. */
     fun open() {
         openScreen()
         val view = dev.breaker.dictation.ui.createAuthView(activity, settings, submitHandler::submit)
         submitHandler.authControl = view as AuthControl
+        (view as? dev.breaker.dictation.ui.CompleteResetSwitch)?.onCompleteReset = onCompleteReset
         activity.setContentView(view)
         applyInsets(view)
     }
@@ -101,7 +103,8 @@ internal fun mountSignInHost(
     closeToHome: () -> Unit,
 ): SignInHost {
     val handler = SignInSubmitHandler(RekeyFinishingAuthService(root.authService, root.rekey.finish), root.sessionLive, MainLooperPost(), OneShotBackground())
-    val host = SignInHost(activity, root.settingsStore, handler, openScreen, closeToHome)
+    val reset = resetHostOf(activity, root, closeToHome)
+    val host = SignInHost(activity, root.settingsStore, handler, openScreen, closeToHome, reset?.let { shown -> { shown.open() } })
     handler.onSettled = { live -> if (live) host.close() }
     return host
 }

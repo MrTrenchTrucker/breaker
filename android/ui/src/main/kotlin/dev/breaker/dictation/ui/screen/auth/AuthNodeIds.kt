@@ -7,5 +7,6 @@ package dev.breaker.dictation.ui.screen.auth
 internal object AuthNodeIds {
     const val FACE_REGISTER = "face.register"
     const val FACE_LOGIN = "face.login"
+    const val FACE_COMPLETERESET = "face.completereset"
     const val SUBMIT = "submit"
 }
