@@ -1,4 +1,4 @@
-// Admin panel: mounts the five built admin views (users, agent tokens, store, settings, transcription service) into their roots and
+// Admin panel: mounts the six built admin views (users, agent tokens, store, settings, transcription service, app-updates) into their roots and
 // draws the service status lines (ADR-044 point 4) from one GET /v1/status. The views and the status modules hold
 // the logic; this file only wires them. The DOM is built with document.createElement and textContent; there are no
 // lookups by id and no window. The status memory (when this browser first saw a service down) is passed in and
@@ -15,6 +15,8 @@ import { mountAdminHealth } from './admin-health-view.js';
 import { createAdminHealthNet } from './admin-health-net.js';
 import { mountAdminService } from './admin-service-view.js';
 import { createAdminServiceNet } from './admin-service-net.js';
+import { mountAdminUpdates } from './admin-updates-view.js';
+import { createAdminUpdatesNet } from './admin-updates-net.js';
 import { createStatusNet } from './status-net.js';
 import { nextBanner, parseStatus } from './status-banner.js';
 
@@ -24,10 +26,10 @@ export const PANEL_MESSAGES = Object.freeze({
 });
 
 function defaultMounts() {
-  return { users: mountAdminUsers, tokens: mountAdminTokens, store: mountAdminStore, settings: mountAdminSettings, service: mountAdminService };
+  return { users: mountAdminUsers, tokens: mountAdminTokens, store: mountAdminStore, settings: mountAdminSettings, service: mountAdminService, updates: mountAdminUpdates };
 }
 
-// roots: { status, users, tokens, store, settings, gitTag, service }. Answers { refreshStatus } and the memory through onMemory.
+// roots: { status, users, tokens, store, settings, gitTag, service, updates }. Answers { refreshStatus } and the memory through onMemory.
 export function mountAdminPanel(roots, {
   getToken, onSignedOut, fetchFn, format, now, memory = null, onMemory = () => {}, mounts = defaultMounts(),
 }) {
@@ -37,6 +39,7 @@ export function mountAdminPanel(roots, {
   mounts.store(roots.store, { getToken, onSignedOut, net: createAdminStoreNet(net) });
   mounts.settings(roots.settings, { getToken, onSignedOut, net: createAdminSettingsNet(net) });
   mounts.service(roots.service, { getToken, onSignedOut, net: createAdminServiceNet(net) });
+  mounts.updates(roots.updates, { net: createAdminUpdatesNet(net), onSignedOut });
   mountAdminHealth(roots.gitTag, { getToken, net: createAdminHealthNet(net) });
 
   const statusNet = createStatusNet(net);

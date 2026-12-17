@@ -10,7 +10,7 @@ const IDS = [
   'nav-history', 'nav-devices', 'nav-settings', 'nav-admin', 'nav-login', 'nav-logout', 'site-banner', 'site-who',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'register-card',
   'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root',
-  'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root',
+  'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',
 ];
 const ORIGIN = 'http://breaker.lan:8080';
 
@@ -345,7 +345,7 @@ test('an admin sees the admin link, and #admin mounts the panel into its roots a
   assert.deepEqual(visible(page.el), ['admin']);
   const mount = page.rec.mounted.find((m) => m.name === 'admin');
   assert.equal(mount.token, sessionText);
-  assert.deepEqual(Object.keys(mount.root).sort(), ['gitTag', 'service', 'settings', 'status', 'store', 'tokens', 'users']);
+  assert.deepEqual(Object.keys(mount.root).sort(), ['gitTag', 'service', 'settings', 'status', 'store', 'tokens', 'updates', 'users']);
   assert.equal(mount.root.users, page.el['admin-users-root']);
   assert.equal(mount.root.status, page.el['admin-status']);
   assert.equal(page.rec.refreshed, 1);

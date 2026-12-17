@@ -98,7 +98,9 @@ NODE_MIN_MINOR = 19
 # admin-service-view 18, admin-panel 1; measured on the assembled whole set).
 # 1348 = 1344 + 4 (the admin-service save-413, load-413, unused-state and own-card heading tests; measured on the assembled whole set).
 # 1373 = 1348 + 25 (the web settings page: settings 13, settings-view 8, web-router 1, site-page 3; measured on the assembled whole set).
-PASSED_COUNT = 1373
+# 1423 = 1373 + 50: admin-updates-net.test.mjs 7, admin-updates-view.test.mjs 29, admin-updates.test.mjs 12, admin-panel-updates.test.mjs 2 (new files measured on the assembled whole set).
+# 1427 = 1423 + 4: admin-updates-dom.test.mjs 4 (new file measured on the assembled whole set).
+PASSED_COUNT = 1427
 
 
 def _run(args, env=None):
