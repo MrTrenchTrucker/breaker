@@ -119,7 +119,7 @@ internal fun Route.transcriptionRoutes(
 
         when {
             tooLarge -> {
-                respondError(call, HttpStatusCode.PayloadTooLarge, "the audio is larger than the limit")
+                respondError(call, HttpStatusCode.PayloadTooLarge, "payload_too_large")
             }
             audio == null || audio.isEmpty() -> {
                 respondError(call, HttpStatusCode.BadRequest, "the file part is required")

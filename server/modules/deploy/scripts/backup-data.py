@@ -13,7 +13,10 @@ backup API, so a live database in WAL mode is copied as one consistent snapshot
 (a plain file copy of a live database can be torn). Each copy is written to
 OUT/<UTC stamp>/<label>.bak with mode 0600 (directories 0700), then checked: an
 integrity check and the presence of the tables the server needs. A copy that fails
-its check is not published. The stamp comes from BREAKER_BACKUP_NOW
+its check is not published. The whisper-server copy is scrubbed before that check: its
+queued and processing jobs are removed, and the audio and result text of every job are
+erased, so the copy holds neither. A copy that cannot be scrubbed is not kept. The stamp
+comes from BREAKER_BACKUP_NOW
 (YYYYMMDDTHHMMSSZ) when set, else the clock. An existing stamp directory is never
 overwritten. The script prints names and OK or FAILED only, never row data.
 --keep N (default 5) leaves the N most recent stamp directories in total directly
@@ -91,6 +94,42 @@ def restore_check(backup_path, expected_tables):
     return problems
 
 
+# The columns of the whisper-server jobs table, each in exactly one class. SCRUB_COLUMNS are
+# cleared in the backup copy; KEEP_COLUMNS are left as they are. A test reads the real columns from
+# the server's migrations and fails on a column with no class, on a column in both, and on a name
+# that is not a real column.
+SCRUB_COLUMNS = frozenset({"audio", "result"})
+KEEP_COLUMNS = frozenset({
+    "id", "owner_account_id", "status", "attempts", "error",
+    "created_at_ms", "started_at_ms", "finished_at_ms",
+})
+
+
+def scrub_whisper_copy(copy_path):
+    """Erase the audio and result text of the jobs in the whisper-server COPY at COPY_PATH.
+
+    Only the copy is opened for writing. The columns are read from the copy itself, so
+    only the SCRUB_COLUMNS that the table has are cleared; a table without a status
+    column has no queued or processing rows to delete. A queued or processing row cannot
+    keep its place without audio (the schema refuses it, and a restored server could only
+    loop on such a row or fail to start), so those rows are deleted when a status column
+    exists; their language and seal-target rows go with them through the foreign keys. A
+    finished row keeps its status and loses its result. secure_delete zeroes each freed
+    cell as it is removed, as the live store sets it; VACUUM rebuilds the file so that no
+    freed page is left; the checkpoint empties the log. Raises sqlite3.Error when a step fails.
+    """
+    with contextlib.closing(sqlite3.connect(str(copy_path), isolation_level=None)) as conn:
+        conn.execute("PRAGMA secure_delete = ON")
+        conn.execute("PRAGMA foreign_keys = ON")
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(jobs)")}
+        if "status" in columns:
+            conn.execute("DELETE FROM jobs WHERE status IN ('queued', 'processing')")
+        for column in sorted(SCRUB_COLUMNS & columns):
+            conn.execute('UPDATE jobs SET "%s" = NULL WHERE "%s" IS NOT NULL' % (column, column))
+        conn.execute("VACUUM")
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+
+
 def backup_database(db_path, label, stamp_dir):
     """Online-consistent copy of one database into stamp_dir. Returns problems."""
     source = Path(db_path)
@@ -107,6 +146,13 @@ def backup_database(db_path, label, stamp_dir):
         _remove_own_sidecars(label, stamp_dir)
         return ["%s: backup failed: %s" % (label, exc)]
     os.chmod(str(partial), 0o600)
+    if label == "whisper-server":
+        try:
+            scrub_whisper_copy(partial)
+        except sqlite3.Error as exc:
+            _forget(partial)
+            _remove_own_sidecars(label, stamp_dir)
+            return ["%s: the copy could not be scrubbed and was not kept: %s" % (label, exc)]
     problems = restore_check(partial, EXPECTED_TABLES.get(label, set()))
     if problems:
         failed = stamp_dir / (label + ".bak.FAILED")

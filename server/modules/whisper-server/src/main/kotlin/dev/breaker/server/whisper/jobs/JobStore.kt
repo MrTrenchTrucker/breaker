@@ -245,7 +245,8 @@ internal class JobStore(
     // Deletes every finished row (done or failed) whose finish time is at least the result window
     // old, judged with the same cutoff fetch uses. Queued and processing rows are never touched.
     // AUTOINCREMENT keeps a deleted id from ever being handed out again; secure_delete zeroes the
-    // freed pages and the checkpoint empties the log, so a deleted result leaves no copy behind.
+    // freed pages and the checkpoint empties the log, so a deleted result leaves no copy behind once
+    // that checkpoint finishes; a checkpoint that does not finish is retried on the next tick.
     suspend fun purgeFinished(): Int {
         val nowMs = clock.millis()
         val deleted = db.transaction<Int> { connection ->
@@ -256,7 +257,8 @@ internal class JobStore(
                 statement.executeUpdate()
             }
         }
-        if (deleted > 0) db.checkpointTruncate()
+        // A checkpoint left unfinished is retried here even when this tick deleted nothing.
+        if (deleted > 0 || db.hasPendingCheckpoint()) db.checkpointTruncate()
         return deleted
     }
 

@@ -28,12 +28,13 @@ internal class HttpTokenCheck(
         require(serviceKey.isNotBlank()) { "serviceKey must not be blank" }
     }
 
+    // The redirect policy is explicit: a 3xx answer is never followed, so the token and the key are never sent to a second address.
     private val client: HttpClient = HttpClient.newBuilder()
         .connectTimeout(connectTimeout)
+        .followRedirects(HttpClient.Redirect.NEVER)
         .build()
 
     private val accountIdRegex = Regex("\"account_id\"\\s*:\\s*(\\d{1,18})\\s*[,}]")
-    private val kindRegex = Regex("\"kind\"\\s*:\\s*\"([^\"]+)\"")
     private val boxPubkeyRegex = Regex("\"box_pubkey\"\\s*:\\s*\"([^\"]+)\"")
 
     override suspend fun use(token: String): TokenAnswer =
@@ -70,9 +71,16 @@ internal class HttpTokenCheck(
                         }
                         val match = body?.let { accountIdRegex.find(it) }
                             ?: return@withContext TokenAnswer.Unavailable
-                        val kind = body?.let { kindRegex.find(it) }?.groupValues?.get(1) ?: "session"
+                        // An account id of 0 is no account: it is refused like an unreadable id.
+                        val accountId = match.groupValues[1].toLong()
+                        if (accountId < 1) return@withContext TokenAnswer.Unavailable
+                        // The kind must be a string member of the top-level object, and only "session" or "agent" is accepted.
+                        // A missing, empty, other or differently cased kind, or one found only inside another member, is refused.
+                        val kind: String = body?.let { topLevelString(it, "kind") }
+                            ?: return@withContext TokenAnswer.Unavailable
+                        if (kind != "session" && kind != "agent") return@withContext TokenAnswer.Unavailable
                         val boxPubkey = body?.let { boxPubkeyRegex.find(it) }?.groupValues?.get(1)?.takeIf { isBoxPubkey(it) }
-                        TokenAnswer.Live(match.groupValues[1].toLong(), kind, boxPubkey)
+                        TokenAnswer.Live(accountId, kind, boxPubkey)
                     }
                     401 -> TokenAnswer.NotLive
                     else -> TokenAnswer.Unavailable
@@ -107,3 +115,62 @@ private fun isBoxPubkey(text: String): Boolean =
     } catch (_: IllegalArgumentException) {
         false
     }
+
+// The text of the string member `name` of the top-level object. It is null when there is no such member, when the
+// name is given more than once, or when its value is not a string. A name inside a string, or a member of a nested
+// object or array, is not read.
+private fun topLevelString(body: String, name: String): String? {
+    var depth = 0
+    var found = 0
+    var value: String? = null
+    var i = 0
+    while (i < body.length) {
+        when (body[i]) {
+            '{', '[' -> depth++
+            '}', ']' -> depth--
+            '"' -> {
+                val close = closingQuote(body, i)
+                if (close < 0) return null
+                if (depth == 1 && body.substring(i + 1, close) == name) {
+                    found++
+                    value = stringValueAfter(body, close + 1)
+                }
+                i = close
+            }
+        }
+        i++
+    }
+    return if (found == 1) value else null
+}
+
+// The string value that follows a key as a colon and then a string, white space allowed; null when either is missing.
+private fun stringValueAfter(body: String, from: Int): String? {
+    var i = skipSpaces(body, from)
+    if (i >= body.length || body[i] != ':') return null
+    i = skipSpaces(body, i + 1)
+    if (i >= body.length || body[i] != '"') return null
+    val close = closingQuote(body, i)
+    return if (close < 0) null else body.substring(i + 1, close)
+}
+
+private fun skipSpaces(body: String, from: Int): Int {
+    var i = from
+    while (i < body.length && body[i].isWhitespace()) i++
+    return i
+}
+
+// The index of the quote that closes the string opened at `open`, or -1 when the string never closes.
+// A backslash skips the character after it, so an escaped quote does not close the string.
+private fun closingQuote(body: String, open: Int): Int {
+    var i = open + 1
+    while (i < body.length) {
+        if (body[i] == '\\') {
+            i += 2
+        } else if (body[i] == '"') {
+            return i
+        } else {
+            i++
+        }
+    }
+    return -1
+}

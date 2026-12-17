@@ -63,15 +63,15 @@ internal class AgentLimitKindParseTest {
     }
 
     @Test
-    fun `kind missing gives not limited (defaults to session)`() {
+    fun `kind missing is refused`() {
         replyBody = "{\"account_id\":7,\"role\":\"user\"}"
-        assertEquals("missing kind defaults to session", TokenAnswer.Live(7, "session"), answer())
+        assertEquals("missing kind is refused", TokenAnswer.Unavailable, answer())
     }
 
     @Test
-    fun `an unknown kind gives not limited`() {
+    fun `an unknown kind is refused`() {
         replyBody = "{\"account_id\":7,\"kind\":\"bot\",\"role\":\"user\"}"
-        assertEquals("unknown kind is still live but not agent", TokenAnswer.Live(7, "bot"), answer())
+        assertEquals("unknown kind is refused", TokenAnswer.Unavailable, answer())
     }
 
     @Test
