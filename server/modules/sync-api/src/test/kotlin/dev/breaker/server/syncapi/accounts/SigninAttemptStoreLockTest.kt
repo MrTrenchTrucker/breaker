@@ -11,6 +11,8 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 
+private const val ADDR = "10.0.0.1"
+
 internal class SigninAttemptStoreLockTest : TempDatabaseTest() {
 
     private lateinit var temp: TempDatabase
@@ -31,23 +33,23 @@ internal class SigninAttemptStoreLockTest : TempDatabaseTest() {
     @Test
     fun `five wrong tries reach count 5 and lock until now + 15 minutes`() {
         runBlocking { store.register("alice", AccountFixtures.salt(1), AccountFixtures.validKdf, 1, AccountFixtures.verifier(1)) }
-        repeat(5) { runBlocking { store.attempts.recordWrong("alice") } }
-        assertEquals("alice count after 5 wrong tries", 5L, attemptOf("alice")!!.wrongCount)
-        val locked = attemptOf("alice")!!.lockedUntilMs
+        repeat(5) { runBlocking { store.attempts.recordWrong("alice", ADDR) } }
+        assertEquals("alice count after 5 wrong tries", 5L, attemptOf("alice", ADDR)!!.wrongCount)
+        val locked = attemptOf("alice", ADDR)!!.lockedUntilMs
         assertEquals("lock is now + 15 minutes", start.toEpochMilli() + 15L * 60 * 1000, locked)
     }
 
     @Test
     fun `a try inside the lock changes nothing`() {
         runBlocking { store.register("alice", AccountFixtures.salt(1), AccountFixtures.validKdf, 1, AccountFixtures.verifier(1)) }
-        repeat(5) { runBlocking { store.attempts.recordWrong("alice") } }
-        val lockedBefore = attemptOf("alice")!!.lockedUntilMs
-        val countBefore = attemptOf("alice")!!.wrongCount
+        repeat(5) { runBlocking { store.attempts.recordWrong("alice", ADDR) } }
+        val lockedBefore = attemptOf("alice", ADDR)!!.lockedUntilMs
+        val countBefore = attemptOf("alice", ADDR)!!.wrongCount
         val clock = mutableClock(start.plusSeconds(1 * 60L))
         val store2 = AccountStore(temp.db, VerifierHasher(iterations = AccountFixtures.FAST_ITERATIONS), clock)
-        runBlocking { store2.attempts.recordWrong("alice") }
-        assertEquals("count unchanged inside the lock", countBefore, attemptOf("alice")!!.wrongCount)
-        assertEquals("locked_until unchanged inside the lock", lockedBefore, attemptOf("alice")!!.lockedUntilMs)
+        runBlocking { store2.attempts.recordWrong("alice", ADDR) }
+        assertEquals("count unchanged inside the lock", countBefore, attemptOf("alice", ADDR)!!.wrongCount)
+        assertEquals("locked_until unchanged inside the lock", lockedBefore, attemptOf("alice", ADDR)!!.lockedUntilMs)
     }
 
     @Test
@@ -55,8 +57,8 @@ internal class SigninAttemptStoreLockTest : TempDatabaseTest() {
         assertNull("unknown name has no attempt row", runBlocking { store.attempts.attemptOf("nobody") })
     }
 
-    private fun attemptOf(foldedName: String) =
-        runBlocking { store.attempts.attemptOf(foldedName) }
+    private fun attemptOf(foldedName: String, addressKey: String? = null) =
+        runBlocking { store.attempts.attemptOf(foldedName, addressKey) }
 
     private fun mutableClock(instant: Instant): Clock =
         object : Clock() {

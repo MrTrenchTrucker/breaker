@@ -79,7 +79,7 @@ internal class AuthCompleteResetRouteTest : ResetRouteTestBase() {
         val adminText = startAdmin()
         register("Alice", 2)
         val code = resetAs(adminText, "ALICE")
-        recordWrongTries("alice", 5)
+        recordWrongTries("alice", 20)
         assertTrue("sync-api: the name is locked", runBlocking { accountStore.attempts.lockedUntil("alice") } > 0L)
         assertEquals("sync-api: completion of a locked name", HttpStatusCode.OK, postComplete("Alice", code).status)
         assertEquals("sync-api: the wrong-password row", "none", attemptsOf("alice"))

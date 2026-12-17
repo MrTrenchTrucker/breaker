@@ -17,6 +17,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+private const val ADDR = "10.0.0.1"
+
 /** Completing a reset: the success writes and every refusal. Each test resets Alice first, so she is pending with a live code. */
 internal class ResetStoreCompleteTest : ResetStoreTestBase() {
 
@@ -48,7 +50,7 @@ internal class ResetStoreCompleteTest : ResetStoreTestBase() {
         repeat(2) { wrongTry("alice") }
         completed(complete("alice", code))
         assertEquals("sync-api: code rows", 0L, codeRows())
-        assertNull("sync-api: the wrong try row", runBlocking { accounts.attempts.attemptOf("alice") })
+        assertEquals("sync-api: every wrong try row of alice", 0L, num("SELECT count(*) FROM signin_attempts WHERE username_lower = 'alice'"))
     }
 
     @Test
@@ -142,9 +144,9 @@ internal class ResetStoreCompleteTest : ResetStoreTestBase() {
     fun `a locked name completes with a right code and the lock is cleared`() {
         val code = reset("alice")
         repeat(5) { wrongTry("alice") }
-        assertTrue("sync-api: setup lock", checkNotNull(runBlocking { accounts.attempts.attemptOf("alice") }).lockedUntilMs > clock.millis())
+        assertTrue("sync-api: setup lock", checkNotNull(runBlocking { accounts.attempts.attemptOf("alice", ADDR) }).lockedUntilMs > clock.millis())
         completed(complete("alice", code))
-        assertNull("sync-api: the lock row", runBlocking { accounts.attempts.attemptOf("alice") })
+        assertEquals("sync-api: every lock row of alice is gone", 0L, num("SELECT count(*) FROM signin_attempts WHERE username_lower = 'alice'"))
     }
 
     @Test

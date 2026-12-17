@@ -329,7 +329,7 @@ internal class AccountStore(
         }
     }
 
-    suspend fun verify(username: String, verifier: AuthVerifier): VerifyResult {
+    suspend fun verify(username: String, verifier: AuthVerifier, addressKey: String? = null): VerifyResult {
         if (!UsernameRules.isValid(username)) return VerifyResult.Rejected
         val folded = UsernameRules.fold(username)
 
@@ -359,7 +359,7 @@ internal class AccountStore(
 
         // Switch ON: the lock, count and clear path, unchanged.
         val until = try {
-            attempts.lockedUntil(folded)
+            attempts.lockedUntil(folded, addressKey)
         } catch (c: CancellationException) {
             throw c
         } catch (_: Exception) {
@@ -374,21 +374,21 @@ internal class AccountStore(
         if (row == null || row.pending) {
             // Same decoy as the switch-off path: a missing or pending name costs one full hash.
             withContext(Dispatchers.Default) { hasher.matches(verifier, timingDecoy) }
-            guardCounting { attempts.recordWrong(folded) }
+            guardCounting { attempts.recordWrong(folded, addressKey) }
             return VerifyResult.Rejected
         }
         // The transaction has ended: the slow hash must not hold the database lane.
         val matches = withContext(Dispatchers.Default) { hasher.matches(verifier, row.stored) }
         if (!matches) {
-            guardCounting { attempts.recordWrong(folded) }
+            guardCounting { attempts.recordWrong(folded, addressKey) }
             return VerifyResult.Rejected
         }
-        guardCounting { attempts.clear(folded) }
+        guardCounting { attempts.clearRight(folded, addressKey) }
         return VerifyResult.Verified(row.id, row.role)
     }
 
     /** Delegates to the attempt store: the locked_until_ms for [folded], else 0L. */
-    suspend fun lockedUntil(folded: String): Long = attempts.lockedUntil(folded)
+    suspend fun lockedUntil(folded: String, addressKey: String? = null): Long = attempts.lockedUntil(folded, addressKey)
 
     private fun insertAccount(
         connection: Connection,
@@ -436,8 +436,8 @@ internal class AccountStore(
     }
 
     /**
-     * Deletes the wrong-password row of [username], in a transaction of its own, for a caller that
-     * has none. The admin reset, the completion of a reset and the password change clear the row
+     * Deletes the wrong-password rows of [username], in a transaction of its own, for a caller that
+     * has none. The admin reset, the completion of a reset and the password change clear the rows
      * inside their own transaction through [SigninAttemptStore.clearOn]. A malformed name touches nothing. A database error is not swallowed,
      * so a reset never pretends it worked. It touches no token: a signed-in session is not affected.
      */

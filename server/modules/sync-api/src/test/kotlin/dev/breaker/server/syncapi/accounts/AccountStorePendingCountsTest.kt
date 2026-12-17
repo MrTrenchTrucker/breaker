@@ -16,6 +16,8 @@ import org.junit.Test
  * counted wrong try, and a lock after five. Recording a wrong try never reads account state, on
  * purpose: a no-op for pending accounts would tell them apart from active and unknown names again.
  */
+private const val ADDR = "10.0.0.1"
+
 internal class AccountStorePendingCountsTest : TempDatabaseTest() {
 
     /** A [VerifierHasher] that counts every [matches] call, then delegates to the real derivation. */
@@ -58,7 +60,7 @@ internal class AccountStorePendingCountsTest : TempDatabaseTest() {
     }
 
     private fun verify(name: String, seed: Int): VerifyResult =
-        runBlocking { store.verify(name, AccountFixtures.verifier(seed)) }
+        runBlocking { store.verify(name, AccountFixtures.verifier(seed), ADDR) }
 
     private fun attemptOf(folded: String) = runBlocking { store.attempts.attemptOf(folded) }
 

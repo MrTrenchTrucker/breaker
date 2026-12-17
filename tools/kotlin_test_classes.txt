@@ -1634,6 +1634,7 @@ dev.breaker.server.syncapi.SyncApiConfigTest
 dev.breaker.server.syncapi.SyncApiConfigWhisperUrlTest
 dev.breaker.server.syncapi.SyncApiMainKeyLookupTest
 dev.breaker.server.syncapi.SyncApiMainWiringTest
+dev.breaker.server.syncapi.accounts.AccountStoreAddressLockTest
 dev.breaker.server.syncapi.accounts.AccountStoreClearAttemptsTest
 dev.breaker.server.syncapi.accounts.AccountStoreCountingTest
 dev.breaker.server.syncapi.accounts.AccountStoreKeysTest
@@ -1660,7 +1661,9 @@ dev.breaker.server.syncapi.accounts.RateLimitCounterStoreEdgesTest
 dev.breaker.server.syncapi.accounts.RateLimitCounterStorePinsTest
 dev.breaker.server.syncapi.accounts.RateLimitCounterStoreTest
 dev.breaker.server.syncapi.accounts.RateLimitFullTableTest
+dev.breaker.server.syncapi.accounts.SigninAttemptCapReachabilityTest
 dev.breaker.server.syncapi.accounts.SigninAttemptStoreLockTest
+dev.breaker.server.syncapi.accounts.SigninAttemptStorePairTest
 dev.breaker.server.syncapi.accounts.SigninAttemptStoreSweepTest
 dev.breaker.server.syncapi.accounts.SigninAttemptStoreTest
 dev.breaker.server.syncapi.accounts.SigninAttemptSweepTest
@@ -1726,6 +1729,7 @@ dev.breaker.server.syncapi.auth.AuthKeysRouteBodyTest
 dev.breaker.server.syncapi.auth.AuthKeysRouteExpiryTest
 dev.breaker.server.syncapi.auth.AuthKeysRouteSafetyTest
 dev.breaker.server.syncapi.auth.AuthKeysRouteTest
+dev.breaker.server.syncapi.auth.AuthLoginAddressLockTest
 dev.breaker.server.syncapi.auth.AuthLoginParseFixTest
 dev.breaker.server.syncapi.auth.AuthLoginPendingLockTest
 dev.breaker.server.syncapi.auth.AuthLoginPendingTest
@@ -1761,12 +1765,14 @@ dev.breaker.server.syncapi.auth.RateLimitRespondTest
 dev.breaker.server.syncapi.auth.RateLimitRoutesTest
 dev.breaker.server.syncapi.auth.RateLimitSaltGlobalTest
 dev.breaker.server.syncapi.auth.RateLimitStoreDownTest
+dev.breaker.server.syncapi.auth.SigninAddressKeyTest
 dev.breaker.server.syncapi.auth.StoreGuardTest
 dev.breaker.server.syncapi.db.MigrationsTest
 dev.breaker.server.syncapi.db.PendingSealedStoreClearTest
 dev.breaker.server.syncapi.db.PendingSealedStoreInsertTest
 dev.breaker.server.syncapi.db.SchemaV10MigrationTest
 dev.breaker.server.syncapi.db.SchemaV11MigrationTest
+dev.breaker.server.syncapi.db.SchemaV13MigrationTest
 dev.breaker.server.syncapi.db.SchemaV1Test
 dev.breaker.server.syncapi.db.SchemaV2MigrationTest
 dev.breaker.server.syncapi.db.SchemaV2Test

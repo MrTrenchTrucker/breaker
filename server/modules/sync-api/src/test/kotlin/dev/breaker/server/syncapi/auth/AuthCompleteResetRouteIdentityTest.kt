@@ -25,7 +25,7 @@ internal class AuthCompleteResetRouteIdentityTest : ResetRouteTestBase() {
         val hankCode = pendingAccount(adminText, "Hank", 7)
         runSql(temp, "UPDATE accounts SET reset_pending = 0 WHERE username_lower = 'dave'")
         assertEquals("sync-api: Gina completes once", HttpStatusCode.OK, postComplete("Gina", ginaCode).status)
-        recordWrongTries("hank", 5)
+        recordWrongTries("hank", 20)
         val aliceBefore = stateOf(3L)
         val hankBefore = attemptsOf("hank")
         assertTrue("sync-api: Hank is locked", hankBefore != "none")

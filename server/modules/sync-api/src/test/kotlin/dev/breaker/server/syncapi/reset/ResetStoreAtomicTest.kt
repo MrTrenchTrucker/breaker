@@ -11,6 +11,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+private const val ADDR = "10.0.0.1"
+
 /** A reset is one transaction: a failure at any write leaves every table as it was. */
 internal class ResetStoreAtomicTest : ResetStoreTestBase() {
 
@@ -44,7 +46,8 @@ internal class ResetStoreAtomicTest : ResetStoreTestBase() {
         assertTrue("sync-api: the session was revoked", isLive(aliceSession))
         assertTrue("sync-api: the agent token was revoked", isLive(aliceAgent))
         assertEquals("sync-api: transcriptions were deleted", 5L, num("SELECT count(*) FROM transcriptions WHERE account_id = $alice"))
-        assertEquals("sync-api: the wrong tries were cleared", 3L, num("SELECT wrong_count FROM signin_attempts WHERE username_lower = 'alice'"))
+        assertEquals("sync-api: the name row of the wrong tries is kept", 3L, num("SELECT wrong_count FROM signin_attempts WHERE username_lower = 'alice' AND address_key = ''"))
+        assertEquals("sync-api: the pair row of the wrong tries is kept", 3L, num("SELECT wrong_count FROM signin_attempts WHERE username_lower = 'alice' AND address_key = '$ADDR'"))
         assertEquals("sync-api: the old code row was lost", 1L, num("SELECT count(*) FROM reset_codes WHERE account_id = $alice"))
 
         runSql(temp, "DROP TRIGGER forced_reset_failure")

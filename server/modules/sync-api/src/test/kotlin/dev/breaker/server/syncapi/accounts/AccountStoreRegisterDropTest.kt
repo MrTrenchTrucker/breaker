@@ -5,10 +5,11 @@ import dev.breaker.server.syncapi.db.TempDatabaseTest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+
+private const val ADDR = "10.0.0.1"
 
 /**
  * A successful registration drops the wrong-password row left for that name. A failed one drops
@@ -32,14 +33,23 @@ internal class AccountStoreRegisterDropTest : TempDatabaseTest() {
 
     // The verifier of seed 99 is never the one an account is registered with in these tests.
     private fun wrongTries(name: String, count: Int) {
-        repeat(count) { runBlocking { store.verify(name, AccountFixtures.verifier(99)) } }
+        repeat(count) { runBlocking { store.verify(name, AccountFixtures.verifier(99), ADDR) } }
     }
 
     private fun attemptOf(folded: String): SigninAttemptStore.AttemptInfo? =
-        runBlocking { store.attempts.attemptOf(folded) }
+        runBlocking { store.attempts.attemptOf(folded, ADDR) }
+
+    private fun rowsOf(folded: String): Long = runBlocking {
+        temp.db.transaction<Long> { connection ->
+            connection.prepareStatement("SELECT count(*) FROM signin_attempts WHERE username_lower = ?").use { statement ->
+                statement.setString(1, folded)
+                statement.executeQuery().use { rows -> if (rows.next()) rows.getLong(1) else 0L }
+            }
+        }
+    }
 
     private fun verify(name: String, seed: Int): VerifyResult =
-        runBlocking { store.verify(name, AccountFixtures.verifier(seed)) }
+        runBlocking { store.verify(name, AccountFixtures.verifier(seed), ADDR) }
 
     @Test
     fun `a name locked before it existed is clean after registration and signs in at once`() {
@@ -51,7 +61,7 @@ internal class AccountStoreRegisterDropTest : TempDatabaseTest() {
 
         AccountFixtures.registered(register("carol", 1))
 
-        assertNull("the row is gone", attemptOf("carol"))
+        assertEquals("every row of carol is gone", 0L, rowsOf("carol"))
         assertTrue("the right password signs in", verify("carol", 1) is VerifyResult.Verified)
     }
 
@@ -66,7 +76,7 @@ internal class AccountStoreRegisterDropTest : TempDatabaseTest() {
         }
         assertTrue("registerIfOpen registers the first account: $result", result is RegisterIfOpenResult.Registered)
 
-        assertNull("the row is gone", attemptOf("carol"))
+        assertEquals("every row of carol is gone", 0L, rowsOf("carol"))
         assertTrue("the right password signs in", verify("carol", 1) is VerifyResult.Verified)
     }
 
@@ -77,7 +87,7 @@ internal class AccountStoreRegisterDropTest : TempDatabaseTest() {
 
         AccountFixtures.registered(register("carol", 1))
 
-        assertNull("the partial count is gone", attemptOf("carol"))
+        assertEquals("every row of the partial count is gone", 0L, rowsOf("carol"))
     }
 
     @Test
@@ -86,7 +96,7 @@ internal class AccountStoreRegisterDropTest : TempDatabaseTest() {
 
         AccountFixtures.registered(register("Carol", 1))
 
-        assertNull("the row of the lower case name is gone", attemptOf("carol"))
+        assertEquals("every row of the lower case name is gone", 0L, rowsOf("carol"))
     }
 
     @Test
@@ -131,7 +141,7 @@ internal class AccountStoreRegisterDropTest : TempDatabaseTest() {
 
         AccountFixtures.registered(register("erin", 1))
 
-        assertNull("erin's row is gone", attemptOf("erin"))
+        assertEquals("every row of erin is gone", 0L, rowsOf("erin"))
         assertEquals("frank's row is untouched", frankBefore, attemptOf("frank"))
     }
 }
