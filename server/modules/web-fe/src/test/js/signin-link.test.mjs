@@ -268,4 +268,8 @@ test('wipeBytes ignores a value that is not an array', () => {
   wipeBytes(null);
   wipeBytes(undefined);
   assert.deepEqual(plain, [1, 2, 3]);
+  // Control: a real array in the same test is zero-filled, so the calls above do reach the wipe.
+  const real = patterned(0x11, 4);
+  wipeBytes(real);
+  assert.deepEqual(real, new Uint8Array(4));
 });

@@ -88,8 +88,14 @@ function ready(overrides = {}, input = {}) {
   return { register, rec, input: { username: USERNAME, typedText: TYPED, ...input } };
 }
 
-test('the default derivation parameters are the Android floor and the version is one', () => {
+test('the default derivation parameters are the Android floor and the version is one', async () => {
   assert.deepEqual(DEFAULT_KDF_PARAMS, { memoryKib: 65536, iterations: 3, parallelism: 1 });
+  // The version is not exported. The flow sends it on the register call, so the flow is read here.
+  const { register, rec, input } = ready();
+  await register.run(input);
+  assert.equal(rec.register.length, 1);
+  assert.equal(rec.register[0].kdfVersion, 1);
+  assert.deepEqual(rec.register[0].kdfParams, { memory_kib: 65536, iterations: 3, parallelism: 1 });
 });
 
 test('a happy keyless registration runs every step in order and reports ok', async () => {

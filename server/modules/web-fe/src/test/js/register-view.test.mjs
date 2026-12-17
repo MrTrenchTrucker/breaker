@@ -106,7 +106,11 @@ function mount(options = {}) {
 }
 
 test('the view texts are fixed sentences', () => {
+  assert.equal(VIEW_TEXTS.username_label, 'Username');
+  assert.equal(VIEW_TEXTS.password_label, 'Password');
   assert.equal(VIEW_TEXTS.install_code_label, 'Install code (optional)');
+  assert.equal(VIEW_TEXTS.submit, 'Create account');
+  assert.equal(VIEW_TEXTS.created, 'Your account is ready, and your keys are stored.');
   assert.equal(Object.isFrozen(VIEW_TEXTS), true);
 });
 
@@ -281,6 +285,8 @@ test('the four register source files contain no markup or storage tokens', () =>
     new URL('../../main/resources/web/js/register-view.js', import.meta.url),
   ];
   const tokens = ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'localStorage', 'sessionStorage', 'indexedDB', 'document.cookie'];
+  // Control: the same includes form reports a token that is present.
+  assert.equal('el.innerHTML = text;'.includes('innerHTML'), true);
   for (const file of files) {
     const source = readFileSync(file, 'utf8');
     for (const token of tokens) {
@@ -296,6 +302,8 @@ test('the flow and policy modules touch no document, no window and no fetch', ()
     new URL('../../main/resources/web/js/register.js', import.meta.url),
   ];
   const tokens = ['document.', 'window.', 'fetch(', 'XMLHttpRequest'];
+  // Control: the same includes form reports a call that is present.
+  assert.equal('fetch(url, init)'.includes('fetch('), true);
   for (const file of files) {
     const source = readFileSync(file, 'utf8');
     for (const token of tokens) {

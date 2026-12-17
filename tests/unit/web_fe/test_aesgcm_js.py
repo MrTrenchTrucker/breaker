@@ -100,7 +100,12 @@ NODE_MIN_MINOR = 19
 # 1373 = 1348 + 25 (the web settings page: settings 13, settings-view 8, web-router 1, site-page 3; measured on the assembled whole set).
 # 1423 = 1373 + 50: admin-updates-net.test.mjs 7, admin-updates-view.test.mjs 29, admin-updates.test.mjs 12, admin-panel-updates.test.mjs 2 (new files measured on the assembled whole set).
 # 1427 = 1423 + 4: admin-updates-dom.test.mjs 4 (new file measured on the assembled whole set).
-PASSED_COUNT = 1427
+# 1428 = 1427 + 1: transcriptions 1 (the delete-all surface is exactly the three calls); measured on the assembled whole set.
+# 1429 = 1428 + 1: web-router 1 (hashFor round trip); measured on the assembled whole set.
+# 1430 = 1429 + 1: admin-tokens 1 (no status message carries a token); measured on the assembled whole set.
+# 1438 = 1430 + 8: signin-kdf 1, signin-seal 7 (module tests beside the oracle tests); measured on the assembled whole set.
+# 1439 = 1438 + 1: admin-service-view 1 (the one help line of the transcription service view; measured on the assembled whole set).
+PASSED_COUNT = 1439
 
 
 def _run(args, env=None):

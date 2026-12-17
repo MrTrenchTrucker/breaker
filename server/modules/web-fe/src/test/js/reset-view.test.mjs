@@ -104,6 +104,10 @@ function mount(options = {}) {
 }
 
 test('the view texts are fixed sentences', () => {
+  assert.equal(VIEW_TEXTS.username_label, 'Username');
+  assert.equal(VIEW_TEXTS.reset_code_label, 'Reset code');
+  assert.equal(VIEW_TEXTS.new_password_label, 'New password');
+  assert.equal(VIEW_TEXTS.confirm_password_label, 'Confirm new password');
   assert.equal(VIEW_TEXTS.submit, 'Reset password');
   assert.equal(VIEW_TEXTS.done, 'Your password is reset, and your keys are stored.');
   assert.equal(Object.isFrozen(VIEW_TEXTS), true);
@@ -300,6 +304,8 @@ test('the reset view source contains no markup or storage tokens and no id looku
     'localStorage', 'sessionStorage', 'indexedDB', 'document.cookie',
     'getElementById', 'querySelector', 'window.', 'fetch(', 'XMLHttpRequest',
   ];
+  // Control: the same includes form reports a lookup that is present.
+  assert.equal('document.getElementById(id)'.includes('getElementById'), true);
   for (const token of tokens) {
     assert.equal(source.includes(token), false, file.pathname + ' contains forbidden token: ' + token);
   }
@@ -308,6 +314,9 @@ test('the reset view source contains no markup or storage tokens and no id looku
 test('the reset view pulls in no flow module: no import statement and no require', () => {
   const file = new URL('../../main/resources/web/js/reset-view.js', import.meta.url);
   const source = readFileSync(file, 'utf8');
+  // Control: the same import pattern and require text are found where they are present.
+  assert.equal(/^import\b/m.test("import flow from './reset.js';"), true);
+  assert.equal("const flow = require('./reset.js');".includes('require('), true);
   assert.equal(/^import\b/m.test(source), false, file.pathname + ' contains an import statement');
   assert.equal(source.includes('require('), false, file.pathname + ' contains a require call');
 });

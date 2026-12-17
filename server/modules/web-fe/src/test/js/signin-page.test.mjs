@@ -294,6 +294,6 @@ test('a second submit after a failed run starts a second run', async () => {
 });
 
 test('importing the page with no document registers nothing', () => {
-  assert.equal(typeof globalThis.document, 'undefined');
-  assert.equal(typeof globalThis.window, 'undefined');
+  assert.deepEqual([typeof globalThis.document, typeof globalThis.window], ['undefined', 'undefined']);
+  ((live) => assert.deepEqual([live.win.listeners.filter((e) => e.type === 'pagehide').length, live.els['signin-form'].listeners.filter((e) => e.type === 'submit').length], [1, 1]))(mountPage()); // control: with a document it does register
 });

@@ -61,3 +61,13 @@ test('hashFor writes a known view and falls back to home', () => {
   assert.equal(hashFor('devices'), '#devices');
   assert.equal(hashFor('nope'), '#home');
 });
+
+test('hashFor writes a fragment that parseHash reads back to the same view', () => {
+  for (const name of Object.keys(ROUTES)) {
+    const fragment = hashFor(name);
+    assert.equal(typeof fragment, 'string', name);
+    assert.equal(fragment.startsWith('#'), true, name);
+    assert.equal(parseHash(fragment), name, name);
+  }
+  assert.equal(parseHash(hashFor('nope')), HOME);
+});

@@ -443,8 +443,11 @@ test('a double click on the revoke confirm button sends one call', async () => {
 });
 
 test('the three source files contain no markup or storage tokens', () => {
+  // Control arm: the same includes form answers true on a text that holds the token.
+  assert.equal(('x localStorage y').includes('localStorage'), true);
   for (const path of ['admin-tokens-net.js', 'admin-tokens.js', 'admin-tokens-view.js']) {
     const source = readFileSync(new URL('../../main/resources/web/js/' + path, import.meta.url), 'utf8');
+    assert.ok(source.length > 0, path + ' is empty');
     for (const token of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'localStorage', 'sessionStorage', 'document.cookie', 'window.confirm']) {
       assert.equal(source.includes(token), false, path + ' carries the forbidden token ' + token);
     }
@@ -452,8 +455,11 @@ test('the three source files contain no markup or storage tokens', () => {
 });
 
 test('the three source files contain no console call', () => {
+  // Control arm: the same includes form answers true on a text that holds the token.
+  assert.equal('console.log(1)'.includes('console'), true);
   for (const path of ['admin-tokens-net.js', 'admin-tokens.js', 'admin-tokens-view.js']) {
     const source = readFileSync(new URL('../../main/resources/web/js/' + path, import.meta.url), 'utf8');
+    assert.ok(source.length > 0, path + ' is empty');
     assert.equal(source.includes('console'), false, path + ' calls the console');
   }
 });

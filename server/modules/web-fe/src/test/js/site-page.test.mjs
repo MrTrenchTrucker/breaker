@@ -304,6 +304,7 @@ test('bannerText is empty for a plain sign-in and names each signal on its own',
   const none = { resetAt: null, rekeyedAt: null, conversion: { converted: 0, skipped: 0, failed: 0 } };
   assert.equal(bannerText(none), '');
   assert.equal(bannerText({ ...none, rekeyedAt: 'K' }, (x) => x), PAGE_MESSAGES.rekeyed + 'K.');
+  assert.equal(bannerText({ ...none, resetAt: 'R' }, (x) => x), PAGE_MESSAGES.reset + 'R.');
   assert.match(bannerText({ ...none, conversion: { converted: 1, skipped: 0, failed: 0 } }), /1 converted/);
 });
 
@@ -312,11 +313,14 @@ test('formatStamp shows a bad stamp as it came and an empty one as nothing', () 
   assert.equal(formatStamp(''), '');
   assert.equal(formatStamp(null), '');
   assert.notEqual(formatStamp('2026-12-06T10:00:00Z'), '2026-12-06T10:00:00Z');
+  assert.equal(formatStamp('2026-12-06T10:00:00Z'), new Date(Date.parse('2026-12-06T10:00:00Z')).toLocaleString());
 });
 
 test('the sign-in uses only same-site routes, with no cookies', async () => {
   const page = mountPage();
   await page.signIn();
+  assert.ok(page.rec.calls.length > 0, 'the sign-in made no request at all');
+  assert.ok(page.rec.calls.some((call) => call.url === '/v1/auth/login'), 'the sign-in never called the login route');
   for (const call of page.rec.calls) {
     assert.ok(call.url.startsWith('/v1/'), call.url);
     assert.equal(call.init.credentials, 'omit', call.url);
@@ -355,10 +359,10 @@ test('leaving the admin view empties all five admin roots', async () => {
   const page = mountPage({ loginBody: { role: 'admin' } });
   await page.signIn();
   await page.navigate('#admin');
+  const adminIds = ['admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root'];
+  for (const id of adminIds) assert.ok(page.el[id].children.length > 0, 'nothing was mounted into ' + id);
   await page.navigate('#devices');
-  for (const id of ['admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root']) {
-    assert.equal(page.el[id].children.length, 0, id);
-  }
+  for (const id of adminIds) assert.equal(page.el[id].children.length, 0, id);
 });
 
 test('the status memory is handed back to the next admin mount and forgotten at sign-out', async () => {

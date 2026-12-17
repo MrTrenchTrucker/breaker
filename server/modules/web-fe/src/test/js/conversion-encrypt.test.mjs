@@ -334,6 +334,9 @@ test('the adapter throws nothing: every refusal is a null', () => {
 
 test('the conversion modules hold no DOM, storage or network code of their own', () => {
   const forbidden = ['document.', 'localStorage', 'sessionStorage', 'fetch(', 'XMLHttpRequest', 'setTimeout', 'window.'];
+  // Controls: both sources were read, so the scan below ran over real code and not over an empty text.
+  assert.ok(ENCRYPT_SOURCE.includes('export function createRecordEncrypt('), 'the encrypt source was read');
+  assert.ok(UPLOAD_SOURCE.includes('export function createRecordUpload('), 'the upload source was read');
   for (const source of [ENCRYPT_SOURCE, UPLOAD_SOURCE]) {
     for (const token of forbidden) {
       assert.equal(source.includes(token), false, token);

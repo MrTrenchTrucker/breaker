@@ -502,6 +502,11 @@ test('no transcriptions source file exposes a delete-all call', () => {
   }
 });
 
+test('createTranscriptions returns exactly its five calls and no delete-all call', () => {
+  const { flow } = flowOf({ net: netOf() });
+  assert.deepEqual(Object.keys(flow).sort(), ['copyText', 'deleteOne', 'load', 'loadOlder', 'search']);
+});
+
 // --- delete one ------------------------------------------------------------------
 
 test('deleteOne sends DELETE with the client id and reloads the list on 204', async () => {
@@ -556,7 +561,7 @@ test('the three transcriptions source files contain no DOM or storage tokens', (
     new URL('../../main/resources/web/js/transcriptions-net.js', import.meta.url),
     new URL('../../main/resources/web/js/transcriptions-view.js', import.meta.url),
   ];
-  const tokens = ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'localStorage', 'sessionStorage', 'document.cookie', 'window.confirm'];
+  const tokens = ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'createContextualFragment', 'document.write', 'DOMParser', 'localStorage', 'sessionStorage', 'document.cookie', 'window.confirm'];
   for (const file of files) {
     const source = readFileSync(file, 'utf8');
     for (const token of tokens) {

@@ -121,4 +121,6 @@ test('the net module exposes exactly the three single-row calls and no delete-al
   assert.match(source, /return \{ listTranscriptions, listOlder, deleteTranscription \};/);
   const deleteCalls = [...source.matchAll(/delete([A-Za-z]+)/g)].map((match) => match[0]);
   assert.deepEqual([...new Set(deleteCalls)].sort(), ['deleteTranscription']);
+  const exposed = createTranscriptionsNet({ baseUrl: BASE, fetchFn: recordingFetch(fakeResponse()).fetchFn });
+  assert.deepEqual(Object.keys(exposed).sort(), ['deleteTranscription', 'listOlder', 'listTranscriptions']);
 });

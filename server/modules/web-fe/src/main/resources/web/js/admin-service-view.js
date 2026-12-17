@@ -76,6 +76,11 @@ export function mountAdminService(root, { getToken, onSignedOut, net }) {
   testBtn.textContent = 'Test connection';
   root.appendChild(testBtn);
 
+  // Help line
+  const help = document.createElement('p');
+  help.textContent = 'Saved for a later version. Dictation uses the transcription service set in the server\'s environment.';
+  root.appendChild(help);
+
   // Message
   const message = document.createElement('div');
   root.appendChild(message);

@@ -144,6 +144,9 @@ test('ADMIN_STORE_TEXTS is frozen and holds the seven status sentences', () => {
 
 test('admin-store.js contains no DOM or storage tokens', () => {
   const source = readFileSync(new URL('../../main/resources/web/js/admin-store.js', import.meta.url), 'utf8');
+  assert.ok(source.length > 0, 'admin-store.js is empty');
+  // Control arm: the same includes form answers true on a text that holds the token.
+  assert.equal(('x localStorage y').includes('localStorage'), true);
   for (const token of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'localStorage', 'sessionStorage', 'document.cookie', 'window.confirm']) {
     assert.equal(source.includes(token), false, 'forbidden token present: ' + token);
   }

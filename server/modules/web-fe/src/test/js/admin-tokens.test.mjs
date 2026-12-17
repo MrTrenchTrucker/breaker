@@ -384,6 +384,9 @@ test('a null or empty token sends nothing and signs out', async () => {
 });
 
 test('ADMIN_TOKENS_TEXTS holds the eighteen fixed sentences', () => {
+  // Control arm: the same check answers false for a plain object that is not frozen.
+  assert.equal(Object.isFrozen({ list_200: 'x' }), false);
+  assert.equal(Object.isFrozen(ADMIN_TOKENS_TEXTS), true, 'the sentence table is frozen');
   assert.deepEqual(Object.keys(ADMIN_TOKENS_TEXTS), [
     'list_200', 'list_401', 'list_403', 'list_503',
     'create_201', 'create_400', 'create_401', 'create_403', 'create_404', 'create_409', 'create_413', 'create_503',
@@ -404,8 +407,32 @@ test('no sentence carries the bearer token or a token value', () => {
   }
 });
 
+test('no status message from any flow action carries the bearer token or a created token value', async () => {
+  const BEARER = 'bearer-7f3a-secret';
+  const CREATED = 'atk_created_value_55';
+  // Control arm: the same includes form answers true on a message that holds the bearer token.
+  assert.equal(('status 0 wrote ' + BEARER).includes(BEARER), true);
+  for (const status of [0, 400, 401, 403, 404, 409, 413, 418, 503]) {
+    const net = netOf({
+      list: { status, body: null },
+      create: { status: 201, body: { token: CREATED } },
+      revoke: { status, body: null },
+    });
+    const { render, messages } = renderOf();
+    const flow = flowOf(net, render, () => BEARER);
+    await flow.load();
+    await flow.createToken({ name: 'x', owner_username: 'y' });
+    await flow.revoke(2);
+    for (const text of messages) {
+      assert.equal(text.includes(BEARER), false, 'status ' + status + ' wrote the bearer token: ' + text);
+      assert.equal(text.includes(CREATED), false, 'status ' + status + ' wrote a token value: ' + text);
+    }
+  }
+});
+
 test('admin-tokens.js contains no DOM or storage tokens', () => {
   const source = readFileSync(new URL('../../main/resources/web/js/admin-tokens.js', import.meta.url), 'utf8');
+  assert.ok(source.length > 0, 'admin-tokens.js is empty');
   for (const token of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'localStorage', 'sessionStorage', 'document.cookie', 'window.confirm']) {
     assert.equal(source.includes(token), false, 'forbidden token present: ' + token);
   }

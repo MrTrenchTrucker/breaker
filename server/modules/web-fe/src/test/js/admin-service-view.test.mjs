@@ -114,8 +114,8 @@ function mount(options = {}) {
 test('the view builds four labelled fields, key hint, two buttons, and a message element', async () => {
   const { root } = mount();
   await flush();
-  // name, address, key, key hint, turn on, save, test, message = 8 children
-  assert.equal(root.children.length, 8);
+  // name, address, key, key hint, turn on, save, test, help, message = 9 children
+  assert.equal(root.children.length, 9);
   const boxes = [0, 1, 2, 4];
   const labels = boxes.map((i) => root.children[i].children[0].children[0].textContent);
   assert.deepEqual(labels, ['Name', 'Address', 'API key', 'Turn on']);
@@ -136,7 +136,29 @@ test('the view builds four labelled fields, key hint, two buttons, and a message
   assert.equal(root.children[6].tag, 'button');
   assert.equal(root.children[6].textContent, 'Test connection');
   // Message
-  assert.equal(root.children[7].tag, 'div');
+  assert.equal(root.children[8].tag, 'div');
+});
+
+test('the view shows the one help line that says the setting is stored and not used for dictation yet', async () => {
+  const SENTENCE = 'Saved for a later version. Dictation uses the transcription service set in the server\'s environment.';
+  const { root } = mount();
+  // No flush: the help line must be present before any load answer arrives.
+  const help = root.children[7];
+  assert.equal(help.tag, 'p');
+  assert.equal(help.textContent, SENTENCE);
+  assert.deepEqual(help.writes, [SENTENCE]);
+  // The help line is not the message element.
+  assert.notEqual(messageOf(root), help);
+  assert.notEqual(messageOf(root).textContent, SENTENCE);
+  // Control arm: the same extraction on the key hint gives the key hint text, not the help text.
+  const keyHint = root.children[3];
+  assert.equal(keyHint.tag, 'p');
+  assert.equal(keyHint.textContent, 'The key is kept on your server and is never shown again.');
+  assert.notEqual(keyHint.textContent, SENTENCE);
+  // After the load answer the help line is still the one text it was given.
+  await flush();
+  assert.equal(root.children[7], help);
+  assert.deepEqual(help.writes, [SENTENCE]);
 });
 
 test('a hostile message renders as literal text and the markup setters are never called', async () => {
