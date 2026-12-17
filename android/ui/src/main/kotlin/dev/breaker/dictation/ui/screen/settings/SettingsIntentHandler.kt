@@ -82,6 +82,9 @@ internal class SettingsIntentHandler(
     /** Whether the change-password row is drawn; set by the host on each drawing, off until then. */
     private var changePasswordShown: Boolean = false
 
+    /** Whether the devices row is drawn; set by the host on each drawing, off until then. */
+    private var devicesShown = false
+
     /**
      * The app's reading of the stored server addresses, or null when no provider was wired.
      *
@@ -106,6 +109,11 @@ internal class SettingsIntentHandler(
     /** Sets whether the change-password row is drawn. */
     fun showingChangePassword(shown: Boolean) {
         changePasswordShown = shown
+    }
+
+    /** Sets whether the devices row is drawn. */
+    fun showingDevices(shown: Boolean) {
+        devicesShown = shown
     }
 
     /**
@@ -235,7 +243,7 @@ internal class SettingsIntentHandler(
      */
     private fun render(): Rendered =
         Rendered(
-            screen = screen.render(known, themes.state, notice, model, signedOut = signedOut, serverAddressStatus = serverAddressStatus, trainingRow = trainingRow, changePasswordShown = changePasswordShown),
+            screen = screen.render(known, themes.state, notice, model, signedOut = signedOut, serverAddressStatus = serverAddressStatus, trainingRow = trainingRow, changePasswordShown = changePasswordShown, devicesShown = devicesShown),
             theme = Themes.of(themes.state.shown),
         )
 }

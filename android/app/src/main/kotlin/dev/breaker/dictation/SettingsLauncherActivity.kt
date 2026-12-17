@@ -23,6 +23,7 @@ import dev.breaker.dictation.wiring.HomeTakeWiring
 import dev.breaker.dictation.wiring.SignInHost
 import dev.breaker.dictation.wiring.mountSignInHost
 import dev.breaker.dictation.wiring.mountChangePasswordHost
+import dev.breaker.dictation.wiring.mountDevicesHost
 import dev.breaker.dictation.wiring.onFinishResultFor
 import dev.breaker.dictation.wiring.IconLaunchOnce
 import dev.breaker.dictation.wiring.InfoScreensWiring
@@ -110,7 +111,8 @@ class SettingsLauncherActivity : android.app.Activity(), ModelDownloadNotice {
         applyInsets(home)
         training = dev.breaker.dictation.wiring.TrainingScreens(this, app) { settingsRebuilt.again().also { settingsView = swapInColumn(settingsColumn, settingsView, it) }; settingsScroll }
         val changePassword = mountChangePasswordHost(this, app.compositionRoot, ::openSettings, ::closeSettings)
-        settingsRebuilt = buildSettingsRebuilt(this, app, modelReady, downloadLine = { downloadSentence }, onSignIn = { openSignIn() }, onOpenTraining = { training.open() }, onChangePassword = changePassword?.let { host -> { host.open() } })
+        val devices = mountDevicesHost(this, app.compositionRoot, ::openSettings, ::closeSettings)
+        settingsRebuilt = buildSettingsRebuilt(this, app, modelReady, downloadLine = { downloadSentence }, onSignIn = { openSignIn() }, onOpenTraining = { training.open() }, onChangePassword = changePassword?.let { host -> { host.open() } }, onDevices = devices?.let { host -> { host.open() } })
         settingsView = settingsRebuilt.current
         val parts = buildSettingsColumn(this, app, settingsView)
         settingsColumn = parts.column
