@@ -8,6 +8,7 @@ import dev.breaker.server.syncapi.admin.adminTestServiceRoute
 import dev.breaker.server.syncapi.admin.adminTranscriptionServiceRoute
 import dev.breaker.server.syncapi.settings.TranscriptionServiceStore
 import dev.breaker.server.syncapi.admin.adminResetAccountRoute
+import dev.breaker.server.syncapi.admin.adminUnlockAccountRoute
 import dev.breaker.server.syncapi.admin.adminClearStoreRoute
 import dev.breaker.server.syncapi.admin.adminEndSessionRoute
 import dev.breaker.server.syncapi.admin.adminHealthRoute
@@ -70,6 +71,7 @@ internal fun Application.syncApiModule(
         authKeysRoute(accountStore, tokenStore)
         authChangePasswordRoute(accountStore, tokenStore, counterStore)
         adminResetAccountRoute(tokenStore, accountStore)
+        adminUnlockAccountRoute(tokenStore, accountStore)
         adminClearStoreRoute(tokenStore, accountStore, transcriptionStore)
         authCompleteResetRoute(accountStore, tokenStore, counterStore)
         authHandoffRoutes(handoffStore, tokenStore)
