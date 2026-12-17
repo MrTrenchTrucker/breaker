@@ -111,6 +111,21 @@ RUNNER_FILES = sorted([
     "unseal.test.mjs",
     "web-router.test.mjs",
     "web-session.test.mjs",
+    "password-change-delta.test.mjs",
+    "password-change-fold.test.mjs",
+    "password-change-mount.test.mjs",
+    "password-change-net.test.mjs",
+    "password-change-rows.test.mjs",
+    "password-change-source-scan.test.mjs",
+    "password-change-view.test.mjs",
+    "password-change-wiring.test.mjs",
+    "password-change-words.test.mjs",
+    "password-change-wrap.test.mjs",
+    "password-change.test.mjs",
+    "transcriptions-delete-view.test.mjs",
+    "transcriptions-delete-view2.test.mjs",
+    "transcriptions-delete.test.mjs",
+    "transcriptions-delete-paths.test.mjs",
 ])
 LINE_CAP = 300
 ALLOWED_IMPORTS = {

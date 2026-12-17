@@ -1,21 +1,31 @@
 // Transcription dashboard view: the DOM part. Everything is built inside the root it
 // is given; there is no lookup by id, no window and no browser storage. Every piece of
 // text goes in with textContent, so a hostile transcription ends up as literal text
-// and never as markup. Copy is client-side; delete is one row at a time, behind an
-// in-view confirm, and there is no delete-all control.
+// and never as markup. Copy is client-side; delete is one row at a time, and delete-all
+// runs behind a type-to-confirm step. Both confirms are built in the view.
 
 import { createTranscriptions, MESSAGES } from './transcriptions.js';
 
-export function mountTranscriptions(root, { getToken, onSignedOut, net, dek, copy, format }) {
+// The word the delete-all confirm must match exactly (case and spaces count).
+const CONFIRM_WORD = 'DELETE ALL';
+
+export function mountTranscriptions(root, {
+  getToken, onSignedOut, net, dek, copy, format, createFlow = createTranscriptions,
+}) {
   const list = document.createElement('div');
   const message = document.createElement('div');
   const search = document.createElement('input');
   search.type = 'search';
   search.placeholder = 'Search transcriptions';
+  // The delete-all box sits under the search field. It stays hidden until the list has
+  // been drawn for a signed-in account, so the view does not read the token here.
+  const deleteAllBox = document.createElement('div');
+  deleteAllBox.hidden = true;
 
   root.appendChild(list);
   root.appendChild(message);
   root.appendChild(search);
+  root.appendChild(deleteAllBox);
 
   function clearList() {
     while (list.firstChild !== null) list.removeChild(list.firstChild);
@@ -23,6 +33,7 @@ export function mountTranscriptions(root, { getToken, onSignedOut, net, dek, cop
 
   function showRows(rows) {
     clearList();
+    deleteAllBox.hidden = false;
     if (rows.length === 0) {
       message.textContent = MESSAGES.empty;
       return;
@@ -113,17 +124,97 @@ export function mountTranscriptions(root, { getToken, onSignedOut, net, dek, cop
 
   function showSignedOut() {
     clearList();
+    deleteAllBox.hidden = true;
     onSignedOut();
   }
 
   const render = { showRows, showMessage, showSignedOut };
-  const transcriptions = createTranscriptions({ getToken, net, dek, copy, format, render });
+  const transcriptions = createFlow({ getToken, net, dek, copy, format, render });
 
   search.addEventListener('input', () => {
     transcriptions.search(search.value);
   });
 
+  mountDeleteAll(deleteAllBox, {
+    getToken,
+    showSignedOut,
+    deleteAll: () => transcriptions.deleteAll(),
+    reapply: () => transcriptions.search(search.value),
+  });
+
   transcriptions.load();
 
   return { render, transcriptions };
+}
+
+// The delete-all control: one button and an in-view confirm, built inside the box. The
+// confirm stays disabled until the entry is exactly CONFIRM_WORD. A run deletes every
+// transcription of the account, not only the rows the search shows, and it is refused
+// while it goes. The search term is re-applied only after an ok answer.
+function mountDeleteAll(box, { getToken, showSignedOut, deleteAll, reapply }) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Delete all';
+
+  const confirm = document.createElement('div');
+  confirm.hidden = true;
+  const words = document.createElement('span');
+  words.textContent = 'This deletes every transcription in your account, not only the rows the search shows. This cannot be undone. Type DELETE ALL to confirm.';
+  const entry = document.createElement('input');
+  entry.type = 'text';
+  entry.placeholder = CONFIRM_WORD;
+  const confirmButton = document.createElement('button');
+  confirmButton.type = 'button';
+  confirmButton.textContent = 'Confirm delete all';
+  confirmButton.disabled = true;
+  const cancelButton = document.createElement('button');
+  cancelButton.type = 'button';
+  cancelButton.textContent = 'Cancel';
+  confirm.appendChild(words);
+  confirm.appendChild(entry);
+  confirm.appendChild(confirmButton);
+  confirm.appendChild(cancelButton);
+  box.appendChild(button);
+  box.appendChild(confirm);
+
+  let busy = false;
+  const typedWord = () => entry.value === CONFIRM_WORD;
+  function refresh() {
+    confirmButton.disabled = busy || !typedWord();
+  }
+  function closeConfirm() {
+    confirm.hidden = true;
+    entry.value = '';
+    refresh();
+  }
+
+  button.addEventListener('click', () => {
+    if (busy) return;
+    entry.value = '';
+    confirm.hidden = false;
+    refresh();
+  });
+  entry.addEventListener('input', refresh);
+  cancelButton.addEventListener('click', closeConfirm);
+  confirmButton.addEventListener('click', async () => {
+    if (busy || !typedWord()) return;
+    const token = getToken();
+    if (token === null || token === '') {
+      closeConfirm();
+      showSignedOut();
+      return;
+    }
+    busy = true;
+    button.disabled = true;
+    confirm.hidden = true;
+    refresh();
+    try {
+      const answer = await deleteAll();
+      if (answer === 'ok') reapply();
+    } finally {
+      busy = false;
+      button.disabled = false;
+      refresh();
+    }
+  });
 }

@@ -338,7 +338,7 @@ agents, not required: an outside contributor may write the code themselves
   server-chosen fallback, or any path that doesn't run the real Argon2id
   reintroduces exactly the overclaim ADR-006's amendment removed.
 - Script integrity: both pages carry an import map with an `integrity` entry for every module
-  they load (52 own `js/*.js` plus 25 vendored `js/vendor/**/*.js` = 77 modules), an
+  they load (own `js/*.js` and vendored `js/vendor/**/*.js`), an
   `integrity` attribute on the one entry script tag, and the map's own sha256 in the CSP
   `script-src`. A browser that supports import map integrity checks every resolved URL,
   relative imports included, and refuses a module whose bytes do not match the entry; a

@@ -1,14 +1,14 @@
-// Transcription dashboard flow: list the account's transcriptions, decrypt each row
-// with the data key and the associated data the Android side builds, search and copy
-// client-side, delete one row. Everything is injected: getToken() -> token string or
-// null; net is the transcriptions-calls object ({ listTranscriptions, listOlder,
-// deleteTranscription }); dek is the 32-byte data-encryption key; copy(text) answers
-// 'COPIED' or 'FAILED'; format(iso) turns a stored_at stamp into display text; render
-// is { showRows(rows), showMessage(text), showSignedOut() }. No DOM, no network and
-// no storage of its own: the view owns the DOM, the net module owns the HTTP.
+// Transcription dashboard flow: list the account's transcriptions, decrypt each row with the
+// data key and the associated data the Android side builds, search and copy client-side, delete
+// one row. Everything is injected: getToken() -> token string or null; net is the
+// transcriptions-calls object ({ listTranscriptions, listOlder, deleteTranscription }); dek is the
+// 32-byte data-encryption key; copy(text) answers 'COPIED' or 'FAILED'; format(iso) turns a
+// stored_at stamp into display text; render is { showRows(rows), showMessage(text), showSignedOut() }.
+// No DOM, no network and no storage of its own: the view owns the DOM, the net module owns the HTTP.
 
 import { createCipher } from './aesgcm.js';
 import { isStrictBody } from './conversion-encrypt.js';
+import { createDeleteAll } from './transcriptions-delete.js';
 
 // The one fixed string a row that cannot be decrypted is shown as. Never blank.
 export const UNREADABLE = 'cannot be read';
@@ -20,6 +20,8 @@ export const MESSAGES = Object.freeze({
   empty: 'No transcriptions to show.',
   copied: 'Copied to the clipboard.',
   copy_failed: 'The text could not be copied.',
+  partial: 'Some transcriptions were deleted, but not all. Try again in a moment.',
+  none_deleted: 'The transcriptions could not be deleted. Try again in a moment.',
 });
 
 // A page is at most 100 rows. This cap only stops a server that answers more = true
@@ -273,7 +275,7 @@ export function createTranscriptions({ getToken, net, dek, copy, format, render 
   }
 
   // Deletes one row by client id. A 204 carries no body; the list is then reloaded so
-  // the row disappears. There is no delete-all.
+  // the row disappears.
   async function deleteOne(clientId) {
     const token = await tokenOrSignedOut();
     if (token === null) return 'signed_out';
@@ -291,5 +293,7 @@ export function createTranscriptions({ getToken, net, dek, copy, format, render 
     return 'retry';
   }
 
-  return { load, loadOlder, search, copyText, deleteOne };
+  const deleteAll = createDeleteAll({ net, render, MESSAGES, call, pull, load, tokenOrSignedOut });
+
+  return { load, loadOlder, search, copyText, deleteOne, deleteAll };
 }
