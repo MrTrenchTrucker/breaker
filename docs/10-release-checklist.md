@@ -40,7 +40,7 @@ not the APK that is signed and shipped.
       (a) the APK signing keystore (PKCS12) and (b) the Ed25519 update-manifest key (PKCS#8 PEM).
       Neither is ever committed, put in CI, or given to a builder host. The manifest key pair can be made with `scripts/make-manifest-key.sh --out PATH` on the owner's machine only.
 - [ ] **owner** The public update-key list (one base64 raw 32-byte public key per line) is written
-      to a file kept with the release tools; it is public, but it is not committed either.
+      to a file kept with the release tools; it is public. The website key list is committed at `server/modules/deploy/web-update-keys.txt`. The app's pinned keys are a separate list that changes only with a new app. The private keys are never committed.
 - [ ] The builder image `breaker-android-builder:jdk25-api36-1` exists on the builder
       (`build-apk.sh` and `sign-apk.sh` use it; the repo keeps no recipe for it).
 
@@ -55,6 +55,12 @@ The version rule is ADR-011 (amendment 2026-11-05): tags `app-vA.B.C.D`, `versio
       - every later release: `versionCode` + 1, the new `A.B.C.D`.
 - [ ] Check it before tagging (exit 0, one `version ok` line):
       `python3 tools/release_check.py version --tag app-vA.B.C.D --build-file android/app/build.gradle.kts`
+- [ ] **owner** Website manifest: make it, sign it and commit it with the release, before the tag.
+      (a) Check out the bump commit above. The website tree is read from that checkout; nothing is built or copied first.
+      (b) Make the manifest with `server/modules/deploy/scripts/write-web-manifest.py --version-name A.B.C.D --out server/modules/deploy/web-manifest.txt --sig-out server/modules/deploy/web-manifest.sig --key-file KEY`. It refuses to overwrite either file.
+      (c) Sign it on the owner's machine with `sign-manifest.sh --key-file KEY --message-file web-manifest.txt`; the printed line is web-manifest.sig. The tool in (b) runs this same signer and writes that line to web-manifest.sig, so (b) and (c) are one command.
+      (d) Commit `server/modules/deploy/web-manifest.txt` and `server/modules/deploy/web-manifest.sig` on top of the bump commit; that is the release commit.
+      (e) Tag the release commit, as the tag step below says. The release refuses to install without both files; with web-update-keys.txt empty, install refuses (fail closed).
 - [ ] **owner** Tag that commit `app-vA.B.C.D` and push the tag.
 - [ ] The `release-build` workflow run for the tag is green. It checked: the tag against the
       literals; package `dev.breaker.dictation`; the APK's version is the build file's; not

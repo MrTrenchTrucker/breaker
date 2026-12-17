@@ -90,7 +90,7 @@ Two release keys exist by design, never one:
 
 (a) The Android APK signing certificate - what Android checks when an update installs over an installed app. None exists yet; no release-signed APK exists (debug builds only); the key must exist before the first public release APK.
 
-(b) The Ed25519 update-manifest key - the app verifies it itself; android/modules/updater SignatureCheck pins a list of raw 32-byte public keys (the app wiring that supplies the list is built in android/app, not tried on a phone; the key itself is owner-supplied and never committed, so no key is pinned in the repository; rotation later means an app that carries two). The public key is to be built into the app, never served by the manifest; the manifest carries only the digest and the signature.
+(b) The Ed25519 update-manifest key - the app verifies it itself; android/modules/updater SignatureCheck pins a list of raw 32-byte public keys (the app wiring that supplies the list is built in android/app, not tried on a phone; the key itself is owner-supplied and never committed; the website key list is committed at server/modules/deploy/web-update-keys.txt, and the app's pinned keys are a separate list that changes only with a new app; rotation later means an app that carries two). The public key is to be built into the app, never served by the manifest; the manifest carries only the digest and the signature.
 
 Custody of the real keys is the project owner's call; nothing in the repo names a secrets store. Keys are generated once, out of band, by the project owner; the build host never holds a private key; a signing step takes the key as a temporary file from the owner's vault and wipes it.
 
