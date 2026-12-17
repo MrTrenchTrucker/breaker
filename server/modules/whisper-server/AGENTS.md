@@ -37,10 +37,7 @@ itself; it queues, shapes the contract, and proxies.
   word, the result is byte for byte what it was before.
 
 **Implementation notes:**
-- This module does not load a Whisper model. It forwards the WAV to whatever
-  the admin has configured (F26); the shape of that downstream call is
-  whatever that service natively speaks — Whisper X's existing interface by
-  default. This module's job is to make the FRONT of that forwarding
+- This module does not load a Whisper model. It forwards the WAV to the URL in `BREAKER_WHISPER_FORWARDER_URL` (F26) as one OpenAI-style multipart request. The file part is named `audio.wav` with content type `audio/wav`. The other parts (model, response format, and language or word timestamps when set) are set by this module. The downstream service must accept that request shape; by default the target is Whisper X's existing interface. The admin's transcription-service row in sync-api is not read by this module yet. This module's job is to make the FRONT of that forwarding
   OpenAI-shaped, queued, and admin-swappable — never to patch the downstream
   container.
 - Diarization exists downstream but is NOT needed for this single-speaker
@@ -67,7 +64,7 @@ itself; it queues, shapes the contract, and proxies.
 - worker restart resumes the queue
 - failures surface as `failed` with a clear error
 - retry 3× at 10 s verified
-- audio deleted on completion (F28).
+- audio deleted on completion (F28). The erased bytes stay in the write-ahead log file until a checkpoint finishes; a checkpoint that does not finish is retried on the next purge tick.
 
 **FIFO transcription queue (F23):** the transcription service is CPU-bound —
 concurrent requests would contend. A queue serializes jobs:
@@ -91,7 +88,7 @@ concurrent requests would contend. A queue serializes jobs:
   account (`BREAKER_WHISPER_POLL_RATE_LIMIT_PER_MIN`, optional, default 120, whole number 1..10000, a bad
   value refuses the start and names the variable; absent means 120, not off), fixed 60 s window keyed by
   accountId, 429 with `Retry-After`, counters in memory. Agent tokens keep their own limit and are not
-  counted here.
+  counted here. The deploy stack does not set this variable, so the default applies.
 - `GET /v1/jobs/{job_id}` → `{ status: queued|processing|done|failed, result }`.
 - Jobs persist in SQLite → restart-safe (no queued audio lost).
 - No priority in v1; the job size cap is built, per-user rate limits are built (T18).
@@ -114,15 +111,15 @@ concurrent requests would contend. A queue serializes jobs:
   is 401 first and is never counted; an unavailable token check answers 503 and creates no
   counter. The code is `http/AgentRateLimit.kt`, the check is in
   `TranscriptionRoutes.kt` and the setting is in `WhisperConfig.kt`.
-- **Result retention (ADR-018):** a completed job's `result` stays fetchable for `RESULT_WINDOW_MS` after the job finished (default 10 minutes, set by `BREAKER_WHISPER_RESULT_TTL_S`, at most 24 hours); every `GET /v1/jobs/{job_id}` inside that window returns the same result, and after the window the result is erased and the answer is `404` (unknown or expired). Until then the result sits here in **plaintext**, same as the queued audio does before the job finishes.
-- **Finished-row purge (built).** `worker/PurgeLoop.kt` runs beside the worker (a child of the worker job, so the shutdown that cancels and joins the worker stops it too): it calls `JobStore.purgeFinished()` at start and then every 60 s (`PurgeLoop.INTERVAL`, fixed, no setting). `purgeFinished` deletes every `done` and `failed` row whose `finished_at_ms` is at least the result window old (the same cutoff the fetch uses), then truncates the write-ahead log; `queued` and `processing` rows are never touched. So an un-fetched result and a job row no longer stay forever: a done job answers 404 from the end of its window (the fetch clears it lazily, as before), and a failed job answers 404 at most about 60 s after its window ends, once the purge has deleted its row. An id is never handed out again after its row is deleted (`AUTOINCREMENT`). A purge that throws is only a missed tick: it is retried on the next one and logs one line, purge failed (<class name>), the class name only. `purgeExpired` (24 h) and `purgeTtl` (clear results, keep rows) are kept and tested but not wired: `purgeFinished` covers both. `BuildPurgeLoopTest`, `PurgeLoopTest` and `JobStorePurgeFinishedTest` pin it, and the whisper-server contract test pins that `main` runs it.
+- **Result retention:** a completed job's `result` stays fetchable for the result window after the job finished. The window is set by `BREAKER_WHISPER_RESULT_TTL_S` (default 600 seconds, that is 10 minutes; range 1 to 86400). Every `GET /v1/jobs/{job_id}` inside that window returns the same result. After the window the answer is `404` (unknown or expired), and the purge deletes the finished row at most about 60 seconds later. Until then the result sits here in **plaintext**, same as the queued audio does before the job finishes.
+- **Finished-row purge (built).** `worker/PurgeLoop.kt` runs beside the worker (a child of the worker job, so the shutdown that cancels and joins the worker stops it too): it calls `JobStore.purgeFinished()` at start and then every 60 s (`PurgeLoop.INTERVAL`, fixed, no setting). `purgeFinished` deletes every `done` and `failed` row whose `finished_at_ms` is at least the result window old (the same cutoff the fetch uses), then truncates the write-ahead log; a truncation that does not finish is retried on the next purge tick, until one finishes; `queued` and `processing` rows are never touched. So an un-fetched result and a job row no longer stay forever: a done job answers 404 from the end of its window (the fetch clears it lazily, as before), and a failed job answers 404 at most about 60 s after its window ends, once the purge has deleted its row. An id is never handed out again after its row is deleted (`AUTOINCREMENT`). A purge that throws is only a missed tick: it is retried on the next one and logs one line, purge failed (<class name>), the class name only. `purgeExpired` (24 h) and `purgeTtl` (clear results, keep rows) are kept and tested but not wired: `purgeFinished` covers both. `BuildPurgeLoopTest`, `PurgeLoopTest` and `JobStorePurgeFinishedTest` pin it, and the whisper-server contract test pins that `main` runs it.
 
 **Retry + audio lifecycle (F28):** failed jobs auto-retry **3× at 10 s
 intervals** before failing. The audio file is deleted once the job finishes
-(success or final failure) — audio does not persist past that point; while a
+(success or final failure) — audio is erased from the database at that point, and from the write-ahead log once a checkpoint finishes; while a
 job is queued or processing, its audio sits in this module's SQLite store
 (ADR-010), which is the honest at-rest statement, not "server memory only"
-(ADR-018). The completed **result** (above) persists longer than the audio
+(ADR-018). The deploy backup scrubs the whisper-server copy it makes: queued and processing jobs are removed from that copy, and the audio and result text of every job are erased. A copy that cannot be scrubbed is not kept. So queued jobs are not restorable from a backup. The completed **result** (above) persists longer than the audio
 does: it stays fetchable for the result window (default 10 minutes, at most 24 hours),
 not deleted on finish, because the requester has to have a chance to actually poll for it.
 
@@ -165,7 +162,7 @@ TranscriptionApi, QueueWorker
 - Unit (Kotlin/Ktor, ADR-017): `server/modules/whisper-server/src/test/kotlin/`, created with the module's first code. Run: `./gradlew :server:modules:whisper-server:test`. Seal-step tests: `ResultSealerTest`, `QueueWorkerSealTest` and `ResultSealerSourceScanTest` under `src/test/kotlin/dev/breaker/server/whisper/worker/`, `SealTargetKeyTest` under `src/test/kotlin/dev/breaker/server/whisper/jobs/`, and `ResultSealerInteropTest` under `src/test/kotlin/dev/breaker/server/whisper/` (the interop test reads its vector file by path and fails with a message naming that path while the file is absent).
 - Token check client: `server/modules/whisper-server/src/test/kotlin/dev/breaker/server/whisper/http/HttpTokenCheckTest.kt` runs `HttpTokenCheck` against a local fake server on 127.0.0.1: live, not live, unavailable (403, 500, no account number, refused connection, timeout), both paths and both headers, an empty or non-ASCII token never sent, a blank address or key refused, and nothing printed.
 - Token check client, bounded answer: `server/modules/whisper-server/src/test/kotlin/dev/breaker/server/whisper/http/HttpTokenCheckBoundTest.kt` runs `HttpTokenCheck` against fake servers that send too many bytes, exactly 4096 bytes, headers and then a body held back past the total timeout, a partial answer then a held body, a normal answer and a 401, and a closed port. `server/modules/whisper-server/src/test/kotlin/dev/breaker/server/whisper/http/HttpTokenCheckSocketCloseTest.kt` runs `HttpTokenCheck` against a dribbling fake server and asserts that when the total deadline fires the body subscriber cancels itself and closes the socket so the exchange is not left open (BUILT). `server/modules/whisper-server/src/test/kotlin/dev/breaker/server/whisper/http/HttpTokenCheckEarlyStopTest.kt` runs `HttpTokenCheck` against a fake server that answers 200 with Content-Length 100 MB then writes 1024-byte chunks with a 1 ms pause, and asserts that when the client cancels at the 4096-byte cap the server's write fails with IOException, the answer is Unavailable, and the chunk count at the failed write is below 1500 (a cap raised a thousand times would need about 4000).
-- Sealed-box fence: `server/modules/whisper-server/src/test/kotlin/dev/breaker/server/whisper/SealedBoxOpenFenceTest.kt` scans `src/main` and fails if any main file calls `SealedBox.open` (the server seals a copy for the owner, it never opens one), with a control that shows the scan reports the token and stays quiet on `SealedBox.seal`.
+- Sealed-box fence: `server/modules/whisper-server/src/test/kotlin/dev/breaker/server/whisper/SealedBoxOpenFenceTest.kt` scans `src/main` and fails if any main file calls `SealedBox.open` (the server seals a copy for the owner, it never opens one), with a control that shows the scan reports the token and stays quiet on `SealedBox.seal`. A second scan, `SealedBoxOpenSpellingFenceTest`, also fails on a constructor call, a call split over lines, a lower-case instance call, and any file that names `SealedBox` and calls `.open(`.
 - Contract: `tests/contract/test_whisper_server_contract.py`. Run: `python3 -m unittest discover -s tests/contract -t tests/contract -p test_whisper_server_contract.py`
 - Every run must report more than 0 tests. A mistyped path or pattern runs nothing and still prints OK.
 
@@ -206,11 +203,11 @@ agents, not required: an outside contributor may write the code themselves
   host checks are unchanged. The sync-api URL (`BREAKER_WHISPER_SYNC_API_URL`) is refused the
   same way, because it carries the service key header.
 - It runs as a distribution: `./gradlew :server:modules:whisper-server:installDist` builds `build/install/whisper-server/`, entry `dev.breaker.server.whisper.WhisperServerKt`; the deploy images copy that tree. Main blocks until shutdown: the HTTP engine and the worker loop are daemon threads, so main must not return while the service is up.
-- The link from whisper-server to sync-api is an HTTP contract, not an import. whisper-server asks sync-api over HTTP whether a token is live, through the two internal token-check routes and a service key. No code imports sync-api, so no sync-api entry is listed under Depends On, and modules.toml lists none.
+- The link from whisper-server to sync-api is an HTTP contract, not an import. whisper-server asks sync-api over HTTP whether a token is live, through the two internal token-check routes and a service key. The link is plain HTTP, and the service key is sent in a header on each call, so the sync-api internal address is meant to stay inside the server stack. The deploy sets that address to the stack's own address and does not check it. No code imports sync-api, so no sync-api entry is listed under Depends On, and modules.toml lists none.
   The hand-off of the sealed copy to sync-api (ADR-018) is built: the transport is ADR-060, a durable outbox in this module's database and a forward loop that posts to sync-api's pending-sealed intake.
 - FIFO: with the default worker count, never start the next job until the active one returns; with
   N workers, never two jobs of one account at once (ADR-052); retry 3× at 10 s.
-- Written in Kotlin on the JVM with Ktor, compiled against api-contracts' Kotlin types (ADR-017).
+- Written in Kotlin on the JVM with Ktor (ADR-017). The build declares a dependency on api-contracts, but no source file imports its types. The sealing code comes from the shared seal module.
 - The seal step only ever runs for an agent-token job, and only seals a copy
   — it never replaces the plaintext result the requester itself polls for
   (ADR-015's job contract is unchanged, ADR-018).
@@ -228,9 +225,9 @@ agents, not required: an outside contributor may write the code themselves
   (`MAX_STORE_ATTEMPTS`): after the tenth failure it gives up, fails the job (if the call carries
   one) with the plain reason `store call failed after 10 attempts` - the store exception message
   is never copied in, it can carry a path or a key - and frees the single slot instead of
-  looping. A `CancellationException` is always rethrown first (it is a shutdown, not a store
-  The places this module logs are `worker/QueueWorker.kt`: the store-failure line, the sealed-copy failure line and,
-  through its function `logWorkerLine`, the purge-failure line and the sealed-forward count lines; and
+  looping. A `CancellationException` is always rethrown first (it is a shutdown, not a store failure, so it is never logged or retried).
+  The places this module logs are `worker/QueueWorker.kt`: the store-failure line, the sealed-copy failure line, the outbox cap refusal line and,
+  through its function `logWorkerLine` (defined in `worker/QueueWorker.kt`), the purge-failure line (`worker/PurgeLoop.kt`), the sealed-forward lines (`worker/SealedForwardLoop.kt`) and the sealed-copy refusal line (`worker/ResultSealer.kt`); and
   `worker/ResultSealer.kt`: the sealed-copy refusal line, also through `logWorkerLine`.
   Each failure line carries the exception class name (only the refusal line also carries the plaintext byte count) -
   never the exception message, the audio or the result.
@@ -240,11 +237,11 @@ agents, not required: an outside contributor may write the code themselves
   exactly ten times and the slot is freed; a complete that never recovers fails the job with the
   plain reason. Reason: a store failure that stalls the queue without a trace is worse than one
   minimal line, and one that holds the slot forever is worse than a failed job.
-- A 403 from sync-api keeps the sealed copies and alarms at most once an hour (the first alarm at once). A copy older than the retention is dropped and counted. The sealed forward logs counts only.
+- A 403 from sync-api keeps the sealed copies and writes one warning line at most once an hour (the first line of a refusal at once). A copy older than the retention is dropped and counted. The sealed forward logs counts only.
 - A seal failure never ends a job: a result over 786,309 bytes, an invalid owner key or any seal failure gets no copy and the job still completes; the sealer writes one log line with the exception class name and the plaintext byte count, the worker writes one with the exception class name only, and neither writes the key, the sealed text or the result; the seal target is read once, at the start of the job. Enqueue refuses a seal target that is not canonical base64 of exactly 32 bytes (the same rule the sealer applies, defined once in `jobs/SealTargetKey.kt`) with an `IllegalArgumentException` whose message never echoes the key text; a null seal target means no copy.
 
 ## Forwarder contract
-- A forwarder must bound its own call: it must not make an unbounded HTTP request.
+- A forwarder must bound its own call: it must not make an unbounded HTTP request. The forwarder sets a 10 second connect timeout on its client and a 60 second request timeout on each request, so each call is bounded. The body read after the response has no timer of its own.
   The worker's retry logic assumes each forward completes in a reasonable time.
 - The stored error text is bounded at 500 characters (JobPolicy.ERROR_TEXT_LIMIT).
   The worker applies .take(ERROR_TEXT_LIMIT) to the full formatted failure string.
@@ -254,18 +251,18 @@ agents, not required: an outside contributor may write the code themselves
 - `TranscriptionResponse` reads a plain-text body as the text, with no segments and an empty language.
 - The request timeout is 60 s, set in `DownstreamConfig.requestTimeout`; the operator has no setting for it. It
   bounds how long a long audio upload may take, so a stuck downstream cannot hold the worker.
-- Failure messages are fixed strings: they never contain the downstream URL or the API key.
+- Failure messages are fixed strings: they never contain the downstream URL or the API key. No downstream key is read or sent: the forwarder adds an `Authorization` header only when a key is set, and the production wiring sets none.
 - A 2xx answer whose content type is not JSON is refused before parsing, so the plain-text branch
   of `TranscriptionResponse` is reached only by direct callers, never through the forwarder.
 
 ## Token check client
 - `TokenCheck` is the port that asks sync-api over HTTP whether a presented token is live: `use` (moves a session token's expiry) and `peek` (read only). `HttpTokenCheck` is the adapter: it POSTs to `/internal/v1/token/use` or `/internal/v1/token/peek`, with the service key in `X-Service-Key` and the presented token in `X-Presented-Token`. A live answer may carry `box_pubkey` (base64 of the owner's 32-byte box public key); `TokenAnswer.Live.boxPubkey` holds it when it decodes to exactly 32 bytes and is null otherwise. The enqueue route passes the owner's box public key of an agent token's account as the seal target; a bad key is not sealed and never fails the job.
-- The answer is `Live(accountId)` for a 200 whose body parses as `"account_id":N` with N a whole number of 1 to 18 digits followed by optional white space and then a comma or closing brace; `NotLive` for a 401; and `Unavailable` for anything else (403, 5xx, a 200 without a clean account number, 19+ digits, `12abc`, `7.5`, `-3`, a refused connection, a timeout). The caller answers 503 on `Unavailable` and enqueues nothing.
+- The answer is `Live(accountId)` for a 200 whose body parses as `"account_id":N` with N a whole number of 1 to 18 digits, N at least 1, followed by optional white space and then a comma or closing brace, and whose top-level `"kind"` is exactly `session` or `agent`; `NotLive` for a 401; and `Unavailable` for anything else (403, 3xx, 5xx, a 200 without a clean account number, a 200 with account number 0, a 200 with no top-level kind or another kind, 19+ digits, `12abc`, `7.5`, `-3`, a refused connection, a timeout). No redirect is followed. The caller answers 503 on `Unavailable` and enqueues nothing.
 - A token that is empty, or holds a character outside visible ASCII, is answered `NotLive` without a call.
-- **Service key from a file (built).** `BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE` names the key file sync-api makes at first start (sync-api's `ServiceKeyFile`); whisper-server only reads it, never makes, changes or removes it. `config/ServiceKeyFileReader.kt` keeps sync-api's read rules as a copy (no module imports another): a file larger than 44 bytes is refused without being read, a file whose mode gives group or others any bit is refused (so are a file system without POSIX permissions and a missing file), a symbolic link is refused, and the text must be exactly 43 characters of the URL-safe base64 alphabet with one trailing newline allowed. Exactly one of `BREAKER_WHISPER_SYNC_API_SERVICE_KEY` and `..._FILE` must be set: neither or both refuses the start and names both. Every refusal names the variable and the path, never the key text, and `WhisperConfig.toString()` prints `<redacted>` for the key. The file is read once at start: after a key rotation (delete sync-api's file and restart sync-api) whisper-server must be restarted too. Because the file is owner-only, the deploy must run whisper-server as the uid that owns it (a deploy concern, not this module's). `WhisperConfigServiceKeyFileTest` pins it.
+- **Service key from a file (built).** `BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE` names the key file sync-api makes at first start (sync-api's `ServiceKeyFile`); whisper-server only reads it, never makes, changes or removes it. `config/ServiceKeyFileReader.kt` keeps sync-api's read rules as a copy (no module imports another): a file larger than 44 bytes is refused without being read, a file whose mode gives group or others any bit is refused (so are a file system without POSIX permissions and a missing file), a symbolic link is refused, and the text must be exactly 43 characters of the URL-safe base64 alphabet with one trailing newline allowed. Exactly one of `BREAKER_WHISPER_SYNC_API_SERVICE_KEY` and `..._FILE` must be set: neither or both refuses the start and names both. Every refusal names the variable and the path, never the key text, and `WhisperConfig.toString()` prints `<redacted>` for the key. The file is read once at start: after a key rotation (delete sync-api's file and restart sync-api) whisper-server must be restarted too. Because the file is owner-only, the deploy must run whisper-server as the uid that owns it (a deploy concern, not this module's). `WhisperConfigServiceKeyFileTest` pins it. The deploy stack does not use this route: it passes the key to whisper-server as an environment value (`BREAKER_WHISPER_SYNC_API_SERVICE_KEY`).
 - The call is bounded: 3 s to connect and 5 s in total, and the 5 s cover the answer body as well as the headers; the answer body is read up to 4096 bytes, more is `Unavailable`. Every failure of the call except a cancel of the caller is `Unavailable`. When the total deadline fires, the body subscriber cancels itself and closes the connection so the exchange is not left open (BUILT). The token and the key are never logged or put in an error text.
 
-- **Sealed forward settings (built).** `BREAKER_WHISPER_SEALED_RETENTION_S` (optional, default 86400, whole seconds 60 to 604800) keeps an undelivered sealed copy for that long, and `BREAKER_WHISPER_SEALED_RETRY_S` (optional, default 30, whole seconds 1 to 3600) is the wait between passes. A value outside its range refuses the start and names the variable.
+- **Sealed forward settings (built).** `BREAKER_WHISPER_SEALED_RETENTION_S` (optional, default 86400, whole seconds 60 to 604800) keeps an undelivered sealed copy for that long, and `BREAKER_WHISPER_SEALED_RETRY_S` (optional, default 30, whole seconds 1 to 3600) is the wait between passes. A value outside its range refuses the start and names the variable. The deploy stack does not set either variable, so both defaults apply.
 - The sealed forward runs as a child of the worker job. It reads the outbox oldest first and calls `POST /internal/v1/pending-sealed` on sync-api with the service key, one request at a time, and logs counts only. Within one pass it re-reads around accounts the intake answered full, up to a fixed number of reads per pass, so a full account cannot hold the batch against the others; a pass in which no account answered full reads one batch, exactly as before. The outbox holds at most 10,000 rows (`SealedOutbox.MAX_OUTBOX_ROWS`): at the cap a completed job still finishes but writes no copy, and the refusal is counted in one fixed log line, so the disk the outbox can use is bounded (ADR-060).
 
 ## HTTP front
@@ -302,8 +299,7 @@ agents, not required: an outside contributor may write the code themselves
 - `GET /v1/jobs/{job_id}` answers `{ status, result }` for a known id and `404` for an unknown one;
   a `failed` job also carries the stored `error`. Results stay fetchable for the result window
   (see Result retention above).
-- **Honest limits of this slice:** the `model` part is optional and ignored (the forwarder sends the
-  configured downstream model for every job); the account of a job is the one the
+- **Honest limits of this slice:** the `model` part is optional and ignored (the forwarder sends the fixed model name `whisper-1` for every job; no setting changes it); the account of a job is the one the
   token check names (the owner constant `OWNER_ACCOUNT_ID` in `http/TranscriptionRoutes.kt` is declared but not used by the route logic); no audio-format check is done (the downstream service decides).
 - `json/Json.kt` holds the one shared `escapeJsonString`, used by both the forwarder and the HTTP
   layer so the two cannot disagree about escaping.

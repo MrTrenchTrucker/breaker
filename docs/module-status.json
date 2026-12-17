@@ -368,6 +368,11 @@
      "evidence": "server/modules/sync-api/src/main/kotlin/dev/breaker/server/syncapi/db/SchemaV10.kt:3 (migration 10 pending_sealed table), server/modules/sync-api/src/main/kotlin/dev/breaker/server/syncapi/db/PendingSealedStore.kt:15 (store class), server/modules/sync-api/src/main/kotlin/dev/breaker/server/syncapi/transcriptions/PendingSealedRoute.kt:35 (GET /v1/sync/pending-sealed route), mounted at server/modules/sync-api/src/main/kotlin/dev/breaker/server/syncapi/SyncApiApplication.kt:53,86"
     },
     {
+     "item": "sealed copy intake from whisper-server (POST /internal/v1/pending-sealed)",
+     "status": "DONE",
+     "evidence": "server/modules/sync-api/src/main/kotlin/dev/breaker/server/syncapi/servicecheck/PendingSealedIntakeRoute.kt:54 (POST route); tested by PendingSealedIntakeRouteTest in server/modules/sync-api/src/test/kotlin/dev/breaker/server/syncapi/servicecheck/PendingSealedIntakeRouteTest.kt"
+    },
+    {
      "item": "reset and re-key side effects",
      "status": "DONE",
      "evidence": "server/modules/sync-api/src/main/kotlin/dev/breaker/server/syncapi/reset/ResetStore.kt:47 (a reset clears the account's pending_sealed rows), server/modules/sync-api/src/main/kotlin/dev/breaker/server/syncapi/accounts/AccountStore.kt:217 (a key store does the same) and server/modules/sync-api/src/main/kotlin/dev/breaker/server/syncapi/passwordchange/PasswordChangeStore.kt:126 (a password change does the same)"
@@ -423,7 +428,7 @@
     {
      "item": "job queue, FIFO worker, job API, result retention, token check, rate limit, forwarder, health",
      "status": "DONE",
-     "evidence": "whisper-server card: built; tests in src/test"
+     "evidence": "whisper-server card (server/modules/whisper-server/AGENTS.md): built; tests in server/modules/whisper-server/src/test"
     },
     {
      "item": "sealed copy of an agent-token result to the owner's box key and its hand-off to sync-api's pending-sealed intake",

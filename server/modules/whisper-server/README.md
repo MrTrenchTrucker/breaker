@@ -1,6 +1,6 @@
 # whisper-server — README
 
-**Status:** on main. Session-token auth is wired into the transcription routes (enqueue uses `use`, poll uses `peek`, a refused token is one plain 401, an unreachable token check a plain 503); the card lists the module's surface.
+**Status:** on main. Session and agent token auth is wired into the transcription routes (enqueue uses `use`, poll uses `peek`, a refused token is one plain 401, an unreachable token check a plain 503); the card lists the module's surface.
 
 Breaker's own transcription service on the server. The phone sends audio to it, it queues each job in order, and it forwards the audio to whichever speech-to-text service the operator has set up (the address is required, there is no default). It never runs a speech model itself. Callers get a job id and poll for the result.
 
@@ -16,9 +16,9 @@ idempotently re-fetchable for a short TTL after completion (default 10 minutes,
 the window the result is erased and a GET returns `404` reason `unknown or expired` — an
 unknown id gives the same `404`. A purge runs at start and every 60 s and deletes every finished job
 row (done or failed) past its window, so a failed job also answers `404` once its window has passed
-and the purge has run, and nothing piles up in the job store. Audio is erased on completion (ADR-010), unchanged.
+and the purge has run, and nothing piles up in the job store. Audio is erased on completion (ADR-010). The erased bytes stay in the write-ahead log until a checkpoint finishes, and an unfinished checkpoint is retried on the next purge tick.
 
-The `model` part is optional and ignored - the configured downstream model serves every job today; per-request model selection is a later schema change. These routes require a caller session token in the `Authorization: Bearer` header; a missing, not-live, unavailable, or foreign-scheme token is refused with one plain 401, and each job is owned by the account the token resolves to.
+These routes require a caller session or agent token in the `Authorization: Bearer` header. A missing, not-live or foreign-scheme token is refused with one plain 401; an unavailable token check answers 503. Each job is owned by the account the token resolves to. The `model` part is optional and ignored; the fixed downstream model `whisper-1` serves every job today. Per-request model selection is a later schema change.
 
 **Service key.** The key whisper-server shows sync-api comes from exactly one of
 `BREAKER_WHISPER_SYNC_API_SERVICE_KEY` (the key) or `BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE` (the
