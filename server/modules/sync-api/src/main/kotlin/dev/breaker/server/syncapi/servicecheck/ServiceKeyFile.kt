@@ -12,7 +12,7 @@ import java.util.Base64
 
 // The service key that the internal token-check routes expect in the X-Service-Key header.
 // The first start makes the key and keeps it in a file; every later start reads that file.
-// Rotation: delete the file and start again; the next start makes a new key.
+// Rotation: the deploy script rotate-service-key.sh replaces this file by rename and never deletes it.
 // The key text never appears in a message, a toString or a log line.
 internal object ServiceKeyFile {
     private const val KEY_LENGTH = 43

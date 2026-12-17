@@ -60,6 +60,9 @@ internal object Fixtures {
                     e.dir -> TarArchiveEntry(e.name.trimEnd('/') + "/")
                     else -> TarArchiveEntry(e.name, true).also { it.size = e.bytes.size.toLong() }
                 }
+                // A fixed time: the default is the clock, so two calls a second apart built different bytes
+                // and a test that compares two calls of this function failed one run in a while.
+                entry.setModTime(java.util.Date(0L))
                 tar.putArchiveEntry(entry)
                 if (e.link == null && !e.dir) tar.write(e.bytes)
                 tar.closeArchiveEntry()

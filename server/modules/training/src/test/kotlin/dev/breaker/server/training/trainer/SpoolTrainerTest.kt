@@ -51,6 +51,10 @@ private class FakeRunner(
     @Volatile
     var sawCancel = false
 
+    /** Jobs the runner has handed to its answer step. A cancel sent before this is above zero skips that step. */
+    @Volatile
+    var jobsAnswered = 0
+
     @Volatile
     private var running = true
 
@@ -103,6 +107,7 @@ private class FakeRunner(
             } else if (answered.add(folder.name)) {
                 out.mkdirs()
                 answer(folder, out)
+                jobsAnswered++
             }
         }
     }
@@ -333,6 +338,12 @@ class SpoolTrainerTest {
                 val call = async(Dispatchers.Default) { trainer.train(input, output) }
                 withTimeout(10_000) {
                     while (spoolIn.listFiles().orEmpty().none { !it.name.startsWith(".") }) {
+                        delay(10)
+                    }
+                    // The runner must take the job first: a cancel file that is already there when it first
+                    // sees the job skips its answer step, so a test that depends on that step would wait out
+                    // both ack waits (10 s) about one run in three.
+                    while (runner.jobsAnswered == 0) {
                         delay(10)
                     }
                 }
