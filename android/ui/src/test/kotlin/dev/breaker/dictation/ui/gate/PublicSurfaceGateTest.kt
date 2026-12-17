@@ -5,13 +5,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /*
- * Twenty-two declarations, offered on purpose.
+ * Twenty-five declarations, offered on purpose.
  *
- * This module hands an app ten views, a switch to implement, nine controls and one status type,
+ * This module hands an app eleven views, two switches to implement, nine controls, one row and two types,
  * and nothing else: the app owns the activity, the manifest entry, the settings store and what
  * turns Breaker on, so everything else is an implementation detail a later change may rename.
- * Every top level declaration carries `internal` or `private`, except the ten functions that
- * build a view, the switch interface, the nine controls and the status type, each in a fixed shape.
+ * Every top level declaration carries `internal` or `private`, except the eleven functions that
+ * build a view, the two switch interfaces, the nine controls, the row and the two types, each in a fixed shape.
  *
  * A declaration is read as top level when it starts in the first column, so a
  * name inside a body is not offered. How a declaration is read out of a file
@@ -78,6 +78,24 @@ private const val CHANGE_PASSWORD_ROW_FILE = "ChangePasswordRow.kt"
 
 /** The change password row, as written in its file. */
 private const val SETTLED_CHANGE_PASSWORD_ROW = "interface ChangePasswordRow"
+
+/** The file of the complete a reset entry, which is offered too: the view builder and its control interface. */
+private const val COMPLETE_RESET_ENTRY_FILE = "CompleteResetEntry.kt"
+
+/** The complete a reset view builder, as written in its file. */
+private const val SETTLED_COMPLETE_RESET_VIEW =
+    "fun createCompleteResetView(context: android.content.Context, " +
+        "settings: dev.breaker.dictation.core.port.SettingsStore, " +
+        "onSubmit: (username: String, resetCode: CharArray, replacement: CharArray) -> Unit): android.view.View"
+
+/** The complete a reset control interface, as written in its file. */
+private const val SETTLED_COMPLETE_RESET_CONTROL = "interface CompleteResetControl"
+
+/** The file of the complete a reset switch, which is offered too. */
+private const val COMPLETE_RESET_SWITCH_FILE = "CompleteResetSwitch.kt"
+
+/** The complete a reset switch interface, as written in its file. */
+private const val SETTLED_COMPLETE_RESET_SWITCH = "interface CompleteResetSwitch"
 
 /** The training view builder, as written in its file. */
 private const val SETTLED_TRAINING_VIEW =
@@ -176,6 +194,8 @@ private val SETTLED_SURFACE = setOf(
     TRAINING_ENTRY_FILE to SETTLED_TRAINING_VIEW, TRAINING_ENTRY_FILE to SETTLED_TRAINING_CONTROL,
     CHANGE_PASSWORD_ENTRY_FILE to SETTLED_CHANGE_PASSWORD_VIEW, CHANGE_PASSWORD_ENTRY_FILE to SETTLED_CHANGE_PASSWORD_CONTROL,
     CHANGE_PASSWORD_ROW_FILE to SETTLED_CHANGE_PASSWORD_ROW,
+    COMPLETE_RESET_ENTRY_FILE to SETTLED_COMPLETE_RESET_VIEW, COMPLETE_RESET_ENTRY_FILE to SETTLED_COMPLETE_RESET_CONTROL,
+    COMPLETE_RESET_SWITCH_FILE to SETTLED_COMPLETE_RESET_SWITCH,
 )
 
 private fun isSettled(offered: List<Pair<String, String>>): Boolean =
@@ -187,7 +207,7 @@ private val OFFERED: List<Pair<String, String>> = MAIN_SOURCES.flatMap { (path, 
 }
 
 /**
- * Nothing is offered but the six view builders, the switch interface and the three controls, and
+ * Nothing is offered but the eleven view builders, the two switch interfaces, the nine controls, the row and the two types, and
  * each is the shape the app was promised.
  */
 class PublicSurfaceGateTest {
@@ -195,10 +215,10 @@ class PublicSurfaceGateTest {
     fun `the entry functions, the switch and the model control are the only declarations offered`() {
         assertEquals(
             "declarations offered outside $ENTRY_FILE, $FIRST_RUN_FILE, $HOME_ENTRY_FILE, $SWITCH_FILE, $MODEL_CONTROL_FILE and $DOWNLOAD_CONTROL_FILE: $OFFERED",
-            setOf(ENTRY_FILE, FIRST_RUN_FILE, HOME_ENTRY_FILE, SWITCH_FILE, MODEL_CONTROL_FILE, DOWNLOAD_CONTROL_FILE, AUTH_ENTRY_FILE, SERVER_ADDRESS_STATUS_FILE, ABOUT_CONTROL_FILE, SPEECH_MODEL_CHOICE_FILE, TRAINING_ENTRY_FILE, CHANGE_PASSWORD_ENTRY_FILE, CHANGE_PASSWORD_ROW_FILE),
+            setOf(ENTRY_FILE, FIRST_RUN_FILE, HOME_ENTRY_FILE, SWITCH_FILE, MODEL_CONTROL_FILE, DOWNLOAD_CONTROL_FILE, AUTH_ENTRY_FILE, SERVER_ADDRESS_STATUS_FILE, ABOUT_CONTROL_FILE, SPEECH_MODEL_CHOICE_FILE, TRAINING_ENTRY_FILE, CHANGE_PASSWORD_ENTRY_FILE, CHANGE_PASSWORD_ROW_FILE, COMPLETE_RESET_ENTRY_FILE, COMPLETE_RESET_SWITCH_FILE),
             OFFERED.map { it.first }.toSet(),
         )
-        assertEquals("declarations offered: $OFFERED", 22, OFFERED.size)
+        assertEquals("declarations offered: $OFFERED", 25, OFFERED.size)
     }
 
     @Test
@@ -242,7 +262,7 @@ class PublicSurfaceGateTest {
     @Test
     fun `every other file marks its declarations internal or private`() {
         val marked = MAIN_SOURCES
-            .filter { (path, _) -> path != ENTRY_FILE && path != HOME_ENTRY_FILE && path != FIRST_RUN_FILE && path != SWITCH_FILE && path != MODEL_CONTROL_FILE && path != DOWNLOAD_CONTROL_FILE && path != AUTH_ENTRY_FILE && path != SERVER_ADDRESS_STATUS_FILE && path != ABOUT_CONTROL_FILE && path != SPEECH_MODEL_CHOICE_FILE && path != TRAINING_ENTRY_FILE && path != CHANGE_PASSWORD_ENTRY_FILE && path != CHANGE_PASSWORD_ROW_FILE }
+            .filter { (path, _) -> path != ENTRY_FILE && path != HOME_ENTRY_FILE && path != FIRST_RUN_FILE && path != SWITCH_FILE && path != MODEL_CONTROL_FILE && path != DOWNLOAD_CONTROL_FILE && path != AUTH_ENTRY_FILE && path != SERVER_ADDRESS_STATUS_FILE && path != ABOUT_CONTROL_FILE && path != SPEECH_MODEL_CHOICE_FILE && path != TRAINING_ENTRY_FILE && path != CHANGE_PASSWORD_ENTRY_FILE && path != CHANGE_PASSWORD_ROW_FILE && path != COMPLETE_RESET_ENTRY_FILE && path != COMPLETE_RESET_SWITCH_FILE }
             .flatMap { (path, text) -> topLevelDeclarationsIn(text).map { path to it } }
         assertTrue("no other file in the module declares anything at the top level", marked.isNotEmpty())
         val unmarked = marked.filterNot { (_, declaration) ->

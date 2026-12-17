@@ -75,7 +75,7 @@ private val FRAMEWORK_PACKAGE = Regex("""\bandroidx?\.""")
  * contains the directory is not in it either.
  */
 private fun mayNameFramework(relative: String): Boolean =
-    mayName(relative, RENDER_DIRECTORY, ENTRY_FILE, FIRST_RUN_ENTRY_FILE, HOME_ENTRY_FILE, AUTH_ENTRY_FILE, TRAINING_ENTRY_FILE, "ChangePasswordEntry.kt") || relative in HOST_VIEW_FILES
+    mayName(relative, RENDER_DIRECTORY, ENTRY_FILE, FIRST_RUN_ENTRY_FILE, HOME_ENTRY_FILE, AUTH_ENTRY_FILE, TRAINING_ENTRY_FILE, "ChangePasswordEntry.kt", "CompleteResetEntry.kt") || relative in HOST_VIEW_FILES
 
 /**
  * Whether [relative] is one of the files [entryFiles], or a file inside [directory].
@@ -111,7 +111,7 @@ internal fun frameworkPackagesIn(bytes: String): List<String> =
 
 /** The framework packages in a class that may not name them, or nothing. */
 private fun forbiddenPackagesIn(relative: String, bytes: String): List<String> =
-    if (mayName(relative, RENDER_DIRECTORY, ENTRY_CLASS, FIRST_RUN_ENTRY_CLASS, HOME_ENTRY_CLASS, AUTH_ENTRY_CLASS, TRAINING_ENTRY_CLASS, "ChangePasswordEntryKt.class") ||
+    if (mayName(relative, RENDER_DIRECTORY, ENTRY_CLASS, FIRST_RUN_ENTRY_CLASS, HOME_ENTRY_CLASS, AUTH_ENTRY_CLASS, TRAINING_ENTRY_CLASS, "ChangePasswordEntryKt.class", "CompleteResetEntryKt.class") ||
         relative in HOST_VIEW_CLASSES) {
         emptyList()
     } else {
