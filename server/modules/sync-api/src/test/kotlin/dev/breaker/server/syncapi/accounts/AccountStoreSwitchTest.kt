@@ -12,6 +12,8 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 
+private const val ADDR = "10.0.0.1"
+
 internal class AccountStoreSwitchTest : TempDatabaseTest() {
 
     private val start = Instant.ofEpochMilli(AccountFixtures.FIXED_MILLIS)
@@ -32,8 +34,8 @@ internal class AccountStoreSwitchTest : TempDatabaseTest() {
             store.register(name, AccountFixtures.salt(seed), AccountFixtures.validKdf, 1, AccountFixtures.verifier(seed))
         })
 
-    private fun attemptOf(store: AccountStore, foldedName: String) =
-        runBlocking { store.attempts.attemptOf(foldedName) }
+    private fun attemptOf(store: AccountStore, foldedName: String, addressKey: String? = null) =
+        runBlocking { store.attempts.attemptOf(foldedName, addressKey) }
 
     @Test
     fun `switch off five wrong tries all return Rejected and signin_attempts has no row`() {
@@ -68,16 +70,17 @@ internal class AccountStoreSwitchTest : TempDatabaseTest() {
             settings,
         )
         register(store, "alice", 1)
-        repeat(5) { runBlocking { store.verify("alice", AccountFixtures.verifier(2)) } }
-        val lockedBefore = attemptOf(store, "alice")!!.lockedUntilMs
-        val countBefore = attemptOf(store, "alice")!!.wrongCount
+        repeat(5) { runBlocking { store.verify("alice", AccountFixtures.verifier(2), ADDR) } }
+        val lockedBefore = attemptOf(store, "alice", ADDR)!!.lockedUntilMs
+        val countBefore = attemptOf(store, "alice", ADDR)!!.wrongCount
+        assertTrue("setup: alice is locked for this address", lockedBefore > AccountFixtures.FIXED_MILLIS)
 
         // Turn the switch off.
         runBlocking { settings.setWrongPwLimitEnabled(false) }
-        val result = runBlocking { store.verify("alice", AccountFixtures.verifier(1)) }
+        val result = runBlocking { store.verify("alice", AccountFixtures.verifier(1), ADDR) }
         assertTrue("right password with switch off is Verified", result is VerifyResult.Verified)
-        assertEquals("locked row count unchanged", countBefore, attemptOf(store, "alice")!!.wrongCount)
-        assertEquals("locked_until unchanged", lockedBefore, attemptOf(store, "alice")!!.lockedUntilMs)
+        assertEquals("locked row count unchanged", countBefore, attemptOf(store, "alice", ADDR)!!.wrongCount)
+        assertEquals("locked_until unchanged", lockedBefore, attemptOf(store, "alice", ADDR)!!.lockedUntilMs)
     }
 
     @Test
@@ -92,17 +95,17 @@ internal class AccountStoreSwitchTest : TempDatabaseTest() {
             settings,
         )
         register(store, "alice", 1)
-        repeat(5) { runBlocking { store.verify("alice", AccountFixtures.verifier(2)) } }
-        val lockedBefore = attemptOf(store, "alice")!!.lockedUntilMs
+        repeat(5) { runBlocking { store.verify("alice", AccountFixtures.verifier(2), ADDR) } }
+        val lockedBefore = attemptOf(store, "alice", ADDR)!!.lockedUntilMs
 
         // Turn off, then back on.
         runBlocking { settings.setWrongPwLimitEnabled(false) }
-        val resultOff = runBlocking { store.verify("alice", AccountFixtures.verifier(1)) }
+        val resultOff = runBlocking { store.verify("alice", AccountFixtures.verifier(1), ADDR) }
         assertTrue("right password with switch off is Verified", resultOff is VerifyResult.Verified)
         runBlocking { settings.setWrongPwLimitEnabled(true) }
-        val resultOn = runBlocking { store.verify("alice", AccountFixtures.verifier(1)) }
+        val resultOn = runBlocking { store.verify("alice", AccountFixtures.verifier(1), ADDR) }
         assertTrue("right password with switch on is Locked again", resultOn is VerifyResult.Locked)
-        assertEquals("locked_until unchanged", lockedBefore, attemptOf(store, "alice")!!.lockedUntilMs)
+        assertEquals("locked_until unchanged", lockedBefore, attemptOf(store, "alice", ADDR)!!.lockedUntilMs)
     }
 
     @Test
@@ -117,15 +120,15 @@ internal class AccountStoreSwitchTest : TempDatabaseTest() {
             settings,
         )
         register(store, "alice", 1)
-        repeat(5) { runBlocking { store.verify("alice", AccountFixtures.verifier(2)) } }
-        val countBefore = attemptOf(store, "alice")!!.wrongCount
-        val lockedBefore = attemptOf(store, "alice")!!.lockedUntilMs
+        repeat(5) { runBlocking { store.verify("alice", AccountFixtures.verifier(2), ADDR) } }
+        val countBefore = attemptOf(store, "alice", ADDR)!!.wrongCount
+        val lockedBefore = attemptOf(store, "alice", ADDR)!!.lockedUntilMs
 
         runBlocking { settings.setWrongPwLimitEnabled(false) }
-        val wrong = runBlocking { store.verify("alice", AccountFixtures.verifier(2)) }
+        val wrong = runBlocking { store.verify("alice", AccountFixtures.verifier(2), ADDR) }
         assertEquals("wrong try with switch off is Rejected", VerifyResult.Rejected, wrong)
-        assertEquals("wrong count unchanged with switch off", countBefore, attemptOf(store, "alice")!!.wrongCount)
-        assertEquals("locked_until unchanged with switch off", lockedBefore, attemptOf(store, "alice")!!.lockedUntilMs)
+        assertEquals("wrong count unchanged with switch off", countBefore, attemptOf(store, "alice", ADDR)!!.wrongCount)
+        assertEquals("locked_until unchanged with switch off", lockedBefore, attemptOf(store, "alice", ADDR)!!.lockedUntilMs)
     }
 
     @Test
@@ -158,8 +161,8 @@ internal class AccountStoreSwitchTest : TempDatabaseTest() {
             }
         }
 
-        repeat(5) { runBlocking { store.verify("alice", AccountFixtures.verifier(2)) } }
-        val sixth = runBlocking { store.verify("alice", AccountFixtures.verifier(2)) }
+        repeat(5) { runBlocking { store.verify("alice", AccountFixtures.verifier(2), ADDR) } }
+        val sixth = runBlocking { store.verify("alice", AccountFixtures.verifier(2), ADDR) }
         assertTrue("sixth try after DROP TABLE is Locked", sixth is VerifyResult.Locked)
     }
 }

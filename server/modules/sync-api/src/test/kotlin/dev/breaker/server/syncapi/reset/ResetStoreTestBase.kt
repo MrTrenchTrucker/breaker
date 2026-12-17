@@ -26,6 +26,8 @@ import java.security.SecureRandom
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 
+private const val ADDR = "10.0.0.1"
+
 /**
  * The shared world of the reset store tests. bob (the first account, so the admin, id 1), Alice (id 2,
  * typed with a capital, the account that gets reset) and carol (id 3). Alice has key_version 3, a
@@ -113,7 +115,7 @@ internal abstract class ResetStoreTestBase : TempDatabaseTest() {
     }
 
     protected fun wrongTry(name: String) {
-        runBlocking { accounts.attempts.recordWrong(name) }
+        runBlocking { accounts.attempts.recordWrong(name, ADDR) }
     }
 
     /** Writes the one code row of [id], replacing any row it has. The hash is [seed] repeated 32 times. */

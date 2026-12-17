@@ -222,7 +222,7 @@ internal class AuthChangePasswordRouteTest : AuthChangePasswordRouteTestBase() {
     fun `an invalid body from a locked name gets 400 because the body is read before the proof`() {
         val id = keyedAccount("alice", 1)
         val session = sessionToken(id)
-        recordWrongTries("alice", 5)
+        recordWrongTries("alice", 20)
         assertAnswer("invalid body", postChange(session, without("new_salt")), HttpStatusCode.BadRequest, badRequestBody)
         assertAnswer("valid body", postChange(session, validChangeBody()), HttpStatusCode.Locked, lockedBody)
         assertEquals("sync-api: key_version", 1, columnsOf(id).keyVersion)

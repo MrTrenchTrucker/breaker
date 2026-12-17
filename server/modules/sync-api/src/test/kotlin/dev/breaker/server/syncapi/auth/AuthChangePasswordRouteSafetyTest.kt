@@ -130,7 +130,7 @@ internal class AuthChangePasswordRouteSafetyTest : AuthChangePasswordRouteTestBa
         val carolSession = sessionToken(carol)
         val daveSession = sessionToken(dave)
         sessionToken(dave)
-        recordWrongTries("carol", 5)
+        recordWrongTries("carol", 20)
         val shortSalt = withText("new_salt", textOf(ByteArray(15) { i -> (i + 9).toByte() }))
         val replies = ArrayList<Reply>()
         val output = capturedOutput {

@@ -13,6 +13,8 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 
+private const val ADDR = "10.0.0.1"
+
 internal class AccountStoreCountingTest : TempDatabaseTest() {
 
     private val start = Instant.ofEpochMilli(AccountFixtures.FIXED_MILLIS)
@@ -33,8 +35,17 @@ internal class AccountStoreCountingTest : TempDatabaseTest() {
     private fun register(name: String, seed: Int) =
         AccountFixtures.registered(runBlocking { store.register(name, AccountFixtures.salt(seed), AccountFixtures.validKdf, 1, AccountFixtures.verifier(seed)) })
 
-    private fun attemptOf(foldedName: String) =
-        runBlocking { store.attempts.attemptOf(foldedName) }
+    private fun attemptOf(foldedName: String, addressKey: String? = null) =
+        runBlocking { store.attempts.attemptOf(foldedName, addressKey) }
+
+    private fun rowsOf(foldedName: String): Long = runBlocking {
+        temp.db.transaction<Long> { connection ->
+            connection.prepareStatement("SELECT count(*) FROM signin_attempts WHERE username_lower = ?").use { statement ->
+                statement.setString(1, foldedName)
+                statement.executeQuery().use { rows -> if (rows.next()) rows.getLong(1) else 0L }
+            }
+        }
+    }
 
     @Test
     fun `unknown name counts through verify`() {
@@ -54,22 +65,22 @@ internal class AccountStoreCountingTest : TempDatabaseTest() {
     @Test
     fun `five wrong tries lock and right password returns Verified and clears`() {
         register("alice", 1)
-        repeat(5) { runBlocking { store.verify("alice", AccountFixtures.verifier(2)) } }
-        assertEquals("count reaches 5", 5L, attemptOf("alice")!!.wrongCount)
-        val locked = attemptOf("alice")!!.lockedUntilMs
+        repeat(5) { runBlocking { store.verify("alice", AccountFixtures.verifier(2), ADDR) } }
+        assertEquals("count reaches 5", 5L, attemptOf("alice", ADDR)!!.wrongCount)
+        val locked = attemptOf("alice", ADDR)!!.lockedUntilMs
         assertTrue("alice is locked", locked > AccountFixtures.FIXED_MILLIS)
         // Right password inside the wait returns Locked and touches nothing.
-        val inside = runBlocking { store.verify("alice", AccountFixtures.verifier(1)) }
+        val inside = runBlocking { store.verify("alice", AccountFixtures.verifier(1), ADDR) }
         assertTrue("right password inside wait is Locked", inside is VerifyResult.Locked)
-        assertNotNull("row still exists inside wait", attemptOf("alice"))
-        assertEquals("count untouched inside wait", 5L, attemptOf("alice")!!.wrongCount)
-        assertEquals("locked_until untouched inside wait", locked, attemptOf("alice")!!.lockedUntilMs)
-        // Move the clock past the wait: right password returns Verified and clears the row.
+        assertNotNull("row still exists inside wait", attemptOf("alice", ADDR))
+        assertEquals("count untouched inside wait", 5L, attemptOf("alice", ADDR)!!.wrongCount)
+        assertEquals("locked_until untouched inside wait", locked, attemptOf("alice", ADDR)!!.lockedUntilMs)
+        // Move the clock past the wait: right password returns Verified and clears every row of the name.
         val clock = mutableClock(start.plusSeconds(16 * 60L))
         val store2 = AccountFixtures.newStore(temp, VerifierHasher(iterations = AccountFixtures.FAST_ITERATIONS), clock)
-        val result = runBlocking { store2.verify("alice", AccountFixtures.verifier(1)) }
+        val result = runBlocking { store2.verify("alice", AccountFixtures.verifier(1), ADDR) }
         assertTrue("right password after wait returns Verified", result is VerifyResult.Verified)
-        assertNull("row cleared after success", attemptOf("alice"))
+        assertEquals("every row of alice cleared after success", 0L, rowsOf("alice"))
     }
 
     @Test

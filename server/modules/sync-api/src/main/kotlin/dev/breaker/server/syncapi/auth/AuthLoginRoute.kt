@@ -87,7 +87,7 @@ internal fun Application.authLoginRoute(
 
             // A store failure in verify, keysFor or issueSession answers the fixed 503, never a 500.
             val result = try {
-                accountStore.verify(request.username, verifier)
+                accountStore.verify(request.username, verifier, signinAddressKey(call, counterStore))
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {

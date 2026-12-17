@@ -1,6 +1,7 @@
 package dev.breaker.server.syncapi.auth
 
 import dev.breaker.server.syncapi.accounts.AccountStore
+import dev.breaker.server.syncapi.accounts.RateLimitCounterStore
 import dev.breaker.server.syncapi.accounts.VerifyResult
 import dev.breaker.server.syncapi.passwordchange.PasswordChangeRequest
 import dev.breaker.server.syncapi.passwordchange.PasswordChangeResult
@@ -30,11 +31,15 @@ private const val MESSAGE_PREVIOUS_UNFINISHED = "A previous re-key is unfinished
  * A signed-in user replaces the account's password material and key wrapping in one request. The
  * route checks, in this order: the user session (an agent token is refused before the body is
  * read), whether the account waits for a reset (409, before the body is read), the body size cap, the strict body shape, then the old verifier through the same path as
- * login (a wrong one is a counted wrong try, a locked name answers 423). Only then does the store
+ * login (a wrong one is a counted wrong try for the name and the address, a locked name answers 423). Only then does the store
  * make the change, in one transaction that re-reads the session and the account state first. No
  * request value is ever echoed into a response, an exception text or a log.
  */
-internal fun Application.authChangePasswordRoute(accountStore: AccountStore, tokenStore: TokenStore) {
+internal fun Application.authChangePasswordRoute(
+    accountStore: AccountStore,
+    tokenStore: TokenStore,
+    counterStore: RateLimitCounterStore? = null,
+) {
     val store = PasswordChangeStore(accountStore, tokenStore)
     routing {
         post("/v1/auth/change-password") {
@@ -78,7 +83,7 @@ internal fun Application.authChangePasswordRoute(accountStore: AccountStore, tok
             }
 
             val proof = try {
-                accountStore.verify(name, parsed.oldVerifier)
+                accountStore.verify(name, parsed.oldVerifier, signinAddressKey(call, counterStore))
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {

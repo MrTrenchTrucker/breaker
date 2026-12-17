@@ -68,7 +68,7 @@ internal fun Application.syncApiModule(
         authSaltRoute(accountStore, counterStore)
         authLoginRoute(accountStore, tokenStore, counterStore)
         authKeysRoute(accountStore, tokenStore)
-        authChangePasswordRoute(accountStore, tokenStore)
+        authChangePasswordRoute(accountStore, tokenStore, counterStore)
         adminResetAccountRoute(tokenStore, accountStore)
         adminClearStoreRoute(tokenStore, accountStore, transcriptionStore)
         authCompleteResetRoute(accountStore, tokenStore, counterStore)

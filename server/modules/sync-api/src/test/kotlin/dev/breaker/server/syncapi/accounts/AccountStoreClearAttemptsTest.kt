@@ -12,6 +12,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
+private const val ADDR = "10.0.0.1"
+
 /** clearAttempts is the hook the admin reset and the password change call. */
 internal class AccountStoreClearAttemptsTest : TempDatabaseTest() {
 
@@ -33,14 +35,23 @@ internal class AccountStoreClearAttemptsTest : TempDatabaseTest() {
     }
 
     private fun wrongTries(name: String, count: Int) {
-        repeat(count) { runBlocking { store.verify(name, AccountFixtures.verifier(99)) } }
+        repeat(count) { runBlocking { store.verify(name, AccountFixtures.verifier(99), ADDR) } }
     }
 
     private fun attemptOf(folded: String): SigninAttemptStore.AttemptInfo? =
         runBlocking { store.attempts.attemptOf(folded) }
 
+    private fun rowsOf(folded: String): Long = runBlocking {
+        temp.db.transaction<Long> { connection ->
+            connection.prepareStatement("SELECT count(*) FROM signin_attempts WHERE username_lower = ?").use { statement ->
+                statement.setString(1, folded)
+                statement.executeQuery().use { rows -> if (rows.next()) rows.getLong(1) else 0L }
+            }
+        }
+    }
+
     private fun verify(name: String, seed: Int): VerifyResult =
-        runBlocking { store.verify(name, AccountFixtures.verifier(seed)) }
+        runBlocking { store.verify(name, AccountFixtures.verifier(seed), ADDR) }
 
     private fun insertRow(folded: String, wrongCount: Long) {
         runBlocking {
@@ -65,7 +76,7 @@ internal class AccountStoreClearAttemptsTest : TempDatabaseTest() {
 
         runBlocking { store.clearAttempts("alice") }
 
-        assertNull("the row is gone", attemptOf("alice"))
+        assertEquals("every row of alice is gone", 0L, rowsOf("alice"))
         assertTrue("the right password signs in", verify("alice", 1) is VerifyResult.Verified)
     }
 
@@ -76,7 +87,7 @@ internal class AccountStoreClearAttemptsTest : TempDatabaseTest() {
 
         runBlocking { store.clearAttempts("ALICE") }
 
-        assertNull("the row of the lower case name is gone", attemptOf("alice"))
+        assertEquals("every row of the lower case name is gone", 0L, rowsOf("alice"))
     }
 
     @Test

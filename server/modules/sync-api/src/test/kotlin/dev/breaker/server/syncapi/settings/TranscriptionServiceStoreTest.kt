@@ -20,7 +20,7 @@ internal class TranscriptionServiceStoreTest : TempDatabaseTest() {
     fun `a fresh database ends at version 12 with the transcription_service table`() {
         val temp = openTemp()
         inTransaction(temp) { connection ->
-            assertEquals("sync-api: fresh database user_version", 12, TestDatabases.userVersion(connection))
+            assertEquals("sync-api: fresh database user_version", 13, TestDatabases.userVersion(connection))
             assertTrue(
                 "sync-api: transcription_service table missing",
                 TestDatabases.tableNames(connection).contains("transcription_service"),

@@ -9,6 +9,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
+private const val ADDR = "10.0.0.1"
+
 /**
  * Wrong tries that land after a reset. recordWrong reads no account state on purpose: a no-op for a
  * pending account would tell pending names apart from active and unknown names again. So a late try
@@ -17,10 +19,10 @@ import org.junit.Test
  */
 internal class ResetStoreLateTryTest : ResetStoreTestBase() {
 
-    private fun attemptOf(name: String) = runBlocking { accounts.attempts.attemptOf(name) }
+    private fun attemptOf(name: String) = runBlocking { accounts.attempts.attemptOf(name, ADDR) }
 
     private fun verifyAlice(seed: Int): VerifyResult =
-        runBlocking { accounts.verify("alice", AccountFixtures.verifier(seed)) }
+        runBlocking { accounts.verify("alice", AccountFixtures.verifier(seed), ADDR) }
 
     @Test
     fun `a late wrong try after a reset is a plain row and complete clears it`() {
