@@ -87,10 +87,14 @@ internal fun buildSettingsRebuilt(
     onOpenTraining: () -> Unit,
     onChangePassword: (() -> Unit)? = null,
     onDevices: (() -> Unit)? = null,
+    onAddressSaved: (() -> Unit)? = null,
 ): Rebuilt<android.view.View> {
     val refreshing = WakeSwitchSettingsStore(ProbeRefreshingSettingsStore(
         delegate = app.settingsStore,
-        onServerUrlChanged = { app.compositionRoot.refreshProbeInBackground() },
+        onServerUrlChanged = {
+            app.compositionRoot.refreshProbeInBackground()
+            onAddressSaved?.invoke()
+        },
     )) { on -> app.tileHost.onWakeSwitchChanged(on) }
     return Rebuilt {
         createSettingsView(

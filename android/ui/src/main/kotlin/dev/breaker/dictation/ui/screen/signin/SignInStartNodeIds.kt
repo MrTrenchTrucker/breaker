@@ -8,5 +8,6 @@ internal object SignInStartNodeIds {
     const val START = "signin.start"
     const val SERVER = "signin.server"
     const val HINT = "signin.hint"
+    const val HINT_SERVER = "signin.hint.server"
     const val STATE = "signin.state"
 }

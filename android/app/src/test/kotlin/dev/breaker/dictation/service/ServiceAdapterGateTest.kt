@@ -140,7 +140,7 @@ internal class ServiceAdapterGateTest {
     private val returnValue = Regex("""\breturn\s+([A-Za-z_][A-Za-z0-9_]*)""")
     private val endedCall = Regex("""\bserviceEnded\s*\(\s*\)""")
     private val guardedStart = Regex(
-        """\btry\s*\{[^}]*\bstartForegroundService\s*\([\s\S]*?\}\s*catch\s*\(\s*\w+\s*:\s*RuntimeException\s*\)\s*\{[^}]*\bRefused\b""",
+        """\btry\s*\{[^}]*\bstartService\s*\([\s\S]*?\}\s*catch\s*\(\s*\w+\s*:\s*RuntimeException\s*\)\s*\{[^}]*\bRefused\b""",
     )
     private val bannedName = Regex("""\b(Log|println|print|printStackTrace|Toast|Thread|sleep|Handler)\b""")
 
@@ -203,7 +203,7 @@ internal class ServiceAdapterGateTest {
         class AndroidServiceLauncher(private val context: Context) : ServiceLauncher {
             override fun launch(): LaunchResult {
                 try {
-                    val started = context.startForegroundService(serviceIntent())
+                    val started = context.startService(serviceIntent())
                     return if (started == null) LaunchResult.Refused else LaunchResult.Launched
                 } catch (e: RuntimeException) {
                     return LaunchResult.Refused
@@ -234,7 +234,7 @@ internal class ServiceAdapterGateTest {
     }
 
     @Test
-    fun `the launcher catches RuntimeException around startForegroundService and answers Refused`() {
+    fun `the launcher catches RuntimeException around startService and answers Refused`() {
         assertRealFilesPass("START_GUARDED", launcherProblems(read(launcherFile)))
     }
 
