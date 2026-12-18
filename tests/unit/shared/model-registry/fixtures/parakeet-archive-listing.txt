@@ -1,0 +1,14 @@
+# Upstream archive listing for the parakeet pin: one line per tar entry, 'name size' (directories end with /, size 0).
+# Name and size columns of the upstream archive listing (tar -tvjf). Used by test_parakeet_archive_members.py.
+sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/ 0
+sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/tokens.txt 93939
+sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/README.md 4905
+sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/joiner.int8.onnx 6355277
+sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/decoder.int8.onnx 11845274
+sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/bpe.vocab 117408
+sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/encoder.int8.onnx 653312901
+sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/test_wavs/ 0
+sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/test_wavs/en.wav 184608
+sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/test_wavs/fr.wav 219180
+sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/test_wavs/es.wav 235052
+sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/test_wavs/de.wav 121388
