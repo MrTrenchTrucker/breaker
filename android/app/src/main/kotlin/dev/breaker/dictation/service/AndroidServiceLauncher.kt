@@ -13,7 +13,7 @@ class AndroidServiceLauncher(private val context: Context) : ServiceLauncher {
 
     override fun launch(): LaunchResult {
         try {
-            val started = context.startForegroundService(serviceIntent().setAction(ACTION_ARM))
+            val started = context.startService(serviceIntent().setAction(ACTION_ARM))
             return if (started == null) LaunchResult.Refused else LaunchResult.Launched
         } catch (e: RuntimeException) {
             return LaunchResult.Refused

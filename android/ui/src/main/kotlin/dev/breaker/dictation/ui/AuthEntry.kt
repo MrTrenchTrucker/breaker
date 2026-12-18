@@ -96,4 +96,7 @@ interface SignInStartControl {
 
     /** Shows the return from the website: [finished] is true when the sign-in is finished, false when it is not. */
     fun returned(finished: Boolean)
+
+    /** Draws the block again from the state held, reading the server address at this drawing. */
+    fun refresh()
 }

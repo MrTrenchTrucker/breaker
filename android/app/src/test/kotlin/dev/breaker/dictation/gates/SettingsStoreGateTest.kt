@@ -25,7 +25,7 @@ internal class SettingsStoreGateTest {
     /** The refreshing store: built over the app's store, calling the root's background refresh, inside the wake switch store (ADR-056). */
     private val decoratorRule = Regex(
         """\bval\s+refreshing\s*=\s*WakeSwitchSettingsStore\s*\(\s*ProbeRefreshingSettingsStore\s*\(\s*delegate\s*=\s*app\s*\.\s*settingsStore\s*,\s*""" +
-            """onServerUrlChanged\s*=\s*\{\s*app\s*\.\s*compositionRoot\s*\.\s*refreshProbeInBackground\s*\(\s*\)\s*\}\s*,?\s*\)""",
+            """onServerUrlChanged\s*=\s*\{\s*app\s*\.\s*compositionRoot\s*\.\s*refreshProbeInBackground\s*\(\s*\)\s*;?\s*onAddressSaved\s*\?\.\s*invoke\s*\(\s*\)\s*\}\s*,?\s*\)""",
     )
 
     /** [old] replaced by [new] at its first place; fails by name when it is not there. */
@@ -63,7 +63,8 @@ internal class SettingsStoreGateTest {
     fun `a refreshing store over another store, an empty object or a dead callback is caught`() {
         assertFalse("app: the delegate is another value", decoratorRule.containsMatchIn(codeOf("delegate = app.settingsStore,", "delegate = app.armedSwitch,")))
         assertFalse("app: the delegate is an empty object", decoratorRule.containsMatchIn(codeOf("delegate = app.settingsStore,", "delegate = EmptySettings(),")))
-        assertFalse("app: the callback does nothing", decoratorRule.containsMatchIn(codeOf("{ app.compositionRoot.refreshProbeInBackground() }", "{ }")))
+        assertFalse("app: the callback drops the probe refresh", decoratorRule.containsMatchIn(codeOf("app.compositionRoot.refreshProbeInBackground()", "")))
+        assertFalse("app: the callback does not hand the save on to the caller", decoratorRule.containsMatchIn(codeOf("onAddressSaved?.invoke()", "")))
         assertFalse("app: the callback calls another function", decoratorRule.containsMatchIn(codeOf("refreshProbeInBackground()", "sessionLive")))
         assertFalse("app: the decorator is not built", decoratorRule.containsMatchIn(codeOf("ProbeRefreshingSettingsStore(", "NoRefreshStore(")))
     }

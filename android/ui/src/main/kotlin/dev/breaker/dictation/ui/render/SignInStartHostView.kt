@@ -19,10 +19,11 @@ import dev.breaker.dictation.ui.theme.Theme
 /*
  * The view the app puts on the display for the sign-in start screen.
  *
- * It renders the kit nodes only: the server line, the one control, its hint and the state line when
- * there is one. It is a frame layout and not a scroll view, because the settings column scrolls it. The
- * server address is read again at each drawing and is never kept here. Nothing it draws holds a code,
- * a key or a link. Everything here runs on the main thread, as the auth host does.
+ * It renders the kit nodes only: the server line, the one control, its hint, the blank-address hint when no
+ * server address is set, and the state line when there is one. It is a frame layout and not a scroll view,
+ * because the settings column scrolls it. The server address is read again at each drawing and is never kept
+ * here. Nothing it draws holds a code, a key or a link. Everything here runs on the main thread, as the auth
+ * host does.
  */
 internal class SignInStartHostView(
     context: Context,
@@ -35,10 +36,16 @@ internal class SignInStartHostView(
         show()
     }
 
+    /** Draws the view again each time it is attached to the window, so a change made while it is off screen shows. */
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        show()
+    }
+
     /** Replaces the child with the screen for the state held, reading the server address at this drawing. */
     private fun show() {
         removeAllViews()
-        val nodes = listOf(buildSignInStart(handler.current(), SignInStartTexts.serverLine(serverUrl())))
+        val nodes = listOf(buildSignInStart(handler.current(), serverUrl()))
         addView(renderer.render(Screen("signin", SignInStartTexts.ACTION, nodes), theme, ::onIntent))
         setBackgroundColor(theme.color(PaletteSlot.BACKGROUND).argb)
     }
@@ -76,17 +83,25 @@ internal class SignInStartHostView(
         show()
     }
 
+    override fun refresh() {
+        show()
+    }
+
     private val renderer get() = ScreenRenderer(context)
 }
 
-/** Builds the tree for [state]: the server line, the control, its hint, and the state line when there is one. */
-private fun buildSignInStart(state: SignInStartState, serverLine: String): Box = Box(
+/**
+ * Builds the tree for [state]: the server line, the control, its hint, the blank-address hint when [address]
+ * is blank, and the state line when there is one. [address] is the server address as stored.
+ */
+internal fun buildSignInStart(state: SignInStartState, address: String): Box = Box(
     id = "signin",
     background = PaletteSlot.BACKGROUND,
     children = buildList {
-        add(Label(SignInStartNodeIds.SERVER, serverLine, TypeRole.BODY, PaletteSlot.TEXT_MUTED))
+        add(Label(SignInStartNodeIds.SERVER, SignInStartTexts.serverLine(address), TypeRole.BODY, PaletteSlot.TEXT_MUTED))
         add(Action(SignInStartNodeIds.START, SignInStartTexts.ACTION, intent = ScreenIntent.Setup(SignInStartNodeIds.START)))
         add(Label(SignInStartNodeIds.HINT, SignInStartTexts.HINT, TypeRole.BODY, PaletteSlot.TEXT_MUTED))
+        SignInStartTexts.serverHint(address)?.let { add(Label(SignInStartNodeIds.HINT_SERVER, it, TypeRole.BODY, PaletteSlot.TEXT_MUTED)) }
         SignInStartTexts.stateLine(state)?.let { add(Label(SignInStartNodeIds.STATE, it, TypeRole.BODY, PaletteSlot.TEXT)) }
     },
 )
