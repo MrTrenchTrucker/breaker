@@ -9,6 +9,14 @@ import { createTranscriptions, MESSAGES } from './transcriptions.js';
 // The word the delete-all confirm must match exactly (case and spaces count).
 const CONFIRM_WORD = 'DELETE ALL';
 
+// These delete-all answers mean the list has been reloaded, so the view applies the typed
+// search term again. Every other answer leaves the list unchanged.
+const REAPPLY_AFTER = Object.freeze(['ok', 'partial', 'maybe_deleted']);
+
+// After these answers the view puts back the sentence the flow showed. showRows sets the
+// message line, so the re-apply would otherwise replace it. The 'ok' answer has no sentence.
+const KEEP_MESSAGE_AFTER = Object.freeze(['partial', 'maybe_deleted']);
+
 export function mountTranscriptions(root, {
   getToken, onSignedOut, net, dek, copy, format, createFlow = createTranscriptions,
 }) {
@@ -139,7 +147,11 @@ export function mountTranscriptions(root, {
     getToken,
     showSignedOut,
     deleteAll: () => transcriptions.deleteAll(),
-    reapply: () => transcriptions.search(search.value),
+    reapply: (answer) => {
+      const kept = message.textContent;
+      transcriptions.search(search.value);
+      if (KEEP_MESSAGE_AFTER.includes(answer)) showMessage(kept);
+    },
   });
 
   transcriptions.load();
@@ -150,7 +162,7 @@ export function mountTranscriptions(root, {
 // The delete-all control: one button and an in-view confirm, built inside the box. The
 // confirm stays disabled until the entry is exactly CONFIRM_WORD. A run deletes every
 // transcription of the account, not only the rows the search shows, and it is refused
-// while it goes. The search term is re-applied only after an ok answer.
+// while it goes. The search term is re-applied only after an answer in REAPPLY_AFTER.
 function mountDeleteAll(box, { getToken, showSignedOut, deleteAll, reapply }) {
   const button = document.createElement('button');
   button.type = 'button';
@@ -210,7 +222,7 @@ function mountDeleteAll(box, { getToken, showSignedOut, deleteAll, reapply }) {
     refresh();
     try {
       const answer = await deleteAll();
-      if (answer === 'ok') reapply();
+      if (REAPPLY_AFTER.includes(answer)) reapply(answer);
     } finally {
       busy = false;
       button.disabled = false;

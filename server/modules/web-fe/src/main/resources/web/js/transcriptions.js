@@ -201,7 +201,7 @@ export function createTranscriptions({ getToken, net, dek, copy, format, render 
       const status = answer.status;
       if (status === 200) {
         const body = answer.body;
-        if (!isObject(body) || !Array.isArray(body.items)) {
+        if (!isObject(body) || !Array.isArray(body.items) || (body.more === true && (!isString(body.next) || body.next === ''))) {
           render.showMessage(MESSAGES.list_failed);
           return { status: 'list_failed', items: null };
         }
@@ -226,7 +226,7 @@ export function createTranscriptions({ getToken, net, dek, copy, format, render 
     const token = await tokenOrSignedOut();
     if (token === null) return 'signed_out';
     const pulled = await pull(token, net.listTranscriptions, null);
-    if (pulled.status !== 'ok') return pulled.status;
+    if (pulled.status !== 'ok') { rows = []; return pulled.status; }
     rows = rowsFrom(pulled.items, makeCipher(), format);
     render.showRows(rows);
     return 'ok';

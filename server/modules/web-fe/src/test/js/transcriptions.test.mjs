@@ -102,17 +102,17 @@ test('the list follows since = next while more is true and stops on more false',
   assert.deepEqual(textsOf(rows), ['page one', 'page two', 'page three']);
 });
 
-test('more true with an empty next ends the pull after that page: one call, rows shown, no list_failed', async () => {
+test('more true with an empty next is a list failure: one call, no rows, the list-failed words', async () => {
   const net = netOf({
     list: { status: 200, body: { items: [rowOf({ clientId: CLIENT_A, text: 'only page' })], next: '', more: true } },
   });
   const { flow, rows, messages } = flowOf({ net });
-  assert.equal(await flow.load(), 'ok');
+  assert.equal(await flow.load(), 'list_failed');
   assert.equal(net.calls.length, 1, 'an empty cursor must not be followed');
   assert.equal(net.calls[0].op, 'list');
   assert.equal(net.calls[0].since, null);
-  assert.deepEqual(textsOf(rows), ['only page']);
-  assert.deepEqual(messages, []);
+  assert.deepEqual(rows, [], 'no rows are drawn from a truncated list');
+  assert.deepEqual(messages, [MESSAGES.list_failed]);
 });
 
 test('a row sealed under another client id shows exactly cannot be read and is still present', async () => {

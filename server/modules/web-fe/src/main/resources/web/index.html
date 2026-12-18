@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-lBIfnlNH9tUHPVMCvT3fk3eISuARHqgT/PPdZxYRBFs='; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-ZcJdGPRlgep8BNElvLWfAspKCHxtKCYQS++VNkf5eSA='; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Breaker</title>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/site.css">
@@ -35,18 +35,20 @@
   "/js/bootstrap-crypto.js": "sha256-KDzS164UmAVIpxSBzTxyfG4iy5yaOxuzM9nBZJ9qGGQ=",
   "/js/bootstrap-net.js": "sha256-2aDPfupYgAHEObnzGW/UQrDfKcXfm+5oBXsII0ielNY=",
   "/js/conversion-encrypt.js": "sha256-9hKwdUhqYE3K3oKy2IeZ4L3Ib/SmdXBrzTWSr8yyDls=",
-  "/js/conversion-upload.js": "sha256-1GKD4efywYnRyHW8Mo406ViPCeP3g0B3WSe8MMlqmMc=",
+  "/js/conversion-upload.js": "sha256-90HhKZRl9y89wjgCHpGZBgnWlvMGba6DNOdvdmTQbaw=",
   "/js/devices-net.js": "sha256-jGkTKP7Dgvt9hdyPSwSw+0wmGRniIpub1zJJiVuwSSU=",
   "/js/devices-view.js": "sha256-/DCE8PNiFawb52srwXQCPF97c/csj06R3bdoHc3fzxI=",
   "/js/devices.js": "sha256-nOxd80IXB9LWXpyct9hTQ0cpQoZ1vR/PLZL77YGMbfM=",
   "/js/download-view.js": "sha256-kSDlNESf1fyOvIbQO2KkLDVehyqVjZ/7ZQ8qFDnloNc=",
   "/js/download.js": "sha256-G0S7UvgUxUnho8apE2TR3OOphAhDrm2ODvVS5HtFNfw=",
+  "/js/fetch-timeout.js": "sha256-8W7lWpxUs54EbHKuKc7Hm7oW/0fhuheMzJq9PeszXas=",
   "/js/login-steps.js": "sha256-XTvx4oYBQFarXp5FEZK0So8uyqNn7aAtM6koAuUb+BA=",
-  "/js/password-change-mount.js": "sha256-g7OsFxWucwB2nhqvdWlTY/wVdNVZyi7bB7By0UBa/98=",
-  "/js/password-change-net.js": "sha256-ePWnW68pmUoanbMjBA4gD6RBBEDsuRIT0f5E2AFYtPg=",
-  "/js/password-change-rows.js": "sha256-B6kAA0vLFGWHLfw5pUK9rVM2Iy9vcQJUs8bwukrP9ho=",
-  "/js/password-change-view.js": "sha256-qUh0YIB2BenJ+y1BplBagZHVK3Ta5Dvkruc6C8GlImE=",
-  "/js/password-change-words.js": "sha256-IZ/oL8HOAI0i4kb3kiFx1RvZYJKquH2ekc5yQI9rB78=",
+  "/js/password-change-backoff.js": "sha256-Xc+uKyfxM8VnVq7ynM77DWxvpk/rdpHWsmjtu9buh9k=",
+  "/js/password-change-mount.js": "sha256-zTiM1L61gIVGbuuSSq/kgbqxmNoYo7R3cn5Pl0yTP+4=",
+  "/js/password-change-net.js": "sha256-QKww5WqbpGrjn5WMyl280LREYYJqgQ3F4aP2X6nQ/q0=",
+  "/js/password-change-rows.js": "sha256-qRGF2JUzwxJ3CW2qfkJNgHfiKuzJ2BFQQ+RXxpVVKSw=",
+  "/js/password-change-view.js": "sha256-YW0Om9Y0nIdQXnR7wZnPDvJzLYyeauKNKE9BrplmgWQ=",
+  "/js/password-change-words.js": "sha256-vKXcUI+1m9rqhb9SlaoueKnPa7PgF5dEm+pmgq757Sw=",
   "/js/password-change-wrap.js": "sha256-QwsgDyMoGRj0IcCb7V81kncewx7CzLaVVJJDA7b0VNE=",
   "/js/password-change.js": "sha256-fAMuLoHr6670pcd6PvetHbzCUd58TSYHTS2QsWWSZ0o=",
   "/js/pending-sealed-net.js": "sha256-K9i9c5U45dIRI6EQbjVgMeGFQw/skINSmi+YqqTSLbU=",
@@ -71,10 +73,10 @@
   "/js/site-text.js": "sha256-hRL64mZbNUP9dis0YzBjacnEyiPd+SIbqKWPG53U2VM=",
   "/js/status-banner.js": "sha256-cy1UIYN6m7OK3Va3RIDE+j3+k6EABPU83sPV17C93rM=",
   "/js/status-net.js": "sha256-osHtbvIdAiopUNWKU367S3k803qk091TsAllxsXtcbY=",
-  "/js/transcriptions-delete.js": "sha256-jSus2mhgz02sOSBG+EwP6EGhuIEbQ73rgbR6qeEbZSc=",
-  "/js/transcriptions-net.js": "sha256-JB7ZJKUNJjzvoB9WTWiHWQkBT6JE/HOc99dEn1tUZ7o=",
-  "/js/transcriptions-view.js": "sha256-jvoAeF0jaDuNqlzjMC22727EuTvkb4IialKJZ8OyS10=",
-  "/js/transcriptions.js": "sha256-89jK1OjBNjtL74CfDO7ldVGwPzFgO74ZFTgnLv9d+uM=",
+  "/js/transcriptions-delete.js": "sha256-kxK5/KXC3FxxcAb3uts3/2VhybnNU28aufSjiwdvky0=",
+  "/js/transcriptions-net.js": "sha256-3C4E09QEmL01ofRAaxVGljZEDy1s6ZDmFZ4qVRr38KE=",
+  "/js/transcriptions-view.js": "sha256-sDrsBvG7foSjAtyhvbwnMcUIur8ZHtHhc7yMw++hvMA=",
+  "/js/transcriptions.js": "sha256-U32Yo4FuwX7l0vjku9tLq1IdQapVPi/Ahd5EUi6cbjs=",
   "/js/unseal.js": "sha256-gmOdHDEPXv20VQo76wlwtV/Q7h/3pEoSf50KtJt/mnw=",
   "/js/vendor/noble-ciphers/_arx.js": "sha256-6tFCukEEBMBpi7gODW93eAeZu3ep47CYzw+fyhxIbjc=",
   "/js/vendor/noble-ciphers/_poly1305.js": "sha256-XSr9c7QNuvt7Z0DG5jiOcSPHmk5XMGhhsoxXNJJfqE0=",

@@ -223,7 +223,7 @@ test('after an ok run the view re-applies the typed search term', async () => {
   assert.deepEqual(fake.log.search, ['engine', 'engine'], 'the term is applied again after the run');
 });
 
-test('a run that does not answer ok does not re-apply the term', async () => {
+test('a run that answers partial re-applies the term after the reload', async () => {
   const fake = fakeFlowOf({ deleteAll: async () => 'partial' });
   const { root } = mountWithFlow(fake);
   await flush();
@@ -233,7 +233,7 @@ test('a run that does not answer ok does not re-apply the term', async () => {
   await openAllAndType(root, WORD);
   allConfirmButton(root).click();
   await flush();
-  assert.deepEqual(fake.log.search, ['engine'], 'only the typed term, no re-apply');
+  assert.deepEqual(fake.log.search, ['engine', 'engine'], 'the term is applied again after the reload');
 });
 
 test('a run that deleted nothing does not re-apply the typed search term', async () => {

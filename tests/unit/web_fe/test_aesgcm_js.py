@@ -105,7 +105,7 @@ NODE_MIN_MINOR = 19
 # 1430 = 1429 + 1: admin-tokens 1 (no status message carries a token); measured on the assembled whole set.
 # 1438 = 1430 + 8: signin-kdf 1, signin-seal 7 (module tests beside the oracle tests); measured on the assembled whole set.
 # 1439 = 1438 + 1: admin-service-view 1 (the one help line of the transcription service view; measured on the assembled whole set).
-PASSED_COUNT = 1587
+PASSED_COUNT = 1728
 
 
 def _run(args, env=None):

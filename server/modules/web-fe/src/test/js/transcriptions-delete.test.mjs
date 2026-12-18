@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTranscriptions, MESSAGES } from '../../main/resources/web/js/transcriptions.js';
+import { DELETE_MESSAGES } from '../../main/resources/web/js/transcriptions-delete.js';
 import { DEK, CLIENT_A, rowOf } from './transcriptions-fixtures.mjs';
 
 // Tests for the delete-all flow: the paged read, one DELETE per live row, and the
@@ -157,7 +158,7 @@ test('deleteAll with 401 on the third DELETE deletes exactly two, signs out and 
   assert.equal(used.calls.filter((call) => call.op === 'list').length, 1, 'no reload after a sign-out');
 });
 
-test('deleteAll with 503 on the second DELETE returns partial after one, shows the partial message and does not reload', async () => {
+test('deleteAll with 503 on the second DELETE returns partial after one, shows the partial message and reloads the list once', async () => {
   const ids = idsOf(3, 'row');
   let deletesSeen = 0;
   const net = netOf({
@@ -171,10 +172,11 @@ test('deleteAll with 503 on the second DELETE returns partial after one, shows t
   assert.equal(await flow.deleteAll(), 'partial');
   assert.equal(deletesSeen, 2, 'the run stops at the first failure');
   assert.deepEqual(messages, [MESSAGES.partial]);
-  assert.equal(used.calls.filter((call) => call.op === 'list').length, 1, 'no reload after a partial run');
+  // The list is read once before the deletes and once after the stop.
+  assert.equal(used.calls.filter((call) => call.op === 'list').length, 2);
 });
 
-test('deleteAll with a 503 on the first DELETE returns none_deleted, shows the none-deleted sentence and sends no later DELETE', async () => {
+test('deleteAll with a 503 on the first DELETE ends as maybe_deleted, shows the may-or-may-not sentence and sends no later DELETE', async () => {
   const ids = idsOf(3, 'row');
   let deletesSeen = 0;
   const net = netOf({
@@ -185,11 +187,11 @@ test('deleteAll with a 503 on the first DELETE returns none_deleted, shows the n
     },
   });
   const { flow, messages, net: used } = flowOf({ net });
-  assert.equal(await flow.deleteAll(), 'none_deleted');
+  assert.equal(await flow.deleteAll(), 'maybe_deleted');
   assert.equal(deletesSeen, 1, 'the run stops at the first failure: no later DELETE');
-  assert.deepEqual(messages, [MESSAGES.none_deleted]);
-  assert.equal(messages[0], 'The transcriptions could not be deleted. Try again in a moment.');
-  assert.equal(used.calls.filter((call) => call.op === 'list').length, 1, 'no reload after a run that deleted nothing');
+  assert.deepEqual(messages, [DELETE_MESSAGES.maybe_deleted]);
+  assert.equal(messages[0], 'The transcriptions may or may not have been deleted, because the connection failed. The list below shows what is left.');
+  assert.equal(used.calls.filter((call) => call.op === 'list').length, 2, 'the list is read, then reloaded');
 });
 
 test('deleteAll continues past a 204 for an id already gone', async () => {

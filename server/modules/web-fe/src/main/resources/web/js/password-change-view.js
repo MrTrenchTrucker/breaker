@@ -3,7 +3,8 @@
 // words table, unless a caller passes its own. Everything is built with document.createElement and textContent,
 // so no markup is ever written. Both typed strings are cleared after every run, success or not, because a typed
 // string cannot be zeroed; a second submit while a run is going is ignored. A run answer that is not one of the
-// eighteen outcome keys, or a run that throws, shows the server_error sentence.
+// outcome keys, or a run that throws, shows the server_error sentence. The returned handle writes the
+// status line, so a caller can show a sentence in it while a run waits.
 import { MESSAGES as WORDS } from './password-change-words.js';
 
 // The one sentence this view needs that the words table does not carry.
@@ -84,4 +85,5 @@ export function mountPasswordChange(root, { run, onDone, messages = WORDS }) {
     status.textContent = sentenceFor(outcome, messages);
     if (DONE.includes(outcome)) onDone();
   });
+  return Object.freeze({ setStatus: (text) => { status.textContent = text; } });
 }
