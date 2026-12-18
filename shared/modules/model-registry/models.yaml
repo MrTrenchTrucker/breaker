@@ -154,16 +154,16 @@ models:
   - id: parakeet
     family: sherpa-onnx
     params: 600M
-    size_mb: 465
-    url: https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/assets/719769366
-    sha256: 1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9
+    size_mb: 466
+    url: https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/assets/877710225
+    sha256: a2bc508667e1016024d4a335627c1f3d866a0b9e70a2279fed299b18e756e3d1
     tamper_verified: false
     license: CC-BY-4.0
     hosted: false
     archive_name: sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2
     kind: offline
-    size_bytes: 487211443
-    asset_id: 719769366
+    size_bytes: 488251891
+    asset_id: 877710225
     label: Better
     rating: 2
     offered: true
@@ -186,16 +186,16 @@ models:
     notes: >-
       NVIDIA's Parakeet TDT 0.6B v3, int8, packaged by upstream as an offline
       NeMo transducer: it decodes a whole take once, after the user stops.
-      The sha256 is our own pin: it was computed over the downloaded archive
-      (487,211,443 bytes) and it equals the digest the GitHub release API
-      reports for the asset. Upstream publishes no checksum.txt line for this
+      The sha256 is our own pin: it is computed over the downloaded archive
+      (488,251,891 bytes) and it equals the digest the GitHub release API
+      reports for asset 877710225. Upstream publishes no checksum.txt line for this
       archive, so there is no fixture line to pair it with and the generator
       accepts the missing line for this archive name only. upstream_commit is
       left out rather than invented, and tamper_verified is false: the tamper
       test has not been run on its real archive (true means that test was run
       against the entry and watched refusing a corrupted copy). params 600M is
-      the number in the model's name, not a count measured here. size_mb 465 is
-      the MiB rounding of 487,211,443 bytes (464.6 MiB). The model is licensed
+      the number in the model's name, not a count measured here. size_mb 466 is
+      the MiB rounding of 488,251,891 bytes (465.6 MiB). The model is licensed
       CC BY 4.0, which asks for attribution: the attribution text is the
       `notice` field of this entry, and the About screen that shows it is
       built, unit-tested, not tried on a phone, in the app and not in this registry. The id

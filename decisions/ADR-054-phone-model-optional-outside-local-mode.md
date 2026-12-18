@@ -7,7 +7,7 @@ Read with ADR-013 (model hosting, whose first-run line this changes), ADR-050 (t
 
 ## Context
 
-The tile and the Home mic refuse to begin a take until the selected phone model (349 MiB for `small`, 465 MiB for `parakeet`) is installed and unpacked, in every mode. The first run can only be finished once that model is on the phone. ADR-013 says: "First-run onboarding includes the model download so fallback works immediately."
+The tile and the Home mic refuse to begin a take until the selected phone model (349 MiB for `small`, 466 MiB for `parakeet`) is installed and unpacked, in every mode. The first run can only be finished once that model is on the phone. ADR-013 says: "First-run onboarding includes the model download so fallback works immediately."
 
 In Server mode the use case never reads the phone model: `DictateUseCase` sends every take to the server. A driver whose phone is on mobile data and who runs their own Breaker server is held behind a download the mode never uses. The download also starts on whatever network is up, and a download that breaks off starts again from zero.
 
@@ -40,7 +40,7 @@ G. **Dependency.** Resume of a broken download (E) is part of this decision: a d
 - Auto mode keeps working with no model while the server is in reach; with no model the driver is told what that costs instead of the take failing silently.
 - Asking on mobile data costs one extra tap and stores nothing; a stored "Wi-Fi only" switch would need a new settings field and can follow if the owner wants it.
 - A take with no phone model is only worth starting when a server take can plausibly succeed; refusing up front keeps the audio the driver would otherwise lose, and keeping the audio of a take that fails anyway means a short outage costs one tap, not a repeat of the dictation.
-- Resume saves a driver from re-downloading 465 MiB after a tunnel; the pin check on the whole file keeps the integrity rule exactly as it is.
+- Resume saves a driver from re-downloading 466 MiB after a tunnel; the pin check on the whole file keeps the integrity rule exactly as it is.
 
 ## Consequences
 
