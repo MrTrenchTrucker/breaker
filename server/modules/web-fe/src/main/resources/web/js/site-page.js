@@ -29,7 +29,7 @@ import { mountDownload } from './download-view.js';
 import { createDownloadNet } from './download.js';
 import { mountAdminPanel } from './admin-panel.js';
 import { mountSettings } from './settings-view.js';
-import { mountPasswordChangeSection } from './password-change-mount.js';
+import { mountSettingsSections } from './settings-sections.js';
 import { mountMenu } from './menu-toggle.js';
 import { PAGE_MESSAGES, formatStamp, bannerText, signedUpText } from './site-text.js';
 export { PAGE_MESSAGES, formatStamp, bannerText, signedUpText } from './site-text.js';
@@ -42,7 +42,7 @@ function defaultMounts() {
   return {
     register: mountRegister, reset: mountReset, transcriptions: mountTranscriptions, devices: mountDevices, download: mountDownload,
     admin: mountAdminPanel, settings: mountSettings,
-    passwordChange: mountPasswordChangeSection,
+    settingsSections: mountSettingsSections,
   };
 }
 
@@ -155,7 +155,7 @@ export function initSitePage({
         },
         document,
       });
-      mounts.passwordChange(root, { session, fetchFn, crypto, onSignedOut, document });
+      mounts.settingsSections(root, { session, fetchFn, crypto, onSignedOut, document });
     },
     download: (root) => mounts.download(root, { net: createDownloadNet({ baseUrl: '', fetchFn }), origin: location.origin }).load(),
     reset: (root) => mounts.reset(root, { reset: createReset({ random: randomBytes, derive: crypto.derive, completeReset: createResetNet({ baseUrl: '', fetchFn }).completeReset, bootstrap: createBootstrapCrypto().bootstrap, postKeys: createBootstrapNet({ baseUrl: '', fetchFn }).postKeys }).run, onReset: () => { go(HOME); say(PAGE_MESSAGES.reset_done); username.focus(); } }),

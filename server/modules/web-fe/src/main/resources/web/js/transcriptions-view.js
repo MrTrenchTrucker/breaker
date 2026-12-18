@@ -163,7 +163,7 @@ export function mountTranscriptions(root, {
 // confirm stays disabled until the entry is exactly CONFIRM_WORD. A run deletes every
 // transcription of the account, not only the rows the search shows, and it is refused
 // while it goes. The search term is re-applied only after an answer in REAPPLY_AFTER.
-function mountDeleteAll(box, { getToken, showSignedOut, deleteAll, reapply }) {
+export function mountDeleteAll(box, { getToken, showSignedOut, deleteAll, reapply }) {
   const button = document.createElement('button');
   button.type = 'button';
   button.textContent = 'Delete all';
