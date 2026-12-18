@@ -2,6 +2,7 @@ package dev.breaker.dictation.stt.ondevice
 
 import dev.breaker.shared.models.ModelEntry
 import dev.breaker.shared.models.ModelFamily
+import dev.breaker.shared.models.ModelRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
@@ -105,10 +106,10 @@ class ModelInstallerPreDownloadSpaceTest {
     }
 
     @Test
-    fun `the real parakeet case needs 487211443 plus 704 MiB, about 1 point 14 GiB`() {
-        val parakeet = entry("parakeet", 487_211_443L)
-        val need = 487_211_443L + 738_197_504L // archive + parakeet profile maxWrittenBytes (704 MiB), written out by hand
-        assertEquals(1_225_408_947L, need)
+    fun `the real parakeet case needs 488251891 plus 704 MiB, about 1 point 14 GiB`() {
+        val parakeet = entry("parakeet", ModelRegistry.byId("parakeet")!!.sizeBytes)
+        val need = parakeet.sizeBytes + 738_197_504L // registry archive size + parakeet profile maxWrittenBytes (704 MiB), written out by hand
+        assertEquals(1_226_449_395L, need)
         val short = refusal(install(RecordingFetcher(), parakeet, freeBytes = need - 1L))
         assertEquals(ModelInstaller.Refusal.NO_SPACE, short.refusal)
         val fetcher = RecordingFetcher()

@@ -143,7 +143,7 @@ agents, not required: an outside contributor may write the code themselves
 
 ## Built and not built (ADR-050)
 
-- A fifth entry, `parakeet` (Parakeet TDT 0.6B v3, CC BY 4.0, the sherpa-onnx int8 release asset of 487,211,443 bytes): built, unit-tested, not tried on a phone, as registry data with its own SHA-256 pin, byte size and asset id; its real archive has not been tamper-tested, so `tamper_verified` is false.
+- A fifth entry, `parakeet` (Parakeet TDT 0.6B v3, CC BY 4.0, the sherpa-onnx int8 release asset of 488,251,891 bytes): built, unit-tested, not tried on a phone, as registry data with its own SHA-256 pin, byte size and asset id; its real archive has not been tamper-tested, so `tamper_verified` is false.
 - Label and rating: built as the registry fields `label` and `rating`, with `offered` marking the entries a screen would offer: `small` is "Good" with 1 of 3 truck emoji, `parakeet` is "Better" with 2 of 3, and `tiny`, `base` and `medium` are not offered. The app reads them: the settings section and the first-run step show them (built, unit-tested, not tried on a phone).
 - `models.yaml` holds five speech entries and one keyword entry (built). The `notice` field and the `parakeet` attribution text in it are built, unit-tested, not tried on a phone, as data (Python tests; the generated Kotlin compiles in the project's CI build). The screens, the About entry that shows the notice and the NOTICE text for the CC BY 4.0 attribution are built, unit-tested, not tried on a phone.
 

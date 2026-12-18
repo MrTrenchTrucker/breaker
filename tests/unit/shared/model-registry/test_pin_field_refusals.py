@@ -34,17 +34,17 @@ def drop(eid, line):
 
 class AssetIdMustMatchTheUrlTest(unittest.TestCase):
     def test_an_asset_id_that_differs_from_the_url_is_refused(self):
-        msg = ts.refuses(plant("parakeet", "asset_id: 719769366",
+        msg = ts.refuses(plant("parakeet", "asset_id: 877710225",
                                "asset_id: 719769367"))
         self.assertIn("entry 'parakeet' line ", msg)
-        self.assertIn("differs from the asset the url names (719769366)", msg)
+        self.assertIn("differs from the asset the url names (877710225)", msg)
 
     def test_the_matching_asset_id_is_accepted(self):
-        self.assertEqual(719769366, ts.entry("parakeet")["asset_id"])
+        self.assertEqual(877710225, ts.entry("parakeet")["asset_id"])
 
     def test_the_url_changed_instead_is_refused_the_same_way(self):
         msg = ts.refuses(plant(
-            "parakeet", "releases/assets/719769366", "releases/assets/42"))
+            "parakeet", "releases/assets/877710225", "releases/assets/42"))
         self.assertIn("differs from the asset the url names (42)", msg)
 
     def test_a_keyword_asset_id_that_differs_is_refused(self):
@@ -184,8 +184,8 @@ class SpeechOnlyFieldsTest(unittest.TestCase):
 
     def test_a_speech_entry_missing_a_required_new_field_is_refused(self):
         for field, line in (("kind", "    kind: offline"),
-                            ("size_bytes", "    size_bytes: 487211443"),
-                            ("asset_id", "    asset_id: 719769366"),
+                            ("size_bytes", "    size_bytes: 488251891"),
+                            ("asset_id", "    asset_id: 877710225"),
                             ("offered", "    offered: true")):
             with self.subTest(field=field):
                 msg = ts.refuses(drop("parakeet", line))

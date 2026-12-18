@@ -28,11 +28,11 @@ internal class ModelChoiceSizeUnitsTest {
     }
 
     @Test
-    fun `the small model shows 366 MB and the parakeet model shows 488 MB`() {
+    fun `the small model shows 366 MB and the parakeet model shows 489 MB`() {
         assertEquals("app: the registry size of small", 349, ModelRegistry.SMALL.sizeMb)
-        assertEquals("app: the registry size of parakeet", 465, ModelRegistry.PARAKEET.sizeMb)
+        assertEquals("app: the registry size of parakeet", 466, ModelRegistry.PARAKEET.sizeMb)
         val choices = offeredSpeechModels().associateBy { it.id }
         assertEquals("app: small button size", 366, choices.getValue("small").sizeMb)
-        assertEquals("app: parakeet button size", 488, choices.getValue("parakeet").sizeMb)
+        assertEquals("app: parakeet button size", 489, choices.getValue("parakeet").sizeMb)
     }
 }
