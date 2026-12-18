@@ -141,6 +141,8 @@ def assert_skip_run(case, rc, lines):
     """A planted SKIP is printed on its own line, and the run ends RESULT INCOMPLETE with exit 2."""
     case.assertIn("SKIP planted: planted", lines)
     case.assertEqual((rc, lines[-1]), (2, "RESULT INCOMPLETE"))
+    case.assertIn("cleanup: ok", lines, "the cleanup line prints before the RESULT on a planted SKIP")
+    case.assertLess(lines.index("cleanup: ok"), lines.index("RESULT INCOMPLETE"))
 
 
 def _where(proc):
@@ -250,9 +252,9 @@ class TrainingStackScriptResult(unittest.TestCase):
         """Catches a finish that does not end a planted FAIL with RESULT FAIL, or an all-PASS run without RESULT PASS."""
         rc, lines = planted_run(FAIL_ENTRY)
         self.assertEqual((rc, "FAIL planted: planted" in lines, lines[-1]), (1, True, "RESULT FAIL"), str(lines))
+        # The cleanup line prints before the RESULT line on every run, and RESULT is last.
         rc, lines = planted_run(None)
-        self.assertEqual((rc, lines), (0, ["PASS " + n for n in CHECKS] + ["RESULT PASS"]), str(lines))
-
+        self.assertEqual((rc, lines), (0, ["PASS " + n for n in CHECKS] + ["cleanup: ok"] + ["RESULT PASS"]), str(lines))
     def test_no_status_at_all_ends_incomplete_with_exit_2(self):
         """Catches a finish that reads an empty status list as a pass."""
         with contextlib.redirect_stdout(io.StringIO()) as out:

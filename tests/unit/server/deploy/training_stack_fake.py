@@ -28,6 +28,8 @@ UNKNOWN_JOB = {"error": "not_found", "message": "Unknown job"}  # the differing 
 # The answer of BREAK_REFUSAL_BLIND: the same non-200, non-not_found body for any job route of the other account.
 BLIND = {"error": "forbidden", "message": "Not allowed for this account"}
 INTERNAL = {"error": "internal_error", "message": "Internal error"}  # the 500 of the upload and delete breaks
+UNAVAILABLE = {"error": "unavailable", "message": "The service is unavailable, try again later"}  # the 503 of TrainingRoutes.kt:162,199
+RATE_LIMITED = {"error": "rate_limited", "message": "Too many requests."}  # the 429 of TrainingRoutes.kt:174
 # The 401 of BREAK_NO_TOKEN_JOB_DIFFERS for a known job id sent without a token.
 NO_TOKEN_JOB = {"error": "unauthorized", "message": "Job access needs a signed-in session"}
 
@@ -38,6 +40,8 @@ BREAKS = frozenset({
     "BREAK_REFUSAL_BLIND", "BREAK_NO_TOKEN_OK", "BREAK_STOP_NOT_204", "BREAK_STOP_JOB_SURVIVES",
     "BREAK_STOP_WRONG_FAILURE", "BREAK_MODEL_SURVIVES", "BREAK_NO_TOKEN_JOB_DIFFERS",
     "BREAK_DELETE_SAMPLES_REFUSED", "BREAK_DELETE_SAMPLES_200",
+    "BREAK_JOB_UNAVAILABLE_ONCE", "BREAK_JOB_RATE_LIMITED_ONCE", "BREAK_JOB_DROP_ONCE",
+    "BREAK_DELETE_429", "BREAK_CLEANUP_REFUSED",
 })
 
 
@@ -63,7 +67,11 @@ def _make_handler(fake):
 
         def _serve(self, method):
             raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-            code, body, ctype, extra = fake.handle(method, self.path, self.headers, raw)
+            reply = fake.handle(method, self.path, self.headers, raw)
+            if reply is None:  # a dropped request: close the connection with no answer
+                self.close_connection = True
+                return
+            code, body, ctype, extra = reply
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
@@ -99,6 +107,7 @@ class FakeTrainingServer:
                          for name in ("user", "other")}
         self.jobs, self.next_job = {}, 1
         self.requests = []
+        self.status_reads, self.delete_counts = 0, {}
         self.lock = threading.Lock()
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), _make_handler(self))
         self.base = "http://127.0.0.1:%d" % self.server.server_address[1]
@@ -141,6 +150,8 @@ class FakeTrainingServer:
             return _reply(401, NO_TOKEN_JOB)
         if who is None:
             return _reply(401, UNAUTH)
+        if method == "DELETE" and self.break_ == "BREAK_DELETE_429":
+            return _reply(429, RATE_LIMITED, extra={"Retry-After": "60"})  # the DELETE bucket is spent
         if who == "other" and self.break_ == "BREAK_REFUSAL_BLIND" and method == "GET" \
                 and path.startswith("/v1/training/jobs/"):
             return _reply(403, BLIND)  # the same answer for every job id, so only the not-found line can see it
@@ -172,6 +183,14 @@ class FakeTrainingServer:
         store[sid] = len(raw)
         count = len(store) + (1 if self.break_ == "BREAK_UPLOAD_COUNT" else 0)
         return _reply(200, {"sample_id": sid, "kind": kind, "size_bytes": len(raw), "count": count})
+
+    def _cleanup_refused(self, who):
+        """True when the cleanup break refuses the model delete: a second model delete once every job of the account has ended."""
+        if self.break_ != "BREAK_CLEANUP_REFUSED":
+            return False
+        self.delete_counts["model"] = self.delete_counts.get("model", 0) + 1
+        jobs = [job for job in self.jobs.values() if job["acct"] == who]
+        return self.delete_counts["model"] > 1 and bool(jobs) and all(job["state"] in ("done", "failed") for job in jobs)
 
     def _delete_samples(self, who):
         if self.break_ == "BREAK_DELETE_SAMPLES_REFUSED":
@@ -233,6 +252,13 @@ class FakeTrainingServer:
         return job
 
     def _status(self, who, job_id):
+        self.status_reads += 1
+        if self.status_reads == 1 and self.break_ == "BREAK_JOB_UNAVAILABLE_ONCE":
+            return _reply(503, UNAVAILABLE)  # the store error of TrainingRoutes.kt:162,199
+        if self.status_reads == 1 and self.break_ == "BREAK_JOB_RATE_LIMITED_ONCE":
+            return _reply(429, RATE_LIMITED, extra={"Retry-After": "1"})  # the read bucket of TrainingRoutes.kt:173
+        if self.status_reads == 1 and self.break_ == "BREAK_JOB_DROP_ONCE":
+            return None  # the connection closes with no answer: the client reads a dropped request
         job = self._job_for(who, job_id, "BREAK_REFUSAL_READS_JOB")
         if job is None:
             if self.break_ == "BREAK_REFUSAL_UNKNOWN_DIFFERS" and job_id not in self.jobs:
@@ -267,6 +293,8 @@ class FakeTrainingServer:
         return _reply(200, data, "application/octet-stream", extra)
 
     def _delete_model(self, who):
+        if self._cleanup_refused(who):
+            return _reply(503, UNAVAILABLE)
         if self.break_ != "BREAK_MODEL_SURVIVES":
             self.accounts[who]["model"] = None
         return _reply(204)
