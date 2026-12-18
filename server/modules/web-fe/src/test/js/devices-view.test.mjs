@@ -618,3 +618,58 @@ test('no token on Save signs the view out and sends nothing', async () => {
   assert.equal(net.calls.filter((c) => c.op === 'rename').length, 0, 'no rename call without a token');
   assert.equal(signedOut.length, 1);
 });
+
+// --- Button variant class tests ---
+
+test('allButton has button-danger class', () => {
+  const { root } = mount({ net: netOf() });
+  assert.equal(allButtonOf(root).className, 'button-danger');
+});
+
+test('confirmButton has button-danger class', () => {
+  const { root } = mount({ net: netOf({ all: { status: 204, body: null } }) });
+  allButtonOf(root).click();
+  assert.equal(confirmButtonOf(root).className, 'button-danger');
+});
+
+test('cancelButton (confirm dialog) has button-outline class', () => {
+  const { root } = mount({ net: netOf({ all: { status: 204, body: null } }) });
+  allButtonOf(root).click();
+  assert.equal(cancelButtonOf(root).className, 'button-outline');
+});
+
+test('row sign-out button has button-danger class', async () => {
+  const { root } = mount({ net: netOf({ list: { status: 200, body: { devices: [{ id: 'd-1', name: 'Phone', last_seen: null, current: false }] } } }) });
+  await flush();
+  const row = listOf(root).children[0];
+  assert.equal(signOutButton(row).className, 'button-danger');
+});
+
+test('row rename button has button-outline class', async () => {
+  const { root } = mount({ net: netOf({ list: { status: 200, body: { devices: [{ id: 'd-1', name: 'Phone', last_seen: null, current: false }] } } }) });
+  await flush();
+  const row = listOf(root).children[0];
+  assert.equal(renameButton(row).className, 'button-outline');
+});
+
+test('editor save button has button-primary class', async () => {
+  const { root } = mount({ net: netOf({ list: { status: 200, body: { devices: [{ id: 'd-1', name: 'Phone', last_seen: null, current: false }] } } }) });
+  await flush();
+  const row = listOf(root).children[0];
+  const btn = renameButton(row);
+  const ed = editorDiv(row);
+  btn.click();
+  await flush();
+  assert.equal(editorSaveButton(ed).className, 'button-primary');
+});
+
+test('editor cancel button has button-outline class', async () => {
+  const { root } = mount({ net: netOf({ list: { status: 200, body: { devices: [{ id: 'd-1', name: 'Phone', last_seen: null, current: false }] } } }) });
+  await flush();
+  const row = listOf(root).children[0];
+  const btn = renameButton(row);
+  const ed = editorDiv(row);
+  btn.click();
+  await flush();
+  assert.equal(editorCancelButton(ed).className, 'button-outline');
+});

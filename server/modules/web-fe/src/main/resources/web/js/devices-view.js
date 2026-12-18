@@ -15,6 +15,7 @@ export function mountDevices(root, { getToken, onSignedOut, net, format }) {
   const allButton = document.createElement('button');
   allButton.type = 'button';
   allButton.textContent = 'Sign out all my devices';
+  allButton.className = 'button-danger';
 
   // The confirm control: shown only after the first click on "Sign out all my
   // devices". Nothing is sent before the confirm button is clicked.
@@ -25,9 +26,11 @@ export function mountDevices(root, { getToken, onSignedOut, net, format }) {
   const confirmButton = document.createElement('button');
   confirmButton.type = 'button';
   confirmButton.textContent = 'Sign out all';
+  confirmButton.className = 'button-danger';
   const cancelButton = document.createElement('button');
   cancelButton.type = 'button';
   cancelButton.textContent = 'Cancel';
+  cancelButton.className = 'button-outline';
   confirm.appendChild(confirmWords);
   confirm.appendChild(confirmButton);
   confirm.appendChild(cancelButton);
@@ -73,6 +76,7 @@ export function mountDevices(root, { getToken, onSignedOut, net, format }) {
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = 'Sign out';
+      button.className = 'button-danger';
       let busy = false;
       button.addEventListener('click', async () => {
         if (busy) return;
@@ -99,6 +103,7 @@ export function mountDevices(root, { getToken, onSignedOut, net, format }) {
       const renameButton = document.createElement('button');
       renameButton.type = 'button';
       renameButton.textContent = 'Rename';
+      renameButton.className = 'button-outline';
       const editor = document.createElement('div');
       editor.hidden = true;
       const label = document.createElement('label');
@@ -111,9 +116,11 @@ export function mountDevices(root, { getToken, onSignedOut, net, format }) {
       const saveButton = document.createElement('button');
       saveButton.type = 'button';
       saveButton.textContent = 'Save name';
+      saveButton.className = 'button-primary';
       const cancelButton = document.createElement('button');
       cancelButton.type = 'button';
       cancelButton.textContent = 'Cancel';
+      cancelButton.className = 'button-outline';
       editor.appendChild(label);
       editor.appendChild(saveButton);
       editor.appendChild(cancelButton);
