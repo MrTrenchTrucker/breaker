@@ -100,13 +100,13 @@ internal class PlatformAdapterGateTest {
             val b = inside(s.code, launchOpen, '}')
             b.size == 1 && has(
                 b[0],
-                """val\s+(\w+)\s*=\s*context\s*\.\s*startForegroundService\s*\([\s\S]*?\)\s*return\s+if\s*\(\s*\1\s*==\s*null\s*\)""" +
+                """val\s+(\w+)\s*=\s*context\s*\.\s*startService\s*\([\s\S]*?\)\s*return\s+if\s*\(\s*\1\s*==\s*null\s*\)""" +
                     """\s*LaunchResult\s*\.\s*Refused\s+else\s+LaunchResult\s*\.\s*Launched\b""",
             )
         },
         Rule("LAUNCH_ASKS_FOR_THE_ARM_ACTION") { s ->
             val b = inside(s.code, launchOpen, '}')
-            b.size == 1 && args(b[0], """\bcontext\s*\.\s*startForegroundService""").let { a ->
+            b.size == 1 && args(b[0], """\bcontext\s*\.\s*startService""").let { a ->
                 a.size == 1 && has(a[0], """\.\s*setAction\s*\(\s*ACTION_ARM\s*\)""")
             }
         },
@@ -157,6 +157,19 @@ internal class PlatformAdapterGateTest {
     @Test
     fun `the launcher answers a refusal on null, asks for the arm action, stops in halt and catches platform failures`() =
         runGate("AndroidServiceLauncher.kt", launcherRules, launcherFiring, launcherQuiet)
+
+    private val launcherPath = "kotlin/dev/breaker/dictation/service/AndroidServiceLauncher.kt"
+
+    private fun startsForeground(source: String): Boolean = has(AppSourceFiles.strip(source).code, """\bstartForegroundService\b""")
+
+    @Test
+    fun `the launcher file never calls startForegroundService`() {
+        val real = AppSourceFiles.mainFile(launcherPath)
+        assertFalse("app: the launcher file calls startForegroundService", startsForeground(real))
+        val mutant = real.replace("context.startService(", "context.startForegroundService(")
+        assertTrue("app: the mutant must differ from the launcher file", mutant != real)
+        assertTrue("app: a restored startForegroundService must be caught", startsForeground(mutant))
+    }
 
     // ---- AndroidMicPermission.kt ----
 

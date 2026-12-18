@@ -15,6 +15,9 @@ internal object SignInStartTexts {
     /** The hint under the control, which says what happens next. */
     const val HINT = "You sign in on the website, then come back to Breaker."
 
+    /** The hint that points at the server address rows, shown only when no server address is set. */
+    const val SERVER_HINT_NO_ADDRESS = "Set your server address in the rows above."
+
     /** The server line when no server address is set. */
     const val NO_SERVER_LINE = "No server set"
 
@@ -41,6 +44,9 @@ internal object SignInStartTexts {
         val trimmed = server.trim()
         return if (trimmed.isEmpty()) NO_SERVER_LINE else "Server: " + trimmed
     }
+
+    /** The hint for a server address that is blank, or null when an address is set. [server] is the address as stored. */
+    fun serverHint(server: String): String? = if (server.trim().isEmpty()) SERVER_HINT_NO_ADDRESS else null
 
     /** The state line for [state], or null when the state shows none. */
     fun stateLine(state: SignInStartState): String? = when (state) {

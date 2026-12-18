@@ -1,7 +1,12 @@
 package dev.breaker.dictation.ui.screen.signin
 
+import dev.breaker.dictation.ui.render.buildSignInStart
+import dev.breaker.dictation.ui.screen.Action
+import dev.breaker.dictation.ui.screen.Label
+import dev.breaker.dictation.ui.screen.Node
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -40,6 +45,7 @@ class SignInStartTextsTest {
         "REFUSED_BAD_ADDRESS" to SignInStartTexts.REFUSED_BAD_ADDRESS,
         "RETURNED_NOT_FINISHED" to SignInStartTexts.RETURNED_NOT_FINISHED,
         "RETURNED_FINISHED" to SignInStartTexts.RETURNED_FINISHED,
+        "SERVER_HINT_NO_ADDRESS" to SignInStartTexts.SERVER_HINT_NO_ADDRESS,
     )
 
     private fun breaks(named: Map<String, String>): List<String> = buildList<String> {
@@ -86,6 +92,7 @@ class SignInStartTextsTest {
         assertEquals("That server address cannot be opened", SignInStartTexts.REFUSED_BAD_ADDRESS)
         assertEquals("Back from the website. Sign-in is not finished yet.", SignInStartTexts.RETURNED_NOT_FINISHED)
         assertEquals("Signed in", SignInStartTexts.RETURNED_FINISHED)
+        assertEquals("Set your server address in the rows above.", SignInStartTexts.SERVER_HINT_NO_ADDRESS)
     }
 
     @Test
@@ -113,7 +120,7 @@ class SignInStartTextsTest {
 
     @Test
     fun `the node ids name no link and no code`() {
-        val ids = listOf(SignInStartNodeIds.START, SignInStartNodeIds.SERVER, SignInStartNodeIds.HINT, SignInStartNodeIds.STATE)
+        val ids = listOf(SignInStartNodeIds.START, SignInStartNodeIds.SERVER, SignInStartNodeIds.HINT, SignInStartNodeIds.HINT_SERVER, SignInStartNodeIds.STATE)
         for (id in ids) {
             assertTrue("$id names a link or a code", !id.contains("link") && !id.contains("code"))
         }
@@ -127,9 +134,9 @@ class SignInStartTextsTest {
     }
 
     @Test
-    fun `the host draws exactly three labels and one action`() {
+    fun `the host draws exactly four labels and one action`() {
         val source = hostSource()
-        assertEquals("labels drawn by the host", 3, Regex("""\bLabel\(""").findAll(source).count())
+        assertEquals("labels drawn by the host", 4, Regex("""\bLabel\(""").findAll(source).count())
         assertEquals("actions drawn by the host", 1, Regex("""\bAction\(""").findAll(source).count())
     }
 
@@ -138,5 +145,51 @@ class SignInStartTextsTest {
         val source = hostSource()
         assertEquals("calls that read the server address", 1, Regex("""serverUrl\(\)""").findAll(source).count())
         assertTrue("the server address is copied into a field", !source.contains("= serverUrl()"))
+    }
+
+    @Test
+    fun `the host passes the server address it reads to the builder and never the formatted line`() {
+        val source = hostSource()
+        val passes = Regex("""buildSignInStart\(handler\.current\(\),\s*serverUrl\(\)\)""")
+        assertTrue("the host does not pass the address to the builder", passes.containsMatchIn(source))
+        val formatted = passes.replace(source, "buildSignInStart(handler.current(), SignInStartTexts.serverLine(serverUrl()))")
+        assertTrue("the formatted-line mutant must differ from the host", formatted != source)
+        assertFalse("a host that passes the formatted line must fail the pin", passes.containsMatchIn(formatted))
+    }
+
+    @Test
+    fun `the host draws again when it is attached and when it is asked to refresh`() {
+        val source = hostSource()
+        val attach = Regex("""override\s+fun\s+onAttachedToWindow\(\)\s*\{\s*super\.onAttachedToWindow\(\)\s*show\(\)\s*\}""")
+        val refresh = Regex("""override\s+fun\s+refresh\(\)\s*\{\s*show\(\)\s*\}""")
+        assertTrue("the host does not draw again when it is attached", attach.containsMatchIn(source))
+        assertTrue("the host refresh does not draw the block again", refresh.containsMatchIn(source))
+        val withoutAttach = attach.replace(source, "")
+        val withoutRefresh = refresh.replace(source, "")
+        assertTrue("the mutant without the attach override must differ from the host", withoutAttach != source)
+        assertTrue("the mutant without the refresh override must differ from the host", withoutRefresh != source)
+        assertFalse("the mutant without the attach override must fail the attach pin", attach.containsMatchIn(withoutAttach))
+        assertFalse("the mutant without the refresh override must fail the refresh pin", refresh.containsMatchIn(withoutRefresh))
+    }
+
+    private fun drawnFor(address: String): List<Node> = buildSignInStart(SignInStartState.Idle, address).children
+
+    private fun hintTextsFor(address: String): List<String> =
+        drawnFor(address).filterIsInstance<Label>().filter { it.id == SignInStartNodeIds.HINT_SERVER }.map { it.text }
+
+    @Test
+    fun `the blank-address hint is drawn only when no server address is set`() {
+        assertEquals("the hint for an empty address", listOf(SignInStartTexts.SERVER_HINT_NO_ADDRESS), hintTextsFor(""))
+        assertEquals("the hint for a blank address", listOf(SignInStartTexts.SERVER_HINT_NO_ADDRESS), hintTextsFor("   "))
+        assertEquals("no hint when an address is set", emptyList<String>(), hintTextsFor("http://192.0.2.10:8080"))
+    }
+
+    @Test
+    fun `the blank-address hint is a label under the sign-in hint and the sign-in action is the only control`() {
+        val drawn = drawnFor("")
+        val hint = drawn.single { it.id == SignInStartNodeIds.HINT_SERVER }
+        assertTrue("the hint must be a label, which carries no tap", hint is Label)
+        assertEquals("the hint sits under the sign-in hint", SignInStartNodeIds.HINT, drawn[drawn.indexOf(hint) - 1].id)
+        assertEquals("the only control is the sign-in action", listOf(SignInStartNodeIds.START), drawn.filterIsInstance<Action>().map { it.id })
     }
 }

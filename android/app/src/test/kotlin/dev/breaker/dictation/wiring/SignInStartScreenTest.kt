@@ -4,6 +4,7 @@ import dev.breaker.dictation.core.model.SignInAttempt
 import dev.breaker.dictation.core.model.SignInPrivateKey
 import dev.breaker.dictation.core.port.SignInStarter
 import dev.breaker.dictation.core.usecase.SignInHolder
+import dev.breaker.dictation.gates.AppSourceFiles
 import dev.breaker.dictation.ui.SignInStartControl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -55,6 +56,10 @@ private class RecordingControl : SignInStartControl {
 
     override fun returned(finished: Boolean) {
         calls.add("returned($finished)")
+    }
+
+    override fun refresh() {
+        calls.add("refresh")
     }
 }
 
@@ -154,5 +159,17 @@ internal class SignInStartScreenTest {
         screen.onResume(SignInReturnState.NO_ATTEMPT)
         screen.onResume(null)
         assertEquals("wiring: resume with IGNORED, NO_ATTEMPT or null must change nothing", emptyList<String>(), control.calls)
+    }
+
+    @Test
+    fun `a saved server address change draws the sign-in block again on the settings save path`() {
+        val activity = AppSourceFiles.strip(AppSourceFiles.mainFile("kotlin/dev/breaker/dictation/SettingsLauncherActivity.kt")).code
+        val launcher = AppSourceFiles.strip(AppSourceFiles.mainFile("kotlin/dev/breaker/dictation/host/LauncherEntry.kt")).code
+        val drawAgain = Regex("""onAddressSaved\s*=\s*\{[^}]*\.refresh\(\)""")
+        assertTrue("the settings rebuild must draw the sign-in block again on a save", drawAgain.containsMatchIn(activity))
+        assertTrue("the settings store must pass a saved address change on to the caller", Regex("""onAddressSaved\?\.invoke\(\)""").containsMatchIn(launcher))
+        val withoutRefresh = activity.replace(".refresh()", "")
+        assertTrue("the mutant without the refresh must differ from the activity", withoutRefresh != activity)
+        assertFalse("a settings rebuild without the refresh must be caught", drawAgain.containsMatchIn(withoutRefresh))
     }
 }
