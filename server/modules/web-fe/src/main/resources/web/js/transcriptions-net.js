@@ -1,3 +1,5 @@
+import { withTimeout } from './fetch-timeout.js';
+
 // The three calls the transcriptions view makes to the server's own routes: list the
 // account's transcriptions (paged with since = next), list older ones (required
 // older_than, either "<ms>" or "<ms>-<change>") and delete one row by client id.
@@ -6,12 +8,12 @@
 // The fetch function is passed in and is called as a plain function.
 export function createTranscriptionsNet({ baseUrl, fetchFn }) {
   function transcriptionCall(method, path, token) {
-    return fetchFn(`${baseUrl}${path}`, {
+    return fetchFn(`${baseUrl}${path}`, withTimeout({
       method,
       headers: { Authorization: 'Bearer ' + token },
       credentials: 'omit',
       cache: 'no-store',
-    });
+    }));
   }
 
   // The parsed answer, or null when the text is not JSON. A 204 has no body, so its

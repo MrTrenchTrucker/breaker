@@ -1,5 +1,5 @@
 // The words of the password change on the settings view: one frozen table. It holds the outcome
-// sentences a change can answer with and the labels of its fields and its button. Every sentence is
+// sentences a change can answer with and the labels of its fields and its button, and the sentence shown while a retry waits. Every sentence is
 // plain printable ASCII and carries no digit. Where a sentence repeats the text of another view, it is
 // the same text, copied. This file imports nothing, touches no page, the network or storage, and keeps
 // no state.
@@ -25,5 +25,9 @@ export const MESSAGES = Object.freeze({
   server_error: 'The server could not complete the change. The password may or may not have gone through, so sign in again to check.',
   network: 'The connection failed. The password may or may not have gone through, so sign in again to check.',
   changed: 'Your password was changed. Sign in again with the new password. Your other devices will sign in again too. Agent results that were waiting to be read were lost.',
-  changed_rows_pending: 'Your password was changed, but some transcriptions are not yet re-encrypted. If this stops partway, open the app to finish, then come back.',
+  changed_rows_pending: 'Your password has been changed, but some transcriptions are not yet re-encrypted. Sign in on your phone with the new password so the app can finish them, then come back.',
 });
+
+// The sentence shown in the status line while a retry waits. It sits outside the table above, which holds only
+// outcome keys and label keys.
+export const WAITING_SENTENCE = 'Waiting a moment before trying again.';

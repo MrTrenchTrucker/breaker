@@ -72,7 +72,7 @@ export function encodeRowFrame(sealed) {
 export function createRowRekey({ listPage, upload, decodeFrame, encodeFrame, strict }) {
   // Reads every page, in order, before any upload. Answers { status, items } where status is 'ok', 'signed_out',
   // 'list_failed' or 'too_many' (the page cap was reached). Any answer other than a 200 with an items array is a
-  // list failure.
+  // list failure. A page that says more with no usable next cursor is a list failure too.
   async function readAllPages(token) {
     const items = [];
     let since = null;
@@ -90,8 +90,11 @@ export function createRowRekey({ listPage, upload, decodeFrame, encodeFrame, str
       if (status !== 200 || !isObject(body) || !Array.isArray(body.items)) {
         return { status: 'list_failed', items: null };
       }
+      if (body.more === true && (!isString(body.next) || body.next === '')) {
+        return { status: 'list_failed', items: null };
+      }
       for (const item of body.items) items.push(item);
-      if (body.more !== true || !isString(body.next) || body.next === '') return { status: 'ok', items };
+      if (body.more !== true) return { status: 'ok', items };
       since = body.next;
     }
   }
@@ -173,6 +176,8 @@ export function createRowRekey({ listPage, upload, decodeFrame, encodeFrame, str
   }
 
   async function run({ token, oldDek, newDek, oldVersion, newVersion, wipe }) {
+    // A backoff upload gives its retry budget back at the start of each run.
+    if (typeof upload.reset === 'function') upload.reset();
     if (!isString(token) || token === '') return resultOf({ signedOut: true });
     if (!isVersion(oldVersion) || !isVersion(newVersion) || newVersion <= oldVersion) {
       return resultOf({ listFailed: true });

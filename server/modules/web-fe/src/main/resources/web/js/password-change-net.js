@@ -3,6 +3,7 @@
 // key upload uses). Every call is a POST with a JSON body, no cookies, no cache and no retry. The fetch function and
 // the base URL are passed in, and fetchFn is called as a plain function. This module keeps no state and touches no page.
 import { encodeBase64Padded } from './signin-link.js';
+import { withTimeout } from './fetch-timeout.js';
 
 const JSON_TYPE = 'application/json';
 const CHANGE_PATH = '/v1/auth/change-password';
@@ -29,7 +30,7 @@ export function createPasswordChangeNet({ baseUrl, fetchFn }) {
   async function send(url, init) {
     let response;
     try {
-      response = await fetchFn(url, init);
+      response = await fetchFn(url, withTimeout(init));
     } catch {
       return { status: 0, code: 'network' };
     }
