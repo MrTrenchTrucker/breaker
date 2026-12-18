@@ -1,17 +1,19 @@
 """Helper library for the training stack proof. Net is the real network seam; SelfNet is the in-process model.
 Standard library only. Checks return (status, reason). No token, sample byte, model byte or response body is printed."""
 
-import contextlib
 import hashlib
 import http.client
+import importlib
 import json
 import math
 import re
 import secrets
 import struct
-import time
 import urllib.error
 import urllib.request
+
+# The poll helpers live in prove_training_stack_wait; importlib keeps this script's own imports stdlib-only.
+_wait = importlib.import_module("prove_training_stack_wait")
 
 PLANTS = ("upload", "job-failed", "model-sha", "refusal-leak")
 KINDS = ("wake", "send")
@@ -27,6 +29,7 @@ UNKNOWN_JOB = hashlib.sha256(b"training-proof-unissued").hexdigest()[:32]
 MODEL_BYTES = b"training-proof-model-archive" * 8
 NOT_FOUND = {"error": "not_found", "message": "Training job not found"}
 NOT_DONE = {"error": "conflict", "message": "The training job is not done"}
+DELETE_BUDGET = "the DELETE budget is spent, wait 60 seconds and run again"  # RateLimits.kt DELETE(10) per minute
 
 
 class RequestFailed(Exception):
@@ -160,24 +163,6 @@ def make_wav(index):
             + struct.pack("<HHIIHH", 1, 1, RATE, RATE * 2, 2, 16) + b"data" + struct.pack("<I", len(pcm)) + pcm)
 
 
-def wait_job(net, ctx, jid):
-    """Poll the job until it is done or failed. Returns (state, failure); state is None when time is up."""
-    deadline = time.monotonic() + ctx["timeout"]
-    while True:
-        code, _, raw = net.request("GET", "/v1/training/jobs/" + jid, ctx["user"])
-        body = _parse(raw)
-        if code != 200 or not isinstance(body, dict):
-            return "unreadable", None
-        state = body.get("state")
-        if state in ("done", "failed"):
-            return state, body.get("failure")
-        if state not in ("queued", "running"):
-            return "unknown", None
-        if time.monotonic() >= deadline:
-            return None, None
-        time.sleep(ctx["interval"])
-
-
 def _started(code, answer):
     """The job id of a start answer, or None when the answer is not a valid start."""
     if code not in (200, 202) or not isinstance(answer, dict):
@@ -191,6 +176,8 @@ def _started(code, answer):
 def check_upload(net, ctx):
     """Clear the samples, then upload both kinds. Each answer gives the size and the count so far for its kind."""
     code, _, _ = net.request("DELETE", "/v1/training/samples", ctx["user"])
+    if code == 429:
+        return "FAIL", "the samples could not be cleared: 429, " + DELETE_BUDGET
     if code != 204:
         return "FAIL", "the samples could not be cleared before the upload"
     for kind in KINDS:
@@ -215,7 +202,7 @@ def check_start_poll(net, ctx):
     if jid is None:
         return "FAIL", "the job could not be started"
     ctx["job_id"] = jid
-    state, _ = wait_job(net, ctx, jid)
+    state, detail = _wait.wait_job(net, ctx, jid)
     if state == "done":
         ctx["done_job"] = jid
         return "PASS", ""
@@ -224,7 +211,7 @@ def check_start_poll(net, ctx):
     if state is None:
         return "FAIL", "the job did not finish in time"
     if state == "unreadable":
-        return "FAIL", "the job status could not be read"
+        return "FAIL", _wait.unreadable_reason(detail)
     return "FAIL", "the job status is not a known state"
 
 
@@ -272,18 +259,22 @@ def check_stop_by_delete(net, ctx):
     if jid is None:
         return "FAIL", "the job could not be started"
     code, _, _ = net.request("DELETE", "/v1/training/samples", ctx["user"])
+    if code == 429:
+        return "FAIL", "the samples were not deleted: 429, " + DELETE_BUDGET
     if code != 204:
         return "FAIL", "the samples were not deleted"
-    state, failure = wait_job(net, ctx, jid)
+    state, detail = _wait.wait_job(net, ctx, jid)
     if state == "unreadable":
-        return "FAIL", "the job status could not be read"
+        return "FAIL", _wait.unreadable_reason(detail)
     if state == "unknown":
         return "FAIL", "the job status is not a known state"
     if state != "failed":
         return "FAIL", "the job did not end failed after the sample delete"
-    if failure != "too_few_samples":
+    if detail != "too_few_samples":
         return "FAIL", "the job failure is not too_few_samples"
     code, _, _ = net.request("DELETE", "/v1/training/model", ctx["user"])
+    if code == 429:
+        return "FAIL", "the model could not be deleted: 429, " + DELETE_BUDGET
     if code != 204:
         return "FAIL", "the model could not be deleted"
     code, _, _ = net.request("GET", "/v1/training/jobs/%s/model" % ctx["done_job"], ctx["user"])
@@ -293,6 +284,15 @@ def check_stop_by_delete(net, ctx):
 
 
 def cleanup(net, ctx):
-    for path in ("/v1/training/samples", "/v1/training/model"):  # a failed run can leave samples behind
-        with contextlib.suppress(Exception):  # errors are ignored: the result line never depends on cleanup
-            net.request("DELETE", path, ctx["user"])
+    """Delete the samples and the model a failed run can leave. Answers (ok, statuses): statuses holds
+    one status per clause: 204 when that delete answers 204, the refused code otherwise, and 0 when the
+    request is dropped. ok is True only when both clauses answer 204. The result line never depends on cleanup."""
+    statuses = {}
+    for name, path in (("samples", "/v1/training/samples"), ("model", "/v1/training/model")):
+        try:
+            code, _, _ = net.request("DELETE", path, ctx["user"])
+        except Exception:  # a dropped cleanup request: status 0, since no HTTP status is 0
+            code = 0
+        statuses[name] = code
+    ok = all(code == 204 for code in statuses.values())
+    return ok, statuses
