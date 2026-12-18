@@ -335,6 +335,7 @@ dev.breaker.dictation.gates.AppWiringGateTest
 dev.breaker.dictation.gates.BackClosesMenuTest
 dev.breaker.dictation.gates.BrandArtGateTest
 dev.breaker.dictation.gates.BreakerAppStartUpSourceTest
+dev.breaker.dictation.gates.BreakerAppStartupGateTest
 dev.breaker.dictation.gates.BreakerAppSweepSourceTest
 dev.breaker.dictation.gates.BuildFileGateTest
 dev.breaker.dictation.gates.BuildFileSherpaGateTest
