@@ -30,3 +30,8 @@ export function bannerText(info, format = formatStamp) {
   if (c.converted + c.skipped + c.failed > 0) parts.push(conversionSummaryText(c));
   return parts.join(' ');
 }
+
+// The banner line after a registration that signed the new account in. The name is plain text, never markup.
+export function signedUpText(name) {
+  return 'Account created. You are signed in as ' + String(name) + '.';
+}

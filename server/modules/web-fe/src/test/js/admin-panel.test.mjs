@@ -36,7 +36,7 @@ function statusFetch(answer) {
 
 function recordingMounts() {
   const mounted = [];
-  const make = (name) => (root, deps) => { mounted.push({ name, root, deps }); };
+  const make = (name) => (root, deps) => { mounted.push({ name, root, deps }); return { setState() {} }; };
   return { mounted, mounts: { users: make('users'), tokens: make('tokens'), store: make('store'), settings: make('settings'), service: make('service'), updates: make('updates') } };
 }
 
@@ -66,7 +66,8 @@ test('each admin view is mounted into its own root with the token getter', () =>
   assert.deepEqual(mounted.map((m) => m.name), ['users', 'tokens', 'store', 'settings', 'service', 'updates']);
   for (const m of mounted) {
     assert.equal(m.root, r[m.name]);
-    assert.equal(typeof m.deps.net, 'object');
+    // The service view makes no call, so the panel gives it no net.
+    if (m.name !== 'service') assert.equal(typeof m.deps.net, 'object');
   }
   // Updates mount does not get a token getter (public manifest, no token)
   const updatesMount = mounted.find((m) => m.name === 'updates');
@@ -161,10 +162,8 @@ test('the service mount is called with its root and a net built on the same fetc
   const serviceMount = mounted.find((m) => m.name === 'service');
   assert.ok(serviceMount);
   assert.equal(serviceMount.root, r.service);
-  assert.equal(typeof serviceMount.deps.net, 'object');
-  assert.equal(typeof serviceMount.deps.net.getService, 'function');
-  assert.equal(typeof serviceMount.deps.net.putService, 'function');
-  assert.equal(typeof serviceMount.deps.net.testService, 'function');
+  // The service view reads no settings and makes no call: the mount gets no net.
+  assert.equal('net' in serviceMount.deps, false, 'service mount must not receive a net');
 });
 
 // The panel hands onSignedOut to the users and settings mounts, so a
@@ -208,8 +207,8 @@ test('a 401 in the settings view drops the session through the panel hand-over',
     mounts: { users: () => {}, tokens: () => {}, store: () => {}, settings: mountAdminSettings, service: () => {}, updates: () => {} },
   });
   for (let i = 0; i < 30; i += 1) await Promise.resolve();  // let the mount-time load finish
+  // The row control is a toggle button, so a click replaces the checkbox change event.
   const control = r.settings.children[0].children[2];
-  control.checked = true;
-  await control.fire('change');  // toggle: setWrongPwLimit answers 401
+  await control.click();  // toggle: setWrongPwLimit answers 401
   assert.equal(rec.signedOut, 1);
 });

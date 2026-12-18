@@ -72,7 +72,8 @@ test('admin panel includes updates mount with net (no token getter for updates)'
   assert.deepEqual(mounted.map((m) => m.name), ['users', 'tokens', 'store', 'settings', 'service', 'updates']);
   for (const m of mounted) {
     assert.equal(m.root, r[m.name]);
-    assert.equal(typeof m.deps.net, 'object');
+    // The service view makes no call, so the panel gives it no net.
+    if (m.name !== 'service') assert.equal(typeof m.deps.net, 'object');
   }
   const updatesMount = mounted.find((m) => m.name === 'updates');
   assert.ok(updatesMount);

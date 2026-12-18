@@ -25,6 +25,17 @@ export function fakeElement(id) {
   Object.defineProperty(element, 'outerHTML', { get: () => '', set: () => { throw new Error('outerHTML was set'); } });
   element.addEventListener = (type, fn) => { element.listeners.push({ type, fn }); };
   element.insertAdjacentHTML = () => { throw new Error('insertAdjacentHTML was called'); };
+  // Attributes and classes for the feedback states: the page sets aria-busy and the busy class on the submit.
+  const attrs = {};
+  const classes = new Set();
+  element.setAttribute = (name, value) => { attrs[name] = String(value); };
+  element.removeAttribute = (name) => { delete attrs[name]; };
+  element.getAttribute = (name) => (Object.hasOwn(attrs, name) ? attrs[name] : null);
+  element.classList = {
+    add: (name) => { classes.add(name); },
+    remove: (name) => { classes.delete(name); },
+    contains: (name) => classes.has(name),
+  };
   return element;
 }
 

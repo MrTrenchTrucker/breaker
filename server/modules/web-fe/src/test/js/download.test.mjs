@@ -116,3 +116,22 @@ test('loadRelease turns a rejected call into failed, never a throw', async () =>
 test('every message is one plain sentence', () => {
   for (const text of Object.values(MESSAGES)) assert.match(text, /^[A-Z][^<>]*\.$/);
 });
+
+test('a fetch answer of 404 reads as no release, and the none sentence is the exact text', async () => {
+  const fetchFn = async () => ({ status: 404, json: async () => { throw new SyntaxError('x'); } });
+  const answer = await createDownloadNet({ baseUrl: '', fetchFn }).latest();
+  assert.deepEqual(readManifest(answer, ORIGIN), { kind: 'none' }, 'download.js: a 404 answer is not read as kind none');
+  assert.equal(
+    MESSAGES.none,
+    'The app is not published on this server yet. Ask the server\'s owner.',
+    'download.js: MESSAGES.none is not the exact none sentence',
+  );
+});
+
+test('a fetch answer of 200 with a manifest reads as a release with its link and lowercase SHA-256', async () => {
+  const fetchFn = async () => ({ status: 200, json: async () => manifest().body });
+  const answer = await createDownloadNet({ baseUrl: '', fetchFn }).latest();
+  assert.deepEqual(readManifest(answer, ORIGIN), {
+    kind: 'release', version: '0.1.0', notes: 'First release', sha256: SHA, link: '/releases/0.1.0-2/breaker.apk',
+  }, 'download.js: a 200 manifest answer is not read as a release with its link');
+});

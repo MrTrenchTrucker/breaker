@@ -2,12 +2,14 @@
 // textContent; manifest text is untrusted and never becomes markup. The link carries the download attribute and
 // points only at the same-site /releases/ path download.js accepted.
 import { MESSAGES, loadRelease } from './download.js';
+import { buildConnectPanel } from './connect-panel.js';
 
 export function mountDownload(root, { net, origin }) {
   const message = document.createElement('p');
   const details = document.createElement('div');
   root.appendChild(message);
   root.appendChild(details);
+  root.appendChild(buildConnectPanel(origin));
 
   function clear() {
     while (details.firstChild !== null) details.removeChild(details.firstChild);

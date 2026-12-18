@@ -2,8 +2,9 @@
 // existing sign-in stretch, the register call, then the first login and, because a brand new account is
 // keyless, the same first-login bootstrap wiring signin.js uses (deps.bootstrap and deps.postKeys).
 // Every dependency is injected: random(size), derive(passwordBytes, salt, params), register(members),
-// login(username, verifierBase64), bootstrap(kek), postKeys(token, members). No DOM, no network of its
-// own, no storage. Secret arrays are zero-filled on every path.
+// login(username, verifierBase64), bootstrap(kek), postKeys(token, members) and the optional adopt(made).
+// No DOM, no network of its own, no storage. Secret arrays are zero-filled on every path, except the copy
+// handed to adopt, which adopt wipes.
 import { cleanUsername, encodeBase64Padded, isUrlSafe43, passwordToBytes, wipeBytes } from './signin-link.js';
 import { checkPassword, MESSAGES as POLICY_MESSAGES } from './register-policy.js';
 
@@ -19,9 +20,11 @@ export const MESSAGES = Object.freeze({
   password_too_short: POLICY_MESSAGES.too_short,
   bad_username: 'That username is not allowed, so nothing was sent.',
   bad_install_code: 'That install code is not a code this server accepts, so nothing was sent.',
+  install_code_needed: 'This server needs its install code for the first account.',
   bad_credentials: 'The username or the password is not right.',
   locked: 'The account is locked after too many wrong tries, so try again later.',
   unavailable: 'The service is unavailable, try again later.',
+  account_created: 'Account created. Sign in to continue.',
   random_refused: 'A random value could not be drawn, so nothing was sent.',
   derive_refused: 'The password could not be checked, so nothing was sent.',
   keys_refused: 'The account keys could not be made, so nothing was stored.',
@@ -118,7 +121,8 @@ export function createRegister(deps) {
       return failure('upload_refused');
     }
     if (!isObject(uploaded) || uploaded.ok !== true) return failure('upload_refused');
-    return { ok: true, keyVersion: field(uploaded, 'keyVersion') };
+    // The copy of the data key is not in secrets, so the finally block of run() leaves it for adopt to take.
+    return { ok: true, keyVersion: field(uploaded, 'keyVersion'), dek: new Uint8Array(dek) };
   }
 
   async function flow(input, secrets) {
@@ -127,7 +131,8 @@ export function createRegister(deps) {
 
     // The cheap shapes before the expensive one. The server is the authority, but a name or a code it
     // would refuse costs a 64 MiB stretch first, so the flow refuses here with one fixed sentence each
-    // and sends nothing. A blank install code is absent, not malformed: the field is optional.
+    // and sends nothing. A blank install code is absent, not malformed: a blank box is sent without the
+    // member, and the server decides whether the code is needed.
     const typedName = cleanUsername(field(input, 'username'));
     if (typeof typedName !== 'string' || !USERNAME_RE.test(typedName)) return failure('bad_username');
     const typedCode = field(input, 'installCode');
@@ -180,18 +185,22 @@ export function createRegister(deps) {
     }
     if (!isObject(answer) || answer.ok !== true) {
       const code = field(answer, 'code');
+      // With no install code sent, a refusal of the install code means the server needs one.
+      if (code === 'invalid_field' && installCode === undefined) return failure('install_code_needed');
       const message = field(answer, 'message');
       return failure(typeof code === 'string' ? code : 'unknown',
         typeof message === 'string' ? message : MESSAGES.unknown);
     }
 
+    // The account exists once register answers ok, so an unreadable login says so: no bootstrap or adopt follows.
     let session;
     try {
       session = await deps.login(typedName, encodeBase64Padded(verifier));
     } catch {
-      return failure('network');
+      return failure('account_created');
     }
     const read = readSession(session);
+    if (read.code === 'network') return failure('account_created');
     if (read.code !== undefined) return failure(read.code);
 
     // A brand new account is keyless, so the first login runs the same bootstrap signin.js runs. An
@@ -201,6 +210,23 @@ export function createRegister(deps) {
     }
     const bootstrapped = await bootstrapKeys(kek, read.token, secrets);
     if (!bootstrapped.ok) return bootstrapped;
+    // The optional adopt takes the data key copy. A throw from adopt changes nothing here, and a copy that
+    // adopt does not take is wiped.
+    if (typeof deps.adopt === 'function') {
+      try {
+        deps.adopt({
+          token: read.token,
+          dek: bootstrapped.dek,
+          keyVersion: bootstrapped.keyVersion,
+          role: field(answer, 'role'),
+          username: typedName,
+        });
+      } catch {
+        wipeBytes(bootstrapped.dek);
+      }
+    } else {
+      wipeBytes(bootstrapped.dek);
+    }
     return {
       ok: true,
       username: field(answer, 'username'),

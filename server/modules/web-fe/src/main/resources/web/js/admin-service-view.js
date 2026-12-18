@@ -1,151 +1,40 @@
-// Admin transcription-service view: the DOM part of the service module. Everything is built
-// inside the root it is given: no document lookups by id, no window, no browser
-// storage. Every piece of text goes in with textContent, so a hostile string ends
-// up as literal text and never as markup. The key field is empty on load; an empty
-// key on save keeps the stored one.
-import { createAdminService, SERVICE_TEXTS } from './admin-service.js';
-import { ADMIN_SETTINGS_TEXTS } from './admin-settings.js';
+// Admin transcription-service view: a read-only status line. The server's installer sets the
+// transcription service, so this view holds no settings, no input, no button and no network
+// call. The panel passes it a state taken from the status answer. Every sentence goes in
+// with textContent, so a string is always literal text and never markup.
 
-export function mountAdminService(root, { getToken, onSignedOut, net }) {
-  const fields = {};
+export const SERVICE_TEXTS = Object.freeze({
+  checking: 'Transcription service: checking.',
+  up: 'Transcription service: reachable.',
+  down: 'Transcription service: not reachable.',
+  installer: 'Transcription service: set by the server\'s installer.',
+  note: 'This is set by the server\'s installer and cannot be changed here.',
+});
 
-  // Name
-  const nameBox = document.createElement('div');
-  const nameLabel = document.createElement('label');
-  const nameSpan = document.createElement('span');
-  nameSpan.textContent = 'Name';
-  const nameInput = document.createElement('input');
-  nameInput.type = 'text';
-  nameLabel.appendChild(nameSpan);
-  nameLabel.appendChild(nameInput);
-  nameBox.appendChild(nameLabel);
-  root.appendChild(nameBox);
-  fields.name = { box: nameBox, label: nameSpan, control: nameInput };
+// Maps a state to its sentence. Any value other than the named states gives the checking sentence.
+function sentenceOf(state) {
+  if (state === 'up') return SERVICE_TEXTS.up;
+  if (state === 'down') return SERVICE_TEXTS.down;
+  if (state === 'absent') return SERVICE_TEXTS.installer;
+  return SERVICE_TEXTS.checking;
+}
 
-  // Address
-  const addressBox = document.createElement('div');
-  const addressLabel = document.createElement('label');
-  const addressSpan = document.createElement('span');
-  addressSpan.textContent = 'Address';
-  const addressInput = document.createElement('input');
-  addressInput.type = 'text';
-  addressLabel.appendChild(addressSpan);
-  addressLabel.appendChild(addressInput);
-  addressBox.appendChild(addressLabel);
-  root.appendChild(addressBox);
-  fields.address = { box: addressBox, label: addressSpan, control: addressInput };
+export function mountAdminService(root) {
+  const line = document.createElement('p');
+  line.className = 'service-state';
+  line.setAttribute('role', 'status');
+  line.textContent = SERVICE_TEXTS.checking;
+  root.appendChild(line);
 
-  // API key
-  const keyBox = document.createElement('div');
-  const keyLabel = document.createElement('label');
-  const keySpan = document.createElement('span');
-  keySpan.textContent = 'API key';
-  const keyInput = document.createElement('input');
-  keyInput.type = 'password';
-  keyInput.autocomplete = 'off';
-  keyLabel.appendChild(keySpan);
-  keyLabel.appendChild(keyInput);
-  keyBox.appendChild(keyLabel);
-  root.appendChild(keyBox);
-  fields.key = { box: keyBox, label: keySpan, control: keyInput };
+  const note = document.createElement('p');
+  note.className = 'note';
+  note.textContent = SERVICE_TEXTS.note;
+  root.appendChild(note);
 
-  // Key hint
-  const keyHint = document.createElement('p');
-  keyHint.textContent = 'The key is kept on your server and is never shown again.';
-  root.appendChild(keyHint);
-
-  // Turn on
-  const enabledBox = document.createElement('div');
-  const enabledLabel = document.createElement('label');
-  const enabledSpan = document.createElement('span');
-  enabledSpan.textContent = 'Turn on';
-  const enabledInput = document.createElement('input');
-  enabledInput.type = 'checkbox';
-  enabledLabel.appendChild(enabledSpan);
-  enabledLabel.appendChild(enabledInput);
-  enabledBox.appendChild(enabledLabel);
-  root.appendChild(enabledBox);
-  fields.enabled = { box: enabledBox, label: enabledSpan, control: enabledInput };
-
-  // Buttons
-  const saveBtn = document.createElement('button');
-  saveBtn.textContent = 'Save';
-  root.appendChild(saveBtn);
-
-  const testBtn = document.createElement('button');
-  testBtn.textContent = 'Test connection';
-  root.appendChild(testBtn);
-
-  // Help line
-  const help = document.createElement('p');
-  help.textContent = 'Saved for a later version. Dictation uses the transcription service set in the server\'s environment.';
-  root.appendChild(help);
-
-  // Message
-  const message = document.createElement('div');
-  root.appendChild(message);
-
-  let saveBusy = false;
-  let testBusy = false;
-
-  const render = {
-    showForm: (state) => {
-      fields.name.control.value = state.name ?? '';
-      fields.address.control.value = state.baseUrl ?? '';
-      fields.enabled.control.checked = state.enabled ?? false;
-      fields.key.control.value = ''; // the key is never shown
-    },
-    showMessage: (text) => {
-      message.textContent = text;
-    },
-    showSignedOut: () => {
-      message.textContent = '';
-      onSignedOut();
+  return {
+    state: line,
+    setState(state) {
+      line.textContent = sentenceOf(state);
     },
   };
-  const service = createAdminService({ getToken, net, render });
-
-  saveBtn.addEventListener('click', async () => {
-    if (saveBusy) return;
-    const held = getToken();
-    if (held === null || held === '') {
-      render.showMessage(ADMIN_SETTINGS_TEXTS.no_token);
-      return;
-    }
-    saveBusy = true;
-    saveBtn.disabled = true;
-    try {
-      await service.save({
-        name: fields.name.control.value,
-        baseUrl: fields.address.control.value,
-        enabled: fields.enabled.control.checked,
-        apiKey: fields.key.control.value,
-      });
-    } finally {
-      saveBusy = false;
-      saveBtn.disabled = false;
-    }
-  });
-
-  testBtn.addEventListener('click', async () => {
-    if (testBusy) return;
-    const held = getToken();
-    if (held === null || held === '') {
-      render.showMessage(ADMIN_SETTINGS_TEXTS.no_token);
-      return;
-    }
-    testBusy = true;
-    testBtn.disabled = true;
-    try {
-      await service.test();
-    } finally {
-      testBusy = false;
-      testBtn.disabled = false;
-    }
-  });
-
-  // Load once at mount
-  service.load();
-
-  return { render, service, fields };
 }

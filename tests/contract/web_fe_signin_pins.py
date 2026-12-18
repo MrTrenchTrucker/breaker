@@ -41,9 +41,7 @@ RUNNER_FILES = sorted([
     "admin-health-net.test.mjs",
     "admin-health-view.test.mjs",
     "admin-health.test.mjs",
-    "admin-service-net.test.mjs",
     "admin-service-view.test.mjs",
-    "admin-service.test.mjs",
     "admin-settings-net.test.mjs",
     "admin-settings-view.test.mjs",
     "admin-settings.test.mjs",
@@ -144,7 +142,33 @@ RUNNER_FILES = sorted([
     "transcriptions-delete-network.test.mjs",
     "transcriptions-delete-view-dom.test.mjs",
     "transcriptions-delete-view3.test.mjs",
+    "signin-confirm.test.mjs",
+    "signin-failure-page.test.mjs",
+    "signin-failure.test.mjs",
+    "signin-feedback.test.mjs",
+    "signin-handoff-timer.test.mjs",
+    "signin-interrupted.test.mjs",
+    "signin-pagehide.test.mjs",
+    "signin-steps-throw.test.mjs",
+    "signin-storage-throws.test.mjs",
+    "signin-success-line.test.mjs",
+    "signin-wipe-line.test.mjs",
     "username-trim.test.mjs",
+    "download-connect.test.mjs",
+    "register-adopt-trim.test.mjs",
+    "register-adopt-wipe.test.mjs",
+    "register-adopt.test.mjs",
+    "register-invalid-field.test.mjs",
+    "register-view-hint.test.mjs",
+    "site-page-register.test.mjs",
+    "web-session-adopt.test.mjs",
+    "admin-service-panel.test.mjs",
+    "menu-toggle.test.mjs",
+    "toggle-button.test.mjs",
+    "register-noadopt-wipe.test.mjs",
+    "web-session-adopt-invalid.test.mjs",
+    "register-created.test.mjs",
+    "signin-page-confirm-throws.test.mjs",
 ])
 LINE_CAP = 300
 ALLOWED_IMPORTS = {
@@ -429,6 +453,14 @@ class WebFeSigninPinsTest(unittest.TestCase):
 
     def test_control_forbidden_rule_fires(self):
         self.assertTrue(check_forbidden(self._append(LINK, "\n// fetch\n")))
+
+    def test_control_signin_session_storage_fires(self):
+        texts, number = self._plant(SIGNIN, "const probe = sessionStorage;")
+        self.assertIn(f"{SIGNIN} line {number}: forbidden token sessionStorage", check_forbidden(texts))
+
+    def test_control_link_session_storage_fires(self):
+        texts, number = self._plant(LINK, "const probe = sessionStorage;")
+        self.assertIn(f"{LINK} line {number}: forbidden token sessionStorage", check_forbidden(texts))
 
     def test_banned_words_are_absent(self):
         self.assertEqual(check_banned(self.texts), [])

@@ -30,8 +30,9 @@ import { createDownloadNet } from './download.js';
 import { mountAdminPanel } from './admin-panel.js';
 import { mountSettings } from './settings-view.js';
 import { mountPasswordChangeSection } from './password-change-mount.js';
-import { PAGE_MESSAGES, formatStamp, bannerText } from './site-text.js';
-export { PAGE_MESSAGES, formatStamp, bannerText } from './site-text.js';
+import { mountMenu } from './menu-toggle.js';
+import { PAGE_MESSAGES, formatStamp, bannerText, signedUpText } from './site-text.js';
+export { PAGE_MESSAGES, formatStamp, bannerText, signedUpText } from './site-text.js';
 
 const TITLES = Object.freeze({
   home: 'Breaker', reset: 'Complete your reset', history: 'History', devices: 'Devices', settings: 'Settings', download: 'Get the App', admin: 'Admin',
@@ -97,6 +98,7 @@ export function initSitePage({
     status: $('admin-status'), users: $('admin-users-root'), tokens: $('admin-tokens-root'),
     store: $('admin-store-root'), settings: $('admin-settings-root'), service: $('admin-service-root'), gitTag: $('admin-git-tag-root'), updates: $('admin-updates-root'),
   };
+  if ($('nav-menu') !== null && $('site-nav') !== null) mountMenu({ button: $('nav-menu'), nav: $('site-nav'), document });
 
   const fetchFn = (url, init) => fetch(url, init);
   const session = createWebSession(sessionDeps(fetchFn, crypto));
@@ -256,10 +258,18 @@ export function initSitePage({
       login: net.login,
       bootstrap: createBootstrapCrypto().bootstrap,
       postKeys: createBootstrapNet({ baseUrl: '', fetchFn }).postKeys,
+      adopt: session.adopt,
     }),
     onRegistered: () => {
-      say(PAGE_MESSAGES.registered);
-      username.focus();
+      if (session.signedIn()) {
+        sessionMark += 1;
+        say('');
+        showBanner(signedUpText(session.username()));
+        go('history');
+      } else {
+        say(PAGE_MESSAGES.registered);
+        username.focus();
+      }
     },
   });
 

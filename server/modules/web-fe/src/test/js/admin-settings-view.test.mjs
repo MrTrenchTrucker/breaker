@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mountAdminSettings } from '../../main/resources/web/js/admin-settings-view.js';
 import { ADMIN_SETTINGS_TEXTS } from '../../main/resources/web/js/admin-settings.js';
+import { TOGGLE_TEXTS } from '../../main/resources/web/js/toggle-button.js';
 
 const HOSTILE = '<img src=x onerror=alert(1)>';
 
@@ -23,10 +24,11 @@ function fakeElement(tag) {
     children: [],
     listeners: [],
     writes: [],
+    attributes: {},
     text: '',
+    className: '',
     disabled: false,
     hidden: false,
-    checked: false,
   };
   Object.defineProperty(element, 'textContent', {
     enumerable: true,
@@ -38,13 +40,13 @@ function fakeElement(tag) {
   });
   Object.defineProperty(element, 'innerHTML', {
     get: () => '',
-    set: () => { throw new Error('innerHTML was set'); },
+    set: () => { throw new Error('innerHTML write attempted'); },
   });
   Object.defineProperty(element, 'outerHTML', {
     get: () => '',
-    set: () => { throw new Error('outerHTML was set'); },
+    set: () => { throw new Error('outerHTML write attempted'); },
   });
-  element.insertAdjacentHTML = () => { throw new Error('insertAdjacentHTML was called'); };
+  element.insertAdjacentHTML = () => { throw new Error('insertAdjacentHTML call attempted'); };
   element.appendChild = (child) => { element.children.push(child); return child; };
   Object.defineProperty(element, 'firstChild', {
     get() { return element.children[0] ?? null; },
@@ -54,15 +56,13 @@ function fakeElement(tag) {
     if (index >= 0) element.children.splice(index, 1);
     return child;
   };
+  element.setAttribute = (name, value) => { element.attributes[name] = String(value); };
+  element.getAttribute = (name) => (name in element.attributes ? element.attributes[name] : null);
+  element.removeAttribute = (name) => { delete element.attributes[name]; };
   element.addEventListener = (type, fn) => { element.listeners.push({ type, fn }); };
   element.click = () => {
     for (const listener of element.listeners) {
       if (listener.type === 'click') listener.fn();
-    }
-  };
-  element.change = () => {
-    for (const listener of element.listeners) {
-      if (listener.type === 'change') listener.fn();
     }
   };
   return element;
@@ -95,6 +95,16 @@ function messageOf(root) { return root.children[3]; }
 function controlOf(root, key) { return root.children[key].children[2]; }
 function stateOf(root, key) { return root.children[key].children[1]; }
 
+// Every element under a node that is an input or a checkbox.
+function inputsIn(node) {
+  let found = [];
+  for (const child of node.children) {
+    if (child.tag === 'input' || child.type === 'checkbox') found.push(child);
+    found = found.concat(inputsIn(child));
+  }
+  return found;
+}
+
 function mount(options = {}) {
   const net = options.net ?? netOf();
   const root = fakeElement('root');
@@ -117,7 +127,9 @@ test('the view builds three rows inside the given root and never sets markup', a
   ]);
   for (const box of root.children.slice(0, 3)) {
     assert.equal(box.children.length, 3);
-    assert.equal(box.children[2].type, 'checkbox');
+    // Each row control is a toggle button with role switch, not a checkbox.
+    assert.equal(box.children[2].tag, 'button');
+    assert.equal(box.children[2].getAttribute('role'), 'switch');
   }
 });
 
@@ -138,39 +150,42 @@ test('load renders the three states into the controls', async () => {
     }),
   });
   await flush();
-  assert.equal(controlOf(root, 0).checked, true);
+  // The toggle draws its state as aria-checked and as its text, not as a checked property.
+  assert.equal(controlOf(root, 0).getAttribute('aria-checked'), 'true');
+  assert.equal(controlOf(root, 0).textContent, TOGGLE_TEXTS.on);
   assert.equal(stateOf(root, 0).textContent, ADMIN_SETTINGS_TEXTS.on_label);
-  assert.equal(controlOf(root, 1).checked, false);
+  assert.equal(controlOf(root, 1).getAttribute('aria-checked'), 'false');
+  assert.equal(controlOf(root, 1).textContent, TOGGLE_TEXTS.off);
   assert.equal(stateOf(root, 1).textContent, ADMIN_SETTINGS_TEXTS.off_label);
-  assert.equal(controlOf(root, 2).checked, true);
+  assert.equal(controlOf(root, 2).getAttribute('aria-checked'), 'true');
   assert.equal(net.calls.length, 3);
 });
 
 test('a settings toggle sends the new value with no confirm step', async () => {
   const { root, net } = mount();
   await flush();
-  const control = controlOf(root, 0);
-  control.checked = true;
-  control.change();
+  // A click requests the opposite of the state drawn by the load, which is true here.
+  controlOf(root, 0).click();
   await flush();
   const sets = net.calls.filter((call) => call.op === 'setWrongPwLimit');
   assert.equal(sets.length, 1, 'one call, no confirm control in between');
-  assert.equal(sets[0].enabled, true);
+  assert.equal(sets[0].enabled, false, 'the click requests the opposite of the drawn state');
   assert.equal(sets[0].token, 'tok-abc');
 });
 
 test('the view shows the server answer when it differs from the request', async () => {
   const { root, net } = mount({
-    net: netOf({ setWrongPwLimit: { status: 200, body: { enabled: false } } }),
+    net: netOf({ setWrongPwLimit: { status: 200, body: { enabled: true } } }),
   });
   await flush();
+  // The load draws true, the click requests false, and the server answers true.
   const control = controlOf(root, 0);
-  control.checked = true;
-  control.change();
+  control.click();
   await flush();
   assert.equal(net.calls.filter((call) => call.op === 'setWrongPwLimit').length, 1);
-  assert.equal(control.checked, false, 'the control shows the server answer false, not the clicked true');
-  assert.equal(stateOf(root, 0).textContent, ADMIN_SETTINGS_TEXTS.off_label);
+  assert.equal(control.getAttribute('aria-checked'), 'true', 'the control shows the server answer true, not the requested false');
+  assert.equal(control.textContent, TOGGLE_TEXTS.on);
+  assert.equal(stateOf(root, 0).textContent, ADMIN_SETTINGS_TEXTS.on_label);
 });
 
 test('the toggle is not sent twice while the first call is pending', async () => {
@@ -183,10 +198,10 @@ test('the toggle is not sent twice while the first call is pending', async () =>
   };
   const { root } = mount({ net });
   await flush();
+  // Clicks on the toggle button replace change events on the checkbox.
   const control = controlOf(root, 0);
-  control.checked = true;
-  control.change();
-  control.change();
+  control.click();
+  control.click();
   await flush();
   assert.equal(calls.length, 1, 'the second change while the first is pending must not send');
   resolveSet({ status: 200, body: { enabled: true } });
@@ -205,9 +220,8 @@ test('the view shows the message the flow sends', async () => {
 test('a toggle with no token shows the no-token sentence and sends nothing', async () => {
   const { root, net } = mount({ getToken: () => '' });
   await flush();
-  const control = controlOf(root, 0);
-  control.checked = true;
-  control.change();
+  // A click on the toggle button replaces the change event on the checkbox.
+  controlOf(root, 0).click();
   await flush();
   assert.equal(net.calls.filter((call) => call.op === 'setWrongPwLimit').length, 0);
   assert.equal(messageOf(root).textContent, ADMIN_SETTINGS_TEXTS.no_token);
@@ -226,4 +240,27 @@ test('the three view source files contain no forbidden tokens', () => {
       assert.equal(source.includes(token), false, file.pathname + ' contains forbidden token: ' + token);
     }
   }
+});
+
+test('the settings view holds no checkbox in the unknown, on, off or busy state', async () => {
+  const down = { status: 503, body: null };
+  const off = { status: 200, body: { enabled: false } };
+  const busyNet = netOf();
+  busyNet.setWrongPwLimit = () => new Promise(() => {});
+  // An unknown row has no aria-checked attribute: mixed is not a valid value on role switch.
+  const cases = [
+    { view: mount({ net: netOf({ getWrongPwLimit: down, getRateLimits: down, getRegistrationOpen: down }) }), aria: null },
+    { view: mount(), aria: 'true' },
+    { view: mount({ net: netOf({ getWrongPwLimit: off, getRateLimits: off, getRegistrationOpen: off }) }), aria: 'false' },
+    { view: mount({ net: busyNet }), aria: 'true' },
+  ];
+  await flush();
+  const busy = cases[3].view;
+  controlOf(busy.root, 0).click();
+  await flush();
+  for (const { view, aria } of cases) {
+    assert.equal(controlOf(view.root, 0).getAttribute('aria-checked'), aria, 'the first row draws aria-checked ' + (aria ?? 'no attribute'));
+    assert.equal(inputsIn(view.root).length, 0, 'the settings view holds no input or checkbox element');
+  }
+  assert.equal(controlOf(busy.root, 0).disabled, true, 'the control is disabled while the call is pending');
 });

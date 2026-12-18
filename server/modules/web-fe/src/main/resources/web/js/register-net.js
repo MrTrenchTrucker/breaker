@@ -8,6 +8,7 @@ import { encodeBase64Padded, isUrlSafe43 } from './signin-link.js';
 
 export const MESSAGES = Object.freeze({
   bad_request: 'The registration was not accepted, so no account was created.',
+  invalid_field: 'The registration was not accepted, so no account was created.',
   registration_closed: 'Registration is closed, so no account was created.',
   username_taken: 'That username is already registered, so nothing was created.',
   too_large: 'The registration was too large, so nothing was created.',
@@ -103,7 +104,13 @@ export function createRegisterNet({ baseUrl, fetchFn }) {
 
     const status = response.status;
     const answer = await readBody(response);
-    if (status === 400) return failure('bad_request');
+    if (status === 400) {
+      // Only the install code refusal, an invalid_field answer with the exact message 'invalid field', is mapped; every other 400 is bad_request.
+      if (isObject(answer) && answer.error === 'invalid_field' && answer.message === 'invalid field') {
+        return failure('invalid_field');
+      }
+      return failure('bad_request');
+    }
     if (status === 403) return failure('registration_closed');
     if (status === 409) return failure('username_taken');
     if (status === 413) return failure('too_large');

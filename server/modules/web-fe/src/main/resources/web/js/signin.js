@@ -23,6 +23,7 @@ export const MESSAGES = Object.freeze({
   bad_code: 'The sign-in code was not valid, so nothing was sent.',
   start_refused: 'The sign-in could not be started, so nothing was sent.',
   network: 'The connection failed, so try again later.',
+  unexpected: 'Sign-in could not finish. Try again.',
 });
 
 // The one summary sentence the hand-off adds after a conversion; the flow reads only the counts.
@@ -33,13 +34,16 @@ export function conversionSummaryText({ converted, skipped, failed }) {
 const PACKAGE_BYTES = 65;
 const SEALED_BYTES = 113;
 
-// A refusal carries its code and its message out of the flow. Any other thrown error is the network result.
+// A refusal carries its code and its message out of the flow. Any other thrown error is the unexpected result.
 class Stop {
   constructor(code, message = MESSAGES[code]) { this.code = code; this.message = message; }
 }
 function stop(code, message) { throw new Stop(code, message); }
 function failure(code, message = MESSAGES[code]) { return { ok: false, code, message }; }
-function outcome(error) { return error instanceof Stop ? failure(error.code, error.message) : failure('network'); }
+// Any error that is not a Stop is a programming or runtime fault, so it gets the generic sentence.
+function outcome(error) { return error instanceof Stop ? failure(error.code, error.message) : failure('unexpected'); }
+// Only this turns a failed request into the network result: the page throws it when the request itself fails.
+export function networkFailure() { return new Stop('network'); }
 
 // Records a secret array in its run so the run's finally block zero-fills it. Anything else passes through.
 function keep(cur, value) {
@@ -62,7 +66,7 @@ export function createSignin(deps) {
 
   // Called after every await: a wipeAll during the wait stops the run before anything else is called.
   function checkOpen(cur) {
-    if (cur.gen !== gen) stop('network');
+    if (cur.gen !== gen) stop('unexpected');
   }
 
   // One logout per run, and only once a session token exists. Best effort: a throw or a rejection is ignored,
@@ -218,7 +222,18 @@ export function createSignin(deps) {
     const code = await startHandoff(cur, session.token, sealed);
     await logoutOnce(cur);
     checkOpen(cur);
-    deps.location.replace('breaker://handoff?code=' + code);
+    const url = 'breaker://handoff?code=' + code;
+    const open = () => deps.location.replace(url);
+    if (typeof deps.confirmHandoff !== 'function') {
+      open();
+    } else {
+      // The confirmation receives the open function and the trimmed name. A throw opens the hand-off at once.
+      try {
+        deps.confirmHandoff({ open, username });
+      } catch {
+        open();
+      }
+    }
     return { ok: true, summary: keys.summary };
   }
 
@@ -249,5 +264,22 @@ export function createSignin(deps) {
     appKey = null;
   }
 
-  return { readLink, run, wipeAll };
+  // On page hide: every run in flight that holds a session token gets a keepalive logout. The guard of logoutOnce
+  // is set here too, so a later normal logout sends nothing. A run with no token sends nothing.
+  function pagehideLogout() {
+    if (typeof deps.logoutKeepalive !== 'function') return;
+    for (const cur of active) {
+      if (cur.token === null || cur.loggedOut) continue;
+      const token = cur.token;
+      cur.token = null;
+      cur.loggedOut = true;
+      try {
+        Promise.resolve(deps.logoutKeepalive(token)).catch(() => {});
+      } catch {
+        // Ignored: a failed logout never changes the result.
+      }
+    }
+  }
+
+  return { readLink, run, wipeAll, pagehideLogout };
 }

@@ -22,6 +22,8 @@ export const MESSAGES = Object.freeze({
   network: 'The connection failed, so try again later.',
 });
 
+const DEK_BYTES = 32;
+
 class Stop {
   constructor(code) { this.code = code; }
 }
@@ -187,10 +189,43 @@ export function createWebSession(deps) {
     session = null;
   }
 
+  // Takes a session the registration flow made. Every member is checked first: a bad one answers false, leaves the
+  // current session as it is, and wipes the caller's data key copy. A good one replaces the current session the way
+  // signIn does, then wipes the caller's copy.
+  function adopt(made) {
+    const token = field(made, 'token');
+    const dek = field(made, 'dek');
+    const keyVersion = field(made, 'keyVersion');
+    const role = field(made, 'role');
+    const username = field(made, 'username');
+    const valid = typeof token === 'string' && token !== ''
+      && isBytes(dek, DEK_BYTES)
+      && Number.isInteger(keyVersion) && keyVersion >= 1
+      && typeof role === 'string' && typeof username === 'string';
+    if (!valid) {
+      if (dek instanceof Uint8Array) wipeBytes(dek);
+      return false;
+    }
+    end();
+    session = {
+      token,
+      dek: new Uint8Array(dek),
+      keyVersion,
+      role,
+      username,
+      resetAt: null,
+      rekeyedAt: null,
+      conversion: { converted: 0, skipped: 0, failed: 0 },
+    };
+    wipeBytes(dek);
+    return true;
+  }
+
   return {
     signIn,
     end,
     drop,
+    adopt,
     signedIn: () => session !== null,
     getToken: () => (session === null ? null : session.token),
     dek: () => (session === null ? null : session.dek),

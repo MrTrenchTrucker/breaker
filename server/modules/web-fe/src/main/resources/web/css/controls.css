@@ -1,0 +1,148 @@
+/* The look of buttons, link buttons, text fields and toggles on the website. Colors come from css/tokens.css as
+   custom properties; every shade is a color-mix of a token with black or white. A control draws its lip and
+   its lit line with box-shadow, so pressing a control pushes it down without moving the layout around it. */
+
+input:not([type]),
+input[type="text"],
+input[type="password"],
+input[type="search"],
+input[type="email"],
+input[type="url"],
+input[type="number"] {
+  width: 100%;
+  min-height: var(--touch-target-min);
+  padding: var(--space-s) var(--space-m);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  margin-bottom: var(--space-s);
+}
+
+input::placeholder {
+  color: var(--color-text-muted);
+}
+
+/* The neutral look is the base of every button. The classes below change it. */
+button,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-target-min);
+  padding: var(--space-s) var(--space-l);
+  border: 0;
+  border-radius: var(--radius);
+  margin: 0;
+  text-decoration: none;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-family: var(--font-body);
+  font-weight: 700;
+  font-size: 0.83rem;
+  line-height: 1.2;
+  cursor: pointer;
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: inset 0 0 0 1px var(--color-text-muted), 0 4px 0 0 color-mix(in srgb, var(--color-text-muted) 75%, black);
+}
+
+button:focus-visible,
+.button:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.button-primary:focus-visible,
+.button-outline:focus-visible,
+.button-danger:focus-visible,
+.header-button:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Pressed: an enabled button moves down 4px and its lip goes. The variant rules below set its face. */
+button:active:not(:disabled):not([aria-disabled="true"]),
+.button:active:not(:disabled):not([aria-disabled="true"]) {
+  box-shadow: inset 0 0 0 1px var(--color-text-muted);
+  transform: translateY(4px);
+}
+
+/* The raised main look: a filled face, a lit line along its top and a lip under it. */
+.button-primary,
+.header-button,
+.toggle-on {
+  background: var(--color-primary);
+  color: var(--color-bg);
+  box-shadow: inset 0 2px 0 0 color-mix(in srgb, var(--color-primary) 70%, white),
+    0 4px 0 0 color-mix(in srgb, var(--color-primary) 65%, black);
+}
+
+.button-primary:hover:not(:disabled):not([aria-disabled="true"]),
+.header-button:hover:not(:disabled):not([aria-disabled="true"]),
+.toggle-on:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--color-primary-hover);
+}
+
+.button-primary:active:not(:disabled):not([aria-disabled="true"]),
+.header-button:active:not(:disabled):not([aria-disabled="true"]),
+.toggle-on:active:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--color-primary-hover);
+  box-shadow: inset 0 2px 0 0 color-mix(in srgb, var(--color-primary-hover) 65%, black);
+  transform: translateY(4px);
+}
+
+/* The outlined look: the page fill inside an accent outline, with an accent lip. */
+.button-outline,
+.toggle-off {
+  background: var(--color-bg);
+  color: var(--color-accent);
+  box-shadow: inset 0 0 0 1px var(--color-accent), 0 4px 0 0 color-mix(in srgb, var(--color-accent) 65%, black);
+}
+
+.button-outline:active:not(:disabled):not([aria-disabled="true"]),
+.toggle-off:active:not(:disabled):not([aria-disabled="true"]) {
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+  transform: translateY(4px);
+}
+
+/* The destructive look: the raised look in the danger color. It keeps the danger face while pressed. */
+.button-danger {
+  background: var(--color-danger);
+  color: var(--color-bg);
+  box-shadow: inset 0 2px 0 0 color-mix(in srgb, var(--color-danger) 70%, white),
+    0 4px 0 0 color-mix(in srgb, var(--color-danger) 65%, black);
+}
+
+.button-danger:active:not(:disabled):not([aria-disabled="true"]) {
+  box-shadow: inset 0 2px 0 0 color-mix(in srgb, var(--color-danger) 65%, black);
+  transform: translateY(4px);
+}
+
+/* The on/off switch is a native button: the same height as the other buttons, and a little wider. */
+button.toggle[role="switch"] {
+  min-width: 4.5rem;
+}
+
+/* The disabled look comes last, so it wins over every variant: a flat surface fill, a muted outline, the muted
+   label, no lip and no lit line. */
+button:disabled,
+.button:disabled,
+[aria-disabled="true"],
+.toggle-unknown {
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-text-muted);
+  box-shadow: none;
+  transform: none;
+  cursor: not-allowed;
+}
+
+/* A row of buttons: the buttons wrap onto a new line when the row is narrow, with a gap between them. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-m);
+  align-items: center;
+}

@@ -108,7 +108,7 @@ function mount(options = {}) {
 test('the view texts are fixed sentences', () => {
   assert.equal(VIEW_TEXTS.username_label, 'Username');
   assert.equal(VIEW_TEXTS.password_label, 'Password');
-  assert.equal(VIEW_TEXTS.install_code_label, 'Install code (optional)');
+  assert.equal(VIEW_TEXTS.install_code_label, 'Install code (needed for the first account)'); // The label names the code as needed.
   assert.equal(VIEW_TEXTS.submit, 'Create account');
   assert.equal(VIEW_TEXTS.created, 'Your account is ready, and your keys are stored.');
   assert.equal(Object.isFrozen(VIEW_TEXTS), true);
