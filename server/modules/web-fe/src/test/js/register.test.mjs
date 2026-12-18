@@ -288,15 +288,15 @@ test('a login 503 gives the unavailable sentence, not the network one', async ()
   assert.equal(MESSAGES.unavailable, 'The service is unavailable, try again later.');
   assert.notEqual(MESSAGES.unavailable, MESSAGES.network);
 });
-
+// The account exists once register answers ok, so an unreadable login reports the account as created.
 test('a login answer this module does not know gives network', async () => {
   const { register, input } = ready({ login: async () => ({ status: 500, body: null }) });
-  assert.deepEqual(await register.run(input), { ok: false, code: 'network', message: MESSAGES.network });
+  assert.deepEqual(await register.run(input), { ok: false, code: 'account_created', message: MESSAGES.account_created });
 });
-
+// An empty token is an unreadable login, so the account is reported as created.
 test('a login with an empty token gives network', async () => {
   const { register, input } = ready({ login: async () => ({ status: 200, body: { token: '', wrapped_dek: null, wrapped_box_privkey: null } }) });
-  assert.deepEqual(await register.run(input), { ok: false, code: 'network', message: MESSAGES.network });
+  assert.deepEqual(await register.run(input), { ok: false, code: 'account_created', message: MESSAGES.account_created });
 });
 
 test('an account with only the wrapped DEK null is inconsistent and refuses the bootstrap', async () => {

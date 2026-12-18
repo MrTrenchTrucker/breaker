@@ -4,7 +4,7 @@
 
 export const MESSAGES = Object.freeze({
   loading: 'Checking for the latest app release.',
-  none: 'No app release has been published on this server yet.',
+  none: 'The app is not published on this server yet. Ask the server\'s owner.',
   failed: 'The release information could not be read, so try again later.',
   no_link: 'The release file is not hosted on this server, so no download link is shown.',
   check: 'Check the downloaded file against this SHA-256 before you install it.',

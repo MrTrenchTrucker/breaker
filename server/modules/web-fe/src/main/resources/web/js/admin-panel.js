@@ -2,7 +2,7 @@
 // draws the service status lines (ADR-044 point 4) from one GET /v1/status. The views and the status modules hold
 // the logic; this file only wires them. The DOM is built with document.createElement and textContent; there are no
 // lookups by id and no window. The status memory (when this browser first saw a service down) is passed in and
-// handed back, so it lives as long as the page's session and no longer.
+// handed back, so it lives only as long as the page's session.
 import { mountAdminUsers } from './admin-users-view.js';
 import { createAdminUsersNet } from './admin-users-net.js';
 import { mountAdminTokens } from './admin-tokens-view.js';
@@ -14,7 +14,6 @@ import { createAdminSettingsNet } from './admin-settings-net.js';
 import { mountAdminHealth } from './admin-health-view.js';
 import { createAdminHealthNet } from './admin-health-net.js';
 import { mountAdminService } from './admin-service-view.js';
-import { createAdminServiceNet } from './admin-service-net.js';
 import { mountAdminUpdates } from './admin-updates-view.js';
 import { createAdminUpdatesNet } from './admin-updates-net.js';
 import { createStatusNet } from './status-net.js';
@@ -29,6 +28,13 @@ function defaultMounts() {
   return { users: mountAdminUsers, tokens: mountAdminTokens, store: mountAdminStore, settings: mountAdminSettings, service: mountAdminService, updates: mountAdminUpdates };
 }
 
+// The transcription line follows the whisper-server entry: up, down, or absent when the server does not list it.
+function serviceStateOf(parsed) {
+  const row = parsed.services.find((service) => service.name === 'whisper-server');
+  if (row === undefined) return 'absent';
+  return row.up ? 'up' : 'down';
+}
+
 // roots: { status, users, tokens, store, settings, gitTag, service, updates }. Answers { refreshStatus } and the memory through onMemory.
 export function mountAdminPanel(roots, {
   getToken, onSignedOut, fetchFn, format, now, memory = null, onMemory = () => {}, mounts = defaultMounts(),
@@ -38,7 +44,7 @@ export function mountAdminPanel(roots, {
   mounts.tokens(roots.tokens, { getToken, onSignedOut, net: createAdminTokensNet(net), format });
   mounts.store(roots.store, { getToken, onSignedOut, net: createAdminStoreNet(net) });
   mounts.settings(roots.settings, { getToken, onSignedOut, net: createAdminSettingsNet(net) });
-  mounts.service(roots.service, { getToken, onSignedOut, net: createAdminServiceNet(net) });
+  const serviceView = mounts.service(roots.service, { getToken, onSignedOut });
   mounts.updates(roots.updates, { net: createAdminUpdatesNet(net), onSignedOut });
   mountAdminHealth(roots.gitTag, { getToken, net: createAdminHealthNet(net) });
 
@@ -55,25 +61,33 @@ export function mountAdminPanel(roots, {
   }
 
   // One status call. A 401 or 403 is a dead session; any other answer that is not understood says so in one line.
+  // Every path that reads no known answer leaves the transcription line on its checking sentence.
   async function refreshStatus() {
     const token = getToken();
-    if (token === null || token === '') return 'signed_out';
+    if (token === null || token === '') {
+      serviceView.setState('unknown');
+      return 'signed_out';
+    }
     let answer;
     try {
       answer = await statusNet.getStatus(token);
     } catch {
+      serviceView.setState('unknown');
       draw([PANEL_MESSAGES.unknown]);
       return 'unknown';
     }
     if (answer.status === 401 || answer.status === 403) {
+      serviceView.setState('unknown');
       onSignedOut();
       return 'signed_out';
     }
     const parsed = parseStatus(answer);
     if (parsed.known !== true) {
+      serviceView.setState('unknown');
       draw([PANEL_MESSAGES.unknown]);
       return 'unknown';
     }
+    serviceView.setState(serviceStateOf(parsed));
     const next = nextBanner(seen, parsed, now());
     seen = next.memory;
     onMemory(seen);

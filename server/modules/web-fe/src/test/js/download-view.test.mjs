@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mountDownload } from '../../main/resources/web/js/download-view.js';
-import { MESSAGES } from '../../main/resources/web/js/download.js';
+import { MESSAGES, createDownloadNet } from '../../main/resources/web/js/download.js';
 import { allText, fakeDocument, fakeElement, walk } from './site-dom-fixtures.mjs';
 import { deferred } from './signin-fixtures.mjs';
 
@@ -92,4 +92,39 @@ test('a second load replaces the details rather than adding to them', async () =
   const count = view.details.children.length;
   await view.load();
   assert.equal(view.details.children.length, count);
+});
+
+test('a fetch 404 shows the none sentence in the message, with no link and no SHA-256 in the details', async () => {
+  const fetchFn = async () => ({ status: 404, json: async () => null });
+  const root = fakeElement('section');
+  const view = mountDownload(root, { net: createDownloadNet({ baseUrl: '', fetchFn }), origin: ORIGIN });
+  await view.load();
+  assert.equal(
+    view.message.text,
+    'The app is not published on this server yet. Ask the server\'s owner.',
+    'download-view.js: the message for a 404 is not the exact none sentence',
+  );
+  assert.equal(walk(root).filter((element) => element.tag === 'a').length, 0, 'download-view.js: a link is shown for a 404');
+  assert.equal(
+    walk(view.details).filter((element) => element.className === 'release-sha').length,
+    0,
+    'download-view.js: a SHA-256 element is shown for a 404',
+  );
+});
+
+test('a fetch 200 manifest shows the version, the Get the App link and the SHA-256 line, with the message empty', async () => {
+  const fetchFn = async () => ({ status: 200, json: async () => release().body });
+  const root = fakeElement('section');
+  const view = mountDownload(root, { net: createDownloadNet({ baseUrl: '', fetchFn }), origin: ORIGIN });
+  await view.load();
+  assert.equal(view.message.text, '', 'download-view.js: the message is not empty for a 200 manifest');
+  assert.match(allText(root), /Breaker 0\.2\.0/, 'download-view.js: the version heading is missing for a 200 manifest');
+  const links = walk(root).filter((element) => element.tag === 'a');
+  assert.equal(links.length, 1, 'download-view.js: the link count for a 200 manifest is not 1');
+  assert.equal(links[0].text, 'Get the App', 'download-view.js: the link text for a 200 manifest');
+  assert.equal(links[0].getAttribute('href'), '/releases/0.2.0-3/breaker.apk', 'download-view.js: the link href for a 200 manifest');
+  assert.ok(
+    walk(view.details).some((element) => element.className === 'release-sha' && element.text === SHA),
+    'download-view.js: the SHA-256 line is missing for a 200 manifest',
+  );
 });

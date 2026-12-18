@@ -116,7 +116,7 @@ test('a throwing location replace logs out once and the result is network', asyn
   const { rec, result } = await runWith({
     location: { replace() { throw new Error('no redirect'); } },
   });
-  assert.deepEqual(result, { ok: false, code: 'network', message: MESSAGES.network });
+  assert.deepEqual(result, { ok: false, code: 'unexpected', message: MESSAGES.unexpected }); // A plain error is the generic line.
   assert.deepEqual(rec.logout, [sessionText]);
   assert.deepEqual(rec.log, ['salt', 'derive', 'login', 'box', 'seal', 'start', 'logout']);
 });
@@ -132,7 +132,7 @@ test('a wipeAll during the box key wait logs out once after the wipe', async () 
   assert.equal(isZero(boxRef), false);
   signin.wipeAll();
   hold.resolve(new Uint8Array(BOX_PUB));
-  assert.equal((await pending).code, 'network');
+  assert.equal((await pending).code, 'unexpected');
   assert.deepEqual(rec.logout, [sessionText]);
   assert.equal(rec.logoutZero[0].allZero, true);
 });
@@ -148,7 +148,7 @@ test('a wipeAll during the seal wait logs out once after the wipe', async () => 
   assert.equal(isZero(pkgRef), false);
   signin.wipeAll();
   hold.resolve(new Uint8Array(SEALED));
-  assert.equal((await pending).code, 'network');
+  assert.equal((await pending).code, 'unexpected');
   assert.deepEqual(rec.logout, [sessionText]);
   assert.equal(rec.logoutZero[0].allZero, true);
 });
@@ -160,7 +160,7 @@ test('a wipeAll during the start wait logs out once', async () => {
   await settle();
   signin.wipeAll();
   hold.resolve({ status: 201, body: { code: CODE_TEXT } });
-  assert.equal((await pending).code, 'network');
+  assert.equal((await pending).code, 'unexpected');
   assert.deepEqual(rec.logout, [sessionText]);
   assert.equal(rec.replaced.length, 0);
 });
@@ -186,7 +186,7 @@ test('replace does not happen until a held logout settles', async () => {
   assert.equal(rec.replaced.length, 1);
 });
 
-test('a wipeAll while the success logout is held stops the run with network and no redirect', async () => {
+test('a wipeAll while the success logout is held stops the run with the generic line and no redirect', async () => {
   const { signin, rec } = readySignin();
   rec.logoutMode = 'hold';
   const pending = signin.run(makeInput());
@@ -195,7 +195,7 @@ test('a wipeAll while the success logout is held stops the run with network and 
   assert.deepEqual(rec.logout, [sessionText]);
   signin.wipeAll();
   rec.logoutHold.resolve();
-  assert.equal((await pending).code, 'network');
+  assert.equal((await pending).code, 'unexpected');
   assert.equal(rec.replaced.length, 0);
   assert.equal(rec.logout.length, 1);
 });

@@ -22,6 +22,7 @@ from web_fe_signin_box_pins import WebFeSigninBoxPinsTest  # noqa: F401  (box pu
 from web_fe_box_aad_pins import WebFeBoxAadPinsTest  # noqa: F401  (box purpose AAD pins, collected here)
 from web_fe_signin_seal_pins import WebFeSigninSealPinsTest  # noqa: F401  (signin seal source pins, collected here)
 from web_fe_site_pins import WebFeSitePinsTest  # noqa: F401  (website page pins, collected here)
+from web_fe_controls_pins import WebFeControlsPinsTest  # noqa: F401  (website controls pins, collected here)
 from web_fe_anti_framing_pins import WebFeAntiFramingPinsTest  # noqa: F401  (anti-framing header pins, collected here)
 
 

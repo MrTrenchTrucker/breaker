@@ -106,7 +106,7 @@ test('two runs in a row do not share state', async () => {
   assert.equal(isZero(rec.kekRefs[1]), true);
 });
 
-test('wipeAll during an in flight derive zeroes its arrays and stops with network', async () => {
+test('wipeAll during an in flight derive zeroes its arrays and stops with the generic line', async () => {
   const hold = deferred();
   const kek = new Uint8Array(KEK);
   const verifier = new Uint8Array(VERIFIER);
@@ -116,7 +116,7 @@ test('wipeAll during an in flight derive zeroes its arrays and stops with networ
   signin.wipeAll();
   hold.resolve({ kek, verifier });
   const result = await pending;
-  assert.equal(result.code, 'network');
+  assert.equal(result.code, 'unexpected');
   assert.equal(isZero(kek), true);
   assert.equal(isZero(verifier), true);
   assert.equal(rec.login.length, 0);
@@ -148,68 +148,74 @@ test('composed and decomposed typed text give the same bytes to derive', async (
 
 test('every fixed message is frozen and is one plain ASCII sentence', () => {
   assert.equal(Object.isFrozen(MESSAGES), true);
-  for (const text of Object.values(MESSAGES)) {
+  for (const [key, text] of Object.entries(MESSAGES)) {
     assert.match(text, /^[ -~]+$/);
-    assert.equal(text.split('.').length, 2);
+    // The generic line is longer by design: it has a sentence more than the others.
+    if (key === 'unexpected') {
+      assert.equal(text, 'Sign-in could not finish. Try again.');
+      assert.equal(text.split('.').length, 3);
+    } else {
+      assert.equal(text.split('.').length, 2);
+    }
   }
 });
 
-test('wipeAll during the salt wait stops with network before derive', async () => {
+test('wipeAll during the salt wait stops with the generic line before derive', async () => {
   const hold = deferred();
   const { signin, rec } = readySignin({ getSalt: () => hold.promise });
   const pending = signin.run(makeInput());
   await settle();
   signin.wipeAll();
   hold.resolve(saltAnswer());
-  assert.equal((await pending).code, 'network');
+  assert.equal((await pending).code, 'unexpected');
   assert.equal(rec.derive.length, 0);
 });
 
-test('wipeAll during the login wait stops with network and calls nothing after it', async () => {
+test('wipeAll during the login wait stops with the generic line and calls nothing after it', async () => {
   const hold = deferred();
   const { signin, rec } = readySignin({ login: () => hold.promise });
   const pending = signin.run(makeInput());
   await settle();
   signin.wipeAll();
   hold.resolve(loginAnswer());
-  assert.equal((await pending).code, 'network');
+  assert.equal((await pending).code, 'unexpected');
   assert.equal(rec.box.length, 0);
   assert.equal(rec.seal.length, 0);
   assert.equal(rec.replaced.length, 0);
   assert.equal(isZero(rec.kekRefs[0]), true);
 });
 
-test('wipeAll during the box public key wait stops with network before seal', async () => {
+test('wipeAll during the box public key wait stops with the generic line before seal', async () => {
   const hold = deferred();
   const { signin, rec } = readySignin({ boxPublicKey: () => hold.promise });
   const pending = signin.run(makeInput());
   await settle();
   signin.wipeAll();
   hold.resolve(new Uint8Array(BOX_PUB));
-  assert.equal((await pending).code, 'network');
+  assert.equal((await pending).code, 'unexpected');
   assert.equal(rec.seal.length, 0);
   assert.equal(rec.start.length, 0);
 });
 
-test('wipeAll during the seal wait stops with network and no return link', async () => {
+test('wipeAll during the seal wait stops with the generic line and no return link', async () => {
   const hold = deferred();
   const { signin, rec } = readySignin({ seal: () => hold.promise });
   const pending = signin.run(makeInput());
   await settle();
   signin.wipeAll();
   hold.resolve(new Uint8Array(113));
-  assert.equal((await pending).code, 'network');
+  assert.equal((await pending).code, 'unexpected');
   assert.equal(rec.start.length, 0);
   assert.equal(rec.replaced.length, 0);
 });
 
-test('wipeAll during the handoff start stops with network and no return link', async () => {
+test('wipeAll during the handoff start stops with the generic line and no return link', async () => {
   const hold = deferred();
   const { signin, rec } = readySignin({ startHandoff: () => hold.promise });
   const pending = signin.run(makeInput());
   await settle();
   signin.wipeAll();
   hold.resolve({ status: 201, body: { code: CODE_TEXT } });
-  assert.equal((await pending).code, 'network');
+  assert.equal((await pending).code, 'unexpected');
   assert.equal(rec.replaced.length, 0);
 });

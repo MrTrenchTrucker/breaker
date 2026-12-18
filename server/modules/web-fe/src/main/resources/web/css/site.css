@@ -1,8 +1,8 @@
 /* The website's own rules. Colors and fonts come from css/tokens.css (shared ui-tokens); nothing here picks a
    color of its own. Sizes come from tokens.css except for the px literals that remain, named here: the border
-   widths, the focus outline and its offset, the header shadow offset, the badge's width and height, one margin,
-   the stripe gradient stops and the two breakpoints. Mobile first: under 640px the main links sit in a bottom
-   tab bar; from 1024px they become a sidebar. */
+   widths, the focus outline and its offset, a margin, the menu icon bar sizes, and the breakpoints at 640px and 1024px.
+   Mobile first: under 640px the main links open from a menu button as a panel under the header; from 1024px they
+   become a sidebar. */
 
 [hidden] { display: none !important; }
 
@@ -14,10 +14,9 @@ body {
   color: var(--color-text);
   font-family: var(--font-body);
   line-height: 1.45;
-  padding-bottom: calc(var(--touch-target-min) + var(--space-l));
 }
 
-h1, h2, h3, .wordmark, .button, button, .site-nav a {
+h1, h2, h3, .wordmark, .site-nav a {
   font-family: var(--font-display);
   text-transform: uppercase;
   letter-spacing: 0.02em;
@@ -27,15 +26,13 @@ h1 { font-size: 1.75rem; margin: var(--space-l) 0; }
 h2 { font-size: 1.3rem; margin: 0 0 var(--space-m); }
 h3 { font-size: 1.1rem; margin: 0 0 var(--space-s); }
 
-/* Header: badge, wordmark, the green stripe under it, and the one Log In or Log Out control at the right. */
+/* Header: the menu button, the logo, a thin accent rule under the bar, and the Log In or Log Out control at the right. */
 .site-header {
   display: flex;
   align-items: center;
   gap: var(--space-m);
   padding: var(--space-m) var(--space-l);
-  border-bottom: 4px solid var(--color-primary);
-  box-shadow: 0 6px 0 0 var(--color-trim);
-  margin-bottom: 6px;
+  border-bottom: 2px solid var(--color-accent);
 }
 
 .brand {
@@ -46,15 +43,23 @@ h3 { font-size: 1.1rem; margin: 0 0 var(--space-s); }
   text-decoration: none;
 }
 
-.brand-badge {
-  width: 32px;
-  height: 32px;
-  border: 3px solid var(--color-trim);
-  border-radius: var(--radius);
-  background: repeating-linear-gradient(135deg, var(--color-primary) 0 6px, var(--color-bg) 6px 12px);
+/* The logo comes in a light and a dark image; the rules below show the dark image under a dark colour scheme. */
+.brand-logo {
+  display: block;
+  height: 2.25rem;
+  width: auto;
 }
 
-.wordmark { font-size: 1.6rem; }
+.brand-logo-dark { display: none; }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .brand-logo-light { display: none; }
+  :root:not([data-theme="light"]) .brand-logo-dark { display: block; }
+}
+
+:root[data-theme="dark"] .brand-logo-light { display: none; }
+:root[data-theme="dark"] .brand-logo-dark { display: block; }
+:root[data-theme="light"] .brand-logo-dark { display: none; }
 
 .site-who {
   margin-left: auto;
@@ -68,24 +73,50 @@ h3 { font-size: 1.1rem; margin: 0 0 var(--space-s); }
 .site-who:not(:empty) + .header-button,
 .site-who:not(:empty) ~ .header-button { margin-left: 0; }
 
-/* Main links: a bottom tab bar on a phone. */
-.site-nav {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
+/* The menu button at the left of the header on a phone: its bars in the text colour. */
+.menu-button {
+  width: var(--touch-target-min);
+  height: var(--touch-target-min);
+  min-height: var(--touch-target-min);
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4.67px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.menu-bar {
+  display: block;
+  width: 22.67px;
+  height: 3.33px;
+  background: var(--color-text);
+  border-radius: 0;
+}
+
+/* Main links: a panel under the header on a phone, shown while the menu button reports expanded. */
+.site-nav {
+  display: none;
   background: var(--color-surface);
-  border-top: 3px solid var(--color-primary);
-  z-index: 1;
+}
+
+.site-nav.site-nav-open {
+  display: flex;
+  flex-direction: column;
 }
 
 .site-nav a {
-  flex: 1;
+  flex: 0 0 auto;
   min-height: var(--touch-target-min);
+  padding: 0 var(--space-l);
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   color: var(--color-text);
   text-decoration: none;
   font-size: 0.95rem;
@@ -126,48 +157,9 @@ h3 { font-size: 1.1rem; margin: 0 0 var(--space-s); }
 .field { margin-bottom: var(--space-l); }
 .field label { display: block; margin-bottom: var(--space-xs); font-weight: 700; }
 
-input {
-  width: 100%;
-  min-height: var(--touch-target-min);
-  padding: var(--space-s) var(--space-m);
-  border: 1px solid var(--color-trim);
-  border-radius: var(--radius);
-  background: var(--color-bg);
-  color: var(--color-text);
-  font: inherit;
-  margin-bottom: var(--space-s);
-}
-
-button, .button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--touch-target-min);
-  padding: var(--space-s) var(--space-m);
-  border: 2px solid var(--color-primary);
-  border-radius: var(--radius);
-  background: var(--color-bg);
-  color: var(--color-primary);
-  font-size: 1.05rem;
-  text-decoration: none;
-  cursor: pointer;
-  margin: 0 var(--space-s) var(--space-s) 0;
-}
-
-button:hover, .button:hover { border-color: var(--color-primary-hover); color: var(--color-primary-hover); }
-
-.button-primary, .button.button-primary {
-  background: var(--color-primary);
-  color: var(--color-bg);
-}
-
-.button-primary:hover, .button.button-primary:hover { background: var(--color-primary-hover); color: var(--color-bg); }
-
-button:disabled {
-  border-color: var(--color-text-muted);
-  color: var(--color-text-muted);
-  background: var(--color-surface);
-  cursor: not-allowed;
+button.is-busy {
+  cursor: progress;
+  transform: translateY(1px);
 }
 
 #login-submit { width: 100%; }
@@ -195,8 +187,9 @@ button:disabled {
 
 /* Tablet: the paths sit side by side. */
 @media (min-width: 640px) {
-  body { padding-bottom: 0; }
+  .menu-button { display: none; }
   .site-nav {
+    display: flex;
     position: static;
     border-top: 0;
     border-bottom: 2px solid var(--color-trim);

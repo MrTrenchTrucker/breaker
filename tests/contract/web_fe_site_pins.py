@@ -28,13 +28,13 @@ PURE = [SESSION, ROUTER, DOWNLOAD, STEPS]
 FILES = [HTML, CSS] + JS
 LINE_CAP = 300
 
-# The import map's own sha256, the source its inline script needs in script-src, and the integrity
-# of the entry script it loads. Both come from the served tree, so tools/check_web_sri.py is the
-# gate that notices when a module changes and the page must be regenerated.
-MAP_SOURCE = "sha256-GnVn3Pp7tY+a5OzAjrgyr/t6n1VcPBAHwKyExSBTpUQ="
-ENTRY_INTEGRITY = "sha256-ZpGHxxChp0LEL32cMByjl+XEr5fO+SemeG+SVoXlTGY="
+# The import map's sha256 (the script-src source its inline script needs) and the integrity of the entry script it loads.
+# These come from the served tree: tools/check_web_sri.py notices when a module changes and the page must be regenerated.
+MAP_SOURCE = "sha256-mZ2kbpHxNbMKT8ITTweNYzbbYNN/LpXDMtoylrjbvKI="
+ENTRY_INTEGRITY = "sha256-VRxrMSRFB90c9NNSLqLhF/rugUfE36vJdUYHS2UkUYs="
 CSP_VALUE = ("default-src 'none'; script-src 'self' '" + MAP_SOURCE + "'; style-src 'self'; connect-src 'self'; "
              "img-src 'self'; base-uri 'none'; form-action 'none'")
+# The head lines in order: the sheets, the controls sheet right after the site sheet, then the module script.
 HTML_EXACT = [
     "<!doctype html>",
     '<html lang="en">',
@@ -43,6 +43,7 @@ HTML_EXACT = [
     '<meta http-equiv="Content-Security-Policy" content="' + CSP_VALUE + '">',
     '<link rel="stylesheet" href="css/tokens.css">',
     '<link rel="stylesheet" href="css/site.css">',
+    '<link rel="stylesheet" href="css/controls.css">',
     '<script type="module" src="js/site-page.js" integrity="' + ENTRY_INTEGRITY + '"></script>',
 ]
 SCRIPT_TAG_RE = re.compile(r"<script\b[^>]*>")
@@ -66,8 +67,7 @@ ROUTE_NAMES = ["home", "reset", "history", "devices", "settings", "download", "a
 USERS_RESET_ITEMS = ("keys", "password check", "sessions", "agent tokens", "stored transcriptions")
 RESET_SENTENCE_RE = re.compile(r"A reset deletes the account's[^<]*")
 
-# The served-tree tables and the integrity helpers live in the build check, so the page pin and the
-# build gate read the same map text and the same hashes. Loading the module does no file work.
+# Integrity helpers come from the build check, so this pin and that check share them; loading them does no file work.
 SRI_HELPER = os.path.join(contract_support.ROOT, "tools", "check_web_sri.py")
 
 
@@ -265,7 +265,7 @@ CONTROLS = [
     ("pure_fetches", rule_forbidden, _append(ROUTER, "\nfetch('/v1/status');\n"), "forbidden token fetch("),
     ("css_remote", rule_css, _append(CSS, "\nbody { background: url(x.png); }\n"), "forbidden token url("),
     ("css_own_color", rule_css, _append(CSS, "\np { color: #123456; }\n"), "picks a color of its own"),
-    ("not_ascii", rule_text, _append(STEPS, "\n// é\n"), "not ASCII"),
+    ("not_ascii", rule_text, _append(STEPS, "\n// \u00e9\n"), "not ASCII"),
     ("banned_word", rule_text, _append(ROUTER, "\n// " + BANNED[0] + "\n"), "banned word"),
     ("line_cap", rule_text, _append(ROUTER, "x\n" * LINE_CAP), "the cap is"),
     ("users_reset_loses_item", rule_users_section, _replace(HTML, "password check, ", ""), "loses password check"),

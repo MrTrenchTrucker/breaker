@@ -33,8 +33,8 @@ NOT_AVAILABLE = ("Signing in through the website is not available yet, so this p
 # The import map's own sha256, the source its inline script needs in script-src, and the integrity
 # of the entry script it loads. Both come from the served tree, so tools/check_web_sri.py is the
 # gate that notices when a module changes and the page must be regenerated.
-MAP_SOURCE = "sha256-GnVn3Pp7tY+a5OzAjrgyr/t6n1VcPBAHwKyExSBTpUQ="
-ENTRY_INTEGRITY = "sha256-lU5KO79qOArLsN6r55wgvffw8NK6qhMEQJBhQ5+K4Fs="
+MAP_SOURCE = "sha256-mZ2kbpHxNbMKT8ITTweNYzbbYNN/LpXDMtoylrjbvKI="
+ENTRY_INTEGRITY = "sha256-NFGtf1WzbT4VNmvM/luupL1we+QGqbzXrKzmH99UQXI="
 CSP_VALUE = ("default-src 'none'; script-src 'self' '" + MAP_SOURCE + "'; style-src 'self'; connect-src 'self'; "
              "img-src 'self'; base-uri 'none'; form-action 'none'")
 CSP_META = '<meta http-equiv="Content-Security-Policy" content="' + CSP_VALUE + '">'
@@ -136,7 +136,9 @@ def html_title(key, text):
 
 def html_refs(key, text):
     refs = re.findall(r'\b(?:src|href)="([^"]*)"', text)
-    want = ["css/tokens.css", "css/signin.css", "js/signin-page.js"]
+    # The page links its styles and script, the favicon and the logo images, and nothing else.
+    want = ["css/tokens.css", "css/signin.css", "img/breaker-icon.svg", "js/signin-page.js",
+            "img/breaker-logo-light.svg", "img/breaker-logo-dark.svg"]
     return [] if refs == want else [key + ": local references " + ", ".join(refs)]
 
 
@@ -299,6 +301,42 @@ def forbidden(key, text):
     return [key + ": forbidden " + token for token in FORBIDDEN if token in text]
 
 
+# The run flag is the only sessionStorage use the page may make. The page can be closed while a sign-in run is
+# open, so a flag holding the text '1' under a constant key lets the next load say the run stopped early.
+# The flag holds no name, code or token. Lines that start as comments are not code and are not scanned here.
+STORAGE_TOKEN = "sessionStorage"
+STORAGE_CALL_RE = re.compile(r"window\.sessionStorage\.(?:getItem|setItem|removeItem)\(")
+STORAGE_ARGS_RE = re.compile(r"window\.sessionStorage\.(getItem|removeItem|setItem)\(([^)]*)\)")
+RUN_FLAG_DEF_RE = re.compile(r"^\s*(?:export\s+)?const\s+RUN_FLAG_KEY\s*=\s*'([^'\\`$\n]*)';", re.M)
+RUN_FLAG_ASSIGN_RE = re.compile(r"\bRUN_FLAG_KEY\s*=(?!=)")
+
+
+def _code_text(text):
+    return "\n".join(line for line in text.split("\n") if not line.lstrip().startswith(("//", "/*")))
+
+
+def _run_flag_problems(key, text):
+    code = _code_text(text)
+    out = []
+    if len(re.findall(STORAGE_TOKEN, code)) != len(STORAGE_CALL_RE.findall(code)):
+        out.append(key + ": sessionStorage is used other than as window.sessionStorage.getItem, setItem or removeItem(")
+    for method, raw in STORAGE_ARGS_RE.findall(code):
+        args = raw.strip()
+        if method == "setItem":
+            if re.fullmatch(r"RUN_FLAG_KEY\s*,\s*'1'", args) is None:
+                out.append(key + ": sessionStorage.setItem must be setItem(RUN_FLAG_KEY, '1'), found setItem(" + args + ")")
+        elif args != "RUN_FLAG_KEY":
+            out.append(key + ": sessionStorage." + method + " must take RUN_FLAG_KEY, found " + method + "(" + args + ")")
+    if len(RUN_FLAG_DEF_RE.findall(code)) != 1 or len(RUN_FLAG_ASSIGN_RE.findall(code)) != 1:
+        out.append(key + ": RUN_FLAG_KEY must be defined once as a plain string literal")
+    return out
+
+
+def page_forbidden_rule(key, text):
+    out = [key + ": forbidden " + token for token in FORBIDDEN if token != STORAGE_TOKEN and token in text]
+    return out + _run_flag_problems(key, text)
+
+
 def page_imports(key, text):
     paths = sorted(re.findall(r"^\s*import\b[^'\"]*['\"]([^'\"]+)['\"]", text, re.M))
     statements = len(re.findall(r"^\s*import\b", text, re.M))
@@ -396,6 +434,8 @@ RULES = [
     ("html_title", _file(HTML, html_title), HTML, "<title>Sign in</title>", "<title> </title>"),
     ("html_refs", _file(HTML, html_refs), HTML, '<link rel="stylesheet" href="css/signin.css">',
      '<link rel="stylesheet" href="css/signin.css">\n<link rel="stylesheet" href="css/extra.css">'),
+    ("html_refs_extra_image", _file(HTML, html_refs), HTML, 'src="img/breaker-logo-dark.svg"',
+     'src="img/other.svg"'),
     ("html_no_inline_script", _file(HTML, html_no_inline_script), HTML, "</head>",
      "<script>void 0;</script></head>"),
     ("html_sri", _file(HTML, html_sri), HTML, "'" + MAP_SOURCE + "'",
@@ -429,7 +469,9 @@ RULES = [
     ("crypto_throws", _file(CRYPTO, crypto_throws), CRYPTO,
      "export function seal(plaintext, recipientPublic, ephemeralPrivate) { return sealBox(plaintext, recipientPublic, ephemeralPrivate); }",
      "export function seal() { throw new Error('not available'); }"),
-    ("page_forbidden", _file(PAGE, forbidden), PAGE, "export const PAGE_MESSAGES",
+    ("crypto_forbidden", _file(CRYPTO, forbidden), CRYPTO, "export const available = true;",
+     "export const available = true;\nexport const probe = eval;"),
+    ("page_forbidden", _file(PAGE, page_forbidden_rule), PAGE, "export const PAGE_MESSAGES",
      "x.innerHTML = 1;\nexport const PAGE_MESSAGES"),
     ("page_imports", _file(PAGE, page_imports), PAGE,
      "import * as cryptoModule from './signin-crypto.js';\n"
@@ -478,10 +520,12 @@ GOOD_HTML = "\n".join([
     '<meta name="viewport" content="width=device-width, initial-scale=1">' + CSP_META,
     "<title>Sign in</title>",
     '<link rel="stylesheet" href="css/tokens.css"><link rel="stylesheet" href="css/signin.css">',
+    '<link rel="icon" type="image/svg+xml" href="img/breaker-icon.svg">',
     # The real map from signin.html, so the control baseline holds the same served keys and the same hash the CSP
     # source names. The secret scans are exempt on it exactly as they are on the real page.
     '<script type="importmap">' + SRI.map_content(_read(os.path.join(WEB, HTML))) + '</script>',
     '<script type="module" src="js/signin-page.js" integrity="' + ENTRY_INTEGRITY + '"></script></head><body>',
+    '<img src="img/breaker-logo-light.svg" alt="Breaker"><img src="img/breaker-logo-dark.svg" alt="Breaker">',
     '<form id="signin-form">',
     '<input id="signin-username" name="username" type="text" autocomplete="username" required>',
     '<input id="signin-password" name="password" type="password" autocomplete="current-password" required>',
@@ -533,6 +577,16 @@ GOOD_PAGE = "\n".join([
     "export const PAGE_MESSAGES = Object.freeze({",
     "  not_available: '" + NOT_AVAILABLE + "',",
     "});",
+    "export const RUN_FLAG_KEY = 'signin_run_open';",
+    "function setRunFlag(on) {",
+    "  if (on) window.sessionStorage.setItem(RUN_FLAG_KEY, '1');",
+    "  else window.sessionStorage.removeItem(RUN_FLAG_KEY);",
+    "}",
+    "function takeRunFlag() {",
+    "  const open = window.sessionStorage.getItem(RUN_FLAG_KEY) === '1';",
+    "  if (open) window.sessionStorage.removeItem(RUN_FLAG_KEY);",
+    "  return open;",
+    "}",
 ]) + "\n"
 GOOD_NET = "\n".join([
     "const URLS = { salt: '/v1/auth/salt', login: '/v1/auth/login', "
@@ -598,4 +652,29 @@ for _name, _rule, _key, _old, _new in RULES:
     setattr(WebFeSigninPagePinsTest, "test_control_" + _name, _control_test(_rule, _key, _old, _new))
 
 for _name, _rule, _key, _old, _new in EXTRA_CONTROLS:
+    setattr(WebFeSigninPagePinsTest, "test_control_" + _name, _control_test(_rule, _key, _old, _new))
+
+
+# Controls for the run-flag rule of page_forbidden, and for the sessionStorage ban of net_forbidden and crypto_forbidden.
+_page_storage = _file(PAGE, page_forbidden_rule)
+STORAGE_CONTROLS = [
+    ("crypto_session_storage", _file(CRYPTO, forbidden), CRYPTO, "export const available = true;",
+     "export const available = true;\nwindow.sessionStorage.getItem('x');"),
+    ("storage_second_key", _page_storage, PAGE, "getItem(RUN_FLAG_KEY) === '1'", "getItem(OTHER_FLAG_KEY) === '1'"),
+    ("storage_get_other_literal", _page_storage, PAGE, "getItem(RUN_FLAG_KEY) === '1'",
+     "getItem('signin_other') === '1'"),
+    ("storage_set_value_not_one", _page_storage, PAGE, "setItem(RUN_FLAG_KEY, '1')", "setItem(RUN_FLAG_KEY, '2')"),
+    ("storage_set_variable_value", _page_storage, PAGE, "setItem(RUN_FLAG_KEY, '1')", "setItem(RUN_FLAG_KEY, open)"),
+    ("storage_set_template_key", _page_storage, PAGE, "setItem(RUN_FLAG_KEY, '1')",
+     "setItem(`${RUN_FLAG_KEY}`, '1')"),
+    ("storage_remove_other_key", _page_storage, PAGE, "else window.sessionStorage.removeItem(RUN_FLAG_KEY);",
+     "else window.sessionStorage.removeItem('signin_other');"),
+    ("storage_bare_name", _page_storage, PAGE, "if (open) window.sessionStorage.removeItem(RUN_FLAG_KEY);",
+     "if (open) sessionStorage.removeItem(RUN_FLAG_KEY);"),
+    ("storage_local_storage", _page_storage, PAGE, "export const PAGE_MESSAGES",
+     "const saved = localStorage;\nexport const PAGE_MESSAGES"),
+    ("storage_net_session_storage", _file(NET, forbidden), NET, "return { urls: URLS, fetchFn };",
+     "return { urls: URLS, fetchFn, saved: sessionStorage };"),
+]
+for _name, _rule, _key, _old, _new in STORAGE_CONTROLS:
     setattr(WebFeSigninPagePinsTest, "test_control_" + _name, _control_test(_rule, _key, _old, _new))

@@ -152,7 +152,7 @@ test('the password field is emptied after a thrown run', async () => {
   const m = mountPage();
   fillForm(m);
   m.els['signin-status'].throwOn = SIGNED_IN_LINE;
-  await assert.rejects(submitHandler(m)(submitEvent()), /status write refused/);
+  await submitHandler(m)(submitEvent()); assert.equal(m.els['signin-status'].textContent, 'Sign-in could not finish. Try again.'); // The handler catches a throw from inside it.
   assert.equal(m.els['signin-password'].value, '');
 });
 
@@ -256,7 +256,7 @@ test('pagehide stops a held run and zeroes its password array before the release
     hold.resolve({ kek: new Uint8Array(KEK), verifier: new Uint8Array(VERIFIER) });
     await pending;
   }
-  assert.equal(m.els['signin-status'].textContent, MESSAGES.network);
+  assert.equal(m.els['signin-status'].textContent, MESSAGES.unexpected);
   assert.deepEqual(m.calls.map((call) => call.url), ['/v1/auth/salt']);
 });
 
@@ -273,7 +273,7 @@ test('pagehide is registered on the window once', () => {
 });
 
 test('the three page messages are the contract texts', () => {
-  assert.deepEqual(Object.keys(PAGE_MESSAGES), ['not_available', 'bad_setup', 'signed_in']);
+  assert.deepEqual(Object.keys(PAGE_MESSAGES), ['not_available', 'bad_setup', 'signed_in', 'busy', 'submit', 'signed_in_as', 'opening', 'open_button', 'fallback', 'unexpected', 'interrupted']); // The feedback texts join the page messages.
   assert.equal(PAGE_MESSAGES.not_available, NOT_AVAILABLE);
   assert.equal(PAGE_MESSAGES.bad_setup, BAD_SETUP);
   assert.equal(PAGE_MESSAGES.signed_in, SIGNED_IN);

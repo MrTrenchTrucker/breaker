@@ -193,3 +193,22 @@ test('the net exports the register call and the frozen sentences', async () => {
   assert.equal(Object.isFrozen(m.MESSAGES), true);
   assert.equal(typeof m.createRegisterNet({ baseUrl: '', fetchFn: () => new Promise(() => {}) }).register, 'function');
 });
+
+test('a 400 with the install code refusal body gives invalid_field and the bad_request sentence', async () => {
+  const { fetchFn } = recordingFetch(fakeResponse({ status: 400, text: '{"error":"invalid_field","message":"invalid field"}' }));
+  const answer = await createRegisterNet({ baseUrl: '', fetchFn }).register({ ...MEMBERS, installCode: CODE });
+  assert.deepEqual(answer, { ok: false, code: 'invalid_field', message: MESSAGES.bad_request }, 'register-net: the install code refusal');
+  assert.equal(MESSAGES.invalid_field, MESSAGES.bad_request, 'register-net: invalid_field carries the bad_request sentence');
+});
+
+test('a 400 that names another field gives bad_request, not invalid_field', async () => {
+  const { fetchFn } = recordingFetch(fakeResponse({ status: 400, text: '{"error":"invalid_field","message":"invalid field: install_code"}' }));
+  const answer = await createRegisterNet({ baseUrl: '', fetchFn }).register(MEMBERS);
+  assert.deepEqual(answer, { ok: false, code: 'bad_request', message: MESSAGES.bad_request }, 'register-net: a named field stays bad_request');
+});
+
+test('a 400 with a body that is not JSON gives bad_request', async () => {
+  const { fetchFn } = recordingFetch(fakeResponse({ status: 400, text: 'plain words' }));
+  const answer = await createRegisterNet({ baseUrl: '', fetchFn }).register(MEMBERS);
+  assert.deepEqual(answer, { ok: false, code: 'bad_request', message: MESSAGES.bad_request }, 'register-net: a 400 without JSON');
+});

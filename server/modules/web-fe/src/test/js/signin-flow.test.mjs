@@ -105,15 +105,15 @@ test('login status 500 gives network', async () => {
 });
 
 test('login that throws gives network', async () => {
-  await refused({ login: async () => { throw new Error('down'); } }, 'network');
+  await refused({ login: async () => { throw new Error('down'); } }, 'unexpected'); // A plain error is the generic line.
 });
 
 test('getSalt that rejects gives network', async () => {
-  await refused({ getSalt: () => Promise.reject(new Error('down')) }, 'network');
+  await refused({ getSalt: () => Promise.reject(new Error('down')) }, 'unexpected'); // A plain error is the generic line.
 });
 
 test('location replace that throws gives network', async () => {
-  await refused({ location: { replace() { throw new Error('closed'); } } }, 'network');
+  await refused({ location: { replace() { throw new Error('closed'); } } }, 'unexpected'); // A plain error is the generic line.
 });
 
 test('empty session token gives network', async () => {
@@ -282,7 +282,7 @@ test('a 201 answer with no body gives bad code', async () => {
 });
 
 test('startHandoff that throws gives network', async () => {
-  await refused({ startHandoff: async () => { throw new Error('down'); } }, 'network');
+  await refused({ startHandoff: async () => { throw new Error('down'); } }, 'unexpected'); // A plain error is the generic line.
 });
 
 test('a refusal at the handoff start wipes every key array', async () => {

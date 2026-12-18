@@ -51,7 +51,7 @@ test('wipeAll while derive is held zeroes the password array derive was given', 
   signin.wipeAll();
   assert.equal(isZero(passwordRef), true);
   hold.resolve({ kek: new Uint8Array(KEK), verifier: new Uint8Array(VERIFIER) });
-  assert.equal((await pending).code, 'network');
+  assert.equal((await pending).code, 'unexpected');
   assert.equal(rec.login.length, 0);
 });
 
@@ -71,7 +71,7 @@ test('wipeAll while login is held zeroes the kek and verifier arrays derive hand
   assert.equal(isZero(kek), true);
   assert.equal(isZero(verifier), true);
   hold.resolve(loginAnswer());
-  assert.equal((await pending).code, 'network');
+  assert.equal((await pending).code, 'unexpected');
   assert.equal(rec.box.length, 0);
   assert.equal(rec.replaced.length, 0);
 });
@@ -88,7 +88,7 @@ test('wipeAll while the box public key is held zeroes the box key array it was g
   signin.wipeAll();
   assert.equal(isZero(boxRef), true);
   hold.resolve(new Uint8Array(BOX_PUB));
-  assert.equal((await pending).code, 'network');
+  assert.equal((await pending).code, 'unexpected');
   assert.equal(rec.seal.length, 0);
   assert.equal(rec.start.length, 0);
 });
@@ -108,7 +108,7 @@ test('wipeAll while seal is held zeroes the package and the app key copy it was 
   assert.equal(isZero(pkgRef), true);
   assert.equal(isZero(appRef), true);
   hold.resolve(new Uint8Array(SEALED));
-  assert.equal((await pending).code, 'network');
+  assert.equal((await pending).code, 'unexpected');
   assert.equal(rec.start.length, 0);
   assert.equal(rec.replaced.length, 0);
 });
