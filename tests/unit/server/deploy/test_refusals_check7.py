@@ -18,6 +18,7 @@ sys.path.insert(0, SCRIPTS_DIR)
 from refusals_fake_core import FORWARDER_TEXT, LOGIN_WAIT_TEST_S  # noqa: E402
 from refusals_fake_server import FakeStack  # noqa: E402
 from test_refusals_script_proof import SCRIPT, run_script  # noqa: E402
+from refusals_audio_helper import riff_chunk, write_tone_wav  # noqa: E402
 
 
 def verdict_lines(stdout, numbers):
@@ -61,6 +62,8 @@ class Check7Dictation(unittest.TestCase):
             handle.write('BREAKER_SYNC_API_PORT=%d\n' % free_port())
         with open(self.logs_file, 'w', encoding='ascii'):
             pass
+        self.clip = write_tone_wav(self.tmp.name)
+        self.audio_args = ('--audio', self.clip)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -95,8 +98,9 @@ class Check7Dictation(unittest.TestCase):
         finally:
             stack.stop()
 
+    # check 7 runs only with an audio file, so this test supplies a generated WAV
     def test_c1_the_upload_is_a_file_part_and_the_job_is_polled_to_done(self):
-        stack, proc = self.run_stack()
+        stack, proc = self.run_stack(extra=self.audio_args)
         uploads = upload_bodies(stack)
         self.assertEqual(len(uploads), 1, msg=proc.stdout)
         self.assertNotIn('name="text"', uploads[0]['body'], msg='no text field is sent')
@@ -105,40 +109,47 @@ class Check7Dictation(unittest.TestCase):
         self.assertIn('PASS check 7 ', proc.stdout, msg=proc.stdout)
         self.assertNotIn('FAIL check 7', proc.stdout, msg=proc.stdout)
 
+    # check 7 runs only with an audio file, so this test supplies a generated WAV
     def test_c2_a_failed_job_skips_check_seven_and_never_passes(self):
-        stack, proc = self.run_stack({'BREAK_JOB_FAILS': '1'})
+        stack, proc = self.run_stack({'BREAK_JOB_FAILS': '1'}, extra=self.audio_args)
         line = verdict_lines(proc.stdout, (7,))
         self.assertTrue(line and line[0].startswith('SKIP check 7 '), msg=proc.stdout)
         self.assertIn('failed', line[0], msg='the SKIP carries its reason')
         self.assertNotIn('FAIL check', proc.stdout, msg=proc.stdout)
 
+    # check 7 runs only with an audio file, so this test supplies a generated WAV
     def test_c3_a_transcript_under_twelve_characters_skips_and_twelve_passes(self):
-        stack, proc = self.run_stack({'FAKE_TRANSCRIPT_TEXT': 'short clip!'})
+        stack, proc = self.run_stack({'FAKE_TRANSCRIPT_TEXT': 'short clip!'},
+                                     extra=self.audio_args)
         line = verdict_lines(proc.stdout, (7,))
         self.assertTrue(line and line[0].startswith('SKIP check 7 '), msg=proc.stdout)
         self.assertIn('under 12 characters', line[0], msg=proc.stdout)
-        stack, proc = self.run_stack({'FAKE_TRANSCRIPT_TEXT': 'short clip!!'})
+        stack, proc = self.run_stack({'FAKE_TRANSCRIPT_TEXT': 'short clip!!'},
+                                     extra=self.audio_args)
         line = verdict_lines(proc.stdout, (7,))
         self.assertTrue(line and line[0].startswith('PASS check 7 '), msg=proc.stdout)
 
+    # check 7 runs only with an audio file, so this test supplies a generated WAV
     def test_c4_a_transcript_in_the_logs_fails_check_seven_without_printing_it(self):
-        stack, proc = self.run_stack({'BREAK_LOG_PHRASE': '1'})
+        stack, proc = self.run_stack({'BREAK_LOG_PHRASE': '1'}, extra=self.audio_args)
         self.assertIn('FAIL check 7 ', proc.stdout, msg=proc.stdout)
         self.assertNotEqual(proc.returncode, 0, msg=proc.stdout)
         self.assertNotIn(FORWARDER_TEXT, proc.stdout + proc.stderr,
                          msg='the transcript text is never printed')
 
+    # check 7 runs only with an audio file, so this test supplies a generated WAV
     def test_c5_a_rate_limited_poll_skips_check_seven(self):
-        stack, proc = self.run_stack({'BREAK_POLL_429': '1'})
+        stack, proc = self.run_stack({'BREAK_POLL_429': '1'}, extra=self.audio_args)
         line = verdict_lines(proc.stdout, (7,))
         self.assertTrue(line and line[0].startswith('SKIP check 7 '), msg=proc.stdout)
         self.assertIn('rate limited', line[0], msg=proc.stdout)
 
+    # check 7 runs only with an audio file, so this test supplies a generated WAV
     def test_c6_a_job_that_never_finishes_skips_at_the_poll_limit(self):
         from prove_refusals_job import poll_limit
         limit = poll_limit(os.path.join(REPO_ROOT, 'server'))
         self.assertEqual(limit, 120, msg='the poll limit is the code constant')
-        stack, proc = self.run_stack({'BREAK_JOB_STUCK': '1'})
+        stack, proc = self.run_stack({'BREAK_JOB_STUCK': '1'}, extra=self.audio_args)
         self.assertEqual(len(poll_rows(stack)), limit, msg='polls stop at the code limit')
         line = verdict_lines(proc.stdout, (7,))
         self.assertTrue(line and line[0].startswith('SKIP check 7 '), msg=proc.stdout)
@@ -151,10 +162,10 @@ class Check7Dictation(unittest.TestCase):
         logs_at = source.index('logs, reason = job.collect_logs(')
         self.assertLess(poll_at, logs_at, msg='the log read comes after the job is done')
 
+    # check 7 runs only with an audio file, so this test supplies a generated WAV with a marker
     def test_c8_an_audio_file_is_uploaded_as_given(self):
-        clip = os.path.join(self.tmp.name, 'clip.wav')
-        with open(clip, 'wb') as handle:
-            handle.write(b'RIFF-CLIP-BYTES-FOR-THE-PROOF')
+        clip = write_tone_wav(self.tmp.name, name='marked.wav',
+                              trailer=riff_chunk(b'LIST', b'RIFF-CLIP-BYTES-FOR-THE-PROOF'))
         stack, proc = self.run_stack(extra=('--audio', clip))
         uploads = upload_bodies(stack)
         self.assertEqual(len(uploads), 1, msg=proc.stdout)

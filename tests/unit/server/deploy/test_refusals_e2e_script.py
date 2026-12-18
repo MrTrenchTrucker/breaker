@@ -22,6 +22,7 @@ sys.path.insert(0, HERE)
 from refusals_fake_core import LOGIN_PER_ADDRESS, LOGIN_WAIT_TEST_S  # noqa: E402
 from refusals_fake_server import FakeStack  # noqa: E402
 from test_refusals_script_proof import SCRIPT, run_script  # noqa: E402
+from refusals_audio_helper import write_tone_wav  # noqa: E402
 
 SCRIPTS_DIR = os.path.join(os.path.dirname(SCRIPT))
 PROOF_FILES = ('prove_refusals_e2e.py', 'prove_refusals_lib.py',
@@ -54,6 +55,8 @@ class BreakSwitches(unittest.TestCase):
             handle.write('# internal ports of the stack\n')
             handle.write('BREAKER_SYNC_API_PORT=%d\n' % self.free_port())
             handle.write('BREAKER_WHISPER_PORT=%d\n' % self.free_port())
+        self.clip = write_tone_wav(self.tmp.name)
+        self.audio_args = ('--audio', self.clip)
         self._case_n = 0
 
     def tearDown(self):
@@ -111,8 +114,9 @@ class BreakSwitches(unittest.TestCase):
         finally:
             stack.stop()
 
+    # check 7 runs only with an audio file, so this test supplies a generated WAV
     def test_b1_all_green_run_with_the_service_set(self):
-        stack, proc = self.run_case({})
+        stack, proc = self.run_case({}, extra=self.audio_args)
         self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
         for n in range(1, 8):
             self.assertIn('PASS check %d ' % n, proc.stdout, msg=proc.stdout)
@@ -132,9 +136,10 @@ class BreakSwitches(unittest.TestCase):
         ('BREAK_LOG_PHRASE', 7),
     )
 
+    # check 7 runs only with an audio file, so this test supplies a generated WAV
     def test_b2_one_break_per_check_turns_only_its_own_check_fail(self):
         for name, number in self.BREAK_CASES:
-            stack, proc = self.run_case({name: '1'})
+            stack, proc = self.run_case({name: '1'}, extra=self.audio_args)
             fails = fail_checks(proc.stdout)
             self.assertEqual(len(fails), 1,
                              msg='%s must fail exactly one check: %r' % (name, proc.stdout))
@@ -143,8 +148,9 @@ class BreakSwitches(unittest.TestCase):
             self.assertIn('RESULT FAIL', proc.stdout, msg=name + ': ' + proc.stdout)
             self.assertNotEqual(proc.returncode, 0, msg=name)
 
+    # check 7 runs only with an audio file, so this test supplies a generated WAV
     def test_b3_minted_tokens_make_checks_two_three_seven_run(self):
-        stack, proc = self.run_case({})
+        stack, proc = self.run_case({}, extra=self.audio_args)
         verdicts = verdict_lines(proc.stdout, (2, 3, 7))
         self.assertEqual(len(verdicts), 3,
                          msg='checks 2, 3 and 7 need one verdict line: %r' % proc.stdout)
@@ -205,13 +211,14 @@ class BreakSwitches(unittest.TestCase):
         self.assertIn('PASS check 4 ', proc.stdout, msg=proc.stdout)
         self.assertIn('NOTE waited ', proc.stdout, msg=proc.stdout)
 
-    def test_b9_no_wait_gives_eighteen_refusals_then_429_and_check_four_fails(self):
-        # The 401s that check 1 already drew from this address count against the same login
-        # budget; with no wait, the cap tries see 18 x 401 and the 19th try is refused with 429.
+    # Refusals on other routes do not use the login budget: with no wait, the cap tries are
+    # LOGIN_PER_ADDRESS x 401, the try after them is refused with 429, and check 4 passes.
+    def test_b9_no_wait_gives_the_login_cap_then_429_and_check_four_passes(self):
         stack, proc = self.run_case({}, extra=('--login-wait-seconds', '0'))
-        check4 = [line for line in proc.stdout.splitlines() if line.startswith('FAIL check 4 ')]
+        check4 = [line for line in proc.stdout.splitlines() if line.startswith('PASS check 4 ')]
         self.assertEqual(len(check4), 1, msg=proc.stdout)
-        self.assertRegex(check4[0], r'statuses \[(401, ){18}429', msg=check4[0])
+        logins = [row for row in stack.received_requests() if row['path'] == '/v1/auth/login']
+        self.assertEqual(len(logins), LOGIN_PER_ADDRESS + 1, msg=proc.stdout)
 
     def test_missing_user_token_fails_check_two_and_names_the_variable(self):
         proc = self.run_without(('PROVE_USER_TOKEN',))
