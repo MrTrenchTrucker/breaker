@@ -6,6 +6,7 @@ job is done. Standard library only. Nothing here prints a transcript or an audio
 """
 
 import json
+import re
 import struct
 import subprocess
 import time
@@ -21,6 +22,8 @@ LOGS_TIMEOUT_SECONDS = 30
 WHISPER_CONFIG_FILE = "WhisperConfig.kt"
 # WhisperConfig.kt: the poll rate cap, polls per 60 s window per account (session tokens).
 POLL_LIMIT_CONSTANT = "DEFAULT_POLL_RATE_LIMIT"
+POLL_LINE_MISSING = ('the job poll line "GET /v1/jobs/<job_id>" is missing from the logs; '
+                     'the proxy access log is needed')
 
 
 def tiny_wav_bytes(seconds=0.25, rate=8000):
@@ -33,9 +36,7 @@ def tiny_wav_bytes(seconds=0.25, rate=8000):
 
 
 def read_audio(path):
-    """The clip given with --audio, or the generated tiny WAV when no path is set."""
-    if path is None:
-        return tiny_wav_bytes()
+    """The bytes of the clip given with --audio, sent as the upload exactly as read."""
     with open(path, "rb") as handle:
         return handle.read()
 
@@ -46,6 +47,14 @@ def poll_limit(repo_root):
     """
     config = _find_kotlin_file(repo_root, WHISPER_CONFIG_FILE)
     return _read_int_constant(config, POLL_LIMIT_CONSTANT)
+
+
+def poll_line_present(logs, job_id):
+    """True when the logs carry the job's own proxy access line: "GET /v1/jobs/<job_id>"
+    then a three-digit status. The id is matched whole, so job 1 does not match job 12.
+    """
+    pattern = '"GET /v1/jobs/%s" \\d{3}\\b' % re.escape(str(job_id))
+    return re.search(pattern, logs) is not None
 
 
 def _json_object(text):

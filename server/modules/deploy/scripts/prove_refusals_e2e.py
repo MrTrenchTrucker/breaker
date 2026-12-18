@@ -21,6 +21,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import prove_refusals_inputs as inputs  # noqa: E402
 import prove_refusals_job as job  # noqa: E402
 import prove_refusals_lib as lib  # noqa: E402
 
@@ -49,26 +50,19 @@ def selftest():
     """Offline proof: drive the real check code against an in-process fake."""
     tests_dir = os.path.join(REPO_ROOT, '..', 'tests', 'unit', 'server', 'deploy')
     sys.path.insert(0, tests_dir)
-    import shutil
-    import tempfile
+    import shutil, tempfile
     from refusals_fake_core import INTERNAL_PORT_KEYS
     from refusals_fake_server import FakeStack
     workdir = tempfile.mkdtemp(prefix='refusals-selftest-')
-    logs_file = os.path.join(workdir, 'logs.txt')
-    env_file = os.path.join(workdir, 'stack.env')
-    with open(env_file, 'w', encoding='ascii') as handle:
-        for index, name in enumerate(INTERNAL_PORT_KEYS):
-            handle.write('%s=%d\n' % (name, 10200 + index))
-    env = dict(os.environ)
-    env['LOGS_FILE'] = logs_file
-    env['ENV_FILE'] = env_file
+    logs_file, env_file, audio_file = inputs.selftest_files(workdir, INTERNAL_PORT_KEYS)
+    env = dict(os.environ, LOGS_FILE=logs_file, ENV_FILE=env_file)
     stack = FakeStack(env=env, login_window_s=SELFTEST_LOGIN_WAIT_S).start()
     try:
         print('selftest: in-process fake, zero external connections')
         run_checks(stack.base_url, env_file, logs_file, None,
                    user_token=stack.mint_user_token(),
                    agent_token=stack.mint_agent_token('transcribe'),
-                   login_wait=SELFTEST_LOGIN_WAIT_S)
+                   audio_file=audio_file, login_wait=SELFTEST_LOGIN_WAIT_S)
         return lib.finish()
     finally:
         stack.stop()
@@ -88,17 +82,20 @@ def check_1(base_url):
 
 
 def check_2(base_url, user_token):
-    """A valid USER session token on the admin route -> 403, the role refusal.
-    The username is an unknown random name; a 404 means an admin token was passed as
-    the user token, so it FAILs and names the variable.
+    """A valid USER session token on the admin route -> 403, the role refusal, once the same
+    token answers 200 on the session route (the control). A 404 means an admin token was
+    passed as the user token, so it FAILs. The username is an unknown random name.
     """
     name = 'check 2 user token refused on the admin route'
     if user_token is None:
         lib.fail('%s: PROVE_USER_TOKEN is not set' % name)
         return
+    control = lib.http_request('GET', base_url + SYNC_API_ROUTE, headers=lib.bearer_headers(user_token))
+    if control.status != 200:
+        lib.fail('%s: control, PROVE_USER_TOKEN gets status %s, expected 200' % (name, control.status))
+        return
     username = 'proof-unknown-' + secrets.token_hex(8)
-    resp = lib.http_request('POST', base_url + ADMIN_ROUTE,
-                            {'username': username},
+    resp = lib.http_request('POST', base_url + ADMIN_ROUTE, {'username': username},
                             lib.bearer_headers(user_token))
     if resp.status == 403:
         lib.pass_(name)
@@ -114,8 +111,7 @@ def check_3(base_url, agent_token):
     if agent_token is None:
         lib.fail('%s: PROVE_AGENT_TOKEN is not set' % name)
         return
-    resp = lib.http_request('GET', base_url + SYNC_API_ROUTE,
-                            headers=lib.bearer_headers(agent_token))
+    resp = lib.http_request('GET', base_url + SYNC_API_ROUTE, headers=lib.bearer_headers(agent_token))
     if resp.status == 403:
         lib.pass_(name)
     else:
@@ -123,13 +119,15 @@ def check_3(base_url, agent_token):
 
 
 def check_5(base_url):
-    """The proxy never forwards /internal/ (404 or 403 through the port)."""
+    """The proxy never forwards /internal/: only a 404 whose body is not a JSON object passes."""
     resp = lib.http_request('GET', base_url + INTERNAL_PROBE)
     name = 'check 5 the proxy never forwards /internal/'
-    if resp.status in (404, 403):
+    if resp.status == 404 and not lib.is_json_object(resp.body):
         lib.pass_(name)
+    elif resp.status == 404:
+        lib.fail('%s: a 404 with a JSON object body, answered by another layer' % name)
     else:
-        lib.fail('%s: status %s, expected 404 or 403' % (name, resp.status))
+        lib.fail('%s: status %s, expected the proxy 404' % (name, resp.status))
 
 
 def check_6(base_url, env_file):
@@ -142,7 +140,11 @@ def check_6(base_url, env_file):
     if host is None:
         lib.fail('%s: port probe cannot see an open port' % name)
         return
-    ports = lib.internal_ports(env_file)
+    try:
+        ports = lib.internal_ports(env_file)
+    except OSError:
+        lib.fail('%s: the env file is not readable' % name)
+        return
     if not ports:
         lib.skip(name, 'no env file with internal ports is set')
         return
@@ -172,10 +174,13 @@ def check_7(base_url, user_token, logs_file, logs_cmd, audio_file=None):
     if user_token is None:
         lib.fail('%s: PROVE_USER_TOKEN is not set' % name)
         return
+    if audio_file is None:
+        lib.skip(name, 'no --audio file given')
+        return
     try:
         audio = job.read_audio(audio_file)
     except OSError:
-        lib.fail('%s: the audio file %s is not readable' % (name, audio_file))
+        lib.fail('%s: the audio file is not readable' % name)
         return
     body, content_type = lib.build_multipart(job.BOUNDARY, job.AUDIO_FILENAME, audio)
     headers = lib.bearer_headers(user_token)
@@ -218,6 +223,8 @@ def check_7(base_url, user_token, logs_file, logs_cmd, audio_file=None):
         logs, reason = job.collect_logs(logs_file, logs_cmd)
         if logs is None:
             lib.skip(name, reason)
+        elif not job.poll_line_present(logs, job_id):
+            lib.skip(name, job.POLL_LINE_MISSING)
         elif value in logs:
             lib.fail('%s: the transcript text appears in the compose logs' % name)
         else:
@@ -238,9 +245,9 @@ def check_4(base_url, login_wait=None):
     if wait is None:
         lib.fail('%s: the login window is not readable, so no wait is possible' % name)
         return
-    # The 401s that checks 1 to 7 drew from this address still count in the window.
-    print('NOTE waited %s seconds so the earlier 401s leave the login window first' % wait)
     time.sleep(wait)
+    print('NOTE waited %s seconds before the first login try; the login window is '
+          'WINDOW_MS in RateLimitCounterStore.kt' % wait)
     verifier = lib.hex_to_b64(secrets.token_hex(32))
     statuses, retry_after = [], None
     for _ in range(per_address + 1):
@@ -262,16 +269,12 @@ def check_4(base_url, login_wait=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Refusals end-to-end proof.')
-    parser.add_argument('--base-url', default=None,
-                        help='base URL of the one published port')
-    parser.add_argument('--logs-cmd', default='docker compose logs',
-                        help='log source command for check 7')
-    parser.add_argument('--logs-file', default=None,
-                        help='read this log file instead of running --logs-cmd')
-    parser.add_argument('--env-file', default=None,
-                        help='stack env file carrying the internal ports')
+    parser.add_argument('--base-url', default=None, help='base URL of the one published port')
+    parser.add_argument('--logs-cmd', default='docker compose logs', help='log source command for check 7')
+    parser.add_argument('--logs-file', default=None, help='read this log file instead of running --logs-cmd')
+    parser.add_argument('--env-file', default=None, help='stack env file carrying the internal ports')
     parser.add_argument('--audio', default=None,
-                        help='a spoken clip for check 7 (default: a generated tiny WAV)')
+                        help='a spoken PCM 16-bit mono WAV for check 7 (without it, check 7 is skipped)')
     parser.add_argument('--login-wait-seconds', type=float, default=None,
                         help='seconds check 4 waits before its tries (default: the login window)')
     parser.add_argument('--allow-skip', type=int, action='append', default=[], metavar='N',
@@ -279,11 +282,12 @@ def main(argv=None):
     parser.add_argument('--selftest', action='store_true',
                         help='offline proof on the fake; expects RESULT PASS, no skip')
     args = parser.parse_args(argv)
+    if inputs.usage_error(args):
+        return 2
     if args.selftest:
         return selftest()
-    if not args.base_url:
-        print('error: --base-url is required for a proof run', file=sys.stderr)
-        return 2
+    if inputs.refuse_tokens(os.environ):
+        return lib.finish()
     user_token, agent_token = lib.prepare_tokens()
     run_checks(args.base_url, args.env_file, args.logs_file, args.logs_cmd,
                user_token=user_token, agent_token=agent_token, audio_file=args.audio,
@@ -292,4 +296,4 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(lib.run_guarded(main))

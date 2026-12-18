@@ -11,10 +11,11 @@ refusals_fake_jobs.py. The fake mints a session token on a successful login and 
 agent tokens dynamically; no token is printed or logged. Break switches (env vars read at
 construction, value "1") turn exactly one shape into its broken twin; the fake records
 every received request, counts connections, appends one log line per request when
-LOGS_FILE is set, reads internal ports from ENV_FILE, and with BREAK_INTERNAL_PORT_OPEN
+LOGS_FILE is set (a job poll also gets its proxy access line), reads internal ports from
+ENV_FILE, and with BREAK_INTERNAL_PORT_OPEN
 opens one listener on an internal port.
 """
-import http.server, json, os, socket, threading, urllib.error, urllib.request
+import datetime, http.server, json, os, socket, threading, urllib.error, urllib.request
 
 from refusals_fake_core import (
     ADMIN_401_BODY, ADMIN_403_BODY, ADMIN_UNKNOWN_404_BODY, AGENT_403_BODY, BAD_REQUEST_BODY,
@@ -39,14 +40,18 @@ class Handler(JobRoutes, http.server.BaseHTTPRequestHandler):
         with self.server.state.lock:
             with open(logs_file, 'a', encoding='ascii') as handle:
                 handle.write('%s %s %d %d\n' % (method, path.split('?', 1)[0], status, size))
+                if path.startswith('/v1/jobs/'):
+                    # A job poll also gets the proxy access line the check reads: remote
+                    # address, time, the quoted request, status and size, in that order.
+                    stamp = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
+                    handle.write('%s [%s] "%s %s" %d %d\n' % (self.client_address[0], stamp, method,
+                                                              path.split('?', 1)[0], status, size))
     def reply(self, status, body, retry_after=None):
         data = body.encode('ascii')
         # Record and log before the response goes out: a reader that saw the response also
         # sees the log line, with no race.
         self.server.state.record(self.command, self.path,
                                  self.headers.get('Authorization'), self.request_body)
-        if status == 401 and not self.path.startswith('/v1/auth/login'):
-            self.server.state.note_refusal(self.client_address[0])
         self.log_line(self.command, self.path, status, len(data))
         self.send_response(status)
         self.send_header('Content-Type', 'application/json')

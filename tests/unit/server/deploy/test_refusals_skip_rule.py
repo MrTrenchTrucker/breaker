@@ -5,8 +5,9 @@ and exits 2. --allow-skip N turns that into RESULT PASS WITH SKIP N and exit 0. 
 wins (exit 1), and a flag that names a check which did not skip is refused (exit 2). A run with
 every check green still prints RESULT PASS and exits 0.
 
-The script runs as a subprocess against the strict fake. BREAK_NO_TRANSCRIPTION makes the
-whisper upload answer 404, so check 7 skips with the tiny generated WAV.
+The script runs as a subprocess against the strict fake. Tests a, b, c and e pass no --audio
+file, so check 7 skips for want of a clip before any upload; the whisper break they set is not
+reached there. Test d passes a generated WAV, so check 7 uploads it to the fake, with no break.
 
 Run: TMPDIR=<scratch> PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest test_refusals_skip_rule
 """
@@ -17,6 +18,7 @@ sys.path.insert(0, HERE)
 from refusals_fake_core import LOGIN_WAIT_TEST_S  # noqa: E402
 from refusals_fake_server import FakeStack  # noqa: E402
 from test_refusals_script_proof import SCRIPT, run_script  # noqa: E402
+from refusals_audio_helper import write_tone_wav  # noqa: E402
 
 NO_TRANSCRIPTION = {'BREAK_NO_TRANSCRIPTION': '1'}
 
@@ -88,8 +90,11 @@ class SkipIsNeverPass(unittest.TestCase):
                              msg=' '.join(extra) + proc.stdout)
             self.assertEqual(proc.returncode, 1, msg=proc.stdout + proc.stderr)
 
+    # check 7 runs only with an audio file, so this test supplies a generated WAV
     def test_d_all_green_with_no_skip_is_result_pass_and_exits_zero(self):
-        proc = run_case({})
+        with tempfile.TemporaryDirectory() as tmp:
+            clip = write_tone_wav(tmp)
+            proc = run_case({}, extra=('--audio', clip))
         self.assertEqual(result_line(proc), 'RESULT PASS', msg=proc.stdout)
         self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
 

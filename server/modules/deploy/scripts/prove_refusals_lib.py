@@ -41,7 +41,8 @@ class HttpResponse(object):
 def http_request(method, url, body=None, headers=None, timeout=DEFAULT_TIMEOUT_SECONDS):
     """One request; returns an HttpResponse. Never prints anything. A dict body is sent
     as JSON; bytes are sent as-is (multipart). An HTTP error status is returned, not
-    raised; a connection failure yields status None.
+    raised. A connection, URL or header failure yields status None and the exception
+    class name in error, never the exception text: a bad header can carry a secret.
     """
     hdrs = dict(headers or {})
     data = None
@@ -51,8 +52,8 @@ def http_request(method, url, body=None, headers=None, timeout=DEFAULT_TIMEOUT_S
         else:
             data = json.dumps(body).encode("utf-8")
             hdrs.setdefault("content-type", "application/json")
-    req = urllib.request.Request(url, method=method.upper(), data=data, headers=hdrs)
     try:
+        req = urllib.request.Request(url, method=method.upper(), data=data, headers=hdrs)
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return HttpResponse(resp.status, dict(resp.headers),
                                 resp.read().decode("utf-8", "replace"))
@@ -60,8 +61,8 @@ def http_request(method, url, body=None, headers=None, timeout=DEFAULT_TIMEOUT_S
         raw = err.read()
         return HttpResponse(err.code, dict(err.headers or {}),
                             raw.decode("utf-8", "replace"))
-    except (urllib.error.URLError, OSError) as err:
-        return HttpResponse(None, {}, "", str(err))
+    except (urllib.error.URLError, OSError, ValueError) as err:
+        return HttpResponse(None, {}, "", type(err).__name__)
 
 
 def bearer_headers(token):
@@ -97,7 +98,7 @@ def retry_after_seconds(headers):
 def read_env_file(path):
     """KEY=value lines of the stack env file; comments and blanks ignored."""
     values = {}
-    with open(path, "r", encoding="ascii") as handle:
+    with open(path, "r", encoding="utf-8", errors="replace") as handle:
         for line in handle:
             line = line.strip()
             if line and not line.startswith("#") and "=" in line:
@@ -202,11 +203,34 @@ def finish(allow_skip=()):
 
 
 def prepare_tokens():
-    """User and agent tokens for checks 2, 3 and 7; never printed, never fixed.
+    """User and agent tokens for checks 2, 3 and 7, stripped; never printed, never hard-coded.
     A missing variable makes each check that needs it FAIL and name it.
     """
-    return (os.environ.get('PROVE_USER_TOKEN') or None,
-            os.environ.get('PROVE_AGENT_TOKEN') or None)
+    return (_stripped_token('PROVE_USER_TOKEN'), _stripped_token('PROVE_AGENT_TOKEN'))
+
+
+def _stripped_token(name):
+    return (os.environ.get(name) or '').strip() or None
+
+
+def is_json_object(text):
+    """True when the text parses as a JSON object."""
+    try:
+        return isinstance(json.loads(text), dict)
+    except (ValueError, TypeError):
+        return False
+
+
+def run_guarded(entry):
+    """Run the entry point. An unexpected error prints one line with the exception class
+    name and nothing else (no text, no traceback), then RESULT FAIL, and returns 1.
+    """
+    try:
+        return entry()
+    except Exception as err:
+        print("FAIL run: unexpected error " + type(err).__name__)
+        print("RESULT FAIL")
+        return 1
 
 
 if __name__ == "__main__":

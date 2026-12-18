@@ -1,8 +1,8 @@
 """The shared login budget of the strict refusals fake.
 
-The login limiter counts per address and shares its budget with the 401s that address
-already drew on other routes (check 1 makes two). These tests pin that model on the fake:
-earlier 401s count against the same budget, and the budget expires once the window passes.
+The login limiter counts login tries per address. The 401s that address draws on other
+routes do not use that budget. These tests pin that model on the fake: login tries are the
+only count, and the budget expires once the window passes.
 
 Run: TMPDIR=<scratch> PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider -q tests/unit/server/deploy/test_refusals_e2e_budget.py
 """
@@ -19,20 +19,18 @@ def login_body(index):
 
 
 class SharedLoginBudget(unittest.TestCase):
-    """The login budget is per address and shared: a 401 already answered to that address on
-    another route counts against the same budget until the window has passed."""
+    """The login budget is per address and counts login tries only; the window bounds it."""
 
-    def test_earlier_401s_from_other_routes_count_against_the_login_budget(self):
+    # The 401s other routes answer to this address do not use the login budget: the
+    # LOGIN_PER_ADDRESS login tries all answer 401 and the try after them answers 429.
+    def test_earlier_401s_from_other_routes_leave_the_login_budget_whole(self):
         stack = FakeStack().start()
         try:
             for path in ('/v1/auth/devices', '/v1/transcriptions'):
                 self.assertEqual(stack.request('GET', path)[0], 401, msg=path)
             statuses = [stack.request('POST', '/v1/auth/login', body=login_body(i))[0]
                         for i in range(LOGIN_PER_ADDRESS)]
-            self.assertEqual(statuses[:LOGIN_PER_ADDRESS - 2], [401] * (LOGIN_PER_ADDRESS - 2),
-                             msg=str(statuses))
-            self.assertEqual(statuses[LOGIN_PER_ADDRESS - 2], 429,
-                             msg='the 19th try must be refused: ' + str(statuses))
+            self.assertEqual(statuses, [401] * LOGIN_PER_ADDRESS, msg=str(statuses))
             self.assertEqual(stack.request('POST', '/v1/auth/login',
                                            body=login_body(LOGIN_PER_ADDRESS))[0], 429)
         finally:

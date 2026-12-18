@@ -101,8 +101,8 @@ def parse_audio_part(body, content_type):
 
 class FakeState:
     def __init__(self, window_s=LOGIN_WINDOW_S):
-        # One login budget per address, shared by every refusal the address gets: login
-        # tries and 401 answers on the other routes both count, until window_s has passed.
+        # One login budget per address: login tries are the only count, and they count until
+        # window_s has passed. Refusals on the other routes never use this budget.
         self.window_s = window_s
         self.lock = threading.Lock()
         self.minted = {}
@@ -141,14 +141,6 @@ class FakeState:
             window.append(moment)
             self.login_tries[address] = window
             return None
-
-    def note_refusal(self, address):
-        # A 401 answered to this address on another route draws on the same login budget.
-        with self.lock:
-            moment = time.monotonic()
-            window = [t for t in self.login_tries.get(address, []) if moment - t < self.window_s]
-            window.append(moment)
-            self.login_tries[address] = window
 
     def mint_session(self, role='user'):
         token = secrets.token_hex(16)
