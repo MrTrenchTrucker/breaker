@@ -53,8 +53,10 @@ PAIRS = [
      "Command-line scripts under `scripts/`:"),
     ("`write-web-manifest.py` and `verify-web-manifest.sh` (usage in each file's header)",
      "`write-web-manifest.py`, `verify-web-manifest.sh`, `make-manifest-key.sh`, `rotate-service-key.sh`, "
-     "`prove_trainer_runner.sh`, `prove_training_e2e.sh`, `prove_account_e2e.py`, `prove_account_lib.py` "
-     "and `prove_account_crypto.mjs` (usage in each file's header)"),
+     "`prove_trainer_runner.sh`, `prove_training_e2e.sh`, `prove_training_e2e_stack.py`, "
+     "`prove_training_stack_lib.py`, `prove_account_e2e.py`, `prove_account_lib.py`, `prove_dictation_e2e.py`, "
+     "`prove_dictation_lib.py`, `prove_refusals_e2e.py`, `prove_refusals_job.py`, `prove_refusals_lib.py`, "
+     "`prove_refusals_source.py` and `prove_account_crypto.mjs` (usage in each file's header)"),
     ("Unit (Python): `tests/unit/server/deploy/` (`test_compose.py`,",
      "Unit (Python): `tests/unit/server/deploy/` (every `test_*.py` file in the folder, among them `test_compose.py`,"),
     ("`test_manifest_schema_text.py`).",
