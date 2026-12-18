@@ -1,10 +1,8 @@
 """Test fixture: a strict fake of the training routes for the training stack proof.
 
-Loopback only: FakeTrainingServer serves on 127.0.0.1 from a daemon thread. Each proof run gets
-its own fake with empty state. Route shapes and constant bodies follow the real code named in the
-comments (server/modules/training TrainingRoutes.kt and TrainingStore.kt; the api-contracts
-TrainingContract.kt). Each run sets break_ to None or to a name from BREAKS.
-"""
+Loopback only: FakeTrainingServer serves on 127.0.0.1 from a daemon thread; each run gets its own
+fake with empty state. Route shapes and constant bodies follow the real code named in the comments
+(TrainingRoutes.kt, TrainingStore.kt, TrainingContract.kt). break_ is None or a BREAKS name."""
 
 import hashlib
 import json
@@ -178,7 +176,9 @@ class FakeTrainingServer:
             return _reply(400, BAD_REQUEST)
         kind, sid = parts
         store = self.accounts[who]["samples"][kind]
-        if sid not in store and len(store) >= SAMPLE_CAP:
+        if sid in store:  # TrainingStore.kt:79-80: an existing id keeps its stored size and the current count
+            return _reply(200, {"sample_id": sid, "kind": kind, "size_bytes": store[sid], "count": len(store)})
+        if len(store) >= SAMPLE_CAP:
             return _reply(409, SAMPLES_FULL)
         store[sid] = len(raw)
         count = len(store) + (1 if self.break_ == "BREAK_UPLOAD_COUNT" else 0)
@@ -275,11 +275,11 @@ class FakeTrainingServer:
         job = self._job_for(who, job_id, "BREAK_REFUSAL_READS_MODEL")
         if job is None:
             return _reply(404, JOB_NOT_FOUND)
-        model = self.accounts[job["acct"]]["model"]
-        if model is None or model["job"] != job["id"]:  # no model row answers 404 first
-            return _reply(404, JOB_NOT_FOUND)
-        if job["state"] != "done":
+        if job["state"] != "done":  # TrainingStore.kt:252: any non-done job is NotDone, before the model row
             return _reply(409, JOB_NOT_DONE)
+        model = self.accounts[job["acct"]]["model"]
+        if model is None or model["job"] != job["id"]:
+            return _reply(404, JOB_NOT_FOUND)
         data = model["bytes"]
         sha, size = hashlib.sha256(data).hexdigest(), str(len(data))
         if self.break_ == "BREAK_MODEL_EMPTY":
