@@ -148,7 +148,7 @@ class BreakerApp : android.app.Application() {
     }
 
     /** The sign-out and sign-in clear markers, one plain file each; see ClearMarkers. */
-    private val clearMarkers = ClearMarkers(filesDir)
+    private val clearMarkers: ClearMarkers by lazy { ClearMarkers(filesDir) }
 
     /** The one account-change guard: the markers, the sync clears and the history clears over the app's files. */
     private val accountChangeGuard: dev.breaker.dictation.auth.client.AccountChangeGuard by lazy {
