@@ -55,7 +55,7 @@ function mountPage({ loginBody = {}, loginStatus = 200, available = true, hash =
   };
   const mounts = {
     register: record('register'), reset: record('reset'), transcriptions: record('history'), devices: record('devices'), settings: record('settings'), download: record('download'),
-    passwordChange: record('passwordChange'),
+    settingsSections: record('settingsSections'),
     admin: (roots, deps) => {
       rec.mounted.push({ name: 'admin', root: roots, deps, token: deps.getToken() });
       for (const root of Object.values(roots)) root.appendChild(globalThis.document.createElement('div'));
@@ -177,12 +177,12 @@ test('the settings view is mounted with the theme the page already shows', async
   }
 });
 
-test('the settings view also mounts the password change section into the settings root', async () => {
+test('the settings view mounts the settings sections into the settings root', async () => {
   const page = mountPage();
   await page.signIn();
   await page.navigate('#settings');
-  const mount = page.rec.mounted.find((m) => m.name === 'passwordChange');
-  assert.ok(mount, 'the password change section was not mounted');
+  const mount = page.rec.mounted.find((m) => m.name === 'settingsSections');
+  assert.ok(mount, 'the settings sections were not mounted');
   assert.equal(mount.root, page.el['settings-root']);
   assert.equal(mount.deps.session, page.page.session);
 });
