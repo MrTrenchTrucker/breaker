@@ -4,7 +4,7 @@
 // Every dependency is injected: random(size), derive(passwordBytes, salt, params), register(members),
 // login(username, verifierBase64), bootstrap(kek), postKeys(token, members). No DOM, no network of its
 // own, no storage. Secret arrays are zero-filled on every path.
-import { encodeBase64Padded, isUrlSafe43, passwordToBytes, wipeBytes } from './signin-link.js';
+import { cleanUsername, encodeBase64Padded, isUrlSafe43, passwordToBytes, wipeBytes } from './signin-link.js';
 import { checkPassword, MESSAGES as POLICY_MESSAGES } from './register-policy.js';
 
 // The cost the Android app uses and the floor signin-kdf.js accepts, so a registration derives at the
@@ -128,7 +128,7 @@ export function createRegister(deps) {
     // The cheap shapes before the expensive one. The server is the authority, but a name or a code it
     // would refuse costs a 64 MiB stretch first, so the flow refuses here with one fixed sentence each
     // and sends nothing. A blank install code is absent, not malformed: the field is optional.
-    const typedName = field(input, 'username');
+    const typedName = cleanUsername(field(input, 'username'));
     if (typeof typedName !== 'string' || !USERNAME_RE.test(typedName)) return failure('bad_username');
     const typedCode = field(input, 'installCode');
     const installCode = typeof typedCode === 'string' && typedCode !== '' ? typedCode : undefined;
@@ -164,7 +164,7 @@ export function createRegister(deps) {
     let answer;
     try {
       answer = await deps.register({
-        username: field(input, 'username'),
+        username: typedName,
         salt,
         kdfParams: {
           memory_kib: DEFAULT_KDF_PARAMS.memoryKib,
@@ -187,7 +187,7 @@ export function createRegister(deps) {
 
     let session;
     try {
-      session = await deps.login(field(input, 'username'), encodeBase64Padded(verifier));
+      session = await deps.login(typedName, encodeBase64Padded(verifier));
     } catch {
       return failure('network');
     }

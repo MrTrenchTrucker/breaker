@@ -105,7 +105,10 @@ export function parseFragment(hash) {
   return { ok: true, challenge: challengeText, appKey };
 }
 
-// Turns typed text into UTF-8 bytes after NFC normalisation. Nothing is trimmed and no case is folded.
+// The username is trimmed of leading and trailing whitespace, the password never is.
+export function cleanUsername(text) { return typeof text === 'string' ? text.trim() : text; }
+
+// Turns typed text into UTF-8 bytes after NFC normalisation. The password text is never trimmed and no case is folded.
 export function passwordToBytes(text) {
   if (typeof text !== 'string') throw new TypeError('text must be a string');
   return new TextEncoder().encode(text.normalize('NFC'));

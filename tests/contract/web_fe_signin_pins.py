@@ -144,6 +144,7 @@ RUNNER_FILES = sorted([
     "transcriptions-delete-network.test.mjs",
     "transcriptions-delete-view-dom.test.mjs",
     "transcriptions-delete-view3.test.mjs",
+    "username-trim.test.mjs",
 ])
 LINE_CAP = 300
 ALLOWED_IMPORTS = {

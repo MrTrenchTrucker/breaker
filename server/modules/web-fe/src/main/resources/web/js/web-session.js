@@ -5,7 +5,7 @@
 import {
   field, isBytes, readLoginAnswer, readSaltAnswer, sameBytes, unwrapKeys, OUTPUT_BYTES, WRAPPED_BYTES,
 } from './login-steps.js';
-import { decodeBase64Padded, encodeBase64Padded, passwordToBytes, wipeBytes } from './signin-link.js';
+import { cleanUsername, decodeBase64Padded, encodeBase64Padded, passwordToBytes, wipeBytes } from './signin-link.js';
 
 // One plain sentence per result code.
 export const MESSAGES = Object.freeze({
@@ -146,7 +146,7 @@ export function createWebSession(deps) {
     const run = { gen, secrets: [], token: null };
     running = run;
     try {
-      const made = await flow(run, String(username), typedText);
+      const made = await flow(run, cleanUsername(String(username)), typedText);
       session = made;
       run.token = null;
       return {
