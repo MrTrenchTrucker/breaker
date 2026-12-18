@@ -12,6 +12,10 @@ import org.junit.Test
 private class SrlControl : SignInStartControl {
     val calls: MutableList<String> = mutableListOf()
 
+    override fun refresh() {
+        calls.add("refresh")
+    }
+
     override fun idle() {
         calls.add("idle")
     }

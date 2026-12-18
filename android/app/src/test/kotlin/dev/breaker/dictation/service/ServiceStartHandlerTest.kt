@@ -62,9 +62,10 @@ internal class ServiceStartHandlerTest {
         val launcher = StubLauncher()
         val controller = DictationServiceController(permission, launcher)
         val host = HostRecorder { controller.isArmed }
-        val handler = ServiceStartHandler(controller, host)
+        val handler = ServiceStartHandler(controller, host, onRefused = { host.calls.add("onRefused") })
 
         init {
+            controller.setEndedListener { host.calls.add("serviceEnded") }
             if (armed) {
                 check(controller.arm() == StartResult.Started) { "app: the test rig could not switch the service on" }
             }
@@ -149,7 +150,7 @@ internal class ServiceStartHandlerTest {
                 } catch (escaped: Throwable) {
                     throw AssertionError("app: $context: a refused foreground must not escape the start handling", escaped)
                 }
-                assertEquals("app: $context: after a refusal only the foreground try and the plain stop happen", listOf(enter, stopOnly), rig.host.calls)
+                assertEquals("app: $context: after a refusal the foreground try, the sentence, the end and the plain stop happen in that order", listOf(enter, "onRefused", "serviceEnded", stopOnly), rig.host.calls)
                 assertFalse("app: $context: a refused foreground must leave the switch off", rig.controller.isArmed)
                 assertEquals("app: $context: ending by itself must not halt the launcher", 0, rig.launcher.halts)
                 assertEquals("app: $context: a refusal must not launch anything", if (armed) 1 else 0, rig.launcher.launches)
