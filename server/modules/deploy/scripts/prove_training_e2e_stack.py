@@ -127,7 +127,13 @@ def main(argv):
     net = lib.Net(args.base)
     ctx = _ctx(user, other, args.interval, args.timeout)
     results = run(net, ctx)
-    lib.cleanup(net, ctx)
+    ok, statuses = lib.cleanup(net, ctx)
+    if ok:
+        print("cleanup: ok")
+    else:
+        clauses = ["cleanup: the %s could not be deleted: status %d" % (name, statuses[name])
+                   for name in ("samples", "model") if statuses[name] != 204]
+        print("; ".join(clauses))
     return finish(results.values())
 
 
