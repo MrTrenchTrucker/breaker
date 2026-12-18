@@ -107,8 +107,8 @@ def check_examples(spec_text, lengths=B64_LENGTHS):
                 where = f"{path} {label} {mt}"
                 walk(mt_obj["example"], mt_obj["schema"], where)
 
-    if pattern_count[0] < 30:
-        problems.append(f"vacuity guard: {pattern_count[0]} pattern-bearing example values, need at least 30")
+    if pattern_count[0] < 33:
+        problems.append(f"vacuity guard: {pattern_count[0]} pattern-bearing example values, need at least 33")
 
     return problems
 
@@ -244,13 +244,13 @@ class ExampleValuesTest(unittest.TestCase):
         problems = check_examples(mutated)
         self.assertTrue(any("does not match pattern" in p for p in problems), problems)
 
-    def test_mutant_vacuity_guard_twenty_nine(self):
+    def test_mutant_vacuity_guard_thirty_two(self):
         text = FIXED_SPEC_TEXT
         anchor = '                $ref: "#/components/schemas/SaltResponse"\n              example:\n                salt: "AAAAAAAAAAAAAAAAAAAAAA=="'
         mutant = '                $ref: "#/components/schemas/SaltResponse"\n              example:\n                salt:\n'
         mutated = swap_once(text, anchor, mutant)
         problems = check_examples(mutated)
-        self.assertTrue(any(p.startswith("vacuity guard: 29") for p in problems), problems)
+        self.assertTrue(any(p.startswith("vacuity guard: 32") for p in problems), problems)
 
     def test_mutant_salt_length_table_fifteen(self):
         problems = check_examples(FIXED_SPEC_TEXT, lengths={**B64_LENGTHS, "salt": 15})
