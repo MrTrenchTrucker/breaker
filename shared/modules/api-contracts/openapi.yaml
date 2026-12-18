@@ -4867,21 +4867,25 @@ components:
       properties:
         version:
           type: string
+          pattern: "^[0-9]{1,9}(\\.[0-9]{1,9}){3}$"
           description: "The release version name: four numeric parts A.B.C.D, each 1 to 9 digits, written by the release tool."
         version_code:
           type: integer
           format: int64
           minimum: 1
+          maximum: 999999999999999999
           description: "The release version code: a whole number of 1 to 18 digits with no leading zero, at least 1, and strictly greater than the code it replaces."
         apk_url:
           type: string
           description: "The APK download URL: an absolute http or https URL ending in /releases/<version>-<version_code>/breaker.apk. The signature does not cover this URL."
         sha256:
           type: string
+          pattern: "^[0-9a-f]{64}$"
           description: "The SHA-256 of the APK file bytes: 64 lowercase hex digits."
         signature:
           type: string
-          description: "Canonical base64 of the 64-byte Ed25519 signature, 88 characters, over the text breaker-update-v1, the version and the sha256. It does not cover the APK bytes or apk_url."
+          pattern: "^[A-Za-z0-9+/]{86}==$"
+          description: "Base64 of the 64-byte Ed25519 signature: 86 base64 characters then == (88 characters), the same shape the writer accepts, over the text breaker-update-v1, the version and the sha256. It does not cover the APK bytes or apk_url."
         notes:
           type: string
           description: "The release notes. The release tool never writes blank notes."
