@@ -1,5 +1,5 @@
 """Text pins for the sideload and install sentences in docs/06-sideload-and-install.md
-that the ruled wording replaces. Each changed sentence must sit once in the file,
+that the required wording replaces. Each changed sentence must sit once in the file,
 the old wording must be gone, the real text is accepted, and two broken samples
 (one word changed, the sentence removed) are rejected. The pins read the doc text
 only and never hard-code a line number.

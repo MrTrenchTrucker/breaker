@@ -56,7 +56,8 @@ SENTENCES = {
     "card_training_refusal": (
         "card",
         "It refuses to run while the training switch is on, because the training service mounts the "
-        "same key file, and changes nothing then.",
+        "same key file, and changes nothing then; it also refuses while a training container is "
+        "running with the switch off, and changes nothing then.",
         "refuses", "accepts"),
     "card_stops_and_replaces": (
         "card",
@@ -85,23 +86,34 @@ SENTENCES = {
         "before", "after"),
     "card_failure_after_rename": (
         "card",
-        "A failure after the rename makes the script try to put back the old key file with its owner "
-        "and mode, and the whisper environment line, and to restart the stack; if one of those steps "
-        "itself fails, the script says so and the stack may be stopped: check it.",
+        "A failure after the rename makes the script try to put back the env file as it was before the "
+        "run, byte for byte, then the old key file with its owner and mode, and to restart the stack; "
+        "if one of those steps itself fails, the script says so and states what the key file and the "
+        "env line hold, and the stack may be stopped: check it.",
         "says", "hides"),
     "card_signal_recovery": (
         "card",
-        "A signal (hang up, interrupt or terminate) runs the same recovery as a failure at the same point.",
-        "same", "other"),
+        "A signal (hang up, interrupt or terminate) runs the same recovery as a failure at the same point, "
+        "except after the script has finished the rotation: then the new key stays in place, the script says "
+        "so and exits 0. A signal after the health check has passed but before the rotation is finished runs "
+        "the failure recovery instead: the old key and the env line go back, the stack restarts with them, "
+        "and the script exits 1, although the health check had passed.",
+        "exits 1", "exits 0"),
     "card_leftover_after_failure": (
         "card",
         "A failed or interrupted rotation can leave a temporary or backup file in the key file's folder or "
         "the env file's folder; it holds key text: check which key the stack uses, from the health check or "
         "the whisper environment line, and then delete it by hand.",
         "by hand", "by script"),
+    "card_leftover_rerun_refuses": (
+        "card",
+        "A rerun refuses while a copy of the old key or of the env file is left beside its file, names "
+        "each copy, and prints the commands that resolve it.",
+        "refuses", "accepts"),
     "card_success_removes_copy": (
         "card",
-        "A run that succeeds removes its own copy of the old key and leaves none.",
+        "A run that succeeds removes its own copies of the old key and of the env file and leaves none; "
+        "a copy that cannot be removed is named with its full path on stderr, and the run still succeeds.",
         "removes", "keeps"),
     "card_leftover_no_block": (
         "card",

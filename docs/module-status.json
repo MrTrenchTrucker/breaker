@@ -177,9 +177,14 @@
      "evidence": "overlay card: built with tests"
     },
     {
-     "item": "Home ScreenMic X and check blocker while recording: cause found (the page scroll took a long press on a Home that did not fit one screen), fixed in code by PR #608 and PR #610 (2026-11-13), not yet tried on a phone build that includes them; window-ownership check (T4)",
-     "status": "NOT_STARTED",
-     "evidence": "overlay card (blocker A: cause found, fixed by PR #608 and PR #610) and 86-87 (T4 not built)"
+     "item": "Home ScreenMic X and check blocker while recording: cause found (the page scroll took a long press on a Home that did not fit one screen), fixed in code by PR #608 and PR #610 (2026-11-13), not yet tried on a phone build that includes them",
+     "status": "PARTIAL",
+     "evidence": "overlay card (blocker A: cause found, fixed by PR #608 and PR #610)"
+    },
+    {
+     "item": "window-ownership check (T4)",
+     "status": "DONE",
+     "evidence": "built outside the overlay module (commit module, its accessibility adapter, the app wiring), decided in ADR-048; cross-window only"
     }
    ]
   },

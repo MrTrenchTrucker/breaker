@@ -375,7 +375,8 @@ deploy_compose() {
 # The key is never an argument or an environment value: awk reads it from
 # KEYHOST with getline into a 0600 temp file beside ENV_FILE, which is then
 # moved over ENV_FILE. An ENV_FILE that is not 0600 is left alone (preflight
-# refuses it). One line on stdout when the file changed; never the value.
+# refuses it). One line on stdout when the file changed; never the value. A fill
+# from an empty or unreadable key file is refused (exit 1) and writes nothing.
 deploy_whisper_key_line() {
     _dwk_host=${1:-}
     _dwk_name=BREAKER_WHISPER_SYNC_API_SERVICE_KEY
@@ -400,9 +401,9 @@ deploy_whisper_key_line() {
         _dwk_mode=drop
     fi
     _dwk_tmp="${ENV_FILE}.tmp.$$"
-    if ! (umask 077; awk -v mode="$_dwk_mode" -v name="$_dwk_name" -v keyfile="$_dwk_host" '
+    if ! (umask 077; WHISPER_KEY_FILE="$_dwk_host" awk -v mode="$_dwk_mode" -v name="$_dwk_name" '
         BEGIN {
-            key = ""
+            key = ""; keyfile = ENVIRON["WHISPER_KEY_FILE"]
             if (mode == "fill") {
                 while ((getline line < keyfile) > 0) { key = line; break }
                 close(keyfile)
@@ -414,10 +415,14 @@ deploy_whisper_key_line() {
             next
         }
         { print }
-        END { if (mode == "fill" && !done) print prefix key }
+        END { if (mode == "fill" && key == "") exit 3; if (mode == "fill" && !done) print prefix key }
     ' "$ENV_FILE" > "$_dwk_tmp"); then
         rm -f "$_dwk_tmp"
-        deploy_fail "cannot rewrite the env file"
+        if [ "$_dwk_mode" = fill ] && [ -z "$(head -n 1 "$_dwk_host" 2>/dev/null)" ]; then
+            deploy_fail "the service key file is empty or unreadable: $_dwk_name cannot be filled"
+        else
+            deploy_fail "cannot rewrite the env file"
+        fi
         return 1
     fi
     if ! chmod 600 "$_dwk_tmp" || ! mv "$_dwk_tmp" "$ENV_FILE"; then
