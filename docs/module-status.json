@@ -401,17 +401,27 @@
     {
      "item": "the six /v1/training operations, per-account sample store, FIFO job worker, archive check, token check, rate limits, health",
      "status": "DONE",
-     "evidence": "training card: built; tests in src/test"
+     "evidence": "server/modules/training/src/main; tests under server/modules/training/src/test (TrainingRoutesTest, TrainingStoreTest, TrainingWorkerTest, ArchiveCheckTest, ArchiveParityTest, HttpTokenCheckTest, RateLimitsTest); run against a stand-in token check in the box runs the card cites, not on a real server"
     },
     {
-     "item": "the Python trainer (ADR-057): input, pin and pickle checks, fine-tune, streaming ONNX export, int8 quantisation, the phone's archive layout",
+     "item": "the Python trainer (ADR-057)",
      "status": "PARTIAL",
-     "evidence": "server/modules/training/trainer; the standard-library parts are unit-tested with fake steps in tests/unit/server/training; a tiny run on a separate build host (20 one-second synthetic clips, 2 steps, 2 threads) went through fine-tune, export, int8 quantisation and the archive check in 11 s with at most 588 MB of memory and wrote a 5.2 MB archive whose three ONNX files load and run one streaming chunk in onnxruntime; not run on real recordings, not loaded in sherpa-onnx, not tried on a phone"
+     "evidence": "server/modules/training/trainer; the standard-library parts are unit-tested with fake steps in tests/unit/server/training; the card records the tiny box runs; not run on real recordings, not loaded in sherpa-onnx, not tried on a phone"
     },
     {
-     "item": "the container image (server/modules/deploy/images/training)",
+     "item": "the service container image (server/modules/deploy/images/training): the service only, no Python and no trainer",
      "status": "DONE",
-     "evidence": "recipe guarded by tests/unit/server/training/test_training_image.py; built with rootless podman on a separate build host (133 s, 1.56 GB); in the image the trainer ran with no network on tiny fixtures (17 s), and the service, run as uid 10001 with cap_drop ALL and no-new-privileges against a stand-in token check, took 20 uploads, trained a job to done in 12 s and served a model whose X-Model-Sha256 matched its bytes; not run on a real server"
+     "evidence": "recipe guarded by tests/unit/server/training/test_training_image.py"
+    },
+    {
+     "item": "the trainer-runner image, the runner and the compose and proxy wiring (the training service and trainer-runner services, the proxy route for /v1/training/ when training is on)",
+     "status": "DONE",
+     "evidence": "server/modules/deploy/images/trainer-runner, server/modules/training/runner, server/modules/deploy/docker-compose.yml; tests: tests/unit/server/training/test_runner*.py, tests/unit/server/deploy/test_proxy_training_health.py"
+    },
+    {
+     "item": "the real-stack proof: prove_training_e2e.sh (docker level) and prove_training_e2e_stack.py (through the proxy)",
+     "status": "PARTIAL",
+     "evidence": "tests/unit/server/deploy/test_training_e2e_script.py, tests/unit/server/deploy/test_training_stack_script.py, tests/unit/server/deploy/test_training_stack_mutants.py and tests/unit/server/deploy/test_training_stack_selftest.py; the stack script is tested against its own in-process fake and is not yet run on a real stack"
     }
    ]
   },
@@ -420,9 +430,19 @@
    "path": "server/modules/web-fe",
    "items": [
     {
-     "item": "server_web_fe (its own code)",
+     "item": "the website pages: history with delete all (own transcriptions), devices, register, the complete-reset form, download, settings (theme and password change) and the admin view with the server version line and the update 'Check now'",
+     "status": "DONE",
+     "evidence": "server/modules/web-fe/src/main/resources/web/js; tests in server/modules/web-fe/src/test/js (transcriptions*.test.mjs, password-change*.test.mjs, devices*.test.mjs, register*.test.mjs, reset*.test.mjs, download*.test.mjs, admin-*.test.mjs) run by tests/unit/web_fe/test_aesgcm_js.py; tested against a DOM fake, not driven in a real browser on a real server"
+    },
+    {
+     "item": "the admin health detail",
      "status": "PARTIAL",
-     "evidence": "58 code files under src/main/resources/web/js, index.html and signin.html, 73 .mjs files under src/test/js (67 *.test.mjs); the website page mounts history, devices, register, the complete-reset form, download and the admin view, which shows the server version line; not built: password change, delete all (own), the admin health detail and force update check, model downloads; measured 2026-12-16"
+     "evidence": "the server version line is built and tested (server/modules/web-fe/src/test/js/admin-health.test.mjs); the health detail is not built"
+    },
+    {
+     "item": "model downloads on the website",
+     "status": "NOT_STARTED",
+     "evidence": "no code in server/modules/web-fe/src/main/resources/web/js"
     }
    ]
   },
