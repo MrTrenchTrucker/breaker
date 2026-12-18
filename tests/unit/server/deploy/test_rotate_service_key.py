@@ -90,6 +90,19 @@ class RotateRefusals(RotateHarness):
         self.assert_refused(r, "while BREAKER_TRAINING is on", before)
 
 
+# Every docker, mv, cp, chown, chmod and rm call the stubs log carries the host key's presence.
+CHECKED_TOOLS = ("docker", "mv", "cp", "chown", "chmod", "rm")
+
+
+def assert_key_present_at_every_call(case):
+    """Each checked call line is followed by 'host-key present'; all six kinds occur."""
+    lines = case.log_text().splitlines()
+    calls = [i for i, line in enumerate(lines) if line.split(" ", 1)[0] in CHECKED_TOOLS]
+    case.assertEqual({lines[i].split(" ", 1)[0] for i in calls}, set(CHECKED_TOOLS), case.log_text())
+    for i in calls:
+        case.assertEqual(lines[i + 1:i + 2], ["host-key present"], lines[i] + "\n" + case.log_text())
+
+
 class RotateHappyPath(RotateHarness):
 
     def setUp(self):
@@ -109,7 +122,7 @@ class RotateHappyPath(RotateHarness):
         self.assertNotEqual(os.stat(str(self.key)).st_ino, self.before[1])
         self.assertEqual(sorted(os.listdir(str(self.etc))), ["stack.env", "sync-api-service-key"])
         self.assertNotIn("host-key absent", self.log_text())
-        self.assertEqual(self.log_text().count("host-key present"), len(self.docker_lines()))
+        assert_key_present_at_every_call(self)
 
     def test_the_whisper_env_line_equals_the_new_key(self):
         self.assertTrue(self.env_value() == self.new, "the env line is not the new key")
@@ -160,14 +173,14 @@ class RotateOwnership(RotateHarness):
         r = self.run_rotate(extra={"STUB_CHOWN_FAIL": ".rotate-service-key.old"})
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("nothing was changed", r.stderr)
-        self.assertEqual(self.docker_lines(), [], self.log_text())
+        self.assertEqual(self.tails(), [], self.log_text())
         self.assertTrue(self.snapshot() == before, "the key or env file changed")
         self.assertEqual(sorted(os.listdir(str(self.etc))), ["stack.env", "sync-api-service-key"])
 
     def test_a_failed_env_write_after_the_rename_restores_the_old_key_and_env(self):
         before = self.snapshot()
         r = self.run_rotate(extra={"STUB_CHOWN_FAIL": ".rotate-service-key.env"})
-        self.assert_restored(r, before, "the previous key and its env line are back")
+        self.assert_restored(r, before, "the old key and its env line are back")
         self.assertIn("the env line could not be changed", r.stderr)
 
 
@@ -183,13 +196,13 @@ class RotateFailures(RotateHarness):
     def test_a_failure_at_start_sync_api_after_the_rename_puts_the_old_key_back(self):
         before = self.snapshot()
         r = self.run_rotate(extra={"STUB_FAIL": RECREATE})
-        self.assert_restored(r, before, "the previous key and its env line are back")
+        self.assert_restored(r, before, "the old key and its env line are back")
         self.assertEqual(self.log_text().count(RECREATE), 2)
 
     def test_a_failed_health_check_after_the_rename_puts_the_old_key_back(self):
         before = self.snapshot()
         r = self.run_rotate(extra={"STUB_CURL_RC": "1"})
-        self.assert_restored(r, before, "the previous key and its env line are back")
+        self.assert_restored(r, before, "the old key and its env line are back")
         self.assertIn("curl", self.log_text())
 
     def test_a_failed_move_of_the_new_key_keeps_the_old_key_and_restarts_the_stack(self):
@@ -197,6 +210,49 @@ class RotateFailures(RotateHarness):
         r = self.run_rotate(extra={"STUB_MV_FAIL": ".rotate-service-key.new"})
         self.assert_restored(r, before, "the old key is still in place")
         self.assertIn("the key file could not be replaced", r.stderr)
+        self.assertEqual(self.tails(), TAILS, self.log_text())
+
+    def env_temp_files(self):
+        return [n for n in os.listdir(str(self.etc)) if n.startswith(".rotate-service-key.env.")]
+
+    def test_env_temp_file_does_not_survive_a_failed_env_move(self):
+        # The env move and its restore both fail, so nothing after them can clean up.
+        r = self.run_rotate(extra={"STUB_MV_FAIL": "env"})
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertEqual(self.env_temp_files(), [],
+                         "an env temp file with key text is left in the key folder")
+
+    def test_env_temp_file_does_not_survive_a_failed_env_chmod(self):
+        # The chmod and the restore's move both fail, so nothing after them can clean up.
+        r = self.run_rotate(extra={"STUB_CHMOD_FAIL": ".rotate-service-key.env", "STUB_MV_FAIL": "env"})
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertEqual(self.env_temp_files(), [],
+                         "an env temp file is left in the key folder after a failed chmod")
+
+    def test_a_failed_start_restores_duplicate_env_lines_byte_for_byte(self):
+        lines = ["BREAKER_BIND_ADDR=192.0.2.10", "BREAKER_PROXY_PORT=8080",
+                 "BREAKER_TRAINING=off", "BREAKER_SYNC_API_SERVICE_KEY_HOST=%s" % self.key,
+                 "%s=%s" % (WHISPER, "Z" * 43), "%s=%s" % (WHISPER, OLD_KEY)]
+        self.env.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        os.chmod(str(self.env), 0o600)
+        original = self.env.read_bytes()
+        r = self.run_rotate(extra={"STUB_FAIL": RECREATE})
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertEqual(self.env.read_bytes(), original,
+                         "the env file is not byte-identical after the restore")
+
+
+class RotateSuccessCleanup(RotateHarness):
+
+    def test_a_copy_that_cannot_be_removed_is_named_and_the_rotation_still_exits_0(self):
+        r = self.run_rotate(extra={"STUB_RM_FAIL": ".rotate-service-key.old."})
+        copies = [n for n in sorted(os.listdir(str(self.etc))) if n.startswith(".rotate-service-key.old.")]
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(len(copies), 1, self.log_text())
+        self.assertIn(str(self.etc / copies[0]), r.stderr, "the copy that stayed is not named")
+        self.assertFalse(OLD_KEY in r.stdout + r.stderr, "the old key reached the output")
+        new = self.key.read_text(encoding="utf-8").rstrip("\n")
+        self.assertEqual(self.env_value(), new)
         self.assertEqual(self.tails(), TAILS, self.log_text())
 
 
@@ -212,9 +268,19 @@ class RotateSignals(RotateHarness):
     def test_a_signal_after_the_rename_restores_the_old_key_and_env_and_restarts(self):
         before = self.snapshot()
         r = self.run_and_signal("up -d --pull never")
-        self.assert_restored(r, before, "the previous key and its env line are back")
+        self.assert_restored(r, before, "the old key and its env line are back")
         # the blocked start of sync-api, then the restore: stop both, start both again
         self.assertEqual(self.tails(), TAILS[:3] + TAILS[:2] + TAILS[2:], self.log_text())
+
+    def test_a_signal_after_the_rotation_finished_exits_0_with_the_new_key_in_place(self):
+        r = self.run_and_signal(".rotate-service-key.old.", via="STUB_RM_BLOCK")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("interrupted by a signal after the rotation finished", r.stderr)
+        new = self.key.read_text(encoding="utf-8").rstrip("\n")
+        self.assertNotEqual(new, OLD_KEY, "the key was not rotated")
+        self.assertEqual(self.env_value(), new)
+        self.assertEqual(self.tails(), TAILS, self.log_text())
+        self.assertEqual(sorted(os.listdir(str(self.etc))), ["stack.env", "sync-api-service-key"])
 
 
 if __name__ == "__main__":

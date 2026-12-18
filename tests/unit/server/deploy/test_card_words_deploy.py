@@ -66,9 +66,13 @@ PAIRS = [
      "and has not been run on a real stack; see the sync-api card section Rotation."),
     ("The service-key rotation is built: `scripts/rotate-service-key.sh` (see the sync-api card section Rotation).",
      "The service-key rotation script `scripts/rotate-service-key.sh` is built and tested against a fake docker; "
-     "it has not been run on a real stack. It refuses to run while the training switch is on (`BREAKER_TRAINING=on`)."),
+     "it has not been run on a real stack. It refuses to run while the training switch is on (`BREAKER_TRAINING=on`) "
+     "or while a training container is running with the switch off."),
     ("the manifest-key rotation is built",
      "The manifest-key rotation is not built, and the real release run is not done."),
+    ("longer does, and it refuses a set value that differs from the file.",
+     "longer does; it refuses a set value that differs from the file, and it refuses a fill from an "
+     "empty or unreadable key file, writing nothing."),
 ]
 
 
@@ -79,7 +83,7 @@ def read_card():
 
 def wording_problem(text, new, old):
     if text.count(new) != 1:
-        return 'the ruled wording occurs %d times, not once' % text.count(new)
+        return 'the required wording occurs %d times, not once' % text.count(new)
     if old in text:
         return 'the replaced wording is still present'
     return None
@@ -90,12 +94,12 @@ def altered(new):
 
 
 class CardWordingPins(unittest.TestCase):
-    """AGENTS.md of the deploy module carries each ruled sentence once and no replaced sentence."""
+    """AGENTS.md of the deploy module carries each required sentence once and no replaced sentence."""
 
     def setUp(self):
         self.real = read_card()
 
-    def test_real_card_carries_each_ruled_wording_once(self):
+    def test_real_card_carries_each_required_wording_once(self):
         for old, new in PAIRS:
             with self.subTest(wording=new[:60]):
                 self.assertIsNone(wording_problem(self.real, new, old))
@@ -103,7 +107,7 @@ class CardWordingPins(unittest.TestCase):
     def test_one_word_changed_sample_is_rejected(self):
         for old, new in PAIRS:
             with self.subTest(wording=new[:60]):
-                self.assertEqual(self.real.count(new), 1, 'the ruled wording is not in the card')
+                self.assertEqual(self.real.count(new), 1, 'the required wording is not in the card')
                 broken = self.real.replace(new, altered(new), 1)
                 self.assertNotEqual(broken, self.real)
                 self.assertTrue(wording_problem(broken, new, old))
@@ -111,7 +115,7 @@ class CardWordingPins(unittest.TestCase):
     def test_removed_sentence_sample_is_rejected(self):
         for old, new in PAIRS:
             with self.subTest(wording=new[:60]):
-                self.assertEqual(self.real.count(new), 1, 'the ruled wording is not in the card')
+                self.assertEqual(self.real.count(new), 1, 'the required wording is not in the card')
                 broken = self.real.replace(new, '', 1)
                 self.assertNotEqual(broken, self.real)
                 self.assertTrue(wording_problem(broken, new, old))
@@ -119,7 +123,7 @@ class CardWordingPins(unittest.TestCase):
     def test_reintroduced_replaced_wording_sample_is_rejected(self):
         for old, new in PAIRS:
             with self.subTest(wording=new[:60]):
-                self.assertEqual(self.real.count(new), 1, 'the ruled wording is not in the card')
+                self.assertEqual(self.real.count(new), 1, 'the required wording is not in the card')
                 broken = self.real + '\n' + old
                 self.assertTrue(wording_problem(broken, new, old))
 
