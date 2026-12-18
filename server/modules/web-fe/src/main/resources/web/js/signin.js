@@ -5,7 +5,7 @@ import {
   field, isBytes, readLoginAnswer, readSaltAnswer, sameBytes, unwrapKeys as openStoredKeys, OUTPUT_BYTES, WRAPPED_BYTES,
 } from './login-steps.js';
 import {
-  parseFragment, passwordToBytes, decodeBase64Padded, encodeBase64Padded, isCode, wipeBytes,
+  parseFragment, passwordToBytes, decodeBase64Padded, encodeBase64Padded, isCode, wipeBytes, cleanUsername,
 } from './signin-link.js';
 
 // One plain sentence per result code. Every result code has one plain sentence, and a locked answer always uses MESSAGES.locked.
@@ -207,9 +207,10 @@ export function createSignin(deps) {
   }
 
   async function flow(cur, input) {
-    const { salt, kdf } = await readSalt(cur, input.username);
+    const username = cleanUsername(input.username);
+    const { salt, kdf } = await readSalt(cur, username);
     const { kek, verifier } = await deriveKeys(cur, input, salt, kdf);
-    const session = await login(cur, input.username, verifier);
+    const session = await login(cur, username, verifier);
     const keys = session.keyless === true ? await bootstrapKeys(cur, kek) : await storedKeys(cur, kek, session);
     await checkBoxKey(cur, keys.boxKey, keys.boxPubText);
     keys.summary = await convertPending(cur, keys);

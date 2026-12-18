@@ -5,7 +5,7 @@
 // the one implementations, never rewritten here). Every dependency is injected: random(size),
 // derive(passwordBytes, salt, params), completeReset(members), bootstrap(kek), postKeys(token, members).
 // No DOM, no network of its own, no storage. Secret arrays are zero-filled on every path.
-import { passwordToBytes, wipeBytes } from './signin-link.js';
+import { cleanUsername, passwordToBytes, wipeBytes } from './signin-link.js';
 import { checkPassword, MESSAGES as POLICY_MESSAGES } from './register-policy.js';
 
 // The cost the Android app uses and the floor signin-kdf.js accepts, so a reset derives at the
@@ -131,7 +131,7 @@ export function createReset(deps) {
     // The cheap shapes before the expensive one. The server is the authority, but a name or a code it
     // would refuse costs a 64 MiB stretch first, so the flow refuses here with one fixed sentence each
     // and sends nothing.
-    const typedName = field(input, 'username');
+    const typedName = cleanUsername(field(input, 'username'));
     if (typeof typedName !== 'string' || !USERNAME_RE.test(typedName)) return failure('bad_username');
     const typedCode = field(input, 'resetCode');
     if (typeof typedCode !== 'string' || typedCode === '') return failure('bad_code');

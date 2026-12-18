@@ -109,14 +109,14 @@ test('submit with unavailable crypto runs nothing', async () => {
   assert.equal(m.els['signin-status'].writes.length, writesBefore);
 });
 
-test('the username is sent exactly as typed', async () => {
+// The page trims the username and never the password, so the salt call carries the trimmed name.
+test('the username is sent without its leading and trailing spaces', async () => {
   const m = mountPage();
   m.els['signin-username'].value = '  account one  ';
   m.els['signin-password'].value = typedText;
   await submitHandler(m)(submitEvent());
-  assert.deepEqual(m.calls[0].body, { username: '  account one  ' });
+  assert.deepEqual(m.calls[0].body, { username: 'account one' });
 });
-
 test('the typed text reaches the key derivation', async () => {
   const seen = [];
   const log = [];
