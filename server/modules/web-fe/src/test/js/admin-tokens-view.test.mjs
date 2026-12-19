@@ -333,7 +333,10 @@ test('the token shown is the value the server answered, not a value the page mad
   assert.equal(secretLabelOf(root).textContent, ADMIN_TOKENS_TEXTS.create_201);
 });
 
-test('an empty name click sends nothing and shows the bad-request sentence', async () => {
+// Re-pointed for the ordered create refusal: the empty name shows the name
+// sentence, the first missing field in the order the page checks, and the
+// refused click never puts the button in its busy state.
+test('an empty name click sends nothing and shows the name sentence', async () => {
   for (const name of ['', '   ']) {
     const { root, net } = mount({ net: netOf({ create: { status: 201, body: { token: 'atk_x' } } }) });
     await flush();
@@ -343,8 +346,68 @@ test('an empty name click sends nothing and shows the bad-request sentence', asy
     await flush();
     assert.equal(net.calls.filter((call) => call.op === 'create').length, 0, 'nothing is sent');
     assert.equal(secretPanelOf(root).hidden, true, 'no token is shown');
-    assert.equal(messageOf(root).textContent, ADMIN_TOKENS_TEXTS.create_400);
+    assert.equal(messageOf(root).textContent, ADMIN_TOKENS_TEXTS.create_name_required);
+    assert.equal(createButtonOf(root).disabled, false, 'the refused click leaves the button available');
   }
+});
+
+test('an empty owner click with a filled name sends nothing and shows the owner sentence', async () => {
+  for (const owner of ['', '   ']) {
+    const { root, net } = mount({ net: netOf({ create: { status: 201, body: { token: 'atk_x' } } }) });
+    await flush();
+    nameFieldOf(root).value = 'A name';
+    ownerFieldOf(root).value = owner;
+    createButtonOf(root).click();
+    await flush();
+    assert.equal(net.calls.filter((call) => call.op === 'create').length, 0, 'nothing is sent');
+    assert.equal(secretPanelOf(root).hidden, true, 'no token is shown');
+    assert.equal(messageOf(root).textContent, ADMIN_TOKENS_TEXTS.create_owner_required);
+    assert.equal(createButtonOf(root).disabled, false, 'the refused click leaves the button available');
+  }
+});
+
+test('an empty name and an empty owner together show the name sentence', async () => {
+  const { root, net } = mount({ net: netOf({ create: { status: 201, body: { token: 'atk_x' } } }) });
+  await flush();
+  createButtonOf(root).click();
+  await flush();
+  assert.equal(net.calls.filter((call) => call.op === 'create').length, 0, 'nothing is sent');
+  assert.equal(messageOf(root).textContent, ADMIN_TOKENS_TEXTS.create_name_required);
+});
+
+test('the refused sentence is cleared by the next successful create', async () => {
+  const row = { id: 1, name: 'row name', owner_username: 'owner', scope: 'transcribe', expires_at: null };
+  const { root, net } = mount({ net: netOf({ list: { status: 200, body: [row] }, create: { status: 201, body: { token: 'atk_x' } } }) });
+  await flush();
+  nameFieldOf(root).value = '';
+  ownerFieldOf(root).value = 'owner@example.com';
+  createButtonOf(root).click();
+  await flush();
+  assert.equal(messageOf(root).textContent, ADMIN_TOKENS_TEXTS.create_name_required);
+  nameFieldOf(root).value = 'A name';
+  createButtonOf(root).click();
+  await flush();
+  assert.equal(messageOf(root).textContent, '', 'the list reload replaces the message');
+  assert.equal(secretValueOf(root).textContent, 'atk_x');
+});
+
+test('a filled form with an empty expiry sends the same request as before the refusal', async () => {
+  const { root, net } = mount({ net: netOf({ create: { status: 201, body: { token: 'atk_x' } } }) });
+  await flush();
+  nameFieldOf(root).value = 'Field name';
+  ownerFieldOf(root).value = 'owner@example.com';
+  scopeFieldOf(root).value = 'transcribe';
+  expiresFieldOf(root).value = '';
+  createButtonOf(root).click();
+  await flush();
+  const creates = net.calls.filter((call) => call.op === 'create');
+  assert.equal(creates.length, 1);
+  assert.deepEqual(creates[0].request, {
+    name: 'Field name',
+    owner_username: 'owner@example.com',
+    scope: 'transcribe',
+    expires_at: null,
+  });
 });
 
 test('the revoke confirm names the token and nothing is sent before it', async () => {
@@ -389,7 +452,10 @@ test('the create click with no token signs out and sends nothing', async () => {
   await flush();
   assert.equal(reads, 1, 'the mount load reads the token once');
   token = '';
+  // Re-pointed for the ordered create refusal: the form fields are filled so
+  // the click reaches the token check, which is what this test pins.
   nameFieldOf(root).value = 'New';
+  ownerFieldOf(root).value = 'owner@example.com';
   createButtonOf(root).click();
   await flush();
   assert.equal(reads, 2, 'the view refuses before the flow reads the token again');

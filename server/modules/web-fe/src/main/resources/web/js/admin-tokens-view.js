@@ -5,6 +5,9 @@
 // written once into one element; the dismiss control clears that element.
 // Revoking a token is destructive, so it sits behind an in-view confirm that
 // names the token; nothing is sent before the confirm button is clicked.
+// Creating with a required field empty shows one sentence naming the field,
+// the name before the owner, and nothing is sent while a required field is
+// empty.
 import { createAdminTokens, ADMIN_TOKENS_TEXTS } from './admin-tokens.js';
 
 const NAME_LABEL = 'Unnamed token';
@@ -161,6 +164,18 @@ export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
 
   let createBusy = false;
   createButton.addEventListener('click', async () => {
+    // The ordered refusal: the name first, then the owner. Whitespace-only
+    // counts as empty. The first missing field shows one sentence in the
+    // message element and nothing is built and nothing is sent. A refused
+    // click never enters the busy state, so the button stays available.
+    if (nameField.value.trim() === '') {
+      showMessage(ADMIN_TOKENS_TEXTS.create_name_required);
+      return;
+    }
+    if (ownerField.value.trim() === '') {
+      showMessage(ADMIN_TOKENS_TEXTS.create_owner_required);
+      return;
+    }
     if (createBusy) return;
     createBusy = true;
     createButton.disabled = true;
