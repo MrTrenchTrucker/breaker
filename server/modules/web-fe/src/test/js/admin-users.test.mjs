@@ -45,9 +45,9 @@ function holdsSecret(obj, secret) {
   return false;
 }
 
-test('the text table is frozen and holds the twenty-four sentences', () => {
+test('the text table is frozen and holds the twenty-five sentences', () => {
   assert.equal(Object.isFrozen(ADMIN_USERS_TEXTS), true);
-  assert.equal(Object.keys(ADMIN_USERS_TEXTS).length, 24);
+  assert.equal(Object.keys(ADMIN_USERS_TEXTS).length, 25);
 });
 
 test('R3: setRole shows the role the server answered, not the value that was requested', async () => {
@@ -276,6 +276,15 @@ test('U9: loadUsers with an unknown status shows the unknown sentence', async ()
   assert.deepEqual(render.calls.users, []);
 });
 
+test('U10: loadUsers with a truncated list shows the truncated sentence and the unwrapped array', async () => {
+  const render = renderOf();
+  const net = netOf({ listUsers: { status: 200, body: { users: [{ username: 'alice' }], truncated: true } } });
+  const users = createAdminUsers({ getToken: () => TOKEN, net, render });
+  await users.loadUsers();
+  assert.deepEqual(render.calls.users, [[{ username: 'alice' }]]);
+  assert.deepEqual(render.calls.messages, [ADMIN_USERS_TEXTS.users_truncated]);
+});
+
 test('no message or role text contains the token or the reset code', async () => {
   const render = renderOf();
   const net = netOf({ role: { status: 200, body: { username: 'alice', role: 'admin' } } });
@@ -288,3 +297,7 @@ test('no message or role text contains the token or the reset code', async () =>
     assert.equal(text.includes(CODE), false, 'a message held the code: ' + text);
   }
 });
+
+
+
+

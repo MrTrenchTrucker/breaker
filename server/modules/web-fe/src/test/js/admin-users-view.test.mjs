@@ -112,6 +112,13 @@ test('L3: the dropdown shows an empty-state option when the list is empty', asyn
   assert.equal(usernameOf(root).children[0].textContent, 'No users found');
 });
 
+test('L3b: a truncated list shows the truncated sentence', async () => {
+  const { root } = mount({ net: netOf({ listUsers: { status: 200, body: { users: [{ username: 'alice' }], truncated: true } } }) });
+  await flush();
+  assert.equal(usernameOf(root).disabled, false);
+  assert.equal(messageOf(root).textContent, ADMIN_USERS_TEXTS.users_truncated);
+});
+
 test('L4: a listUsers route failure shows the unavailable sentence and the dropdown stays disabled', async () => {
   const { root } = mount({ net: netOf({ listUsers: { status: 503, body: null } }) });
   await flush();
@@ -225,7 +232,7 @@ test('the remove-admin confirm names the target and nothing is sent before it', 
   assert.equal(roles[0].admin, false, 'remove admin sends admin false');
 });
 
-test('an empty dropdown value shows the fixed sentence, sends nothing and opens no confirm', async () => {
+test('an empty dropdown value shows the name required sentence, sends nothing and opens no confirm', async () => {
   const { root, net } = mount();
   usernameOf(root).value = '';
   resetButtonOf(root).click();
@@ -235,7 +242,7 @@ test('an empty dropdown value shows the fixed sentence, sends nothing and opens 
   assert.equal(net.calls.filter((call) => call.op === 'reset').length, 0);
 });
 
-test('a blank dropdown value shows the fixed sentence and sends no role change', async () => {
+test('a blank dropdown value shows the name required sentence and sends no role change', async () => {
   for (const button of ['make', 'remove']) {
     const { root, net } = mount();
     usernameOf(root).value = '   ';
@@ -330,7 +337,7 @@ test('a hostile user name in the confirm text is literal text', async () => {
   assert.equal(confirmWordsOf(root).textContent, 'Reset the account ' + HOSTILE + '? This deletes the keys, the password check, the sessions, the agent tokens and all stored transcriptions.');
 });
 
-test('the status sentences are the fixed table sentences', async () => {
+test('the status sentences are the table sentences', async () => {
   const cases = [
     ['role', 400, ADMIN_USERS_TEXTS.role_bad_request],
     ['role', 404, ADMIN_USERS_TEXTS.role_not_found],
@@ -421,3 +428,7 @@ test('the three users source files contain no DOM or storage tokens', () => {
     }
   }
 });
+
+
+
+
