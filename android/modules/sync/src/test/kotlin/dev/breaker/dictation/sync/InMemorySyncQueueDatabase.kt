@@ -247,6 +247,15 @@ internal class InMemorySyncQueueDatabase(private val log: CallLog = CallLog()) :
 
     override fun clearResave(clientId: String): Boolean = pendingResaves.remove(clientId)
 
+    /** Drop EVERY queue row of [clientId] (save, delete row, parked mark) and its resave
+     * mark, WITHOUT inserting a delete row. The queue statement has no kind filter. */
+    override fun dropQueuedSave(clientId: String) {
+        transaction {
+            remove(clientId)
+            clearResave(clientId)
+        }
+    }
+
     /** True when a row with [clientId] is in the queue table. Parked rows count. */
     override fun isQueued(clientId: String): Boolean = entries.any { it.clientId == clientId }
 

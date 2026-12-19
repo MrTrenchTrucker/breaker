@@ -304,4 +304,48 @@ class SqliteSyncQueueDatabaseSourceTest {
         assertFires("the count statement", callProblems(callSample("tailSeq", count), "tailSeq", tailCall), "does not make")
         assertEquals("android_sync: tailSeq must read the tail statement with no argument", emptyList<String>(), callProblems(AdapterSource.load(), "tailSeq", tailCall))
     }
+
+    // ---- dropQueuedSave pin ----
+
+    /** The body of `override fun dropQueuedSave`, brace-balanced via [AdapterSource.closeOf] so it works at any indentation. */
+    private fun dropQueuedSaveBody(text: String): String? {
+        val at = text.indexOf("override fun dropQueuedSave")
+        if (at < 0) return null
+        val start = text.indexOf('{', at)
+        if (start < 0) return null
+        val end = AdapterSource.closeOf(text, start)
+        if (end < 0) return null
+        return text.substring(start, end + 1)
+    }
+
+    private fun dropQueuedSaveProblems(source: String): List<String> {
+        val text = code(source)
+        val body = dropQueuedSaveBody(text) ?: return listOf("no dropQueuedSave function body found")
+        val problems = mutableListOf<String>()
+        if (!body.contains("transaction")) problems += "dropQueuedSave is not inside a transaction"
+        val removeAt = Regex("\\bremove\\s*\\(\\s*clientId\\s*\\)").findAll(body).map { it.range.first }.toList()
+        val resaveAt = Regex("\\bclearResave\\s*\\(\\s*clientId\\s*\\)").findAll(body).map { it.range.first }.toList()
+        if (removeAt.isEmpty()) problems += "dropQueuedSave does not call remove(clientId)"
+        if (resaveAt.isEmpty()) problems += "dropQueuedSave does not call clearResave(clientId)"
+        if (removeAt.isNotEmpty() && resaveAt.isNotEmpty() && removeAt.first() > resaveAt.first())
+            problems += "dropQueuedSave clears the resave before removing the row"
+        if (body.contains("insertDeleteIfAbsent")) problems += "dropQueuedSave inserts a delete row"
+        if (Regex("\\bINSERT\\b", RegexOption.IGNORE_CASE).containsMatchIn(body)) problems += "dropQueuedSave holds an INSERT"
+        return problems
+    }
+
+    private fun dropQueuedSaveSample(body: String) = "class A {\n    override fun dropQueuedSave(clientId: String) {\n$body    }\n}\n"
+
+    /** A failure here means dropQueuedSave inserts a delete row, holds its own INSERT, drops outside a transaction, or clears the resave in the wrong order. */
+    @Test
+    fun `the adapter drops every row of the id in one transaction and inserts no delete row`() {
+        val good = "            transaction {\n                remove(clientId)\n                clearResave(clientId)\n            }\n"
+        assertQuiet("a correct dropQueuedSave", dropQueuedSaveProblems(dropQueuedSaveSample(good)))
+        assertFires("a delete row insert", dropQueuedSaveProblems(dropQueuedSaveSample(good + "            insertDeleteIfAbsent(clientId)\n")), "inserts a delete row")
+        assertFires("an INSERT instead of the shared remove", dropQueuedSaveProblems(dropQueuedSaveSample("            transaction {\n                INSERT INTO sync_queue VALUES (1)\n                clearResave(clientId)\n            }\n")), "holds an INSERT")
+        assertFires("no clearResave", dropQueuedSaveProblems(dropQueuedSaveSample("            transaction {\n                remove(clientId)\n            }\n")), "does not call clearResave")
+        assertFires("resave cleared first", dropQueuedSaveProblems(dropQueuedSaveSample("            transaction {\n                clearResave(clientId)\n                remove(clientId)\n            }\n")), "clears the resave before removing")
+        assertFires("missing function", dropQueuedSaveProblems("class A {}"), "no dropQueuedSave")
+        assertEquals("android_sync: the production adapter drops every row of the id in one transaction and inserts no delete row", emptyList<String>(), dropQueuedSaveProblems(AdapterSource.load()))
+    }
 }

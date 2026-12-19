@@ -892,6 +892,7 @@ dev.breaker.dictation.sync.PendingSaveClearAllTest
 dev.breaker.dictation.sync.PendingSaveMigrationTest
 dev.breaker.dictation.sync.PendingSealedDecoderTest
 dev.breaker.dictation.sync.PermanentRefusalCauseTest
+dev.breaker.dictation.sync.PullApplierDropsQueuedSaveOnDeleteTest
 dev.breaker.dictation.sync.PullApplierFullListKeepsWithheldRowTest
 dev.breaker.dictation.sync.PullApplierHasNoClearTest
 dev.breaker.dictation.sync.PullApplierKeepsQueuedRowTest
@@ -924,6 +925,7 @@ dev.breaker.dictation.sync.QueuedSyncServiceDeleteRetryAfterTest
 dev.breaker.dictation.sync.QueuedSyncServiceDrainGuardTest
 dev.breaker.dictation.sync.QueuedSyncServiceDrainRetryTest
 dev.breaker.dictation.sync.QueuedSyncServiceDrainTest
+dev.breaker.dictation.sync.QueuedSyncServiceDropsQueuedSaveOnPullDeleteTest
 dev.breaker.dictation.sync.QueuedSyncServiceEnqueueTest
 dev.breaker.dictation.sync.QueuedSyncServicePermanentRefusalTest
 dev.breaker.dictation.sync.QueuedSyncServicePushTest

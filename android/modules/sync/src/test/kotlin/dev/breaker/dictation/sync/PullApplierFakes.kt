@@ -66,4 +66,8 @@ internal class RecordingQueueProbe : QueueProbe {
         queuedIdsCalls++
         return queuedIdsList
     }
+
+    override fun dropQueuedSave(clientId: String) {
+        queued.remove(clientId)
+    }
 }

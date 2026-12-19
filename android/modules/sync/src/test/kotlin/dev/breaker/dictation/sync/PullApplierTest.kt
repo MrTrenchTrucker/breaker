@@ -371,6 +371,7 @@ class PullApplierTest {
         val throwingProbe = object : QueueProbe {
             override fun isQueued(clientId: String): Boolean = throw RuntimeException("probe down")
             override fun queuedIds(): List<String> = emptyList()
+            override fun dropQueuedSave(clientId: String) = throw RuntimeException("probe down")
         }
         val record = aRecord(clientA, encrypted = encryptedOf(body))
         val failure = thrownBy {

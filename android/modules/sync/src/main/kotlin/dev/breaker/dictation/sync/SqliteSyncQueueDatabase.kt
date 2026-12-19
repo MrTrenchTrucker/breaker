@@ -229,6 +229,16 @@ internal class SqliteSyncQueueDatabase(context: Context) : SyncQueueDatabase {
             statement.executeUpdateDelete() > 0
         }
 
+    /** Remove EVERY queue row of [clientId] (save, delete row, parked mark) and its resave
+     * mark, WITHOUT inserting a delete row. The queue statement has no kind filter, so all
+     * rows of that id go. (see QueueProbe) */
+    override fun dropQueuedSave(clientId: String) {
+        transaction {
+            remove(clientId)
+            clearResave(clientId)
+        }
+    }
+
     override fun <T> transaction(block: () -> T): T {
         val database = helper.writableDatabase
         database.beginTransaction()
