@@ -182,7 +182,9 @@ test('a 201 whose body carries no token string shows the unknown sentence', asyn
   }
 });
 
-test('an empty or all-blank name shows the bad-request sentence and sends nothing', async () => {
+// Re-pointed for the ordered create refusal: the flow's backstop guard stays
+// and answers with the name sentence, so both paths say the same sentence.
+test('an empty or all-blank name shows the name sentence and sends nothing', async () => {
   for (const name of ['', '   ', '\t\n', null, 7]) {
     const net = netOf({ create: { status: 201, body: CREATE_BODY } });
     const { render, secrets, messages, rows } = renderOf();
@@ -190,7 +192,7 @@ test('an empty or all-blank name shows the bad-request sentence and sends nothin
     assert.equal(outcome, 'failed');
     assert.equal(net.calls.length, 0, 'nothing is sent');
     assert.deepEqual(secrets, []);
-    assert.deepEqual(messages, [ADMIN_TOKENS_TEXTS.create_400]);
+    assert.deepEqual(messages, [ADMIN_TOKENS_TEXTS.create_name_required]);
     assert.equal(rows.length, 0, 'nothing is created');
   }
 });
@@ -383,16 +385,22 @@ test('a null or empty token sends nothing and signs out', async () => {
   }
 });
 
-test('ADMIN_TOKENS_TEXTS holds the eighteen fixed sentences', () => {
+// Re-pointed for the ordered create refusal: the table gains the name and the
+// owner sentence, one constant per missing field, and the count grows with them.
+test('ADMIN_TOKENS_TEXTS holds the twenty fixed sentences', () => {
   // Control arm: the same check answers false for a plain object that is not frozen.
   assert.equal(Object.isFrozen({ list_200: 'x' }), false);
   assert.equal(Object.isFrozen(ADMIN_TOKENS_TEXTS), true, 'the sentence table is frozen');
   assert.deepEqual(Object.keys(ADMIN_TOKENS_TEXTS), [
     'list_200', 'list_401', 'list_403', 'list_503',
     'create_201', 'create_400', 'create_401', 'create_403', 'create_404', 'create_409', 'create_413', 'create_503',
+    'create_name_required', 'create_owner_required',
     'revoke_204', 'revoke_401', 'revoke_403', 'revoke_404',
     'unknown', 'network',
   ]);
+  // The two refusal sentences are pinned word for word, not by their key.
+  assert.equal(ADMIN_TOKENS_TEXTS.create_name_required, 'Type a name for the agent token first.');
+  assert.equal(ADMIN_TOKENS_TEXTS.create_owner_required, 'Type the owner account name first.');
   assert.equal(ADMIN_TOKENS_TEXTS.list_200, 'No agent tokens to show.');
   assert.equal(ADMIN_TOKENS_TEXTS.create_201, 'Agent token created. Copy it now; it is shown only once.');
   assert.equal(ADMIN_TOKENS_TEXTS.revoke_204, 'The agent token was revoked.');

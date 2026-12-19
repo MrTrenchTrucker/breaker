@@ -30,7 +30,7 @@ LINE_CAP = 300
 
 # The import map's sha256 (the script-src source its inline script needs) and the integrity of the entry script it loads.
 # These come from the served tree: tools/check_web_sri.py notices when a module changes and the page must be regenerated.
-MAP_SOURCE = "sha256-ORBRtF02kT6+9D3QLBR5rT1Jj2O1CHDkqREsxlcMvaw="
+MAP_SOURCE = "sha256-Fkys0xcpDGcYpnFhC08P7eI+zKXL2lZivxBHbx/zgG8="
 ENTRY_INTEGRITY = "sha256-edsh9uWnBhnc6J/qt6kXtTnBqOrFh8ISWk1hHjROz8U="
 CSP_VALUE = ("default-src 'none'; script-src 'self' '" + MAP_SOURCE + "'; style-src 'self'; connect-src 'self'; "
              "img-src 'self'; base-uri 'none'; form-action 'none'")

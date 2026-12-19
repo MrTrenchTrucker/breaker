@@ -21,6 +21,9 @@ export const ADMIN_TOKENS_TEXTS = Object.freeze({
   create_409: 'That account is waiting for a reset to be completed.',
   create_413: 'The request was too large.',
   create_503: 'The server is unavailable. Try again in a moment.',
+  // The page's own refusal when a required field is empty, one sentence per field.
+  create_name_required: 'Type a name for the agent token first.',
+  create_owner_required: 'Type the owner account name first.',
   // DELETE /v1/admin/agent-tokens/{id}
   revoke_204: 'The agent token was revoked.',
   revoke_401: 'You are signed out. Sign in again to manage agent tokens.',
@@ -115,10 +118,10 @@ export function createAdminTokens({ getToken, net, format, render }) {
       render.showSignedOut();
       return 'signed_out';
     }
-    // An empty or all-blank name is not a request at all: show the fixed sentence
+    // An empty or all-blank name is not a request at all: show the name sentence
     // and send nothing. The server is never asked to create an unnamed token.
     if (!isObject(request) || typeof request.name !== 'string' || request.name.trim() === '') {
-      render.showMessage(ADMIN_TOKENS_TEXTS.create_400);
+      render.showMessage(ADMIN_TOKENS_TEXTS.create_name_required);
       return 'failed';
     }
     const answer = await call(net.createToken, token, request);
