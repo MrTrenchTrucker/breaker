@@ -29,7 +29,7 @@ body {
 /* The logo comes in a light and a dark image; the rules below show the dark image under a dark colour scheme. */
 .signin-logo {
   display: block;
-  width: 12rem;
+  width: clamp(11rem, 55vw, 16rem);
   height: auto;
 }
 
