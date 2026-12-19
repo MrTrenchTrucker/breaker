@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initSitePage } from '../../main/resources/web/js/site-page.js';
 import { fakeDocument, fakeElement } from './site-dom-fixtures.mjs';
+import { mountRegister } from '../../main/resources/web/js/register-view.js';
 
 const IDS = [
   'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download',
@@ -25,9 +26,9 @@ function openHome(mountRegister) {
 test('the register card submit gets the button and button-primary classes', () => {
   let submit = null;
   openHome((root) => {
-    submit = fakeElement('button');
-    submit.type = 'submit';
-    root.appendChild(submit);
+    globalThis.document = fakeDocument(IDS);
+    const view = mountRegister(root, { register: { run: async () => ({ ok: false, message: 'no account' }) }, onRegistered: () => {} });
+    submit = view.submit;
   });
   assert.equal(submit.className, 'button button-primary');
 });
