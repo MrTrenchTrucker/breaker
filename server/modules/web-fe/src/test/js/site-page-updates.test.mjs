@@ -6,11 +6,11 @@ import { BOX_PUB, DEK, KEK, VERIFIER, isZero, loginAnswer, poisoned, saltAnswer,
 import { fakeDocument } from './site-dom-fixtures.mjs';
 
 const IDS = [
-  'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download', 'view-admin',
-  'nav-history', 'nav-devices', 'nav-settings', 'nav-admin', 'nav-login', 'nav-logout', 'site-banner', 'site-who',
+  'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download',
+  'nav-history', 'nav-devices', 'nav-settings', 'nav-login', 'nav-logout', 'site-banner', 'site-who',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'register-card',
   'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root',
-  'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',
+  'admin-wrapper', 'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',
 ];
 const ORIGIN = 'http://breaker.lan:8080';
 
@@ -55,6 +55,7 @@ function mountPage({ loginBody = {}, loginStatus = 200, available = true, hash =
   };
   const mounts = {
     register: record('register'), reset: record('reset'), transcriptions: record('history'), devices: record('devices'), settings: record('settings'), download: record('download'),
+    settingsSections: record('settingsSections'),
     admin: (roots, deps) => {
       rec.mounted.push({ name: 'admin', root: roots, deps, token: deps.getToken() });
       for (const root of Object.values(roots)) root.appendChild(globalThis.document.createElement('div'));
@@ -78,15 +79,15 @@ function mountPage({ loginBody = {}, loginStatus = 200, available = true, hash =
   return { page, el, rec, win, location, doc, signIn, navigate };
 }
 
-const visible = (el) => ['home', 'history', 'devices', 'settings', 'download', 'admin'].filter((n) => el['view-' + n].hidden === false);
+const visible = (el) => ['home', 'history', 'devices', 'settings', 'download'].filter((n) => el['view-' + n].hidden === false);
 const mountedNames = (rec) => rec.mounted.map((m) => m.name);
 
 test('an admin sees the admin link, and #admin mounts the panel into its roots including updates-root', async () => {
   const page = mountPage({ loginBody: { role: 'admin' } });
   await page.signIn();
-  assert.equal(page.el['nav-admin'].hidden, false);
+  assert.equal(page.el['nav-settings'].hidden, false, 'the admin sections are reached through settings');
   await page.navigate('#admin');
-  assert.deepEqual(visible(page.el), ['admin']);
+  assert.deepEqual(visible(page.el), ['settings']);
   const mount = page.rec.mounted.find((m) => m.name === 'admin');
   assert.equal(mount.token, sessionText);
   assert.deepEqual(Object.keys(mount.root).sort(), ['gitTag', 'service', 'settings', 'status', 'store', 'tokens', 'updates', 'users']);

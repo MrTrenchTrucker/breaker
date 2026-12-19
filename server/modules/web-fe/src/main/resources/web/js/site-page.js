@@ -35,7 +35,7 @@ import { PAGE_MESSAGES, formatStamp, bannerText, signedUpText } from './site-tex
 export { PAGE_MESSAGES, formatStamp, bannerText, signedUpText } from './site-text.js';
 
 const TITLES = Object.freeze({
-  home: 'Breaker', reset: 'Complete your reset', history: 'History', devices: 'Devices', settings: 'Settings', download: 'Get the App', admin: 'Admin',
+  home: 'Breaker', reset: 'Complete your reset', history: 'History', devices: 'Devices', settings: 'Settings', download: 'Get the App',
 });
 
 function defaultMounts() {
@@ -80,7 +80,7 @@ export function initSitePage({
   const $ = (id) => document.getElementById(id);
   const views = {};
   for (const name of Object.keys(ROUTES)) views[name] = $('view-' + name);
-  const nav = { history: $('nav-history'), devices: $('nav-devices'), settings: $('nav-settings'), admin: $('nav-admin') };
+  const nav = { history: $('nav-history'), devices: $('nav-devices'), settings: $('nav-settings') };
   const loginLink = $('nav-login');
   const logoutButton = $('nav-logout');
   const banner = $('site-banner');
@@ -114,9 +114,9 @@ export function initSitePage({
   function shownTheme() { const v = document.documentElement.getAttribute('data-theme'); return v === 'light' || v === 'dark' ? v : null; }
   function showBanner(text) { banner.textContent = text; banner.hidden = text === ''; }
   function empty(root) { while (root.firstChild !== null) root.removeChild(root.firstChild); }
-  // Empties every root of one view; the admin view has five.
+  // Empties every root of one view; settings also holds the admin roots.
   function clearView(name) {
-    for (const root of name === 'admin' ? Object.values(adminRoots) : [roots[name]]) empty(root);
+    for (const root of name === 'settings' ? [roots.settings, ...Object.values(adminRoots)] : [roots[name]]) empty(root);
   }
 
   // A view's own 401 or 403: the server already ended the session, so the page drops it with no logout call.
@@ -156,18 +156,17 @@ export function initSitePage({
         document,
       });
       mounts.settingsSections(root, { session, fetchFn, crypto, onSignedOut, document });
+      if (session.isAdmin()) {
+        const mark = sessionMark;
+        // Once that session is gone or replaced, a late answer must not refill the memory of the next session.
+        mounts.admin(adminRoots, {
+          getToken, onSignedOut, fetchFn, format: formatStamp, now, memory: statusMemory,
+          onMemory: (next) => { if (mark === sessionMark) statusMemory = next; },
+        }).refreshStatus();
+      }
     },
     download: (root) => mounts.download(root, { net: createDownloadNet({ baseUrl: '', fetchFn }), origin: location.origin }).load(),
     reset: (root) => mounts.reset(root, { reset: createReset({ random: randomBytes, derive: crypto.derive, completeReset: createResetNet({ baseUrl: '', fetchFn }).completeReset, bootstrap: createBootstrapCrypto().bootstrap, postKeys: createBootstrapNet({ baseUrl: '', fetchFn }).postKeys }).run, onReset: () => { go(HOME); say(PAGE_MESSAGES.reset_done); username.focus(); } }),
-    admin: () => {
-      const mark = sessionMark;
-      mounts.admin(adminRoots, {
-        getToken, onSignedOut, fetchFn, format: formatStamp, now, memory: statusMemory,
-        // The answer belongs to the session that mounted this view. Once that session is gone or
-        // replaced, a late answer must not refill the memory of the session that follows.
-        onMemory: (next) => { if (mark === sessionMark) statusMemory = next; },
-      }).refreshStatus();
-    },
   };
 
   function render() {
@@ -177,7 +176,7 @@ export function initSitePage({
     nav.history.hidden = !signedIn;
     nav.devices.hidden = !signedIn;
     nav.settings.hidden = !signedIn;
-    nav.admin.hidden = !session.isAdmin();
+    $('admin-wrapper').hidden = !session.isAdmin();
     loginLink.hidden = signedIn;
     logoutButton.hidden = !signedIn;
     who.textContent = signedIn ? session.username() : '';

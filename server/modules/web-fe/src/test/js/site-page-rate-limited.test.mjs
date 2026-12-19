@@ -14,11 +14,11 @@ import {
 import { fakeDocument } from './site-dom-fixtures.mjs';
 
 const IDS = [
-  'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download', 'view-admin',
-  'nav-history', 'nav-devices', 'nav-settings', 'nav-admin', 'nav-login', 'nav-logout', 'site-banner', 'site-who',
+  'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download',
+  'nav-history', 'nav-devices', 'nav-settings', 'nav-login', 'nav-logout', 'site-banner', 'site-who',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'register-card',
   'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root',
-  'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',
+  'admin-wrapper', 'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',
 ];
 const ORIGIN = 'https://example.test';
 const CONVERTED_BANNER = 'Pending transcriptions: 1 converted, 0 skipped, 0 failed.';
@@ -101,7 +101,7 @@ async function signIn(m) {
 }
 
 const uploadCalls = (m) => m.calls.filter((call) => call.url === UPLOAD_ROUTE);
-const visible = (el) => ['home', 'history', 'devices', 'settings', 'download', 'admin'].filter((n) => el['view-' + n].hidden === false);
+const visible = (el) => ['home', 'history', 'devices', 'settings', 'download'].filter((n) => el['view-' + n].hidden === false);
 
 test('control: a 204 on the upload confirms the pending row and the banner counts it as converted', async () => {
   const m = mountPage(async () => reply(204));
