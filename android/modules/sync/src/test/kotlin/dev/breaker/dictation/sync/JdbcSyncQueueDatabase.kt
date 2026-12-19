@@ -93,6 +93,15 @@ internal class JdbcSyncQueueDatabase(private val sqlite: DesktopSqlite) : SyncQu
     override fun clearResave(clientId: String): Boolean =
         sqlite.exec(SyncQueueSql.CLEAR_PENDING_RESAVE, clientId) > 0
 
+    /** Drop EVERY queue row of [clientId] (save, delete row, parked mark) and its resave
+     * mark, WITHOUT inserting a delete row. The queue statement has no kind filter. */
+    override fun dropQueuedSave(clientId: String) {
+        transaction {
+            remove(clientId)
+            clearResave(clientId)
+        }
+    }
+
     override fun count(): Int = (sqlite.query(SyncQueueSql.COUNT_QUEUE).single()[0] as Long).toInt()
 
     override fun parkedCount(): Int = (sqlite.query(SyncQueueSql.COUNT_PARKED).single()[0] as Long).toInt()

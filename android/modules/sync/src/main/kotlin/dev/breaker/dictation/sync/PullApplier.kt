@@ -11,7 +11,9 @@ import dev.breaker.shared.api.sync.SyncSource
 
 /** Applies one pull result to the PullSink port: deletes always, live rows unless queued.
  * PullCycle calls it. A row is removed only by evidence - the user's own delete, a server
- * delete record, or the local retention purge - never for being absent from a list. */
+ * delete record, or the local retention purge - never for being absent from a list. A pulled
+ * delete also drops that id's queued SAVE and resave mark (no delete row), so the next drain
+ * cannot push the save and resurrect the item. */
 internal class PullApplier(
     private val sink: PullSink,
     private val queue: QueueProbe,
@@ -53,6 +55,10 @@ internal class PullApplier(
                 } else {
                     refusedDelete++
                 }
+                // The server delete wins over an unsent local edit: drop this id's queued
+                // SAVE and resave mark (no delete row) so the next drain cannot push the
+                // save and resurrect the item. Skipped when the row was unreadable above.
+                queue.dropQueuedSave(record.clientId)
             } else {
                 if (queue.isQueued(record.clientId)) {
                     skippedQueued++
