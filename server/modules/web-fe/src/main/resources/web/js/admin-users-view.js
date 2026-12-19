@@ -6,20 +6,33 @@
 import { createAdminUsers, ADMIN_USERS_TEXTS } from './admin-users.js';
 
 export function mountAdminUsers(root, { getToken, onSignedOut, net }) {
-  const username = document.createElement('input');
-  username.type = 'text';
+  // The dropdown: shows the full user list. The first option is a placeholder
+  // that is disabled and selected by default. When the list loads, the
+  // placeholder is replaced with the real users. An empty list shows a single
+  // disabled option saying "No users found".
+  const username = document.createElement('select');
+  username.disabled = true;
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.disabled = true;
+  placeholder.selected = true;
+  placeholder.textContent = 'Loading users…';
+  username.appendChild(placeholder);
 
   const makeAdminButton = document.createElement('button');
   makeAdminButton.type = 'button';
   makeAdminButton.textContent = 'Make admin';
+  makeAdminButton.disabled = true;
 
   const removeAdminButton = document.createElement('button');
   removeAdminButton.type = 'button';
   removeAdminButton.textContent = 'Remove admin';
+  removeAdminButton.disabled = true;
 
   const resetButton = document.createElement('button');
   resetButton.type = 'button';
   resetButton.textContent = 'Reset account';
+  resetButton.disabled = true;
 
   // The confirm control: shown only after a click on one of the three action
   // buttons (make admin, remove admin, reset). Nothing is sent before the
@@ -91,8 +104,42 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net }) {
     onSignedOut();
   }
 
-  const render = { showMessage, showRole, showResetCode, showSignedOut };
+  function showUsers(users) {
+    // Clear the dropdown by removing all children.
+    while (username.children.length > 0) {
+      username.removeChild(username.children[0]);
+    }
+    if (!Array.isArray(users) || users.length === 0) {
+      const empty = document.createElement('option');
+      empty.value = '';
+      empty.disabled = true;
+      empty.selected = true;
+      empty.textContent = 'No users found';
+      username.appendChild(empty);
+      username.disabled = true;
+      makeAdminButton.disabled = true;
+      removeAdminButton.disabled = true;
+      resetButton.disabled = true;
+      return;
+    }
+    for (const u of users) {
+      const opt = document.createElement('option');
+      opt.value = String(u.username ?? '');
+      opt.textContent = String(u.username ?? '');
+      username.appendChild(opt);
+    }
+    username.disabled = false;
+    makeAdminButton.disabled = false;
+    removeAdminButton.disabled = false;
+    resetButton.disabled = false;
+  }
+
+  const render = { showMessage, showRole, showResetCode, showSignedOut, showUsers };
   const users = createAdminUsers({ getToken, net, render });
+
+  // Load the user list on mount. If it fails, the placeholder stays and the
+  // error is shown in the message area.
+  users.loadUsers();
 
   // The account and action the confirm named, remembered when an action button
   // is clicked so the confirm always acts on the account it named. action is

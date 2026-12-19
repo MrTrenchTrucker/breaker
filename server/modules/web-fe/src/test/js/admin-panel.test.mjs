@@ -173,7 +173,12 @@ test('the service mount is called with its root and a net built on the same fetc
 
 test('a 401 in the users view drops the session through the panel hand-over', async () => {
   const r = roots();
-  const { fetchFn } = statusFetch(reply(401, null));
+  // The mount-time loadUsers (GET) succeeds; the setRole (POST) answers 401.
+  const fetchFn = async (url, init) => {
+    if (url.includes('/v1/admin/users')) return reply(200, { users: [{ username: 'alice' }], truncated: false });
+    if (init && init.method === 'POST' && url.includes('/v1/admin/roles')) return reply(401, null);
+    return reply(200, {});
+  };
   const rec = { signedOut: 0 };
   mountAdminPanel(r, {
     getToken: () => TOKEN,
@@ -183,6 +188,8 @@ test('a 401 in the users view drops the session through the panel hand-over', as
     now: () => 0,
     mounts: { users: mountAdminUsers, tokens: () => {}, store: () => {}, settings: () => {}, service: () => {}, updates: () => {} },
   });
+  // Wait for the mount-time loadUsers to complete.
+  for (let i = 0; i < 30; i += 1) await Promise.resolve();
   r.users.children[0].value = 'alice';
   await r.users.children[1].click();              // make admin: opens the confirm
   await r.users.children[4].children[1].click();  // confirm: setRole answers 401

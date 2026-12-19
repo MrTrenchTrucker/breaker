@@ -1,9 +1,9 @@
-// Admin users flow: set an account's admin role and reset an account. Everything
-// is injected: getToken() -> token string or null; net is the admin-user calls
-// object ({ setRole, resetAccount }); render is { showMessage(text),
-// showRole(role), showResetCode(code), showSignedOut() }. No DOM access, no
-// browser storage. The token is never kept beyond the one call it is used for,
-// and the reset code is handed to the view once and never kept here.
+// Admin users flow: set an account's admin role, reset an account, and list users.
+// Everything is injected: getToken() -> token string or null; net is the admin-user
+// calls object ({ setRole, resetAccount, listUsers }); render is { showMessage(text),
+// showRole(role), showResetCode(code), showSignedOut(), showUsers(users) }.
+// No DOM access, no browser storage. The token is never kept beyond the one call
+// it is used for, and the reset code is handed to the view once and never kept here.
 
 export const ADMIN_USERS_TEXTS = Object.freeze({
   role_ok: 'The admin role was updated.',
@@ -21,6 +21,12 @@ export const ADMIN_USERS_TEXTS = Object.freeze({
   reset_not_found: 'That account was not found.',
   reset_too_large: 'The request was too large. Try a shorter name.',
   reset_unavailable: 'The server is unavailable. Try again in a moment.',
+  users_unauthorized: 'You are signed out. Sign in again to manage users.',
+  users_forbidden: 'You need the admin role to list users.',
+  users_unavailable: 'The server is unavailable. Try again in a moment.',
+  users_malformed: 'The server answered with data this panel cannot read.',
+  users_network: 'The network failed. Check your connection and try again.',
+  users_unknown: 'The server answered with a status this panel does not know.',
   name_required: 'Type a user name first.',
   unknown_status: 'The server answered with a status this panel does not know.',
   network_failed: 'The network failed. Check your connection and try again.',
@@ -28,6 +34,14 @@ export const ADMIN_USERS_TEXTS = Object.freeze({
 
 function isObject(value) {
   return value !== null && typeof value === 'object';
+}
+
+function extractUsers(body) {
+  // The server returns {users: [...], truncated: boolean}. Unwrap the users array.
+  if (!isObject(body) || !Array.isArray(body.users)) {
+    return null;
+  }
+  return body.users;
 }
 
 export function createAdminUsers({ getToken, net, render }) {
@@ -109,5 +123,26 @@ export function createAdminUsers({ getToken, net, render }) {
     render.showMessage(ADMIN_USERS_TEXTS.unknown_status);
   }
 
-  return { setRole, resetAccount };
+  async function loadUsers() {
+    const token = tokenOrMessage(ADMIN_USERS_TEXTS.users_unauthorized);
+    if (token === null) return;
+    const answer = await call(net.listUsers, token);
+    const status = answer.status;
+    if (status === 200) {
+      const users = extractUsers(answer.body);
+      if (users === null) {
+        render.showMessage(ADMIN_USERS_TEXTS.users_malformed);
+        return;
+      }
+      render.showUsers(users);
+      return;
+    }
+    if (status === 401) { render.showSignedOut(); return 'signed_out'; }
+    if (status === 403) { render.showMessage(ADMIN_USERS_TEXTS.users_forbidden); return; }
+    if (status === 503) { render.showMessage(ADMIN_USERS_TEXTS.users_unavailable); return; }
+    if (status === 0) { render.showMessage(ADMIN_USERS_TEXTS.users_network); return; }
+    render.showMessage(ADMIN_USERS_TEXTS.users_unknown);
+  }
+
+  return { setRole, resetAccount, loadUsers };
 }

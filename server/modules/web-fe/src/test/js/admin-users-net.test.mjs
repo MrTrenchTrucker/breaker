@@ -76,5 +76,47 @@ test('a rejecting fetch rejects both calls and is not retried', async () => {
   const net = createAdminUsersNet({ baseUrl: BASE, fetchFn });
   await assert.rejects(net.setRole(TOKEN, 'alice', true), /offline/);
   await assert.rejects(net.resetAccount(TOKEN, 'alice'), /offline/);
-  assert.equal(calls.length, 2, 'each call is tried once and never retried');
+  await assert.rejects(net.listUsers(TOKEN), /offline/);
+  assert.equal(calls.length, 3, 'each call is tried once and never retried');
+});
+
+test('listUsers GETs the users route with the bearer token and no body', async () => {
+  const { fetchFn, calls } = recordingFetch(fakeResponse({ status: 200, text: '{"users":[{"username":"alice"}],"truncated":false}' }));
+  const answer = await createAdminUsersNet({ baseUrl: BASE, fetchFn }).listUsers(TOKEN);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, BASE + '/v1/admin/users');
+  assert.equal(calls[0].init.method, 'GET');
+  assert.deepEqual(calls[0].init.headers, { Authorization: 'Bearer ' + TOKEN });
+  assert.equal('body' in calls[0].init, false);
+  assert.deepEqual(answer, { status: 200, body: { users: [{ username: 'alice' }], truncated: false } });
+});
+
+test('listUsers with an empty list returns the wrapped empty array', async () => {
+  const { fetchFn, calls } = recordingFetch(fakeResponse({ status: 200, text: '{"users":[],"truncated":false}' }));
+  const answer = await createAdminUsersNet({ baseUrl: BASE, fetchFn }).listUsers(TOKEN);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(answer, { status: 200, body: { users: [], truncated: false } });
+});
+
+test('listUsers with a route failure (404) returns the status and body', async () => {
+  const { fetchFn } = recordingFetch(fakeResponse({ status: 404, text: 'not found' }));
+  const answer = await createAdminUsersNet({ baseUrl: BASE, fetchFn }).listUsers(TOKEN);
+  assert.deepEqual(answer, { status: 404, body: null });
+});
+
+test('listUsers with a 401 returns the status', async () => {
+  const { fetchFn } = recordingFetch(fakeResponse({ status: 401, text: 'unauthorized' }));
+  const answer = await createAdminUsersNet({ baseUrl: BASE, fetchFn }).listUsers(TOKEN);
+  assert.deepEqual(answer, { status: 401, body: null });
+});
+
+test('listUsers with a 403 returns the status', async () => {
+  const { fetchFn } = recordingFetch(fakeResponse({ status: 403, text: 'forbidden' }));
+  const answer = await createAdminUsersNet({ baseUrl: BASE, fetchFn }).listUsers(TOKEN);
+  assert.deepEqual(answer, { status: 403, body: null });
+});
+
+test('listUsers with a network failure rejects', async () => {
+  const fetchFn = () => Promise.reject(new Error('offline'));
+  await assert.rejects(createAdminUsersNet({ baseUrl: BASE, fetchFn }).listUsers(TOKEN), /offline/);
 });

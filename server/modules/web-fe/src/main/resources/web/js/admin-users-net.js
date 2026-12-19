@@ -18,6 +18,17 @@ export function createAdminUsersNet({ baseUrl, fetchFn }) {
     });
   }
 
+  async function get(path, token) {
+    return fetchFn(`${baseUrl}${path}`, {
+      method: 'GET',
+      headers: {
+        Authorization: 'Bearer ' + token,
+      },
+      credentials: 'omit',
+      cache: 'no-store',
+    });
+  }
+
   // The parsed answer, or null when the text is not JSON. A non-200 answer is
   // passed through unchanged; the flow decides what it means.
   async function readBody(response) {
@@ -38,5 +49,10 @@ export function createAdminUsersNet({ baseUrl, fetchFn }) {
     return { status: response.status, body: await readBody(response) };
   }
 
-  return { setRole, resetAccount };
+  async function listUsers(token) {
+    const response = await get('/v1/admin/users', token);
+    return { status: response.status, body: await readBody(response) };
+  }
+
+  return { setRole, resetAccount, listUsers };
 }
