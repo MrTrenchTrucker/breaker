@@ -69,10 +69,8 @@ class SettingsSignedOutTest {
         val label = every.filterIsInstance<Label>().firstOrNull { it.id == "settings.signedout.notice" }
         val action = every.filterIsInstance<Action>().firstOrNull { it.id == "settings.signedout.signin" }
         assertNotNull("SIGNED_OUT label drawn", label)
-        assertNotNull("SIGN_IN action drawn", action)
         assertEquals("You are signed out.", label!!.text)
-        assertEquals("Sign in", action!!.text)
-        assertEquals(ScreenIntent.Home(dev.breaker.dictation.ui.screen.home.HomeActions.SIGN_IN), action!!.intent)
+        assertNull("no in-app sign in action", action)
 
         // Order: values block (settings.server.field is the last value row), then signed-out block, then stripes.
         val positions = every.mapIndexed { i, n -> n.id to i }.toMap()
@@ -90,7 +88,15 @@ class SettingsSignedOutTest {
             every.any { it.id == "settings.server.field" || it.id == "settings.model.value" })
         assertTrue("SIGNED_OUT label drawn with null settings",
             every.any { it.id == "settings.signedout.notice" })
-        assertTrue("SIGN_IN action drawn with null settings",
+        assertFalse("no in-app sign in action with null settings",
+            every.any { it.id == "settings.signedout.signin" })
+    }
+
+    @Test
+    fun `the signed-out block draws no in-app sign-in action, only the notice`() {
+        val every = nodesOf(screen.render(NONDEFAULT, themeOf(), notice = null, signedOut = true))
+        assertTrue("the notice is drawn", every.any { it.id == "settings.signedout.notice" })
+        assertFalse("no in-app sign in action: one sign in remains, the website hand-off",
             every.any { it.id == "settings.signedout.signin" })
     }
 }

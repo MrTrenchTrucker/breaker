@@ -111,6 +111,7 @@
    accessibility entry shows as a **restricted setting** at first: open
    Settings → Apps → Breaker → the three-dot menu → **Allow restricted
    settings**, then go back and turn the service on.
+   Some phones are different: the names and menus on your own screen may not match these steps.
 
 > **Privacy:** your transcriptions are encrypted with a key derived from your
 > password — the server stores them as ciphertext, so a passive admin

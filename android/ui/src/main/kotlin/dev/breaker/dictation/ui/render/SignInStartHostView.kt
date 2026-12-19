@@ -5,6 +5,7 @@ import android.widget.FrameLayout
 import dev.breaker.dictation.ui.SignInStartControl
 import dev.breaker.dictation.ui.screen.Action
 import dev.breaker.dictation.ui.screen.Box
+import dev.breaker.dictation.ui.screen.KitLook
 import dev.breaker.dictation.ui.screen.Label
 import dev.breaker.dictation.ui.screen.Screen
 import dev.breaker.dictation.ui.screen.ScreenIntent
@@ -99,7 +100,7 @@ internal fun buildSignInStart(state: SignInStartState, address: String): Box = B
     background = PaletteSlot.BACKGROUND,
     children = buildList {
         add(Label(SignInStartNodeIds.SERVER, SignInStartTexts.serverLine(address), TypeRole.BODY, PaletteSlot.TEXT_MUTED))
-        add(Action(SignInStartNodeIds.START, SignInStartTexts.ACTION, intent = ScreenIntent.Setup(SignInStartNodeIds.START)))
+        add(Action(SignInStartNodeIds.START, SignInStartTexts.ACTION, intent = ScreenIntent.Setup(SignInStartNodeIds.START), kit = KitLook.RAISED))
         add(Label(SignInStartNodeIds.HINT, SignInStartTexts.HINT, TypeRole.BODY, PaletteSlot.TEXT_MUTED))
         SignInStartTexts.serverHint(address)?.let { add(Label(SignInStartNodeIds.HINT_SERVER, it, TypeRole.BODY, PaletteSlot.TEXT_MUTED)) }
         SignInStartTexts.stateLine(state)?.let { add(Label(SignInStartNodeIds.STATE, it, TypeRole.BODY, PaletteSlot.TEXT)) }

@@ -12,6 +12,7 @@ import dev.breaker.dictation.core.model.ThemeMode as StoredThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -54,16 +55,17 @@ class SettingsChangePasswordRowTest {
     }
 
     @Test
-    fun `with the signed-out block the row sits after the sign in action and before the stripes`() {
+    fun `with the signed-out block the row sits after the signed-out notice and no in-app sign in is drawn`() {
         val s = screen.render(NONDEFAULT, themeOf(), notice = null, signedOut = true, changePasswordShown = true)
         val positions = nodesOf(s).mapIndexed { i, n -> n.id to i }.toMap()
-        val signIn = positions["settings.signedout.signin"]
+        val notice = positions["settings.signedout.notice"]
         val row = positions[rowId]
         val stripe = positions["settings.stripe"]
-        assertNotNull("settings: the sign in action is not drawn", signIn)
+        assertNull("settings: an in-app sign in action is drawn", positions["settings.signedout.signin"])
+        assertNotNull("settings: the signed-out notice is not drawn", notice)
         assertNotNull("settings: the change password row is not drawn beside the signed-out block", row)
         assertNotNull("settings: the stripes are not drawn", stripe)
-        assertTrue("settings: the row must come after the sign in action: $signIn < $row", signIn!! < row!!)
+        assertTrue("settings: the row must come after the signed-out notice: $notice < $row", notice!! < row!!)
         assertTrue("settings: the row must come before the stripes: $row < $stripe", row < stripe!!)
     }
 }

@@ -117,6 +117,12 @@ internal class SettingsHostView(
     /** Whether a download runs, so that the bar is placed under the download button. */
     private var running: Boolean = false
 
+    /** The column the rows are drawn in, or null before the first draw. */
+    private var drawn: View? = null
+
+    /** The press commit and the carry, over this host's focus and drawn rows. */
+    private val press = PressCommit(HostPort())
+
     init {
         // The content reaches past the padding for the rule and the stripes, so the
         // padding must not clip it.
@@ -133,9 +139,12 @@ internal class SettingsHostView(
      */
     internal fun show(rendered: Rendered) {
         val held = scrollY
+        press.beforeRebuild()
         removeAllViews()
         val column = renderer.render(rendered.screen, rendered.theme, ::onIntent)
         addView(column)
+        drawn = column
+        press.afterRebuild()
         downloadBar.setTheme(rendered.theme)
         if (running) placeBar(column)
         setBackgroundColor(rendered.theme.color(PaletteSlot.BACKGROUND).argb)
@@ -191,6 +200,32 @@ internal class SettingsHostView(
         )
     }
 
+    /** Runs an intent the way a press does: the unsaved text is committed first, and the intent goes on only when that is not refused. */
+    private fun onIntent(intent: ScreenIntent) {
+        if (press.beforePress(intent)) dispatchIntent(intent)
+    }
+
+    /** The view side of the press commit: the focused entry, the drawn rows and the calls the screen takes. */
+    private inner class HostPort : PressPort {
+        override fun focused(): FocusedText? =
+            (findFocus() as? TextEntryView)?.let { FocusedText(it.entryKey, it.text.toString(), it.storedText()) }
+
+        override fun storedText(key: String): String = drawn?.let { findEntry(it, key) }?.storedText() ?: ""
+
+        override fun send(intent: ScreenIntent) = dispatchIntent(intent)
+
+        override fun unsaved(): List<FocusedText> {
+            val column = drawn ?: return emptyList()
+            return textEntries(column)
+                .filter { it.text.toString() != it.storedText() }
+                .map { FocusedText(it.entryKey, it.text.toString(), it.storedText()) }
+        }
+
+        override fun putBack(key: String, text: String, focus: Boolean) {
+            drawn?.let { findEntry(it, key) }?.apply { setText(text); if (focus) requestFocus() }
+        }
+    }
+
     /**
      * Acts on [intent] and draws the result.
      *
@@ -199,7 +234,7 @@ internal class SettingsHostView(
      * Sign in intent is intercepted here and answered with [onSignIn]; every other
      * intent goes to the handler, and the screen it answers is drawn.
      */
-    private fun onIntent(intent: ScreenIntent) {
+    private fun dispatchIntent(intent: ScreenIntent) {
         handler.showingTrainingRow(trainingRow?.invoke() ?: 0)
         handler.showingChangePassword(onChangePassword != null && !signedOut())
         handler.showingDevices(onDevices != null && !signedOut())

@@ -222,8 +222,10 @@ internal class ScreenRenderer(private val context: Context) {
             gravity = Gravity.CENTER
             text = node.text
             isEnabled = node.enabled
+            visibility = if (node.visible) View.VISIBLE else View.GONE
+            tag = node.id
             node.description?.let { contentDescription = it }
-            if (node.enabled) setOnClickListener { onIntent(node.intent) }
+            setOnClickListener { v -> onIntent(pressIntent(node.intent, v)) }
             layoutParams = rowParams()
         }
 
@@ -297,8 +299,10 @@ internal class ScreenRenderer(private val context: Context) {
             KitLook.TEXT -> TextRowView(context, node.text, theme)
         }
         view.isEnabled = node.enabled
+        view.visibility = if (node.visible) View.VISIBLE else View.GONE
+        view.tag = node.id
         node.description?.let { view.contentDescription = it }
-        if (node.enabled) view.setOnClickListener { onIntent(node.intent) }
+        view.setOnClickListener { v -> onIntent(pressIntent(node.intent, v)) }
         view.layoutParams = rowParams()
         return view
     }

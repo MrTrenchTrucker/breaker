@@ -1084,11 +1084,14 @@ dev.breaker.dictation.ui.render.KitFieldAndTrackRulesTest
 dev.breaker.dictation.ui.render.KitFlatLookRulesTest
 dev.breaker.dictation.ui.render.MicSlotRulesTest
 dev.breaker.dictation.ui.render.ObserverBindingTest
+dev.breaker.dictation.ui.render.PressCarryPinTest
+dev.breaker.dictation.ui.render.PressCommitBehaviourTest
 dev.breaker.dictation.ui.render.RenderFoundationMathTest
 dev.breaker.dictation.ui.render.RenderMathTest
 dev.breaker.dictation.ui.render.SettingsDownloadTargetTest
 dev.breaker.dictation.ui.render.SetupAdapterGateTest
 dev.breaker.dictation.ui.render.SetupRationaleGateTest
+dev.breaker.dictation.ui.render.SignInStartButtonStyleTest
 dev.breaker.dictation.ui.render.SpaceMeasureGateTest
 dev.breaker.dictation.ui.render.SpaceScaleTest
 dev.breaker.dictation.ui.render.SpacingRenderRulesTest
@@ -1567,6 +1570,7 @@ dev.breaker.dictation.wiring.TileCoordinatorLocalFallbackTest
 dev.breaker.dictation.wiring.TileCoordinatorMoreTest
 dev.breaker.dictation.wiring.TileCoordinatorNothingHeardTest
 dev.breaker.dictation.wiring.TileCoordinatorOutcomeTest
+dev.breaker.dictation.wiring.TileCoordinatorSentHoldTest
 dev.breaker.dictation.wiring.TileCoordinatorShownPermissionTest
 dev.breaker.dictation.wiring.TileCoordinatorShownTest
 dev.breaker.dictation.wiring.TileCoordinatorTakeTest

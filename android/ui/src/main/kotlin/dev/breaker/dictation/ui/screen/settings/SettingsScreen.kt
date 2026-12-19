@@ -111,7 +111,6 @@ internal class SettingsScreen {
                 if (signedOut) {
                     add(Spacer(SettingsIds.GAP_SIGNED_OUT, Space.L))
                     add(Label(SettingsIds.SIGNED_OUT, SettingsTexts.SIGNED_OUT, TypeRole.BODY, PaletteSlot.TEXT))
-                    add(Action(SettingsIds.SIGN_IN, SettingsTexts.SIGN_IN, intent = ScreenIntent.Home(HomeActions.SIGN_IN), kit = KitLook.TEXT))
                 }
                 if (changePasswordShown) {
                     add(Spacer(SettingsIds.GAP_ACCOUNT, Space.L))
@@ -151,8 +150,8 @@ internal class SettingsScreen {
         is ScreenIntent.SetSetting -> wakeModeEdit(intent.key, intent.value)
             ?: booleanEdit(intent.key, intent.value)
             ?: serverAddressEdit(intent.key, intent.value)
-        is ScreenIntent.AddServerAddress -> addServerAddressRowEdit(intent.index)
-        is ScreenIntent.RemoveServerAddress -> removeServerAddressRowEdit()
+        is ScreenIntent.AddServerAddress -> addServerAddressEdit(intent)
+        is ScreenIntent.RemoveServerAddress -> removeServerAddressRowEdit(intent.index)
         is ScreenIntent.MoveServerAddressUp -> moveServerAddressRow(intent.index, up = true)
         is ScreenIntent.MoveServerAddressDown -> moveServerAddressRow(intent.index, up = false)
         ScreenIntent.ToggleTheme,
@@ -188,6 +187,15 @@ internal class SettingsScreen {
         }
     }
 
+    /**
+     * Add with typed text saves that text into the row above the new one, as Enter does, and adds no row.
+     * A text the rule refuses refuses the whole press. Without typed text the press adds the row.
+     */
+    private fun addServerAddressEdit(intent: ScreenIntent.AddServerAddress): ((AppSettings) -> AppSettings)? {
+        val typed = intent.typed?.takeIf { it.isNotBlank() } ?: return addServerAddressRowEdit(intent.index)
+        return serverAddressRowEdit(intent.typedRow, typed)
+    }
+
     /** The wake-gesture mode [mode] names, as a change of that one field, or null when it names no mode. Matched by exact enum name only - "always" and "off" are refused rather than guessed at. */
     private fun wakeModeEdit(key: String, value: String): ((AppSettings) -> AppSettings)? =
         WakeGestureMode.entries.firstOrNull { it.name == value }
@@ -215,7 +223,9 @@ internal class SettingsScreen {
      * with, which is the stored count while no draft is held.
      */
     private fun addServerAddressRowEdit(index: Int): (AppSettings) -> AppSettings = { held ->
-        askedRows = addServerAddressRow(askedRows ?: index.coerceIn(1, SERVER_ROW_LIMIT))
+        val count = askedRows ?: index.coerceIn(1, SERVER_ROW_LIMIT)
+        // A blank last row is a draft that has not been filled: a second one is refused.
+        if (serverRows(held, count).last().isNotBlank()) askedRows = addServerAddressRow(count)
         held
     }
 
@@ -225,9 +235,20 @@ internal class SettingsScreen {
      * The count falls to one and no further, so the blank install keeps its one
      * row; the stored list is left as it was until a row is filled.
      */
-    private fun removeServerAddressRowEdit(): (AppSettings) -> AppSettings = { held ->
-        askedRows = removeServerAddressRow(askedRows ?: storedRowCount(held))
-        held
+    private fun removeServerAddressRowEdit(index: Int): (AppSettings) -> AppSettings {
+        val change = removeStoredServerAddressRow(index)
+        return { held ->
+            val count = askedRows ?: storedRowCount(held)
+            // A Remove that would leave the store with no address changes nothing: the one stored address stays.
+            // A row past the stored addresses is a blank draft, and Remove on it only un-draws it.
+            val lastStored = index < storedAddressCount(held) && storedAddressCount(held) <= 1
+            if (count <= 1 || lastStored) {
+                held
+            } else {
+                askedRows = removeServerAddressRow(count)
+                change(held)
+            }
+        }
     }
 
     /** The message for a change that did not take effect, or nothing when there is none. */

@@ -26,7 +26,7 @@ class SettingsIntentHandlerSignedOutTest {
 
     private fun Rendered.ids(): List<String> = screen.nodes.flatMap { it.flatten() }.map(Node::id)
 
-    private fun Rendered.drawsBlock(): Boolean = noticeId in ids() && signInId in ids()
+    private fun Rendered.drawsBlock(): Boolean = noticeId in ids() && signInId !in ids()
 
     private fun Rendered.drawsNoPartOfBlock(): Boolean = noticeId !in ids() && signInId !in ids()
 
@@ -41,7 +41,7 @@ class SettingsIntentHandlerSignedOutTest {
         handler.showingSignedOut(true)
         val ids = handler.current().ids()
         assertTrue("screen: settings handler: no notice after showingSignedOut(true): $ids", noticeId in ids)
-        assertTrue("screen: settings handler: no sign in action after showingSignedOut(true): $ids", signInId in ids)
+        assertTrue("screen: settings handler: a sign in action after showingSignedOut(true): $ids", signInId !in ids)
     }
 
     @Test

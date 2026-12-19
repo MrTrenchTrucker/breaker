@@ -223,7 +223,8 @@ internal class SettingsIntentHandler(
      * address row, and the general message for anything else.
      */
     private fun refusalNotice(intent: ScreenIntent): Notice =
-        if (intent is ScreenIntent.SetSetting && intent.key in SERVER_ROW_KEYS)
+        if ((intent is ScreenIntent.SetSetting && intent.key in SERVER_ROW_KEYS) ||
+            (intent is ScreenIntent.AddServerAddress && !intent.typed.isNullOrBlank()))
             Notice.ADDRESS_NOT_USABLE
         else
             Notice.NOT_ACCEPTED

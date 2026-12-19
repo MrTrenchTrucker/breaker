@@ -16,7 +16,7 @@ import dev.breaker.dictation.overlay.TileState
  * begin, cancel, tap or switch-off. A text that only reached the clipboard also shows SENT, because
  * the clipboard confirmation is what tells the user. A commit that failed shows [TileState.FAILED].
  * A commit of text the phone model produced after the server path failed shows
- * [TileState.SENT_LOCAL] — the orange warning that the text came from the fallback.
+ * [TileState.SENT_LOCAL] — the orange warning that the text came from the fallback; it settles after SENT_LOCAL_HOLD_MS.
  * With no commit to show, the runner's [session] decides.
  */
 fun tileStateFor(
