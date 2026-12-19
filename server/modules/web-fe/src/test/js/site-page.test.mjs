@@ -513,3 +513,13 @@ test('the page holds no nav-admin link and no duplicate ids', () => {
   const ids = [...PAGE_HTML.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), []);
 });
+
+test('the page hands the admin panel the signed-in name', async () => {
+  const page = mountPage({ loginBody: { role: 'admin' } });
+  await page.signIn();
+  await page.navigate('#admin');
+  const mount = page.rec.mounted.find((m) => m.name === 'admin');
+  assert.ok(mount, 'no admin panel mount found');
+  assert.equal(typeof mount.deps.ownUsername, 'function', 'the page passes the own-name getter');
+  assert.equal(mount.deps.ownUsername(), 'account one');
+});

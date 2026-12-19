@@ -29,6 +29,7 @@ export const ADMIN_USERS_TEXTS = Object.freeze({
   users_unknown: 'The server answered with a status this panel does not know.',
   users_truncated: 'The list was truncated. Not all users are shown.',
   name_required: 'Type a user name first.',
+  own_account_hint: 'You cannot change your own role or reset your own account here.',
   unknown_status: 'The server answered with a status this panel does not know.',
   network_failed: 'The network failed. Check your connection and try again.',
 });

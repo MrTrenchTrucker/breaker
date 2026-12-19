@@ -162,6 +162,7 @@ export function initSitePage({
         mounts.admin(adminRoots, {
           getToken, onSignedOut, fetchFn, format: formatStamp, now, memory: statusMemory,
           onMemory: (next) => { if (mark === sessionMark) statusMemory = next; },
+          ownUsername: () => session.username(),
         }).refreshStatus();
       }
     },

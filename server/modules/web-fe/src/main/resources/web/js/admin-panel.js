@@ -38,10 +38,10 @@ function serviceStateOf(parsed) {
 
 // roots: { status, users, tokens, store, settings, gitTag, service, updates }. Answers { refreshStatus } and the memory through onMemory.
 export function mountAdminPanel(roots, {
-  getToken, onSignedOut, fetchFn, format, now, memory = null, onMemory = () => {}, mounts = defaultMounts(),
+  getToken, onSignedOut, fetchFn, format, now, memory = null, onMemory = () => {}, mounts = defaultMounts(), ownUsername = null,
 }) {
   const net = { baseUrl: '', fetchFn };
-  mounts.users(roots.users, { getToken, onSignedOut, net: createAdminUsersNet(net) });
+  mounts.users(roots.users, { getToken, onSignedOut, net: createAdminUsersNet(net), ownUsername });
   mounts.tokens(roots.tokens, { getToken, onSignedOut, net: createAdminTokensNet(net), format });
   mounts.store(roots.store, { getToken, onSignedOut, net: createAdminStoreNet(net) });
   mounts.settings(roots.settings, { getToken, onSignedOut, net: createAdminSettingsNet(net) });
