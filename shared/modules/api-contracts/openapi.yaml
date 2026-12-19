@@ -2466,6 +2466,57 @@ paths:
               example:
                 error: "unavailable"
                 message: "The service is unavailable, try again later"
+  /v1/admin/users:
+    get:
+      summary: List the first 500 accounts ordered by username_lower
+      description: >-
+        Admin-only. Answers the first 500 accounts as username and role,
+        ordered by username_lower, plus a truncated flag that is true when the table holds
+        more than 500. Only those two columns are read, so no verifier hash, salt or
+        wrapped key material is returned. A store failure answers 503 with an unchanging error
+        body and changes nothing.
+      operationId: adminListUsers
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The first 500 accounts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserList"
+              example:
+                users:
+                  - username: "alice"
+                    role: "admin"
+                truncated: false
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "unauthorized"
+                message: "Invalid or missing token"
+        "403":
+          description: Forbidden (non-admin)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "forbidden"
+                message: "Admin role required"
+        "503":
+          description: A storage failure gets this answer and nothing is changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "unavailable"
+                message: "The service is unavailable, try again later"
   /v1/admin/unlock-account:
     post:
       summary: Clear the wrong-password rows of one account name
@@ -4035,6 +4086,30 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    AdminUser:
+      type: object
+      required: [username, role]
+      properties:
+        username:
+          type: string
+          description: The account's user name.
+        role:
+          $ref: "#/components/schemas/AdminUserRole"
+    AdminUserRole:
+      type: string
+      enum: [admin, user]
+      description: The account's role.
+    AdminUserList:
+      type: object
+      required: [users, truncated]
+      properties:
+        users:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminUser"
+        truncated:
+          type: boolean
+          description: True when the table held more than 500 accounts; users holds the first 500 ordered by username_lower.
     JobStatus:
       type: string
       enum:

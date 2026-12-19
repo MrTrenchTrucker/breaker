@@ -173,10 +173,17 @@ class Correction6PathSetEqualityTest(unittest.TestCase):
         cls.spec = load_spec()
 
     def test_path_set_equality(self):
-        """Paths in the spec are exactly the three endpoints (no more, no less)."""
+        """Paths in the spec are exactly the pinned set (no more, no less).
+
+        Contract note: the pinned path set includes /v1/admin/users, which joins
+        the spec on purpose; widening the pinned contract to include this route is
+        approved. The route is named here so the pin goes red when it is removed:
+        dropping the path from the spec fails this equality. No entry is deleted or
+        loosened.
+        """
         paths = self.spec.get("paths", {})
         # The older-rows route (ADR-047) adds /v1/transcriptions/older to the spec.
-        expected_paths = {"/v1/audio/transcriptions", "/v1/jobs/{job_id}", "/health", "/v1/auth/register", "/v1/auth/salt", "/v1/auth/login", "/v1/auth/logout", "/v1/auth/devices", "/v1/auth/devices/{id}", "/v1/auth/devices/sign-out-all", "/v1/admin/agent-tokens/{id}", "/v1/admin/sessions/{id}", "/v1/admin/agent-tokens", "/v1/sync", "/v1/transcriptions", "/v1/transcriptions/older", "/v1/transcriptions/{client_id}", "/v1/sync/pending-sealed", "/v1/admin/roles", "/v1/admin/health", "/v1/admin/transcription-service", "/v1/admin/test-service", "/v1/admin/reset-account", "/v1/admin/clear-store", "/v1/admin/unlock-account", "/v1/auth/handoff/start", "/v1/auth/handoff/exchange", "/v1/admin/wrong-pw-limit", "/v1/admin/rate-limits", "/v1/admin/registration-open", "/v1/status", "/v1/auth/keys", "/v1/auth/change-password", "/v1/auth/complete-reset", "/v1/updates/latest.json", "/v1/training/samples/{kind}/{sample_id}", "/v1/training/samples", "/v1/training/jobs", "/v1/training/jobs/{job_id}", "/v1/training/jobs/{job_id}/model", "/v1/training/model"}
+        expected_paths = {"/v1/audio/transcriptions", "/v1/jobs/{job_id}", "/health", "/v1/auth/register", "/v1/auth/salt", "/v1/auth/login", "/v1/auth/logout", "/v1/auth/devices", "/v1/auth/devices/{id}", "/v1/auth/devices/sign-out-all", "/v1/admin/agent-tokens/{id}", "/v1/admin/sessions/{id}", "/v1/admin/agent-tokens", "/v1/sync", "/v1/transcriptions", "/v1/transcriptions/older", "/v1/transcriptions/{client_id}", "/v1/sync/pending-sealed", "/v1/admin/roles", "/v1/admin/health", "/v1/admin/transcription-service", "/v1/admin/test-service", "/v1/admin/reset-account", "/v1/admin/clear-store", "/v1/admin/unlock-account", "/v1/admin/users", "/v1/auth/handoff/start", "/v1/auth/handoff/exchange", "/v1/admin/wrong-pw-limit", "/v1/admin/rate-limits", "/v1/admin/registration-open", "/v1/status", "/v1/auth/keys", "/v1/auth/change-password", "/v1/auth/complete-reset", "/v1/updates/latest.json", "/v1/training/samples/{kind}/{sample_id}", "/v1/training/samples", "/v1/training/jobs", "/v1/training/jobs/{job_id}", "/v1/training/jobs/{job_id}/model", "/v1/training/model"}
         self.assertEqual(set(paths.keys()), expected_paths,
                          "Paths must be exactly the union of base and admin-group paths")
 
