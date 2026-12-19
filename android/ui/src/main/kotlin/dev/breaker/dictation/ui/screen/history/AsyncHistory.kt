@@ -1,5 +1,6 @@
 package dev.breaker.dictation.ui.screen.history
 
+import dev.breaker.dictation.core.port.HistoryChangeListener
 import dev.breaker.dictation.core.port.HistoryStore
 import dev.breaker.dictation.core.port.OlderHistory
 import dev.breaker.dictation.ui.screen.Label
@@ -22,7 +23,7 @@ import kotlinx.coroutines.launch
  * The history screen's model, run on a serial queue and drawn on the main side.
  *
  * Every store and clipboard call, and every window-end delete, runs as one job on
- * [serial], one job at a time. Four rules hold:
+ * [serial], one job at a time. Five rules hold:
  *
  * - Generation: a read is drawn only if no newer read or tap was made after it, so an
  *   older read that finishes late cannot overwrite a newer screen.
@@ -33,6 +34,7 @@ import kotlinx.coroutines.launch
  * - Close commits once after detach: close stops every later draw and then runs the
  *   pending deletes once, in tap order, on [serial]. A process death in the gap between
  *   detach and those deletes keeps the rows, because the deletes had not run yet.
+ * - Pulled change: while the view is attached, a change the sync pull makes to the store is read again and drawn on the main side, so the rows follow the store without a reopen.
  *
  * A result parked on a detached view (View.post parks it) and run after the view is
  * attached again is dropped by the epoch, which reopen bumps, so an earlier life of the
@@ -50,7 +52,7 @@ import kotlinx.coroutines.launch
  * in, first out.
  */
 internal class AsyncHistory(
-    history: HistoryStore,
+    private val history: HistoryStore,
     clipboard: ClipboardSink,
     format: TimestampFormat,
     work: DelayedWork,
@@ -61,6 +63,12 @@ internal class AsyncHistory(
     private val older: OlderHistory? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + serial)
+
+    /**
+     * Passed to the store while the view is attached. The store calls it on the thread that applied
+     * the pulled change, so the reread is posted to the main side and the list is read from there.
+     */
+    private val pulled = HistoryChangeListener { postToMain { load() } }
     private val handler = HistoryIntentHandler(history, clipboard, format, SerialWork(work), screen, older)
     private var generation = 0
     private var attached = true
@@ -113,6 +121,7 @@ internal class AsyncHistory(
         closed = true
         attached = false
         carried = null
+        history.removeChangeListener(pulled)
         scope.launch { handler.close() }
     }
 
@@ -141,5 +150,6 @@ internal class AsyncHistory(
         closed = false
         epoch += 1
         carried = null
+        history.addChangeListener(pulled)
     }
 }

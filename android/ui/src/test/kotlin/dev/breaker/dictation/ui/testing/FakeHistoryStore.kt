@@ -1,6 +1,7 @@
 package dev.breaker.dictation.ui.testing
 
 import dev.breaker.dictation.core.model.Transcription
+import dev.breaker.dictation.core.port.HistoryChangeListener
 import dev.breaker.dictation.core.port.HistoryStore
 
 /** A text that only a failing [FakeHistoryStore] or [FakeClipboardSink] puts in its exception message. */
@@ -35,5 +36,20 @@ internal class FakeHistoryStore(val rows: MutableList<Transcription> = mutableLi
         if (failDelete) throw IllegalStateException("delete failed: $HISTORY_FAILURE_MARKER")
         if (refuseDelete) return false
         return rows.removeAll { it.id == id }
+    }
+
+    private val listeners: MutableList<HistoryChangeListener> = mutableListOf()
+
+    override fun addChangeListener(listener: HistoryChangeListener) {
+        listeners.add(listener)
+    }
+
+    override fun removeChangeListener(listener: HistoryChangeListener) {
+        listeners.remove(listener)
+    }
+
+    /** Tells every listener of a change, as the sync pull does after it alters a row. */
+    fun pulledChange() {
+        listeners.toList().forEach { it.onHistoryChanged() }
     }
 }

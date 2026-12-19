@@ -2,6 +2,7 @@ package dev.breaker.dictation.ui.screen.history
 
 import dev.breaker.dictation.core.model.Transcription
 import dev.breaker.dictation.core.model.TranscriptionSource
+import dev.breaker.dictation.core.port.HistoryChangeListener
 import dev.breaker.dictation.core.port.HistoryStore
 import dev.breaker.dictation.ui.screen.Label
 import dev.breaker.dictation.ui.screen.Node
@@ -40,6 +41,9 @@ internal class MainQueue {
         posted.add(task)
     }
 
+    /** How many draws are waiting for the main side. */
+    val size: Int get() = posted.size
+
     /** Runs the posted draws in order, including any posted while they run. */
     fun runAll() {
         while (posted.isNotEmpty()) posted.removeAt(0).invoke()
@@ -64,6 +68,10 @@ internal class RecordingStore(
         events.add("delete:$id")
         return inner.delete(id)
     }
+
+    override fun addChangeListener(listener: HistoryChangeListener) = inner.addChangeListener(listener)
+
+    override fun removeChangeListener(listener: HistoryChangeListener) = inner.removeChangeListener(listener)
 }
 
 internal class Scheduled(val delayMs: Long, val work: () -> Unit) {

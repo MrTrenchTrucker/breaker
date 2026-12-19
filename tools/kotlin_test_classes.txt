@@ -481,6 +481,7 @@ dev.breaker.dictation.history.SqliteHistoryStoreOnSqliteTest
 dev.breaker.dictation.history.SqliteHistoryStoreRetentionTest
 dev.breaker.dictation.history.SqliteHistoryStoreTest
 dev.breaker.dictation.history.SqliteNeverShipsTest
+dev.breaker.dictation.history.SqlitePullChangeListenerTest
 dev.breaker.dictation.history.StoreApplyRemoteRowOnSqliteTest
 dev.breaker.dictation.history.StoreApplyRemoteRowTest
 dev.breaker.dictation.history.StoreDeleteIdTest
@@ -1163,6 +1164,7 @@ dev.breaker.dictation.ui.screen.firstrun.FirstRunWelcomeTest
 dev.breaker.dictation.ui.screen.firstrun.FirstRunWordsTest
 dev.breaker.dictation.ui.screen.firstrun.NoSwitchTest
 dev.breaker.dictation.ui.screen.history.AsyncHistoryOlderTest
+dev.breaker.dictation.ui.screen.history.AsyncHistoryPullTest
 dev.breaker.dictation.ui.screen.history.AsyncHistoryReopenTest
 dev.breaker.dictation.ui.screen.history.AsyncHistoryTest
 dev.breaker.dictation.ui.screen.history.HistoryCardNodesTest
@@ -1371,6 +1373,7 @@ dev.breaker.dictation.wiring.HandoffFinishThroughRootTest
 dev.breaker.dictation.wiring.HandoffIntentRuleTest
 dev.breaker.dictation.wiring.HandoffReturnFlowBackgroundTest
 dev.breaker.dictation.wiring.HandoffReturnFlowTest
+dev.breaker.dictation.wiring.HistoryChangeForwardTest
 dev.breaker.dictation.wiring.HomeMicFacePushTest
 dev.breaker.dictation.wiring.HomeMicFaceReleaseTest
 dev.breaker.dictation.wiring.HomeMicFaceTest

@@ -28,4 +28,20 @@ interface HistoryStore {
 
     /** Delete one transcription. Returns true when a row was removed. */
     fun delete(id: String): Boolean
+
+    /**
+     * Calls [listener] after a change to the stored rows that came from the sync pull rather
+     * than from this app's own save or delete: a pulled row is stored, or a delete made on
+     * another device removes one. The default reports no change.
+     */
+    fun addChangeListener(listener: HistoryChangeListener) {}
+
+    /** Stops calling [listener]. The default does nothing. */
+    fun removeChangeListener(listener: HistoryChangeListener) {}
+}
+
+/** Told when the stored rows change under a reader. */
+fun interface HistoryChangeListener {
+    /** Called on the thread that applied the change, after the change can be read back from the store. */
+    fun onHistoryChanged()
 }
