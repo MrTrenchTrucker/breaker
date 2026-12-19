@@ -136,9 +136,9 @@ test('the header logo is the small height by default and the large height from t
   assert.equal(valueOf(rulesOf(mediaInside(site, '@media (min-width: 640px)')), '.brand-logo', 'height'), '2.75rem', 'css/site.css: the 640px media rule sets .brand-logo to 2.75rem');
 });
 
-test('the hero logo width is a clamp from twelve to twenty rem and its height is automatic', () => {
+test('the hero logo width is a clamp from sixteen to twenty-eight rem and its height is automatic', () => {
   const rules = rulesOf(outsideMedia(read('css/site.css')));
-  assert.equal(valueOf(rules, '.hero-logo', 'width'), 'clamp(12rem, 40vw, 20rem)', 'css/site.css: .hero-logo width is clamp(12rem, 40vw, 20rem)');
+  assert.equal(valueOf(rules, '.hero-logo', 'width'), 'clamp(16rem, 45vw, 28rem)', 'css/site.css: .hero-logo width is clamp(16rem, 45vw, 28rem)');
   assert.equal(valueOf(rules, '.hero-logo', 'height'), 'auto', 'css/site.css: .hero-logo height is auto');
 });
 
