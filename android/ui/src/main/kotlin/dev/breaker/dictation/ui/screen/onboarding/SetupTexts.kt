@@ -93,7 +93,8 @@ internal object SetupTexts {
     /** The extra confirmation Android 13 and newer can ask for. */
     const val RESTRICTED_INTRO =
         "Android 13 and newer can block this access for apps that were not installed from a store. " +
-            "If that happens, do these three things in order."
+            "If that happens, do these three things in order. " +
+            "Some phones are different, so the names and menus on your own screen may not match these steps."
     const val RESTRICTED_STEP_1 =
         "Open accessibility settings. Under \"Installed apps\" or \"Downloaded apps\", tap Breaker. " +
             "If Android says \"Restricted setting\", press OK."

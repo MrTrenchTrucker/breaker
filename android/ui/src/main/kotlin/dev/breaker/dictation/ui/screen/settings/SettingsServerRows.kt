@@ -32,7 +32,12 @@ import dev.breaker.dictation.ui.theme.PaletteSlot
  * null when no provider was wired; the block never reads or probes anything
  * itself.
  */
-internal fun serverAddressBlock(held: AppSettings, rowCount: Int, status: ServerAddressStatus?): Box = Box(
+internal fun serverAddressBlock(
+    held: AppSettings,
+    rowCount: Int,
+    status: ServerAddressStatus?,
+    draft: ServerDraft? = null,
+): Box = Box(
     id = SettingsIds.SERVER_ROW,
     background = PaletteSlot.BACKGROUND,
     gap = Space.S,
@@ -57,7 +62,7 @@ internal fun serverAddressBlock(held: AppSettings, rowCount: Int, status: Server
                     ),
                 )
             }
-            add(serverRowControls(index, rows.size))
+            add(serverRowControls(index, rows.size, controlStoredCount(storedAddressCount(held), draft)))
         }
         serverAddressStatusLine(status, serverAddressRows(held))?.let { add(it) }
         add(
@@ -65,6 +70,7 @@ internal fun serverAddressBlock(held: AppSettings, rowCount: Int, status: Server
                 id = SERVER_ROW_ADD_ID,
                 text = SettingsTexts.SERVER_ROW_ADD,
                 enabled = rows.size < SERVER_ROW_LIMIT,
+                visible = rows.last().isNotBlank(),
                 intent = ScreenIntent.AddServerAddress(rows.size),
                 kit = KitLook.OUTLINED,
             ),
@@ -76,7 +82,7 @@ internal fun serverAddressBlock(held: AppSettings, rowCount: Int, status: Server
  * The remove and move controls of row [index]: remove is unavailable while one
  * row remains, move up on row 1, and move down on the last row.
  */
-private fun serverRowControls(index: Int, rowCount: Int): Box = Box(
+internal fun serverRowControls(index: Int, rowCount: Int, storedCount: Int): Box = Box(
     id = "${SettingsIds.SERVER_ROW}.actions.${index + 1}",
     background = PaletteSlot.BACKGROUND,
     horizontal = true,
@@ -86,19 +92,19 @@ private fun serverRowControls(index: Int, rowCount: Int): Box = Box(
             serverRowActionId(index, SettingsIds.SERVER_ACTION_REMOVE),
             SettingsTexts.SERVER_ROW_REMOVE,
             ScreenIntent.RemoveServerAddress(index),
-            enabled = rowCount > 1,
+            enabled = rowCount > 1 && (index >= storedCount || storedCount > 1),
         ),
         rowAction(
             serverRowActionId(index, SettingsIds.SERVER_ACTION_MOVE_UP),
             SettingsTexts.SERVER_ROW_MOVE_UP,
             ScreenIntent.MoveServerAddressUp(index),
-            enabled = index > 0,
+            enabled = index > 0 && index < storedCount,
         ),
         rowAction(
             serverRowActionId(index, SettingsIds.SERVER_ACTION_MOVE_DOWN),
             SettingsTexts.SERVER_ROW_MOVE_DOWN,
             ScreenIntent.MoveServerAddressDown(index),
-            enabled = index < rowCount - 1,
+            enabled = index + 1 < storedCount,
         ),
     ),
 )

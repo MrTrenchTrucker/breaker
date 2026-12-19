@@ -41,7 +41,7 @@ class TileCoordinator(
     private var lastLocalFallback: Boolean = false
     private var beginPending: Boolean = false
     private val micTakeHold = MicTakeHold { sendPushed = true; yield.onTakeMicTaken() }
-
+    private val sentHold = SentHold(delayed)
     private var pushed: TileState = TileState.IDLE
     private var generation: Int = 0
     /** The keyboard tile's session gate and anchor, driven by [onKeyboardReading]. Kept separate to stay within the line cap; it names no Android type. */
@@ -84,7 +84,7 @@ class TileCoordinator(
         if (failureBarrier()) return
         if (!armed || (!tileShown && !tileShowGuard.isClosed) || beginPending || yield.yieldRunning() ||
             (pushed != TileState.ARMED && pushed != TileState.SENT && pushed != TileState.SENT_LOCAL && pushed != TileState.MIC_BUSY)) return
-        val wasSent: Boolean = pushed == TileState.SENT || pushed == TileState.SENT_LOCAL
+        sentHold.cancel(); val wasSent: Boolean = pushed == TileState.SENT || pushed == TileState.SENT_LOCAL
         lastCommit = null; lastLocalFallback = false
         if (tileShowGuard.onBegin { shown -> tileShown = (shown == TileShow.SHOWN); if (shown == TileShow.SHOWN) push() } || !tileShown) return
         val refused: String? = portCalls.refusal()
@@ -121,7 +121,7 @@ class TileCoordinator(
         if (!armed || yield.yieldRunning()) return
         micTakeHold.clear()
         lastFailed = false
-        sendPushed = false; cancelledDuringBegin = beginPending; if (!beginPending) generation += 1
+        sendPushed = false; cancelledDuringBegin = beginPending; if (!beginPending) generation += 1; sentHold.cancel()
         lastCommit = null; lastLocalFallback = false
         guarded { tile.clearNotice() }
         // The runner is still recording until the cancel below has run, so the session is given here.
@@ -251,7 +251,7 @@ class TileCoordinator(
         armed = false
         sendPushed = false
         lastFailed = false
-        beginPending = false; cancelledDuringBegin = false
+        beginPending = false; cancelledDuringBegin = false; sentHold.cancel()
         tileShown = false
         heldHide.clearOnSwitchOff(); keyboardTile.releaseRaised()
         reevaluation.cancel()
@@ -278,13 +278,13 @@ class TileCoordinator(
         when (end) {
             is TakeEnd.Back -> push()
             is TakeEnd.NothingHeard -> { push(); guarded { tile.showNotice(RunnerSentences.NOTHING_HEARD) } }
-            is TakeEnd.Sent -> { lastCommit = end.outcome; lastLocalFallback = end.localFallback; push(); guarded { val d = end.detail; if (d != null) tile.showNotice(d) else tile.clearNotice() } }
+            is TakeEnd.Sent -> { lastCommit = end.outcome; lastLocalFallback = end.localFallback; push(); if (end.localFallback) sentHold.start(SENT_LOCAL_HOLD_MS, generation, { generation }) { lastCommit = null; lastLocalFallback = false; push() }; guarded { val d = end.detail; if (d != null) tile.showNotice(d) else tile.clearNotice() } }
             is TakeEnd.Failure -> fail(end.sentence)
         }
     }
     private fun fail(sentence: String) {
         sendPushed = false
-        lastFailed = true
+        lastFailed = true; sentHold.cancel()
         lastCommit = null; lastLocalFallback = false
         push()
         // A notice is cleared by a state change, so it is shown after the state.

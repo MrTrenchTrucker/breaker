@@ -35,6 +35,23 @@ internal fun serverAddressRows(held: AppSettings): List<String> =
 internal fun storedRowCount(held: AppSettings): Int =
     serverAddressRows(held).size.coerceIn(1, SERVER_ROW_LIMIT)
 
+/** The number of addresses the store holds: 0 for a blank install, and a draft row is never counted. */
+internal fun storedAddressCount(held: AppSettings): Int = held.serverAddressList().size
+
+/** A row of the screen holding text typed in it and not saved: its row index and the typed text. */
+internal data class ServerDraft(val row: Int, val typed: String)
+
+/**
+ * The stored count the row controls use: the stored addresses, and one more when the draft row is one that a press would save
+ * as a new stored address. Such a row sits past the stored rows, its text is not blank and the address rule accepts it, which
+ * is the accept call the press commit makes before it saves the focused text.
+ */
+internal fun controlStoredCount(stored: Int, draft: ServerDraft?): Int {
+    if (draft == null || draft.row < stored || draft.row !in SERVER_ROW_KEYS.indices) return stored
+    val wouldSave = draft.typed.isNotBlank() && ServerAddressEntry.accepted(draft.typed) != null
+    return if (wouldSave) stored + 1 else stored
+}
+
 /** The row texts to draw for a draft count of [count]: the stored rows, padded with blanks and cut to [count]. */
 internal fun serverRows(held: AppSettings, count: Int): List<String> {
     val rows = serverAddressRows(held)
@@ -133,4 +150,14 @@ internal fun moveServerAddressRow(index: Int, up: Boolean): (AppSettings) -> App
         rows.add(target, rows.removeAt(index))
     }
     held.copy(serverUrl = rows.first(), serverAddresses = canonicalRows(rows))
+}
+
+/**
+ * The change that removes the stored row at [index]. The other rows keep their order. A row past the stored list is a
+ * blank draft row, so nothing is stored for it and the change keeps [held] as it is.
+ */
+internal fun removeStoredServerAddressRow(index: Int): (AppSettings) -> AppSettings = { held ->
+    val rows = serverAddressRows(held).toMutableList()
+    if (index in rows.indices) rows.removeAt(index)
+    held.copy(serverUrl = rows.firstOrNull().orEmpty(), serverAddresses = canonicalRows(rows))
 }

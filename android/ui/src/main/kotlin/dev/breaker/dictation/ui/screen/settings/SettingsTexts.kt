@@ -69,7 +69,6 @@ internal object SettingsTexts {
 
     /** The signed-out block: the notice and the way to sign in. */
     const val SIGNED_OUT = "You are signed out."
-    const val SIGN_IN = "Sign in"
 
     /** The row that opens the change-password screen, shown while signed in and a callback is given. */
     const val CHANGE_PASSWORD = "Change password"

@@ -71,6 +71,8 @@ internal data class Action(
     val compact: Boolean = false,
     /** The words a screen reader says for the control instead of its text, or null for the text. */
     val description: String? = null,
+    /** Whether the control is drawn: a hidden control keeps its place in the list. */
+    val visible: Boolean = true,
 ) : Node()
 
 /** A single horizontal rule in the trim colour. */
@@ -180,7 +182,7 @@ internal sealed class ScreenIntent {
     data class SetSetting(val key: String, val value: String) : ScreenIntent()
 
     /** Insert a blank server address row at [index], entry 1 first; the row the person then fills. */
-    data class AddServerAddress(val index: Int) : ScreenIntent()
+    data class AddServerAddress(val index: Int, val typed: String? = null, val typedRow: Int = index - 1) : ScreenIntent()
 
     /** Remove the server address row at [index]; the last remaining row is never removed. */
     data class RemoveServerAddress(val index: Int) : ScreenIntent()

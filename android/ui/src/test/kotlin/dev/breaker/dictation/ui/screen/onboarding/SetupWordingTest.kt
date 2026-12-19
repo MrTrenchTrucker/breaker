@@ -165,4 +165,9 @@ internal class SetupWordingTest : SetupTextsTestBase() {
         assertTrue("the privacy line does not say nothing is saved", privacy.contains("saves nothing"))
         assertTrue("the privacy line does not say nothing is sent off the phone", privacy.contains("sends nothing off the phone."))
     }
+
+    @Test
+    fun `the restricted intro says that some phones are different`() {
+        assertTrue("the intro names the phone difference", SetupTexts.RESTRICTED_INTRO.contains("Some phones are different"))
+    }
 }

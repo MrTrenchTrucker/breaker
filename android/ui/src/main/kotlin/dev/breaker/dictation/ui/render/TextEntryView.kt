@@ -4,17 +4,27 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import dev.breaker.dictation.ui.controls.ControlPart
 import dev.breaker.dictation.ui.controls.ControlsFactors
 import dev.breaker.dictation.ui.controls.ControlsGeometry
 import dev.breaker.dictation.ui.controls.ControlsPalette
+import dev.breaker.dictation.ui.screen.Action
 import dev.breaker.dictation.ui.screen.ScreenIntent
 import dev.breaker.dictation.ui.screen.Space
 import dev.breaker.dictation.ui.screen.ValueField
+import dev.breaker.dictation.ui.screen.settings.SERVER_ROW_ADD_ID
+import dev.breaker.dictation.ui.screen.settings.SERVER_ROW_KEYS
+import dev.breaker.dictation.ui.screen.settings.ServerDraft
+import dev.breaker.dictation.ui.screen.settings.controlStoredCount
+import dev.breaker.dictation.ui.screen.settings.serverRowControls
+import dev.breaker.dictation.ui.screen.settings.serverRowKey
 import dev.breaker.dictation.ui.theme.PaletteSlot
 import dev.breaker.dictation.ui.theme.Theme
 
@@ -31,7 +41,7 @@ internal class TextEntryView(
     context: Context,
     private val theme: Theme,
     node: ValueField,
-    entryKey: String,
+    internal val entryKey: String,
     onIntent: (ScreenIntent) -> Unit,
 ) : EditText(context) {
 
@@ -55,6 +65,14 @@ internal class TextEntryView(
         setHintTextColor(theme.color(PaletteSlot.TEXT_MUTED).argb)
         hint = if (node.muted) node.text else null
         setText(startText)
+        addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                refreshAddButton()
+                refreshRowControls()
+            }
+        })
         setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) {
                 rule.finished(text.toString())
@@ -65,9 +83,42 @@ internal class TextEntryView(
         }
     }
 
+    /** A draft row (blank when drawn) shows Add while it holds typed text, and hides Add again when it is cleared. A stored row leaves Add alone. */
+    private fun refreshAddButton() {
+        if (startText.isNotBlank()) return
+        val typed = text.toString().isNotBlank()
+        rootView.findViewWithTag<View>(SERVER_ROW_ADD_ID)?.visibility = if (typed) View.VISIBLE else View.GONE
+    }
+
+    /**
+     * Draws the enabled state of every server row control for the rows on screen and the focused typed row, the way a press
+     * reads them. The count is the stored rows, plus the focused row when a press would save its text. It runs on each text
+     * change and each focus change, so a Remove or a Move is enabled exactly when the press would go through.
+     */
+    private fun refreshRowControls() {
+        if (!isAttachedToWindow) return
+        val root = rootView
+        val entries = textEntries(root).filter { it.entryKey in SERVER_ROW_KEYS }
+        val rowCount = entries.size
+        val stored = entries.count { it.storedText().isNotEmpty() }
+        val focused = root.findFocus() as? TextEntryView
+        val focusedRow = focused?.let { SERVER_ROW_KEYS.indexOf(it.entryKey) } ?: -1
+        val draft = if (focused != null && focusedRow >= 0) ServerDraft(focusedRow, focused.text.toString()) else null
+        val count = controlStoredCount(stored, draft)
+        for (index in 0 until rowCount) {
+            serverRowControls(index, rowCount, count).children.filterIsInstance<Action>().forEach { action ->
+                root.findViewWithTag<View>(action.id)?.isEnabled = action.enabled
+            }
+        }
+    }
+
+    /** The text the entry started with: the stored text, or nothing for a blank row. */
+    internal fun storedText(): String = startText
+
     override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
         super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
         if (!gainFocus) post { if (isAttachedToWindow) rule.finished(text.toString()) }
+        post { refreshRowControls() }
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -88,6 +139,25 @@ internal class TextEntryView(
 }
 
 /**
+ * The intent a press reports. An Add press carries the text typed in the server row that has focus, so the press saves
+ * that text first, the way Done does, in whichever row it is.
+ */
+internal fun pressIntent(intent: ScreenIntent, pressed: View): ScreenIntent {
+    if (intent !is ScreenIntent.AddServerAddress) return intent
+    val field = pressed.rootView.findFocus() as? TextEntryView ?: return intent
+    val row = (0 until intent.index).firstOrNull { serverRowKey(it) == field.entryKey } ?: return intent
+    return intent.copy(typed = field.text.toString(), typedRow = row)
+}
+
+/** The entry of [key] under [root], or null when none is drawn. */
+internal fun findEntry(root: View, key: String): TextEntryView? {
+    if (root is TextEntryView && root.entryKey == key) return root
+    val group = root as? ViewGroup ?: return null
+    for (i in 0 until group.childCount) findEntry(group.getChildAt(i), key)?.let { return it }
+    return null
+}
+
+/**
  * The view for a value node. A node with no key stays the display-only field; a node with a key is
  * a real text input that reports its text as a setting under that key.
  */
@@ -99,4 +169,11 @@ internal fun fieldView(
 ): View {
     val key = node.entryKey ?: return valueFieldView(context, node, theme)
     return TextEntryView(context, theme, node, key, onIntent)
+}
+
+/** Every text entry under [root], in drawing order. */
+internal fun textEntries(root: View): List<TextEntryView> {
+    if (root is TextEntryView) return listOf(root)
+    val group = root as? ViewGroup ?: return emptyList()
+    return (0 until group.childCount).flatMap { textEntries(group.getChildAt(it)) }
 }

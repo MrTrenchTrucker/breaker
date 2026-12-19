@@ -103,7 +103,6 @@ internal object SettingsIds {
 
     /** The signed-out block: the notice node id and the sign-in action node id. */
     const val SIGNED_OUT = "settings.signedout.notice"
-    const val SIGN_IN = "settings.signedout.signin"
 
     /** The account block: the change-password row and the gap spacer before it. */
     const val CHANGE_PASSWORD = "settings.account.changepassword"
