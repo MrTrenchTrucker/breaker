@@ -19,6 +19,7 @@ function fakeElement(tag) {
   Object.defineProperty(element, 'innerHTML', { get: () => '', set: () => { throw new Error('innerHTML was set'); } });
   element.insertAdjacentHTML = () => { throw new Error('insertAdjacentHTML was called'); };
   element.appendChild = (child) => { element.children.push(child); return child; };
+  element.removeChild = (child) => { const idx = element.children.indexOf(child); if (idx !== -1) { element.children.splice(idx, 1); } return child; };
   element.addEventListener = (type, fn) => { element.listeners.push({ type, fn }); };
   element.click = () => { for (const listener of element.listeners) if (listener.type === 'click') listener.fn(); };
   return element;
@@ -37,19 +38,29 @@ function netOf(answers = {}) {
       calls.push({ op: 'reset', token, username });
       return answers.reset ?? { status: 200, body: { reset_code: CODE } };
     },
+    listUsers: async (token) => {
+      calls.push({ op: 'listUsers', token });
+      return answers.listUsers ?? { status: 200, body: { users: [{ username: 'alice' }, { username: 'bob' }], truncated: false } };
+    },
   };
 }
 
 async function flush() { for (let i = 0; i < 30; i += 1) await Promise.resolve(); }
 
-// root.children: 0 name, 1 make admin, 2 remove admin, 3 reset, 4 confirm, 5 message, 6 role, 7 code box.
-const inputOf = (root) => root.children[0], makeAdminOf = (root) => root.children[1];
-const removeAdminOf = (root) => root.children[2], resetButtonOf = (root) => root.children[3];
+// root.children: 0 username (select), 1 make admin, 2 remove admin, 3 reset, 4 confirm, 5 message, 6 role, 7 code box.
+const usernameOf = (root) => root.children[0];
+const makeAdminOf = (root) => root.children[1];
+const removeAdminOf = (root) => root.children[2];
+const resetButtonOf = (root) => root.children[3];
 const confirmOf = (root) => root.children[4];
-const confirmWordsOf = (root) => confirmOf(root).children[0], confirmButtonOf = (root) => confirmOf(root).children[1];
-const cancelButtonOf = (root) => confirmOf(root).children[2], messageOf = (root) => root.children[5];
-const roleLineOf = (root) => root.children[6], codeBoxOf = (root) => root.children[7];
-const codeTextOf = (root) => codeBoxOf(root).children[0], dismissButtonOf = (root) => codeBoxOf(root).children[1];
+const confirmWordsOf = (root) => confirmOf(root).children[0];
+const confirmButtonOf = (root) => confirmOf(root).children[1];
+const cancelButtonOf = (root) => confirmOf(root).children[2];
+const messageOf = (root) => root.children[5];
+const roleLineOf = (root) => root.children[6];
+const codeBoxOf = (root) => root.children[7];
+const codeTextOf = (root) => codeBoxOf(root).children[0];
+const dismissButtonOf = (root) => codeBoxOf(root).children[1];
 
 function mount(options = {}) {
   const net = options.net ?? netOf();
@@ -74,9 +85,70 @@ function holdsSecret(obj, secret) {
   return false;
 }
 
+test('L1: the dropdown shows a loading placeholder on mount', async () => {
+  const { root } = mount();
+  assert.equal(usernameOf(root).disabled, true);
+  assert.equal(usernameOf(root).children.length, 1);
+  assert.equal(usernameOf(root).children[0].textContent, 'Loading users…');
+});
+
+test('L2: the dropdown shows users when the list loads', async () => {
+  const { root } = mount({ net: netOf({ listUsers: { status: 200, body: { users: [{ username: 'alice' }, { username: 'bob' }], truncated: false } } }) });
+  await flush();
+  assert.equal(usernameOf(root).disabled, false);
+  assert.equal(usernameOf(root).children.length, 2);
+  assert.equal(usernameOf(root).children[0].value, 'alice');
+  assert.equal(usernameOf(root).children[0].textContent, 'alice');
+  assert.equal(usernameOf(root).children[1].value, 'bob');
+  assert.equal(usernameOf(root).children[1].textContent, 'bob');
+});
+
+test('L3: the dropdown shows an empty-state option when the list is empty', async () => {
+  const { root } = mount({ net: netOf({ listUsers: { status: 200, body: { users: [], truncated: false } } }) });
+  await flush();
+  assert.equal(usernameOf(root).disabled, true);
+  assert.equal(usernameOf(root).children.length, 1);
+  assert.equal(usernameOf(root).children[0].value, '');
+  assert.equal(usernameOf(root).children[0].textContent, 'No users found');
+});
+
+test('L4: a listUsers route failure shows the unavailable sentence and the dropdown stays disabled', async () => {
+  const { root } = mount({ net: netOf({ listUsers: { status: 503, body: null } }) });
+  await flush();
+  assert.equal(usernameOf(root).disabled, true);
+  assert.equal(messageOf(root).textContent, ADMIN_USERS_TEXTS.users_unavailable);
+});
+
+test('L5: a 401 on listUsers signs the user out', async () => {
+  const { root, held } = mount({ net: netOf({ listUsers: { status: 401, body: null } }) });
+  let signedOut = false;
+  held.render.showSignedOut = () => { signedOut = true; };
+  await flush();
+  assert.equal(signedOut, true);
+});
+
+test('L6: a 403 on listUsers shows the forbidden sentence', async () => {
+  const { root } = mount({ net: netOf({ listUsers: { status: 403, body: null } }) });
+  await flush();
+  assert.equal(messageOf(root).textContent, ADMIN_USERS_TEXTS.users_forbidden);
+});
+
+test('L7: a malformed listUsers body (missing users array) shows the malformed sentence', async () => {
+  const { root } = mount({ net: netOf({ listUsers: { status: 200, body: { something: 'else' } } }) });
+  await flush();
+  assert.equal(messageOf(root).textContent, ADMIN_USERS_TEXTS.users_malformed);
+});
+
+test('L8: a network failure on listUsers shows the network sentence', async () => {
+  const net = { listUsers: async () => { throw new Error('offline'); } };
+  const { root } = mount({ net });
+  await flush();
+  assert.equal(messageOf(root).textContent, ADMIN_USERS_TEXTS.network_failed);
+});
+
 test('R1: the reset code is shown once and after dismiss no node under the root holds it', async () => {
   const { root, held } = mount();
-  inputOf(root).value = 'alice';
+  usernameOf(root).value = 'alice';
   resetButtonOf(root).click();
   await flush();
   confirmButtonOf(root).click();
@@ -94,7 +166,7 @@ test('R1: the reset code is shown once and after dismiss no node under the root 
 
 test('R2: the reset confirm names the target and nothing is sent before it', async () => {
   const { root, net } = mount();
-  inputOf(root).value = 'alice@example.com';
+  usernameOf(root).value = 'alice@example.com';
   resetButtonOf(root).click();
   await flush();
   assert.equal(confirmOf(root).hidden, false);
@@ -107,23 +179,23 @@ test('R2: the reset confirm names the target and nothing is sent before it', asy
   assert.equal(resets[0].username, 'alice@example.com');
 });
 
-test('R2: the confirm sends the name it named, even after the box changes', async () => {
+test('R2: the confirm sends the name it named, even after the dropdown changes', async () => {
   const { root, net } = mount();
-  inputOf(root).value = 'alice';
+  usernameOf(root).value = 'alice';
   resetButtonOf(root).click();
   await flush();
   assert.equal(confirmWordsOf(root).textContent, 'Reset the account alice? This deletes the keys, the password check, the sessions, the agent tokens and all stored transcriptions.');
-  inputOf(root).value = 'bob';
+  usernameOf(root).value = 'bob';
   confirmButtonOf(root).click();
   await flush();
   const resets = net.calls.filter((call) => call.op === 'reset');
   assert.equal(resets.length, 1);
-  assert.equal(resets[0].username, 'alice', 'the confirm sends the name it named, not the edited box');
+  assert.equal(resets[0].username, 'alice', 'the confirm sends the name it named, not the edited dropdown');
 });
 
 test('the grant-admin confirm names the target and nothing is sent before it', async () => {
   const { root, net } = mount();
-  inputOf(root).value = 'alice@example.com';
+  usernameOf(root).value = 'alice@example.com';
   makeAdminOf(root).click();
   await flush();
   assert.equal(confirmOf(root).hidden, false);
@@ -139,7 +211,7 @@ test('the grant-admin confirm names the target and nothing is sent before it', a
 
 test('the remove-admin confirm names the target and nothing is sent before it', async () => {
   const { root, net } = mount();
-  inputOf(root).value = 'alice@example.com';
+  usernameOf(root).value = 'alice@example.com';
   removeAdminOf(root).click();
   await flush();
   assert.equal(confirmOf(root).hidden, false);
@@ -153,9 +225,9 @@ test('the remove-admin confirm names the target and nothing is sent before it', 
   assert.equal(roles[0].admin, false, 'remove admin sends admin false');
 });
 
-test('an empty name shows the fixed sentence, sends nothing and opens no confirm', async () => {
+test('an empty dropdown value shows the fixed sentence, sends nothing and opens no confirm', async () => {
   const { root, net } = mount();
-  inputOf(root).value = '';
+  usernameOf(root).value = '';
   resetButtonOf(root).click();
   await flush();
   assert.equal(messageOf(root).textContent, ADMIN_USERS_TEXTS.name_required);
@@ -163,10 +235,10 @@ test('an empty name shows the fixed sentence, sends nothing and opens no confirm
   assert.equal(net.calls.filter((call) => call.op === 'reset').length, 0);
 });
 
-test('a blank name shows the fixed sentence and sends no role change', async () => {
+test('a blank dropdown value shows the fixed sentence and sends no role change', async () => {
   for (const button of ['make', 'remove']) {
     const { root, net } = mount();
-    inputOf(root).value = '   ';
+    usernameOf(root).value = '   ';
     (button === 'make' ? makeAdminOf(root) : removeAdminOf(root)).click();
     await flush();
     assert.equal(messageOf(root).textContent, ADMIN_USERS_TEXTS.name_required, button);
@@ -176,7 +248,7 @@ test('a blank name shows the fixed sentence and sends no role change', async () 
 
 test('R3: a role change shows the role the server answered, not the value that was requested', async () => {
   const { root, net } = mount({ net: netOf({ role: { status: 200, body: { username: 'alice', role: 'user' } } }) });
-  inputOf(root).value = 'alice';
+  usernameOf(root).value = 'alice';
   makeAdminOf(root).click();
   await flush();
   assert.equal(net.calls.filter((call) => call.op === 'role').length, 0, 'the confirm gates the role call');
@@ -189,26 +261,28 @@ test('R3: a role change shows the role the server answered, not the value that w
 
 test('the remove-admin control sends admin false and shows the server answer', async () => {
   const { root, net } = mount({ net: netOf({ role: { status: 200, body: { username: 'alice', role: 'user' } } }) });
-  inputOf(root).value = 'alice';
+  usernameOf(root).value = 'alice';
   removeAdminOf(root).click();
   await flush();
   assert.equal(net.calls.filter((call) => call.op === 'role').length, 0, 'the confirm gates the role call');
   confirmButtonOf(root).click();
   await flush();
-  assert.equal(net.calls[0].admin, false);
+  const roleCalls = net.calls.filter((call) => call.op === 'role');
+  assert.equal(roleCalls.length, 1);
+  assert.equal(roleCalls[0].admin, false);
   assert.equal(roleLineOf(root).textContent, 'user');
 });
 
 test('cancel hides the confirm control, clears the pending name and sends nothing', async () => {
   const { root, net } = mount();
-  inputOf(root).value = 'alice';
+  usernameOf(root).value = 'alice';
   resetButtonOf(root).click();
   await flush();
   cancelButtonOf(root).click();
   await flush();
   assert.equal(confirmOf(root).hidden, true);
   assert.equal(net.calls.filter((call) => call.op === 'reset').length, 0);
-  inputOf(root).value = 'bob';
+  usernameOf(root).value = 'bob';
   confirmButtonOf(root).click();
   await flush();
   assert.equal(net.calls.filter((call) => call.op === 'reset').length, 0, 'a cancel clears the pending name');
@@ -223,9 +297,10 @@ test('two quick clicks on the confirm button send one reset', async () => {
       calls.push('reset');
       return new Promise((resolve) => { resolveReset = resolve; });
     },
+    listUsers: async () => ({ status: 200, body: { users: [{ username: 'alice' }], truncated: false } }),
   };
   const { root } = mount({ net });
-  inputOf(root).value = 'alice';
+  usernameOf(root).value = 'alice';
   resetButtonOf(root).click();
   await flush();
   confirmButtonOf(root).click();
@@ -239,7 +314,7 @@ test('two quick clicks on the confirm button send one reset', async () => {
 
 test('the reset code is written with textContent and the markup setters are never called', async () => {
   const { root } = mount({ net: netOf({ reset: { status: 200, body: { reset_code: HOSTILE } } }) });
-  inputOf(root).value = 'alice';
+  usernameOf(root).value = 'alice';
   resetButtonOf(root).click();
   await flush();
   confirmButtonOf(root).click();
@@ -249,7 +324,7 @@ test('the reset code is written with textContent and the markup setters are neve
 
 test('a hostile user name in the confirm text is literal text', async () => {
   const { root } = mount();
-  inputOf(root).value = HOSTILE;
+  usernameOf(root).value = HOSTILE;
   resetButtonOf(root).click();
   await flush();
   assert.equal(confirmWordsOf(root).textContent, 'Reset the account ' + HOSTILE + '? This deletes the keys, the password check, the sessions, the agent tokens and all stored transcriptions.');
@@ -267,7 +342,7 @@ test('the status sentences are the fixed table sentences', async () => {
   for (const [op, status, sentence] of cases) {
     const net = netOf(op === 'role' ? { role: { status, body: null } } : { reset: { status, body: null } });
     const { root } = mount({ net });
-    inputOf(root).value = 'alice';
+    usernameOf(root).value = 'alice';
     if (op === 'role') {
       makeAdminOf(root).click();
       await flush();
@@ -286,9 +361,10 @@ test('a rejecting net shows the network sentence and the view does not throw', a
   const net = {
     setRole: async () => { throw new Error('offline'); },
     resetAccount: async () => { throw new Error('offline'); },
+    listUsers: async () => ({ status: 200, body: { users: [{ username: 'alice' }], truncated: false } }),
   };
   const { root } = mount({ net });
-  inputOf(root).value = 'alice';
+  usernameOf(root).value = 'alice';
   makeAdminOf(root).click();
   await flush();
   confirmButtonOf(root).click();
@@ -303,7 +379,7 @@ test('a rejecting net shows the network sentence and the view does not throw', a
 
 test('an unknown status shows the unknown sentence', async () => {
   const { root } = mount({ net: netOf({ role: { status: 418, body: null } }) });
-  inputOf(root).value = 'alice';
+  usernameOf(root).value = 'alice';
   makeAdminOf(root).click();
   await flush();
   confirmButtonOf(root).click();
@@ -313,7 +389,7 @@ test('an unknown status shows the unknown sentence', async () => {
 
 test('no message contains the token or the reset code', async () => {
   const { root } = mount();
-  inputOf(root).value = 'alice';
+  usernameOf(root).value = 'alice';
   makeAdminOf(root).click();
   await flush();
   confirmButtonOf(root).click();

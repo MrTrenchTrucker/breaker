@@ -6,13 +6,14 @@ const TOKEN = 'session-token-7';
 const CODE = 'Reset-Code-0123456789-abcdefghijklmnopqrstuvwxyz-ABCD';
 
 function renderOf() {
-  const calls = { messages: [], roles: [], codes: [], signedOut: [] };
+  const calls = { messages: [], roles: [], codes: [], signedOut: [], users: [] };
   return {
     calls,
     showMessage: (text) => { calls.messages.push(text); },
     showRole: (role) => { calls.roles.push(role); },
     showResetCode: (code) => { calls.codes.push(code); },
     showSignedOut: () => { calls.signedOut.push(true); },
+    showUsers: (users) => { calls.users.push(users); },
   };
 }
 
@@ -28,6 +29,10 @@ function netOf(answers = {}) {
       calls.push({ op: 'reset', token, username });
       return answers.reset ?? { status: 200, body: { reset_code: CODE } };
     },
+    listUsers: async (token) => {
+      calls.push({ op: 'listUsers', token });
+      return answers.listUsers ?? { status: 200, body: { users: [{ username: 'alice' }, { username: 'bob' }], truncated: false } };
+    },
   };
 }
 
@@ -40,9 +45,9 @@ function holdsSecret(obj, secret) {
   return false;
 }
 
-test('the text table is frozen and holds the eighteen sentences', () => {
+test('the text table is frozen and holds the twenty-four sentences', () => {
   assert.equal(Object.isFrozen(ADMIN_USERS_TEXTS), true);
-  assert.equal(Object.keys(ADMIN_USERS_TEXTS).length, 18);
+  assert.equal(Object.keys(ADMIN_USERS_TEXTS).length, 24);
 });
 
 test('R3: setRole shows the role the server answered, not the value that was requested', async () => {
@@ -185,12 +190,99 @@ test('resetAccount with a rejecting net shows the network sentence and does not 
   assert.deepEqual(render.calls.messages, [ADMIN_USERS_TEXTS.network_failed]);
 });
 
+test('U1: loadUsers with a full list calls showUsers with the unwrapped array', async () => {
+  const render = renderOf();
+  const net = netOf({ listUsers: { status: 200, body: { users: [{ username: 'alice' }, { username: 'bob' }], truncated: false } } });
+  const users = createAdminUsers({ getToken: () => TOKEN, net, render });
+  await users.loadUsers();
+  assert.deepEqual(render.calls.users, [[{ username: 'alice' }, { username: 'bob' }]]);
+  assert.equal(net.calls.length, 1);
+  assert.equal(net.calls[0].op, 'listUsers');
+});
+
+test('U2: loadUsers with an empty list calls showUsers with an empty array', async () => {
+  const render = renderOf();
+  const net = netOf({ listUsers: { status: 200, body: { users: [], truncated: false } } });
+  const users = createAdminUsers({ getToken: () => TOKEN, net, render });
+  await users.loadUsers();
+  assert.deepEqual(render.calls.users, [[]]);
+});
+
+test('U3: loadUsers with a malformed body (missing users array) shows the malformed sentence', async () => {
+  const render = renderOf();
+  const net = netOf({ listUsers: { status: 200, body: { something: 'else' } } });
+  const users = createAdminUsers({ getToken: () => TOKEN, net, render });
+  await users.loadUsers();
+  assert.deepEqual(render.calls.messages, [ADMIN_USERS_TEXTS.users_malformed]);
+  assert.deepEqual(render.calls.users, []);
+});
+
+test('U4: loadUsers with a 401 signs out and shows no sentence', async () => {
+  const render = renderOf();
+  const net = netOf({ listUsers: { status: 401, body: null } });
+  const users = createAdminUsers({ getToken: () => TOKEN, net, render });
+  await users.loadUsers();
+  assert.deepEqual(render.calls.signedOut, [true]);
+  assert.deepEqual(render.calls.messages, []);
+  assert.deepEqual(render.calls.users, []);
+});
+
+test('U5: loadUsers with a 403 shows the forbidden sentence', async () => {
+  const render = renderOf();
+  const net = netOf({ listUsers: { status: 403, body: null } });
+  const users = createAdminUsers({ getToken: () => TOKEN, net, render });
+  await users.loadUsers();
+  assert.deepEqual(render.calls.messages, [ADMIN_USERS_TEXTS.users_forbidden]);
+  assert.deepEqual(render.calls.users, []);
+});
+
+test('U6: loadUsers with a 503 shows the unavailable sentence', async () => {
+  const render = renderOf();
+  const net = netOf({ listUsers: { status: 503, body: null } });
+  const users = createAdminUsers({ getToken: () => TOKEN, net, render });
+  await users.loadUsers();
+  assert.deepEqual(render.calls.messages, [ADMIN_USERS_TEXTS.users_unavailable]);
+  assert.deepEqual(render.calls.users, []);
+});
+
+test('U7: loadUsers with a rejecting net shows the network sentence', async () => {
+  const render = renderOf();
+  const net = {
+    setRole: async () => ({ status: 200, body: { username: 'alice', role: 'admin' } }),
+    resetAccount: async () => ({ status: 200, body: { reset_code: CODE } }),
+    listUsers: async () => { throw new Error('offline'); },
+  };
+  const users = createAdminUsers({ getToken: () => TOKEN, net, render });
+  await users.loadUsers();
+  assert.deepEqual(render.calls.messages, [ADMIN_USERS_TEXTS.users_network]);
+  assert.deepEqual(render.calls.users, []);
+});
+
+test('U8: loadUsers with no token shows the unauthorized sentence and sends nothing', async () => {
+  const render = renderOf();
+  const net = netOf();
+  const users = createAdminUsers({ getToken: () => null, net, render });
+  await users.loadUsers();
+  assert.deepEqual(render.calls.messages, [ADMIN_USERS_TEXTS.users_unauthorized]);
+  assert.equal(net.calls.length, 0);
+});
+
+test('U9: loadUsers with an unknown status shows the unknown sentence', async () => {
+  const render = renderOf();
+  const net = netOf({ listUsers: { status: 418, body: null } });
+  const users = createAdminUsers({ getToken: () => TOKEN, net, render });
+  await users.loadUsers();
+  assert.deepEqual(render.calls.messages, [ADMIN_USERS_TEXTS.users_unknown]);
+  assert.deepEqual(render.calls.users, []);
+});
+
 test('no message or role text contains the token or the reset code', async () => {
   const render = renderOf();
   const net = netOf({ role: { status: 200, body: { username: 'alice', role: 'admin' } } });
   const users = createAdminUsers({ getToken: () => TOKEN, net, render });
   await users.setRole('alice', true);
   await users.resetAccount('alice');
+  await users.loadUsers();
   for (const text of [...render.calls.messages, ...render.calls.roles]) {
     assert.equal(text.includes(TOKEN), false, 'a message held the token: ' + text);
     assert.equal(text.includes(CODE), false, 'a message held the code: ' + text);
