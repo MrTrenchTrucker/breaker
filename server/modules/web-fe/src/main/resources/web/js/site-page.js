@@ -272,6 +272,8 @@ export function initSitePage({
     },
   });
 
+  // The register card's submit takes the primary look of the Log In button; register-view.js builds the form.
+  for (const button of roots.register.querySelectorAll('button')) if (button.type === 'submit') button.className = 'button button-primary';
   if (crypto.available !== true) {
     username.disabled = true;
     password.disabled = true;

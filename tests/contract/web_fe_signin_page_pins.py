@@ -22,6 +22,7 @@ TEST_DIR = os.path.join("server", "modules", "web-fe", "src", "test", "js")
 TOKENS_PATH = os.path.join("shared", "modules", "ui-tokens", "src", "main", "resources", "tokens.css")
 HTML, CSS, CRYPTO = "signin.html", "css/signin.css", "js/signin-crypto.js"
 PAGE, NET, SIGNIN, TOKENS = "js/signin-page.js", "js/signin-net.js", "js/signin.js", "tokens.css"
+CONTROLS = "css/controls.css"
 WEB_FILES = [HTML, CSS, CRYPTO, PAGE, NET, SIGNIN]
 NEW_TESTS = ["signin-page.test.mjs", "signin-wire.test.mjs", "signin-net.test.mjs",
              "signin-logout.test.mjs", "signin-page-fixtures.mjs"]
@@ -33,14 +34,15 @@ NOT_AVAILABLE = ("Signing in through the website is not available yet, so this p
 # The import map's own sha256, the source its inline script needs in script-src, and the integrity
 # of the entry script it loads. Both come from the served tree, so tools/check_web_sri.py is the
 # gate that notices when a module changes and the page must be regenerated.
-MAP_SOURCE = "sha256-HZec3dttuqLB9jXQeVIHaiqqOSePZusa37bsW3kcazs="
+MAP_SOURCE = "sha256-ScZrTcGkojewW7sLZ9BU9LTYi1E3ofnJ58EWUhWNcLI="
 ENTRY_INTEGRITY = "sha256-NFGtf1WzbT4VNmvM/luupL1we+QGqbzXrKzmH99UQXI="
 CSP_VALUE = ("default-src 'none'; script-src 'self' '" + MAP_SOURCE + "'; style-src 'self'; connect-src 'self'; "
              "img-src 'self'; base-uri 'none'; form-action 'none'")
 CSP_META = '<meta http-equiv="Content-Security-Policy" content="' + CSP_VALUE + '">'
 HTML_EXACT = ["<!doctype html>", '<html lang="en">', '<meta charset="utf-8">',
               '<meta name="viewport" content="width=device-width, initial-scale=1">', CSP_META,
-              '<link rel="stylesheet" href="css/tokens.css">', '<link rel="stylesheet" href="css/signin.css">',
+              '<link rel="stylesheet" href="css/tokens.css">', '<link rel="stylesheet" href="css/controls.css">',
+              '<link rel="stylesheet" href="css/signin.css">',
               '<script type="module" src="js/signin-page.js" integrity="' + ENTRY_INTEGRITY + '"></script>']
 FORBIDDEN = ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval", "new Function",
              "localStorage", "sessionStorage", "indexedDB", "document.cookie", "import("]
@@ -100,6 +102,7 @@ def _read(path):
 def load_inputs(root):
     texts = {name: _read(os.path.join(root, WEB, name)) for name in WEB_FILES}
     texts[TOKENS] = _read(os.path.join(root, TOKENS_PATH))
+    texts[CONTROLS] = _read(os.path.join(root, WEB, CONTROLS))
     texts.update({name: _read(os.path.join(root, TEST_DIR, name)) for name in NEW_TESTS})
     return texts
 
@@ -137,7 +140,7 @@ def html_title(key, text):
 def html_refs(key, text):
     refs = re.findall(r'\b(?:src|href)="([^"]*)"', text)
     # The page links its styles and script, the favicon and the logo images, and nothing else.
-    want = ["css/tokens.css", "css/signin.css", "img/breaker-icon.svg", "js/signin-page.js",
+    want = ["css/tokens.css", "css/controls.css", "css/signin.css", "img/breaker-icon.svg", "js/signin-page.js",
             "img/breaker-logo-light.svg", "img/breaker-logo-dark.svg"]
     return [] if refs == want else [key + ": local references " + ", ".join(refs)]
 
@@ -260,8 +263,20 @@ def css_hidden(key, text):
 
 def css_focus_and_touch(key, text):
     ring = ":focus-visible" in text and "outline: 3px solid var(--color-primary)" in text
-    touch = text.count("min-height: var(--touch-target-min);") >= 2
+    # The sign-in submit's layout rule carries the touch-target height; the text fields take theirs from css/controls.css.
+    touch = re.search(r"\.signin button \{[^}]*min-height: var\(--touch-target-min\);", text) is not None
     return ([] if ring else [key + ": no focus ring"]) + ([] if touch else [key + ": touch targets"])
+
+
+def text_field_touch(key, text):
+    # The sign-in text fields take their touch-target height from the input rule in css/controls.css.
+    bare = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", bare):
+        names = [name.strip() for name in selectors.split(",")]
+        if 'input[type="text"]' in names and 'input[type="password"]' in names:
+            if re.search(r"min-height:\s*var\(--touch-target-min\);", body):
+                return []
+    return [key + ": the sign-in text fields have no touch-target min-height"]
 
 
 def crypto_lines(key, text):
@@ -458,6 +473,8 @@ RULES = [
     ("css_vars", css_vars, CSS, "color: var(--color-text);", "color: var(--color-missing);"),
     ("css_hidden", _file(CSS, css_hidden), CSS, "[hidden] { display: none; }", "[hidden] { display: block; }"),
     ("css_focus_and_touch", _file(CSS, css_focus_and_touch), CSS, ":focus-visible", ":focus-within"),
+    ("css_text_field_touch", _file(CONTROLS, text_field_touch), CONTROLS, "min-height: var(--touch-target-min);",
+     "min-height: auto;"),
     ("crypto_lines", _file(CRYPTO, crypto_lines), CRYPTO, "export const available = true;",
      "export const available = true;" + "\n//" * 30),
     ("crypto_no_import", _file(CRYPTO, crypto_import), CRYPTO, "export const available = true;",
@@ -519,7 +536,7 @@ GOOD_HTML = "\n".join([
     '<html lang="en"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">' + CSP_META,
     "<title>Sign in</title>",
-    '<link rel="stylesheet" href="css/tokens.css"><link rel="stylesheet" href="css/signin.css">',
+    '<link rel="stylesheet" href="css/tokens.css"><link rel="stylesheet" href="css/controls.css"><link rel="stylesheet" href="css/signin.css">',
     '<link rel="icon" type="image/svg+xml" href="img/breaker-icon.svg">',
     # The real map from signin.html, so the control baseline holds the same served keys and the same hash the CSP
     # source names. The secret scans are exempt on it exactly as they are on the real page.
@@ -539,10 +556,18 @@ GOOD_CSS = "\n".join([
     "border-radius: var(--radius); }",
     "button { min-height: var(--touch-target-min); border: 2px solid var(--color-primary); "
     "border-radius: var(--radius); color: var(--color-primary); background: var(--color-bg); }",
+    ".signin button { width: 100%; min-height: var(--touch-target-min); }",
     "button:disabled { color: var(--color-text-muted); background: var(--color-surface); }",
     ":focus-visible { outline: 3px solid var(--color-primary); }",
     "@media (min-width: 640px) { body { margin: 0; } }",
     "@media (min-width: 1024px) { body { margin: 0; } }",
+]) + "\n"
+GOOD_CONTROLS = "\n".join([
+    "input:not([type]),",
+    'input[type="text"],',
+    'input[type="password"] {',
+    "  min-height: var(--touch-target-min);",
+    "}",
 ]) + "\n"
 GOOD_TOKENS = ":root {\n" + "\n".join(
     "  --%s: none;" % name for name in ("color-bg", "color-surface", "color-text", "color-text-muted",
@@ -595,7 +620,7 @@ GOOD_NET = "\n".join([
 ]) + "\n"
 GOOD = dict.fromkeys(SCAN, "")
 GOOD.update({HTML: GOOD_HTML, CSS: GOOD_CSS, CRYPTO: GOOD_CRYPTO, PAGE: GOOD_PAGE, NET: GOOD_NET,
-             TOKENS: GOOD_TOKENS})
+             TOKENS: GOOD_TOKENS, CONTROLS: GOOD_CONTROLS})
 
 
 class WebFeSigninPagePinsTest(unittest.TestCase):
