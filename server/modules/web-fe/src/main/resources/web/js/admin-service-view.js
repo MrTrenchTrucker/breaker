@@ -1,6 +1,7 @@
 // Admin transcription-service view: a form to configure the transcription service.
 // The form has: name, URL, API key (write-only, never echoed), enabled, Save, Test connection.
 // Every sentence goes in with textContent, so a string is always literal text and never markup.
+import { createToggle } from './toggle-button.js';
 
 export const SERVICE_TEXTS = Object.freeze({
   checking: 'Transcription service: checking.',
@@ -21,22 +22,14 @@ const FIELD_SPECS = Object.freeze([
   { key: 'name', label: 'Service name', type: 'text', required: true, maxLength: 64, pattern: '[^\\x00-\\x1f\\x7f]+', placeholder: 'e.g. whisper-server' },
   { key: 'base_url', label: 'Base URL', type: 'url', required: true, maxLength: 512, placeholder: 'https://example.com' },
   { key: 'api_key', label: 'API key', type: 'password', required: false, maxLength: 512, placeholder: 'Leave blank to keep current' },
-  { key: 'enabled', label: 'Enabled', type: 'checkbox', required: false },
+  { key: 'enabled', label: 'Enabled', type: 'switch', required: false },
 ]);
 
 function createField(spec, document) {
-  if (spec.type === 'checkbox') {
-    const wrapper = document.createElement('label');
-    wrapper.className = 'checkbox-field';
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    input.name = spec.key;
-    input.id = 'svc-' + spec.key;
-    const span = document.createElement('span');
-    span.textContent = spec.label;
-    wrapper.appendChild(input);
-    wrapper.appendChild(span);
-    return { wrapper, input, label: span };
+  if (spec.type === 'switch') {
+    const toggle = createToggle(spec.label);
+    toggle.setState(false);
+    return { wrapper: toggle.element, input: toggle.element, toggle };
   }
   const wrapper = document.createElement('div');
   wrapper.className = 'form-field';
@@ -61,17 +54,10 @@ function clearChildren(element) {
 }
 
 function setInputValue(input, value) {
-  if (input.type === 'checkbox') {
-    input.checked = Boolean(value);
-  } else {
-    input.value = value ?? '';
-  }
+  input.value = value ?? '';
 }
 
 function getInputValue(input) {
-  if (input.type === 'checkbox') {
-    return input.checked;
-  }
   const v = input.value.trim();
   return v === '' ? null : v;
 }
@@ -121,10 +107,16 @@ export function mountAdminService(root, { getToken, onSignedOut, net }, document
   form.setAttribute('novalidate', '');
 
   const fields = {};
+  const switches = {};
   for (const spec of FIELD_SPECS) {
-    const { wrapper, input } = createField(spec, document);
+    const { wrapper, input, toggle } = createField(spec, document);
     form.appendChild(wrapper);
     fields[spec.key] = input;
+    if (toggle) {
+      switches[spec.key] = toggle;
+      // A click flips the drawn state, so the value Save reads is the one the user drew.
+      input.addEventListener('click', () => toggle.setState(toggle.getState() !== true));
+    }
   }
 
   const actions = document.createElement('div');
@@ -174,6 +166,8 @@ export function mountAdminService(root, { getToken, onSignedOut, net }, document
       if (key === 'api_key') {
         setInputValue(input, '');
         input.placeholder = data?.api_key_set ? 'Leave blank to keep current' : '';
+      } else if (switches[key]) {
+        switches[key].setState(data?.[key] === true);
       } else {
         setInputValue(input, data?.[key] ?? '');
       }
@@ -184,7 +178,7 @@ export function mountAdminService(root, { getToken, onSignedOut, net }, document
   function readForm() {
     const data = {};
     for (const key of Object.keys(fields)) {
-      const val = getInputValue(fields[key]);
+      const val = switches[key] ? switches[key].getState() : getInputValue(fields[key]);
       if (val !== null) data[key] = val;
     }
     return data;

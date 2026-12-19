@@ -22,6 +22,8 @@ const ABSENT_ANSWER = reply(200, { services: [{ name: 'sync-api', up: true }] })
 const SERVICE_GET_CONFIGURED = { status: 200, data: { name: 'whisper-server', base_url: 'https://example.com', api_key_set: true, enabled: true } };
 const SERVICE_GET_EMPTY = { status: 200, data: { name: '', base_url: '', api_key_set: false, enabled: false } };
 const SERVICE_GET_DISABLED = { status: 200, data: { name: 'whisper-server', base_url: 'https://example.com', api_key_set: true, enabled: false } };
+// A GET answer that wrongly echoes the key; the view must keep every trace of it out of the rendered DOM.
+const SERVICE_GET_ECHOES_KEY = { status: 200, data: { name: 'whisper-server', base_url: 'https://example.com', api_key: KEY, api_key_set: true, enabled: true } };
 const SERVICE_SAVE_OK = { status: 200, data: { name: 'whisper-server', base_url: 'https://example.com', api_key_set: true, enabled: true } };
 const TEST_REACHABLE = { status: 200, data: { reachable: true } };
 const TEST_NOT_REACHABLE = { status: 200, data: { reachable: false } };
@@ -107,11 +109,26 @@ function testButtonOf(roots) {
   return walk(formOf(roots)).find((e) => e.tag === 'button' && e.textContent === 'Test connection');
 }
 
+// The enabled control: the switch button in the form, found by its role attribute.
+function switchOf(form) {
+  return walk(form).find((e) => e.attributes.role === 'switch');
+}
+
+// Drive the switch through its DOM: click until the drawn state is the one asked for.
+function setSwitch(sw, on) {
+  const want = on === true ? 'true' : 'false';
+  let guard = 0;
+  while (sw.getAttribute('aria-checked') !== want) {
+    if (guard++ > 2) throw new Error('the switch does not answer a click');
+    sw.click();
+  }
+}
+
 function typeInto(form, { name, base_url, api_key, enabled }) {
   form.querySelector('[name=name]').value = name;
   form.querySelector('[name=base_url]').value = base_url;
   form.querySelector('[name=api_key]').value = api_key;
-  form.querySelector('[name=enabled]').checked = enabled;
+  setSwitch(switchOf(form), enabled);
 }
 
 // True when the text sits in an input value, an attribute or the text of any element under the panel's cards.
@@ -145,18 +162,25 @@ test('SERVICE_TEXTS holds the exact sentences and is frozen', () => {
   assert.equal(Object.isFrozen(SERVICE_TEXTS), true);
 });
 
-test('the mounted view shows a form with name, base_url, api_key, enabled, Save, Test connection', async () => {
+test('the mounted view shows a form with name, base_url, api_key, an Enabled switch, Save, Test connection', async () => {
   const { root } = mountView();
   const form = root.querySelector('form');
   assert.ok(form);
   const inputs = [...form.querySelectorAll('input')];
-  assert.equal(inputs.length, 4, 'four inputs: name, base_url, api_key, enabled');
+  assert.equal(inputs.length, 3, 'three inputs: name, base_url, api_key');
   const names = inputs.map((i) => i.name).sort();
-  assert.deepEqual(names, ['api_key', 'base_url', 'enabled', 'name']);
+  assert.deepEqual(names, ['api_key', 'base_url', 'name']);
+  const sw = switchOf(form);
+  assert.ok(sw, 'the enabled control is a switch');
+  assert.equal(sw.tag, 'button');
+  assert.equal(sw.attributes['aria-label'], 'Enabled');
+  assert.equal(sw.attributes['aria-checked'], 'false');
+  assert.equal(sw.disabled, false, 'the switch starts off and is not disabled');
   const buttons = root.querySelectorAll('button');
-  assert.equal(buttons.length, 2);
-  assert.equal(buttons[0].textContent, 'Save');
-  assert.equal(buttons[1].textContent, 'Test connection');
+  assert.equal(buttons.length, 3, 'three buttons: the switch, Save, Test connection');
+  assert.equal(buttons[0], sw, 'the switch is a button in the form');
+  assert.equal(buttons[1].textContent, 'Save');
+  assert.equal(buttons[2].textContent, 'Test connection');
 });
 
 test('the mounted view shows the checking sentence initially', () => {
@@ -171,7 +195,9 @@ test('fillForm populates the fields and leaves the reachability line to the stat
   assert.equal(form.querySelector('[name=name]').value, '');
   assert.equal(form.querySelector('[name=base_url]').value, '');
   assert.equal(form.querySelector('[name=api_key]').value, '');
-  assert.equal(form.querySelector('[name=enabled]').checked, false);
+  const sw = switchOf(form);
+  assert.equal(sw.attributes['aria-checked'], 'false');
+  assert.equal(sw.textContent, 'Off');
   assert.equal(root.children[0].textContent, SERVICE_TEXTS.checking);
 });
 
@@ -182,12 +208,29 @@ test('fillForm with an enabled saved row leaves the reachability line to the sta
 });
 
 test('write-only key never echoed in GET response', async () => {
-  const { root, view } = mountView({ getService: async () => SERVICE_GET_CONFIGURED });
-  await view.refresh();
-  const form = root.querySelector('form');
+  const { roots, view } = panelFixture({ saved: SERVICE_GET_ECHOES_KEY });
+  await view.refreshStatus();
+  const form = roots.service.querySelector('form');
   const keyInput = form.querySelector('[name=api_key]');
   assert.equal(keyInput.value, '');
   assert.equal(keyInput.placeholder, 'Leave blank to keep current');
+  assert.equal(keyVisible(roots, KEY), false, 'the key text is in a value, an attribute or a text after the GET answer');
+});
+
+test('the echoed key from a GET answer that wrongly carries api_key is in no value, attribute or text', async () => {
+  const { roots, view } = panelFixture({ saved: SERVICE_GET_ECHOES_KEY });
+  await view.refreshStatus();
+  assert.equal(keyVisible(roots, KEY), false, 'the key text is in a value, an attribute or a text of the service card');
+});
+
+test('after Test the key is in no value, attribute or text', async () => {
+  const { roots, view, calls } = panelFixture({ saved: SERVICE_GET_ECHOES_KEY });
+  await view.refreshStatus();
+  await testButtonOf(roots).click();
+  const post = calls.find((c) => c.method === 'POST' && c.url === '/v1/admin/test-service');
+  assert.ok(post, 'Test sends a POST (calls: ' + calls.map((c) => c.method + ' ' + c.url).join(' | ') + ')');
+  assert.equal(stateLineOf(roots), SERVICE_TEXTS.test_reachable);
+  assert.equal(keyVisible(roots, KEY), false, 'the key text is in a value, an attribute or a text after Test');
 });
 
 test('Save sends wrong field is rejected by server (400)', async () => {
@@ -327,7 +370,7 @@ test('the panel refreshes the transcription service config when status is down',
   await view.refreshStatus();
   const form = roots.service.querySelector('form');
   assert.ok(form);
-  assert.equal(form.querySelector('[name=enabled]').checked, false);
+  assert.equal(switchOf(form).attributes['aria-checked'], 'false');
 });
 
 test('panel Save sends a PUT through the real service net and shows the Saved sentence', async () => {
@@ -394,4 +437,40 @@ test('after Save the Saved sentence gives way to the status answer, not to the s
   assert.equal(stateLineOf(roots), SERVICE_TEXTS.saved);
   await wait(1700);
   assert.equal(stateLineOf(roots), SERVICE_TEXTS.down);
+});
+
+test('Save on an empty row sends enabled false with the switch off', async () => {
+  const { roots, view, calls } = panelFixture();
+  await view.refreshStatus();
+  const form = formOf(roots);
+  const sw = switchOf(form);
+  assert.equal(sw.attributes['aria-checked'], 'false');
+  assert.equal(sw.textContent, 'Off');
+  typeInto(form, { name: 'whisper-server', base_url: 'https://example.com', api_key: '', enabled: false });
+  await form.fire('submit');
+  const put = calls.find((c) => c.method === 'PUT');
+  assert.ok(put, 'Save sends a PUT');
+  assert.equal(JSON.parse(put.body).enabled, false);
+});
+
+test('Save after GET enabled true sends enabled true', async () => {
+  const { roots, view, calls } = panelFixture({ saved: SERVICE_GET_CONFIGURED });
+  await view.refreshStatus();
+  const form = formOf(roots);
+  const sw = switchOf(form);
+  assert.equal(sw.attributes['aria-checked'], 'true');
+  assert.equal(sw.textContent, 'On');
+  await form.fire('submit');
+  const put = calls.find((c) => c.method === 'PUT');
+  assert.ok(put, 'Save sends a PUT');
+  assert.equal(JSON.parse(put.body).enabled, true);
+});
+
+test('the enabled switch carries aria-label Enabled', () => {
+  const { root } = mountView();
+  const form = root.querySelector('form');
+  const sw = switchOf(form);
+  assert.ok(sw, 'the enabled control is a switch');
+  assert.equal(sw.tag, 'button');
+  assert.equal(sw.attributes['aria-label'], 'Enabled');
 });

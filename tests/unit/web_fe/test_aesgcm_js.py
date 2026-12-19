@@ -110,7 +110,8 @@ NODE_MIN_MINOR = 19
 # 1897 = 1872 + 25: admin-users-net 6 (listUsers full list, empty list, route failure, 401, 403, network), admin-users 10 (listUsers full list, empty list, malformed, 401, 403, 503, network, no token, unknown, truncated), admin-users-view 9 (L1-L8 loading/empty/errors, L3b truncated) — measured on the assembled whole set.
 # 1919 = 1897 + 22: admin-service-panel 31 (10 before), admin-service-view 2 (1 before): the transcription service form and its panel wiring; measured on the assembled whole set.
 # 1929 = 1919 + 10: signin-css 4, signin-html 4 (the sign-in page links, submit classes and no header), site-page-home-look 2 (the register card submit class); measured on the assembled whole set.
-PASSED_COUNT = 1929
+# 1934 = 1929 + 5: admin-service-panel 5 (the Enabled switch replaces the checkbox, the key is in no value, attribute or text after a GET echo or after Test, Save sends enabled false on an empty row and true after a GET); measured on the assembled whole set.
+PASSED_COUNT = 1934
 
 
 def _run(args, env=None):
