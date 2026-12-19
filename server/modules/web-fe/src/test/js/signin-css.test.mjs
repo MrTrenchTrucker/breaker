@@ -48,8 +48,8 @@ test('signin.css: no rule restyles a button state (hover, pressed, focus, disabl
   assert.equal(stateRule, undefined, `signin.css: a button state rule is present: ${stateRule ? stateRule.selectors.join(', ') : ''}`);
 });
 
-test('signin.css: the sign-in logo keeps its 12rem width', () => {
+test('the sign-in logo width is a clamp from eleven to sixteen rem', () => {
   const rule = rulesOf(readFileSync(CSS_PATH, 'utf8')).find((candidate) => candidate.selectors.includes('.signin-logo'));
   assert.ok(rule, 'signin.css: no rule for .signin-logo');
-  assert.ok(rule.declarations.some((d) => d.property === 'width' && d.value === '12rem'), 'signin.css: .signin-logo width is 12rem');
+  assert.ok(rule.declarations.some((d) => d.property === 'width' && d.value === 'clamp(11rem, 55vw, 16rem)'), 'signin.css: .signin-logo width is clamp(11rem, 55vw, 16rem)');
 });

@@ -55,11 +55,16 @@ h3 { font-size: 1.1rem; margin: 0 0 var(--space-s); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .brand-logo-light { display: none; }
   :root:not([data-theme="light"]) .brand-logo-dark { display: block; }
+  :root:not([data-theme="light"]) .hero-logo-light { display: none; }
+  :root:not([data-theme="light"]) .hero-logo-dark { display: block; }
 }
 
 :root[data-theme="dark"] .brand-logo-light { display: none; }
 :root[data-theme="dark"] .brand-logo-dark { display: block; }
 :root[data-theme="light"] .brand-logo-dark { display: none; }
+:root[data-theme="dark"] .hero-logo-light { display: none; }
+:root[data-theme="dark"] .hero-logo-dark { display: block; }
+:root[data-theme="light"] .hero-logo-dark { display: none; }
 
 .site-who {
   margin-left: auto;
@@ -142,6 +147,16 @@ h3 { font-size: 1.1rem; margin: 0 0 var(--space-s); }
 .hero { background: var(--color-surface); }
 .hero h1 { margin-top: 0; font-size: 2rem; }
 
+/* The Home hero logo sits above the heading: the light and dark pair of the header, with the dark image hidden by default. */
+.hero-logo {
+  display: block;
+  width: clamp(12rem, 40vw, 20rem);
+  height: auto;
+  margin-bottom: var(--space-m);
+}
+
+.hero-logo-dark { display: none; }
+
 .paths { display: grid; gap: var(--space-l); }
 .paths .card { margin-bottom: 0; }
 
@@ -188,6 +203,7 @@ button.is-busy {
 /* Tablet: the paths sit side by side. */
 @media (min-width: 640px) {
   .menu-button { display: none; }
+  .brand-logo { height: 2.75rem; }
   .site-nav {
     display: flex;
     position: static;

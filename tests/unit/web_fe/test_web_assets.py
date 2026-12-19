@@ -137,6 +137,14 @@ class PageAssetsTest(unittest.TestCase):
             ]
             self.assertEqual(sources, [["'self'"]], "%s: img-src must be 'self' only, found %r" % (page, sources))
 
+    def test_home_hero_has_a_light_and_a_dark_logo_with_alt_text(self):
+        images = [attributes for tag, attributes in page_tags("index.html") if tag == "img"]
+        for scheme in ("light", "dark"):
+            wanted = "hero-logo-" + scheme
+            found = [attributes for attributes in images if wanted in attributes.get("class", "").split()]
+            self.assertEqual(len(found), 1, "index.html: img class %s count is %d, expected 1" % (wanted, len(found)))
+            self.assertTrue(found[0].get("alt", "").strip(), "index.html: img class %s has no alt text" % wanted)
+
 
 class SwitchRulesTest(unittest.TestCase):
 
@@ -157,6 +165,21 @@ class SwitchRulesTest(unittest.TestCase):
                 self.assertIn(rule, text, "css/%s: the theme rule %s is missing" % (sheet, rule))
             hidden = re.search(r"(?m)^\.%s-dark\s*\{[^}]*display:\s*none" % re.escape(prefix), text)
             self.assertIsNotNone(hidden, "css/%s: .%s-dark is not hidden by default" % (sheet, prefix))
+
+    def test_site_css_switches_the_hero_logo_by_colour_scheme(self):
+        text = read_text(os.path.join(WEB_ROOT, "css", "site.css"))
+        block = media_block(text, "@media (prefers-color-scheme: dark)")
+        for scheme in ("light", "dark"):
+            self.assertIn(".hero-logo-" + scheme, block,
+                          "css/site.css: the prefers-color-scheme block does not name .hero-logo-%s" % scheme)
+        for rule in (
+            ':root[data-theme="dark"] .hero-logo-light',
+            ':root[data-theme="dark"] .hero-logo-dark',
+            ':root[data-theme="light"] .hero-logo-dark',
+        ):
+            self.assertIn(rule, text, "css/site.css: the theme rule %s is missing" % rule)
+        hidden = re.search(r"(?m)^\.hero-logo-dark\s*\{[^}]*display:\s*none", text)
+        self.assertIsNotNone(hidden, "css/site.css: .hero-logo-dark is not hidden by default")
 
 
 if __name__ == "__main__":

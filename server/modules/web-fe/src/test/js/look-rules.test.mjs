@@ -39,6 +39,51 @@ function rulesOf(css) {
   return rules;
 }
 
+// The sheet text with its comments removed.
+function flatCss(css) {
+  return css.replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+// The index of the brace that closes the brace opened at the given index.
+function closeOf(text, open) {
+  let depth = 0;
+  for (let index = open; index < text.length; index += 1) {
+    if (text[index] === '{') depth += 1;
+    if (text[index] === '}') {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return text.length;
+}
+
+// The text inside the braces of the first @media block whose query starts with the given text, or an empty string.
+function mediaInside(css, query) {
+  const flat = flatCss(css);
+  const start = flat.indexOf(query);
+  if (start < 0) return '';
+  const open = flat.indexOf('{', start);
+  return flat.slice(open + 1, closeOf(flat, open));
+}
+
+// The sheet text with every @media block removed, so that only the rules outside a media query are read from it.
+function outsideMedia(css) {
+  let text = flatCss(css);
+  for (let start = text.indexOf('@media'); start >= 0; start = text.indexOf('@media')) {
+    const open = text.indexOf('{', start);
+    text = text.slice(0, start) + text.slice(closeOf(text, open) + 1);
+  }
+  return text;
+}
+
+// The value of one property in the first rule whose selector list names this selector, or undefined.
+function valueOf(rules, selector, property) {
+  const rule = rules.find((candidate) => candidate.selectors.includes(selector));
+  if (!rule) return undefined;
+  const declaration = rule.body.split(';').map((text) => text.trim()).find((text) => text.startsWith(property + ':'));
+  return declaration === undefined ? undefined : declaration.slice(property.length + 1).trim();
+}
+
 // True when some rule names exactly this class as one of its selectors and its declarations set a background from a
 // colour token. A pseudo-class rule of the same class does not count.
 function classHasTokenBackground(css, name) {
@@ -83,4 +128,60 @@ test('the views of the four pages set only button look classes that controls.css
     assert.ok(LOOK_CLASSES.includes(name), `a view sets the class ${name}, which is not a controls.css look class`);
     assert.ok(new RegExp('\\.' + name + '(?![\\w-])').test(CONTROLS), `controls.css has no rule for ${name}`);
   }
+});
+
+test('the header logo is the small height by default and the large height from the tablet width up', () => {
+  const site = read('css/site.css');
+  assert.equal(valueOf(rulesOf(outsideMedia(site)), '.brand-logo', 'height'), '2.25rem', 'css/site.css: the base .brand-logo rule is 2.25rem');
+  assert.equal(valueOf(rulesOf(mediaInside(site, '@media (min-width: 640px)')), '.brand-logo', 'height'), '2.75rem', 'css/site.css: the 640px media rule sets .brand-logo to 2.75rem');
+});
+
+test('the hero logo width is a clamp from twelve to twenty rem and its height is automatic', () => {
+  const rules = rulesOf(outsideMedia(read('css/site.css')));
+  assert.equal(valueOf(rules, '.hero-logo', 'width'), 'clamp(12rem, 40vw, 20rem)', 'css/site.css: .hero-logo width is clamp(12rem, 40vw, 20rem)');
+  assert.equal(valueOf(rules, '.hero-logo', 'height'), 'auto', 'css/site.css: .hero-logo height is auto');
+});
+
+test('the hero logo dark image shows under a dark scheme or the dark theme and hides otherwise', () => {
+  const site = read('css/site.css');
+  const outside = rulesOf(outsideMedia(site));
+  const dark = rulesOf(mediaInside(site, '@media (prefers-color-scheme: dark)'));
+  assert.equal(valueOf(outside, '.hero-logo-dark', 'display'), 'none', 'css/site.css: .hero-logo-dark is hidden by default');
+  assert.equal(valueOf(dark, ':root:not([data-theme="light"]) .hero-logo-light', 'display'), 'none', 'css/site.css: the dark scheme hides .hero-logo-light');
+  assert.equal(valueOf(dark, ':root:not([data-theme="light"]) .hero-logo-dark', 'display'), 'block', 'css/site.css: the dark scheme shows .hero-logo-dark');
+  assert.equal(valueOf(outside, ':root[data-theme="dark"] .hero-logo-light', 'display'), 'none', 'css/site.css: the dark theme hides .hero-logo-light');
+  assert.equal(valueOf(outside, ':root[data-theme="dark"] .hero-logo-dark', 'display'), 'block', 'css/site.css: the dark theme shows .hero-logo-dark');
+  assert.equal(valueOf(outside, ':root[data-theme="light"] .hero-logo-dark', 'display'), 'none', 'css/site.css: the light theme hides .hero-logo-dark');
+});
+
+test('the Home hero holds the light and the dark logo before its heading', () => {
+  const html = read('index.html');
+  const hero = html.indexOf('<div class="hero card">');
+  const heading = html.indexOf('<h1>', hero);
+  const images = [...html.matchAll(/<img class="hero-logo hero-logo-(?:light|dark)"[^>]*>/g)];
+  assert.ok(hero >= 0, 'index.html: the hero card is missing');
+  assert.equal(images.length, 2, 'index.html: the hero card does not hold exactly the light and the dark hero logo images');
+  for (const image of images) {
+    assert.ok(image.index > hero && image.index < heading, 'index.html: a hero logo image is not above the hero heading');
+  }
+});
+
+test('the Home hero logo images use the logo files and the name Breaker as alt text', () => {
+  const images = [...read('index.html').matchAll(/<img class="hero-logo hero-logo-(light|dark)" src="([^"]*)" alt="([^"]*)">/g)];
+  assert.deepEqual(images.map((image) => [image[1], image[2], image[3]]), [
+    ['light', 'img/breaker-logo-light.svg', 'Breaker'],
+    ['dark', 'img/breaker-logo-dark.svg', 'Breaker'],
+  ], 'index.html: the hero logo pair is the light and the dark logo with the name as alt text');
+  for (const image of images) {
+    assert.match(read(image[2]), /<svg[\s>]/, `index.html: ${image[2]} is not an svg image`);
+  }
+});
+
+test('the Home hero card holds exactly one heading', () => {
+  const html = read('index.html');
+  const hero = html.indexOf('<div class="hero card">');
+  assert.ok(hero >= 0, 'index.html: the hero card is missing');
+  const card = html.slice(hero, html.indexOf('</div>', hero));
+  const headings = card.match(/<h1[\s>]/g) || [];
+  assert.equal(headings.length, 1, 'index.html: the hero card heading count is wrong');
 });
