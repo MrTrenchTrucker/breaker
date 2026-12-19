@@ -14,6 +14,7 @@ internal object TrainingTexts {
     const val USING_TRAINED = "Using: your trained phrases"
     const val USING_STANDARD = "Using: the standard phrases"
     const val VOICE_OFF = "Voice control is off. Your trained phrases work only when it is on."
+    const val LOCKED_HINT = "Sign in and set a server address first"
 
     // Recording screen: the phrase, the surroundings, the mic words and the notes
     const val SAY_THIS_PHRASE = "Say this phrase"

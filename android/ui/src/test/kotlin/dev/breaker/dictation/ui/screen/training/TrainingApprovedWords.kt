@@ -90,6 +90,7 @@ internal object TrainingApprovedWords {
         ApprovedWord("M6", "TRAIN_HEADING", "Train"),
         ApprovedWord("P1", "PLAIN_HTTP_START", "Your server address is plain http. You can record and train, but Breaker will not download the result. Use an https address to get it."),
         ApprovedWord("P2", "PLAIN_HTTP_REFUSED", "Training is done, but your server uses plain http, so Breaker will not download the result. Switch to an https address and try again."),
+        ApprovedWord("L1", "LOCKED_HINT", "Sign in and set a server address first"),
     )
 
     /** The approved text of [constant] under the word id [id]; fails unless exactly one entry has both. */

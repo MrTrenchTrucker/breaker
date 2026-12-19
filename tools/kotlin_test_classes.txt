@@ -431,6 +431,7 @@ dev.breaker.dictation.gates.ThemeSwitchRepaintGateTest
 dev.breaker.dictation.gates.TileHostDelayedPostGateTest
 dev.breaker.dictation.gates.TrainingAttachedGateTest
 dev.breaker.dictation.gates.TrainingClearAttachedGateTest
+dev.breaker.dictation.gates.TrainingRowLockGateTest
 dev.breaker.dictation.gates.UninstallCleanGateTest
 dev.breaker.dictation.gates.UpdateInstallerFinishGateTest
 dev.breaker.dictation.gates.UpdateInstallerGateTest
