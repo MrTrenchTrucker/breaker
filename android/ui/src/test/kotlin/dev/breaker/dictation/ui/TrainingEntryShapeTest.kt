@@ -122,7 +122,7 @@ class TrainingEntryShapeTest {
         )
         assertFamily(
             "ROW",
-            listOf(TrainingControl.ROW_HIDDEN, TrainingControl.ROW_STANDARD, TrainingControl.ROW_TRAINED),
+            listOf(TrainingControl.ROW_HIDDEN, TrainingControl.ROW_STANDARD, TrainingControl.ROW_TRAINED, TrainingControl.ROW_LOCKED),
         )
     }
 

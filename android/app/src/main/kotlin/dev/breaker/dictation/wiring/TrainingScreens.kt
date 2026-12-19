@@ -108,11 +108,11 @@ internal class TrainingScreens(
 }
 
 /**
- * The Settings training row for the app now: hidden without a signed-in account or a stored server address, trained
+ * The Settings training row for the app: locked without a signed-in account or a stored server address, trained
  * when the user's own keyword model is installed, and standard otherwise.
  */
 internal fun trainingRowFor(app: BreakerApp): Int = when {
-    app.compositionRoot.addressedSession() == null || app.compositionRoot.serverUrl().isBlank() -> TrainingControl.ROW_HIDDEN
+    app.compositionRoot.addressedSession() == null || app.compositionRoot.serverUrl().isBlank() -> TrainingControl.ROW_LOCKED
     userKeywordStore(app.filesDir).installedDigest() != null -> TrainingControl.ROW_TRAINED
     else -> TrainingControl.ROW_STANDARD
 }

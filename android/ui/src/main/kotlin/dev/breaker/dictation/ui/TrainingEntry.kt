@@ -244,6 +244,9 @@ interface TrainingControl {
         /** The Settings training row shows the trained phrases. */
         const val ROW_TRAINED = 2
 
+        /** The Settings training row shows its open button unavailable with a line that says what to do first. */
+        const val ROW_LOCKED = 3
+
         /** What a screen reader reads for the idle mic on the recording page. */
         val MIC_LABEL: String get() = TrainingTexts.MIC_LABEL
 

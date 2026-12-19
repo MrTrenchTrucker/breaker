@@ -26,7 +26,9 @@ import org.junit.Test
 
 /**
  * The Settings training row: hidden it adds nothing, shown it sits under the Voice control switch,
- * says which model is in use, and opens the training pages.
+ * says which model is in use, and opens the training pages. Locked it keeps its place with the open
+ * button unavailable and the sign-in line, so the row is there to find on a phone that cannot open
+ * the training pages.
  */
 class SettingsTrainRowTest {
 
@@ -104,5 +106,52 @@ class SettingsTrainRowTest {
         assertEquals(ScreenIntent.Setup("training-open"), open.intent)
         assertEquals(KitLook.OUTLINED, open.kit)
         assertEquals(Emphasis.SECONDARY, open.emphasis)
+    }
+
+    @Test
+    fun aLockedRowShowsAnUnavailableOpenAndTheSignInLine() {
+        val nodes = trainRow(TrainingControl.ROW_LOCKED, voiceOn = true)
+        assertEquals(2, nodes.size)
+        assertEquals(TrimStripe(SettingsIds.HAIRLINE_TRAIN), nodes[0])
+        val row = nodes[1] as Box
+        assertEquals(SettingsIds.TRAIN_ROW, row.id)
+        assertEquals(listOf(SettingsTrainIds.OPEN, SettingsTrainIds.LOCKED), row.children.map { it.id })
+        val open = row.children[0] as Action
+        assertEquals(SettingsTrainIds.OPEN, open.id)
+        assertEquals(TrainingTexts.TITLE, open.text)
+        assertFalse("the locked open must be unavailable", open.enabled)
+        assertEquals(ScreenIntent.Setup("training-open"), open.intent)
+        assertEquals(KitLook.OUTLINED, open.kit)
+        val signInLine = row.children[1] as Label
+        assertEquals(SettingsTrainIds.LOCKED, signInLine.id)
+        assertEquals(TrainingTexts.LOCKED_HINT, signInLine.text)
+        assertEquals(PaletteSlot.TEXT_MUTED, signInLine.color)
+    }
+
+    @Test
+    fun aLockedRowShowsTheSignInLineWhileVoiceControlIsOff() {
+        val off = trainRow(TrainingControl.ROW_LOCKED, voiceOn = false)[1] as Box
+        assertEquals(listOf(SettingsTrainIds.OPEN, SettingsTrainIds.LOCKED), off.children.map { it.id })
+        assertFalse(off.children.any { it.id == SettingsTrainIds.HELP || it.id == SettingsTrainIds.USING || it.id == SettingsTrainIds.VOICE_OFF })
+        val open = off.children[0] as Action
+        assertFalse("the locked open must be unavailable while Voice control is off", open.enabled)
+    }
+
+    @Test
+    fun aLockedRowInTheScreenSitsUnderTheVoiceControlSwitch() {
+        val locked = render(row = TrainingControl.ROW_LOCKED)
+        assertTrue(ids(locked).containsAll(listOf(SettingsIds.HAIRLINE_TRAIN, SettingsIds.TRAIN_ROW)))
+        val switches = flat(locked).first { it.id == SettingsIds.SWITCHES_BLOCK } as Box
+        val childIds = switches.children.map { it.id }
+        val voice = childIds.indexOf(SettingsIds.SWITCH_VOICE)
+        assertTrue("no Voice control row in the switches block", voice >= 0)
+        assertEquals(SettingsIds.HAIRLINE_TRAIN, childIds[voice + 1])
+        assertEquals(SettingsIds.TRAIN_ROW, childIds[voice + 2])
+        assertEquals(voice + 3, childIds.size)
+    }
+
+    @Test
+    fun theSignInLineIsTheApprovedWords() {
+        assertEquals("Sign in and set a server address first", TrainingTexts.LOCKED_HINT)
     }
 }
