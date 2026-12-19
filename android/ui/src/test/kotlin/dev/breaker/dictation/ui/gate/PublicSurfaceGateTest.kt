@@ -133,7 +133,8 @@ private const val SETTLED_HISTORY = "fun createHistoryView(context: android.cont
 private const val SETTLED_HOW_IT_WORKS = "fun createHowItWorksView(context: android.content.Context, " +
     "settings: dev.breaker.dictation.core.port.SettingsStore): android.view.View"
 private const val SETTLED_ABOUT = "fun createAboutView(context: android.content.Context, " +
-    "settings: dev.breaker.dictation.core.port.SettingsStore, modelNotices: List<String>? = null): android.view.View"
+    "settings: dev.breaker.dictation.core.port.SettingsStore, modelNotices: List<String>? = null, " +
+    "versionName: String? = null, versionCode: Long? = null): android.view.View"
 private const val SETTLED_SWITCH = "interface BreakerSwitch"
 private const val SETTLED_MODEL_CONTROL = "interface ModelStepControl : DownloadControl"
 private const val SETTLED_DOWNLOAD_CONTROL = "interface DownloadControl"

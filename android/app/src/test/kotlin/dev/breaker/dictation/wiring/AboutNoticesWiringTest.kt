@@ -22,7 +22,7 @@ class AboutNoticesWiringTest {
     fun `the about call passes the notices of every catalog model`() {
         assertTrue(
             "the About call must pass the notices of all catalog models",
-            wiringSource().contains("val view = createAboutView(activity, settings, ModelCatalog.all().mapNotNull { it.notice })"),
+            wiringSource().contains("createAboutView(activity, settings, ModelCatalog.all().mapNotNull { it.notice }, build?.name, build?.code)"),
         )
     }
 

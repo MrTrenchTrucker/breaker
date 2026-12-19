@@ -8,6 +8,7 @@ internal object AboutNodeIds {
     const val LINE_1 = "about.line1"
     const val LINE_2 = "about.line2"
     const val NOTICES = "about.notices"
+    const val VERSION = "about.version"
     const val CHECK = "about.check"
     const val INSTALL = "about.install"
     const val STATUS = "about.status"

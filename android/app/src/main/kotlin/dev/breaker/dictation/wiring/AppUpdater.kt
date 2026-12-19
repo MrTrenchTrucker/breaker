@@ -82,6 +82,18 @@ object AppUpdater {
         return info
     }
 
+    /**
+     * The installed build's name and long code, read from the same package info the updater reads.
+     * Null when the package cannot be read or the build has no name, so the About screen shows no version line.
+     */
+    internal fun installedBuild(app: BreakerApp): InstalledBuild? =
+        try {
+            val info: PackageInfo = installedInfo(app)
+            info.versionName?.let { InstalledBuild(it, info.longVersionCode) }
+        } catch (e: Exception) {
+            null
+        }
+
     private fun keyListText(app: BreakerApp): String =
         try {
             val assets: AssetManager = app.assets
@@ -90,3 +102,6 @@ object AppUpdater {
             ""
         }
 }
+
+/** The installed build as the About screen shows it: its version name and its long version code. */
+internal data class InstalledBuild(val name: String, val code: Long)

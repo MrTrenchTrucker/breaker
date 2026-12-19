@@ -185,7 +185,8 @@ fun createHowItWorksView(
  * Builds the About screen as a view for [context].
  *
  * The screen shows two lines, what Breaker does and the license, then one line for each
- * model notice the app passes in, in order. No version line unless one already exists on main.
+ * model notice the app passes in, in order, then the version line "Version <name> (<code>)"
+ * when the app passes both the installed name and the installed code.
  *
  * The colours this screen draws in come from the shared reader [storedTheme], so it
  * stays with the stored choice; its phone's own light or dark mode is resolved there.
@@ -195,6 +196,8 @@ fun createHowItWorksView(
  * @param settings the store the app owns, through which the stored theme is read.
  * @param modelNotices the notices the app passes in, one per model whose licence asks for one, in order;
  *   null or empty shows no notice line. The text is shown exactly as given.
+ * @param versionName the name of the installed build, or null; with a blank name or a null [versionCode] no version line is shown.
+ * @param versionCode the code of the installed build, or null; with a null [versionName] no version line is shown.
  * @return a view that shows the About screen and can be put in a layout as it
  *   stands.
  */
@@ -203,10 +206,12 @@ fun createAboutView(
     context: android.content.Context,
     settings: dev.breaker.dictation.core.port.SettingsStore,
     modelNotices: List<String>? = null,
+    versionName: String? = null,
+    versionCode: Long? = null,
 ): android.view.View {
     val theme = storedTheme(settings, isNightMode(context.resources.configuration.uiMode))
     val notices: List<String> = modelNotices ?: emptyList()
-    return AboutHostView(context, AboutScreen(notices), theme, ScreenRenderer(context))
+    return AboutHostView(context, AboutScreen(notices, versionName, versionCode), theme, ScreenRenderer(context))
 }
 
 // What the entry uses when the app gives no session check or no sign-in callback: signed in, and nothing to start.
