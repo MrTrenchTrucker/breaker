@@ -14,6 +14,7 @@ import { createAdminSettingsNet } from './admin-settings-net.js';
 import { mountAdminHealth } from './admin-health-view.js';
 import { createAdminHealthNet } from './admin-health-net.js';
 import { mountAdminService } from './admin-service-view.js';
+import { createAdminServiceNet } from './admin-service-net.js';
 import { mountAdminUpdates } from './admin-updates-view.js';
 import { createAdminUpdatesNet } from './admin-updates-net.js';
 import { createStatusNet } from './status-net.js';
@@ -44,7 +45,7 @@ export function mountAdminPanel(roots, {
   mounts.tokens(roots.tokens, { getToken, onSignedOut, net: createAdminTokensNet(net), format });
   mounts.store(roots.store, { getToken, onSignedOut, net: createAdminStoreNet(net) });
   mounts.settings(roots.settings, { getToken, onSignedOut, net: createAdminSettingsNet(net) });
-  const serviceView = mounts.service(roots.service, { getToken, onSignedOut });
+  const serviceView = mounts.service(roots.service, { getToken, onSignedOut, net: createAdminServiceNet(net) });
   mounts.updates(roots.updates, { net: createAdminUpdatesNet(net), onSignedOut });
   mountAdminHealth(roots.gitTag, { getToken, net: createAdminHealthNet(net) });
 
@@ -88,6 +89,10 @@ export function mountAdminPanel(roots, {
       return 'unknown';
     }
     serviceView.setState(serviceStateOf(parsed));
+    // Also refresh the transcription service config from the server.
+    if (typeof serviceView.refresh === 'function') {
+      await serviceView.refresh();
+    }
     const next = nextBanner(seen, parsed, now());
     seen = next.memory;
     onMemory(seen);

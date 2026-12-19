@@ -32,9 +32,51 @@ export function fakeElement(tag, id = null) {
   element.setAttribute = (name, value) => {
     if (/^on/i.test(name)) throw new Error('an event attribute was set');
     element.attributes[name] = String(value);
+    if (name === 'name') element.name = String(value);
   };
   element.getAttribute = (name) => (Object.hasOwn(element.attributes, name) ? element.attributes[name] : null);
-  element.removeAttribute = (name) => { delete element.attributes[name]; };
+  element.removeAttribute = (name) => { delete element.attributes[name]; if (name === 'name') element.name = ''; };
+  Object.defineProperty(element, 'name', {
+    enumerable: true,
+    get() { return element.attributes.name ?? ''; },
+    set(value) { element.attributes.name = String(value); },
+  });
+  element.querySelector = (selector) => {
+    function findInTree(node) {
+      if (!node || !node.children) return null;
+      for (const child of node.children) {
+        if (selector === '.field-error' && child.className === 'field-error') return child;
+        if (selector.startsWith('[name=')) {
+          const name = selector.slice(6, -1);
+          if (child.attributes?.name === name) return child;
+        }
+        if (selector === 'form' && child.tag === 'form') return child;
+        const found = findInTree(child);
+        if (found) return found;
+      }
+      return null;
+    }
+    return findInTree(element);
+  };
+  element.querySelectorAll = (selector) => {
+    const results = [];
+    function findInTree(node) {
+      if (!node || !node.children) return;
+      for (const child of node.children) {
+        if (selector === '.field-error' && child.className === 'field-error') results.push(child);
+        if (selector.startsWith('[name=')) {
+          const name = selector.slice(6, -1);
+          if (child.attributes?.name === name) results.push(child);
+        }
+        if (selector === 'input' && child.tag === 'input') results.push(child);
+        if (selector === 'form' && child.tag === 'form') results.push(child);
+        if (selector === 'button' && child.tag === 'button') results.push(child);
+        findInTree(child);
+      }
+    }
+    findInTree(element);
+    return results;
+  };
   element.appendChild = (child) => { element.children.push(child); child.parent = element; return child; };
   Object.defineProperty(element, 'firstChild', { get() { return element.children[0] ?? null; } });
   element.removeChild = (child) => {

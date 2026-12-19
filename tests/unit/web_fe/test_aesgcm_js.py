@@ -108,7 +108,8 @@ NODE_MIN_MINOR = 19
 # 1862: the node test runner total with the devices-view button variant class tests (7 added); measured on the assembled whole set.
 # 1872 = 1862 + 10: site-page 7, web-router 3 (admin wrapper inside settings, status refresh and memory hand-off, router alias); measured on the assembled whole set.
 # 1897 = 1872 + 25: admin-users-net 6 (listUsers full list, empty list, route failure, 401, 403, network), admin-users 10 (listUsers full list, empty list, malformed, 401, 403, 503, network, no token, unknown, truncated), admin-users-view 9 (L1-L8 loading/empty/errors, L3b truncated) — measured on the assembled whole set.
-PASSED_COUNT = 1897
+# 1919 = 1897 + 22: admin-service-panel 31 (10 before), admin-service-view 2 (1 before): the transcription service form and its panel wiring; measured on the assembled whole set.
+PASSED_COUNT = 1919
 
 
 def _run(args, env=None):
