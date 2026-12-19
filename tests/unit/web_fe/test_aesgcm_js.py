@@ -111,7 +111,8 @@ NODE_MIN_MINOR = 19
 # 1919 = 1897 + 22: admin-service-panel 31 (10 before), admin-service-view 2 (1 before): the transcription service form and its panel wiring; measured on the assembled whole set.
 # 1929 = 1919 + 10: signin-css 4, signin-html 4 (the sign-in page links, submit classes and no header), site-page-home-look 2 (the register card submit class); measured on the assembled whole set.
 # 1934 = 1929 + 5: admin-service-panel 5 (the Enabled switch replaces the checkbox, the key is in no value, attribute or text after a GET echo or after Test, Save sends enabled false on an empty row and true after a GET); measured on the assembled whole set.
-PASSED_COUNT = 1934
+# 1951 = 1934 + 17: history-look 8, settings-look 3, look-rules 5, download-look 1 (the look classes of the History, Settings and Get the app views and their rules); measured on the assembled whole set.
+PASSED_COUNT = 1951
 
 
 def _run(args, env=None):

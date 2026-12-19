@@ -60,12 +60,14 @@ export function mountTranscriptions(root, {
       const copyButton = document.createElement('button');
       copyButton.type = 'button';
       copyButton.textContent = 'Copy text';
+      copyButton.className = 'button-outline';
       // A row that cannot be decrypted has no text to copy.
       if (row.unreadable === true) copyButton.disabled = true;
 
       const deleteButton = document.createElement('button');
       deleteButton.type = 'button';
       deleteButton.textContent = 'Delete';
+      deleteButton.className = 'button-danger';
 
       const confirm = document.createElement('div');
       confirm.hidden = true;
@@ -74,9 +76,11 @@ export function mountTranscriptions(root, {
       const confirmButton = document.createElement('button');
       confirmButton.type = 'button';
       confirmButton.textContent = 'Delete';
+      confirmButton.className = 'button-danger';
       const cancelButton = document.createElement('button');
       cancelButton.type = 'button';
       cancelButton.textContent = 'Cancel';
+      cancelButton.className = 'button-outline';
       confirm.appendChild(confirmWords);
       confirm.appendChild(confirmButton);
       confirm.appendChild(cancelButton);
@@ -167,6 +171,7 @@ export function mountDeleteAll(box, { getToken, showSignedOut, deleteAll, reappl
   const button = document.createElement('button');
   button.type = 'button';
   button.textContent = 'Delete all';
+  button.className = 'button-danger';
 
   const confirm = document.createElement('div');
   confirm.hidden = true;
@@ -178,10 +183,12 @@ export function mountDeleteAll(box, { getToken, showSignedOut, deleteAll, reappl
   const confirmButton = document.createElement('button');
   confirmButton.type = 'button';
   confirmButton.textContent = 'Confirm delete all';
+  confirmButton.className = 'button-danger';
   confirmButton.disabled = true;
   const cancelButton = document.createElement('button');
   cancelButton.type = 'button';
   cancelButton.textContent = 'Cancel';
+  cancelButton.className = 'button-outline';
   confirm.appendChild(words);
   confirm.appendChild(entry);
   confirm.appendChild(confirmButton);

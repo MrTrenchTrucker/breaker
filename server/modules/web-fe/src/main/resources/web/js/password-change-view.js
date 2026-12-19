@@ -46,6 +46,7 @@ export function mountPasswordChange(root, { run, onDone, messages = WORDS }) {
   const button = document.createElement('button');
   button.setAttribute('type', 'submit');
   button.textContent = messages.button;
+  button.className = 'button-primary';
   const status = document.createElement('p');
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
