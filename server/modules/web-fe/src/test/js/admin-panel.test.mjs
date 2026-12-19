@@ -162,8 +162,12 @@ test('the service mount is called with its root and a net built on the same fetc
   const serviceMount = mounted.find((m) => m.name === 'service');
   assert.ok(serviceMount);
   assert.equal(serviceMount.root, r.service);
-  // The service view reads no settings and makes no call: the mount gets no net.
-  assert.equal('net' in serviceMount.deps, false, 'service mount must not receive a net');
+  // The service view reads settings and makes calls: the mount gets a net with getService, saveService, testService.
+  assert.ok('net' in serviceMount.deps, 'service mount must receive a net');
+  const net = serviceMount.deps.net;
+  assert.ok(typeof net.getService === 'function');
+  assert.ok(typeof net.saveService === 'function');
+  assert.ok(typeof net.testService === 'function');
 });
 
 // The panel hands onSignedOut to the users and settings mounts, so a

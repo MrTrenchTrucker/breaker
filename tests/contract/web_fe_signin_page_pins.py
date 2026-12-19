@@ -33,7 +33,7 @@ NOT_AVAILABLE = ("Signing in through the website is not available yet, so this p
 # The import map's own sha256, the source its inline script needs in script-src, and the integrity
 # of the entry script it loads. Both come from the served tree, so tools/check_web_sri.py is the
 # gate that notices when a module changes and the page must be regenerated.
-MAP_SOURCE = "sha256-oivwjncBA2phgrLr2tniMT8WkbAsBSVyvdnhnxafl58="
+MAP_SOURCE = "sha256-HZec3dttuqLB9jXQeVIHaiqqOSePZusa37bsW3kcazs="
 ENTRY_INTEGRITY = "sha256-NFGtf1WzbT4VNmvM/luupL1we+QGqbzXrKzmH99UQXI="
 CSP_VALUE = ("default-src 'none'; script-src 'self' '" + MAP_SOURCE + "'; style-src 'self'; connect-src 'self'; "
              "img-src 'self'; base-uri 'none'; form-action 'none'")
@@ -523,7 +523,7 @@ GOOD_HTML = "\n".join([
     '<link rel="icon" type="image/svg+xml" href="img/breaker-icon.svg">',
     # The real map from signin.html, so the control baseline holds the same served keys and the same hash the CSP
     # source names. The secret scans are exempt on it exactly as they are on the real page.
-    '<script type="importmap">' + SRI.map_content(_read(os.path.join(WEB, HTML))) + '</script>',
+    '<script type="importmap">' + SRI.map_content(_read(os.path.join(contract_support.ROOT, WEB, HTML))) + '</script>',
     '<script type="module" src="js/signin-page.js" integrity="' + ENTRY_INTEGRITY + '"></script></head><body>',
     '<img src="img/breaker-logo-light.svg" alt="Breaker"><img src="img/breaker-logo-dark.svg" alt="Breaker">',
     '<form id="signin-form">',
