@@ -101,6 +101,11 @@ button:active:not(:disabled):not([aria-disabled="true"]),
   box-shadow: inset 0 0 0 1px var(--color-accent), 0 4px 0 0 color-mix(in srgb, var(--color-accent) 65%, black);
 }
 
+.button-outline:hover:not(:disabled):not([aria-disabled="true"]),
+.toggle-off:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--color-accent) 12%, var(--color-bg));
+}
+
 .button-outline:active:not(:disabled):not([aria-disabled="true"]),
 .toggle-off:active:not(:disabled):not([aria-disabled="true"]) {
   box-shadow: inset 0 0 0 1px var(--color-accent);
@@ -113,6 +118,10 @@ button:active:not(:disabled):not([aria-disabled="true"]),
   color: var(--color-bg);
   box-shadow: inset 0 2px 0 0 color-mix(in srgb, var(--color-danger) 70%, white),
     0 4px 0 0 color-mix(in srgb, var(--color-danger) 65%, black);
+}
+
+.button-danger:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--color-danger) 85%, black);
 }
 
 .button-danger:active:not(:disabled):not([aria-disabled="true"]) {
