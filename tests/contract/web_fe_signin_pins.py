@@ -114,6 +114,7 @@ RUNNER_FILES = sorted([
     "status-banner.test.mjs",
     "status-net.test.mjs",
     "transcriptions-net.test.mjs",
+    "transcriptions-upload.test.mjs",
     "transcriptions-view.test.mjs",
     "transcriptions.test.mjs",
     "unseal.test.mjs",
