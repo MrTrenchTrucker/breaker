@@ -34,6 +34,7 @@ internal class InfoScreensWiring(
     private val aboutChecker: () -> UpdateChecker,
     private val aboutIsAdmin: () -> Boolean,
     private val aboutInstallAnswers: InstallAnswerRelay,
+    private val aboutInstalledBuild: () -> InstalledBuild?,
 ) {
     private var aboutRows: AboutControlWiring? = null
     private var howItWorksShown: Boolean = false
@@ -54,7 +55,8 @@ internal class InfoScreensWiring(
     fun openAbout() {
         if (aboutShown) return
         aboutShown = true
-        val view = createAboutView(activity, settings, ModelCatalog.all().mapNotNull { it.notice })
+        val build = aboutInstalledBuild()
+        val view = createAboutView(activity, settings, ModelCatalog.all().mapNotNull { it.notice }, build?.name, build?.code)
         (view as? AboutControl)?.let { control ->
             aboutRows = AboutControlWiring(control, aboutBackground, aboutMain, aboutChecker, aboutIsAdmin, aboutInstallAnswers)
                 .also { it.bind() }
@@ -114,4 +116,5 @@ internal fun infoScreensFor(
     { AppUpdater.updater(app).checker },
     { appIsAdmin(app.compositionRoot.addressedSession) },
     AppUpdater.installAnswers,
+    { AppUpdater.installedBuild(app) },
 )

@@ -11,6 +11,13 @@ internal object AboutTexts {
     /** The second line: the license. */
     const val LINE_2 = "Open source under the Apache License 2.0."
 
+    /**
+     * The version line for the installed build: "Version <name> (<code>)". Null when the name is missing or blank
+     * or the code is missing, so the screen draws no line rather than a blank or the word null.
+     */
+    fun versionLine(name: String?, code: Long?): String? =
+        if (name.isNullOrBlank() || code == null) null else "Version $name ($code)"
+
     /** The row that asks the updater whether a newer build exists. */
     const val CHECK_LABEL = "Check for updates"
 

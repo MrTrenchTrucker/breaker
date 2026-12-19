@@ -1123,6 +1123,7 @@ dev.breaker.dictation.ui.screen.about.AboutRefusalTextTest
 dev.breaker.dictation.ui.screen.about.AboutScreenRowsTest
 dev.breaker.dictation.ui.screen.about.AboutScreenTest
 dev.breaker.dictation.ui.screen.about.AboutTextsTest
+dev.breaker.dictation.ui.screen.about.AboutVersionLineTest
 dev.breaker.dictation.ui.screen.auth.AuthIntentHandlerOwnershipTest
 dev.breaker.dictation.ui.screen.auth.AuthIntentHandlerTest
 dev.breaker.dictation.ui.screen.auth.AuthPolicyTest
@@ -1298,6 +1299,7 @@ dev.breaker.dictation.wiring.AboutControlWiringTest
 dev.breaker.dictation.wiring.AboutInstallRefusalWiringTest
 dev.breaker.dictation.wiring.AboutInstallWiringTest
 dev.breaker.dictation.wiring.AboutNoticesWiringTest
+dev.breaker.dictation.wiring.AboutVersionWiringTest
 dev.breaker.dictation.wiring.AccountBoundServerTest
 dev.breaker.dictation.wiring.AccountChangeGuardProviderTest
 dev.breaker.dictation.wiring.AccountChangeGuardThroughRootTest
