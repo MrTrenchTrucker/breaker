@@ -27,6 +27,7 @@ export const ADMIN_USERS_TEXTS = Object.freeze({
   users_malformed: 'The server answered with data this panel cannot read.',
   users_network: 'The network failed. Check your connection and try again.',
   users_unknown: 'The server answered with a status this panel does not know.',
+  users_truncated: 'The list was truncated. Not all users are shown.',
   name_required: 'Type a user name first.',
   unknown_status: 'The server answered with a status this panel does not know.',
   network_failed: 'The network failed. Check your connection and try again.',
@@ -41,7 +42,7 @@ function extractUsers(body) {
   if (!isObject(body) || !Array.isArray(body.users)) {
     return null;
   }
-  return body.users;
+  return { users: body.users, truncated: body.truncated === true };
 }
 
 export function createAdminUsers({ getToken, net, render }) {
@@ -129,12 +130,15 @@ export function createAdminUsers({ getToken, net, render }) {
     const answer = await call(net.listUsers, token);
     const status = answer.status;
     if (status === 200) {
-      const users = extractUsers(answer.body);
-      if (users === null) {
+      const extracted = extractUsers(answer.body);
+      if (extracted === null) {
         render.showMessage(ADMIN_USERS_TEXTS.users_malformed);
         return;
       }
-      render.showUsers(users);
+      render.showUsers(extracted.users);
+      if (extracted.truncated) {
+        render.showMessage(ADMIN_USERS_TEXTS.users_truncated);
+      }
       return;
     }
     if (status === 401) { render.showSignedOut(); return 'signed_out'; }
@@ -146,3 +150,7 @@ export function createAdminUsers({ getToken, net, render }) {
 
   return { setRole, resetAccount, loadUsers };
 }
+
+
+
+
