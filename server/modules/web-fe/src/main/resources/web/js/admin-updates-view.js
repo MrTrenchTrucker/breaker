@@ -15,6 +15,7 @@ export function mountAdminUpdates(root, { net, onSignedOut }) {
 
   const button = document.createElement('button');
   button.textContent = UPDATES_TEXTS.button;
+  button.className = 'button-primary';
   root.appendChild(button);
 
   const messageEl = document.createElement('div');

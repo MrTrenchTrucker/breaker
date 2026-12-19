@@ -22,10 +22,12 @@ export function mountAdminStore(root, { getToken, onSignedOut, net }) {
   const oneButton = document.createElement('button');
   oneButton.type = 'button';
   oneButton.textContent = ONE_BUTTON;
+  oneButton.className = 'button-danger';
 
   const allButton = document.createElement('button');
   allButton.type = 'button';
   allButton.textContent = ALL_BUTTON;
+  allButton.className = 'button-danger';
 
   const message = document.createElement('div');
 
@@ -37,9 +39,11 @@ export function mountAdminStore(root, { getToken, onSignedOut, net }) {
   const confirmButton = document.createElement('button');
   confirmButton.type = 'button';
   confirmButton.textContent = CONFIRM_BUTTON;
+  confirmButton.className = 'button-danger';
   const cancelButton = document.createElement('button');
   cancelButton.type = 'button';
   cancelButton.textContent = CANCEL_BUTTON;
+  cancelButton.className = 'button-outline';
   confirm.appendChild(confirmWords);
   confirm.appendChild(confirmButton);
   confirm.appendChild(cancelButton);
