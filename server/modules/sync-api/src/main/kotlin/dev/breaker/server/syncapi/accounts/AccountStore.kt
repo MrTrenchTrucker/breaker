@@ -302,6 +302,28 @@ internal class AccountStore(
         }
 
     /**
+     * The accounts ordered by username_lower, capped at [limit], with a truncated flag that is
+     * true when more rows exist than the cap. The cap plus one is read so truncation is
+     * detected in the same statement. Only username and role are selected, so
+     * no verifier hash, salt or wrapped key material leaves this method.
+     */
+    suspend fun listAccounts(limit: Int): AccountList =
+        db.transaction<AccountList> { connection ->
+            connection.prepareStatement(LIST_ACCOUNTS_SQL).use { statement ->
+                statement.setInt(1, limit + 1)
+                statement.executeQuery().use { rows ->
+                    val all = ArrayList<AccountSummary>()
+                    while (rows.next()) {
+                        all.add(AccountSummary(rows.getString(1), Role.fromDb(rows.getString(2))))
+                    }
+                    val truncated = all.size > limit
+                    val page = if (truncated) all.subList(0, limit) else all
+                    AccountList(page, truncated)
+                }
+            }
+        }
+
+    /**
      * The id of the account with this folded name, or null when no account has this name.
      * Used by the clear-store route to look up a named account.
      */
@@ -533,6 +555,11 @@ internal class AccountStore(
 
         const val SELECT_ALL_ACCOUNT_IDS_SQL = "SELECT id FROM accounts ORDER BY id"
 
+        // Only the two public columns: the verifier hash, salt and wrapped key material are
+        // never selected here, so they cannot leak through the admin users listing.
+        const val LIST_ACCOUNTS_SQL =
+            "SELECT username, role FROM accounts ORDER BY username_lower LIMIT ?"
+
         const val SELECT_ACCOUNT_ID_OF_FOLDED_SQL = "SELECT id FROM accounts WHERE username_lower = ?"
 
         // The role is decided inside this one statement: the first account ever
@@ -547,3 +574,9 @@ internal class AccountStore(
                 "?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     }
 }
+
+/** One account's public listing fields: no secret columns. */
+internal data class AccountSummary(val username: String, val role: Role)
+
+/** A page of accounts plus whether the table held more than the page. */
+internal data class AccountList(val users: List<AccountSummary>, val truncated: Boolean)

@@ -1621,6 +1621,7 @@ dev.breaker.dictation.wiring.WakeVoiceControlSwitchTest
 dev.breaker.dictation.wiring.WakeYieldOnTakenBeginTest
 dev.breaker.dictation.wiring.WindowColorTest
 dev.breaker.dictation.wiring.WiringLevelRaceTest
+dev.breaker.server.syncapi.AdminListUsersWiringTest
 dev.breaker.server.syncapi.AdminUnlockWiringTest
 dev.breaker.server.syncapi.HealthRouteTest
 dev.breaker.server.syncapi.InternalModuleTest
@@ -1684,6 +1685,7 @@ dev.breaker.server.syncapi.admin.AdminClearStoreRouteTest
 dev.breaker.server.syncapi.admin.AdminCreateAgentTokenRouteTest
 dev.breaker.server.syncapi.admin.AdminHealthRouteTest
 dev.breaker.server.syncapi.admin.AdminListAgentTokensRouteTest
+dev.breaker.server.syncapi.admin.AdminListUsersRouteTest
 dev.breaker.server.syncapi.admin.AdminRateLimitsRouteTest
 dev.breaker.server.syncapi.admin.AdminRegistrationOpenBodyTest
 dev.breaker.server.syncapi.admin.AdminRegistrationOpenFailureTest
