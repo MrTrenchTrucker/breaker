@@ -59,6 +59,15 @@ function panel(answer, extra = {}) {
 }
 
 const UP = reply(200, { services: [{ name: 'sync-api', up: true }, { name: 'whisper-server', up: true }] });
+
+test('the users view receives the own-name getter the page gave the panel', () => {
+  const { mounted } = panel(UP, { ownUsername: () => 'root' });
+  const users = mounted.find((m) => m.name === 'users');
+  assert.ok(users, 'no users view mount found');
+  assert.equal(typeof users.deps.ownUsername, 'function', 'the users view gets the own-name getter');
+  assert.equal(users.deps.ownUsername(), 'root');
+});
+
 const WHISPER_DOWN = reply(200, { services: [{ name: 'sync-api', up: true }, { name: 'whisper-server', up: false }] });
 
 test('each admin view is mounted into its own root with the token getter', () => {

@@ -3,9 +3,11 @@
 // browser storage. Every piece of text goes in with textContent, so a hostile
 // user name, role or reset code ends up as literal text and never as markup.
 // The view uses the browser's document.createElement to build its own elements.
+// The signed-in admin's own name in the dropdown keeps the three action buttons
+// unavailable, with one muted line saying why (ownUsername answers the name).
 import { createAdminUsers, ADMIN_USERS_TEXTS } from './admin-users.js';
 
-export function mountAdminUsers(root, { getToken, onSignedOut, net }) {
+export function mountAdminUsers(root, { getToken, onSignedOut, net, ownUsername }) {
   // The dropdown: shows the full user list. The first option is a placeholder
   // that is disabled and selected by default. When the list loads, the
   // placeholder is replaced with the real users. An empty list shows a single
@@ -59,6 +61,13 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net }) {
   const message = document.createElement('div');
   const roleLine = document.createElement('div');
 
+  // The own-name line: one muted sentence under the buttons. It is drawn only
+  // while the chosen name is the signed-in admin's own, and it is the only
+  // place that sentence appears.
+  const ownLine = document.createElement('div');
+  ownLine.className = 'note';
+  ownLine.hidden = true;
+
   // The one-time code: written once with textContent into this one element.
   // The dismiss control clears the element, which is the only place the code
   // is held; no variable keeps it past the dismiss.
@@ -80,9 +89,42 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net }) {
   root.appendChild(message);
   root.appendChild(roleLine);
   root.appendChild(codeBox);
+  root.appendChild(ownLine);
 
   function name() {
     return typeof username.value === 'string' ? username.value : '';
+  }
+
+  // Whether the user list has loaded and the buttons are free to be available.
+  let listLoaded = false;
+
+  function signedInName() {
+    return typeof ownUsername === 'function' ? ownUsername() : null;
+  }
+
+  // The own-name refusal: while the chosen name is the signed-in admin's own,
+  // the three action buttons are unavailable (a click on them reaches nothing)
+  // and the one muted line says why. Any other choice leaves the buttons in
+  // the state the loaded list gives them and hides the line.
+  function refreshOwn() {
+    const own = signedInName();
+    if (own !== null && typeof own === 'string' && own !== '' && name() === own) {
+      makeAdminButton.disabled = true;
+      removeAdminButton.disabled = true;
+      resetButton.disabled = true;
+      confirm.hidden = true;
+      pending = null;
+      ownLine.textContent = ADMIN_USERS_TEXTS.own_account_hint;
+      ownLine.hidden = false;
+      return;
+    }
+    ownLine.hidden = true;
+    ownLine.textContent = '';
+    if (listLoaded) {
+      makeAdminButton.disabled = false;
+      removeAdminButton.disabled = false;
+      resetButton.disabled = false;
+    }
   }
 
   function isBlank(text) {
@@ -126,6 +168,9 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net }) {
       makeAdminButton.disabled = true;
       removeAdminButton.disabled = true;
       resetButton.disabled = true;
+      listLoaded = false;
+      ownLine.hidden = true;
+      ownLine.textContent = '';
       return;
     }
     for (const u of users) {
@@ -138,6 +183,10 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net }) {
     makeAdminButton.disabled = false;
     removeAdminButton.disabled = false;
     resetButton.disabled = false;
+    listLoaded = true;
+    // The browser selects the first option on its own, so the load itself may
+    // land on the signed-in admin's own name.
+    refreshOwn();
   }
 
   const render = { showMessage, showRole, showResetCode, showSignedOut, showUsers };
@@ -175,6 +224,8 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net }) {
   makeAdminButton.addEventListener('click', () => askRole(true));
 
   removeAdminButton.addEventListener('click', () => askRole(false));
+
+  username.addEventListener('change', refreshOwn);
 
   resetButton.addEventListener('click', () => {
     const target = name();

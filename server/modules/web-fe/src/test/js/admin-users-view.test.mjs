@@ -65,7 +65,7 @@ const dismissButtonOf = (root) => codeBoxOf(root).children[1];
 function mount(options = {}) {
   const net = options.net ?? netOf();
   const root = fakeElement('root');
-  const held = mountAdminUsers(root, { getToken: options.getToken ?? (() => TOKEN), net });
+  const held = mountAdminUsers(root, { getToken: options.getToken ?? (() => TOKEN), net, ownUsername: options.ownUsername });
   return { root, net, held };
 }
 
@@ -409,6 +409,73 @@ test('no message contains the token or the reset code', async () => {
     assert.equal(write.includes(TOKEN), false, 'a message held the token: ' + write);
     assert.equal(write.includes(CODE), false, 'a message held the code: ' + write);
   }
+});
+
+// The own-name refusal: the signed-in admin's own name in the dropdown makes
+// the three action buttons unavailable with one muted line that says why; any
+// other name keeps the page exactly as it behaves without a signed-in name.
+const ownLineOf = (root) => root.children[8];
+
+function choose(root, value) {
+  usernameOf(root).value = value;
+  for (const listener of usernameOf(root).listeners) {
+    if (listener.type === 'change') listener.fn();
+  }
+}
+
+test('O1: the own name disables the three action buttons and shows the one line', async () => {
+  const { root } = mount({ ownUsername: () => 'alice' });
+  await flush();
+  choose(root, 'alice');
+  assert.equal(makeAdminOf(root).disabled, true, 'Make admin must be unavailable for the own name');
+  assert.equal(removeAdminOf(root).disabled, true, 'Remove admin must be unavailable for the own name');
+  assert.equal(resetButtonOf(root).disabled, true, 'Reset account must be unavailable for the own name');
+  const line = ownLineOf(root);
+  assert.equal(line.tag, 'div', 'the line is a plain div');
+  assert.equal(line.className, 'note', 'the line takes the muted look');
+  assert.equal(line.hidden, false, 'the line is drawn');
+  assert.equal(line.textContent, ADMIN_USERS_TEXTS.own_account_hint);
+  assert.equal(ADMIN_USERS_TEXTS.own_account_hint, 'You cannot change your own role or reset your own account here.');
+});
+
+test('O2: another name keeps the buttons available and hides the line', async () => {
+  const { root } = mount({ ownUsername: () => 'alice' });
+  await flush();
+  choose(root, 'bob');
+  assert.equal(makeAdminOf(root).disabled, false);
+  assert.equal(removeAdminOf(root).disabled, false);
+  assert.equal(resetButtonOf(root).disabled, false);
+  assert.equal(ownLineOf(root).hidden, true);
+  assert.equal(ownLineOf(root).textContent, '');
+});
+
+test('O3: switching from the own name to another name restores the buttons', async () => {
+  const { root } = mount({ ownUsername: () => 'alice' });
+  await flush();
+  choose(root, 'alice');
+  assert.equal(makeAdminOf(root).disabled, true);
+  choose(root, 'bob');
+  assert.equal(makeAdminOf(root).disabled, false);
+  assert.equal(removeAdminOf(root).disabled, false);
+  assert.equal(resetButtonOf(root).disabled, false);
+  assert.equal(ownLineOf(root).hidden, true);
+});
+
+test('O4: without a signed-in name every choice keeps the buttons available', async () => {
+  const { root } = mount();
+  await flush();
+  choose(root, 'alice');
+  assert.equal(makeAdminOf(root).disabled, false);
+  assert.equal(removeAdminOf(root).disabled, false);
+  assert.equal(resetButtonOf(root).disabled, false);
+  assert.equal(ownLineOf(root).hidden, true);
+});
+
+test('O5: the empty list hides the line whatever the signed-in name answers', async () => {
+  const { root } = mount({ ownUsername: () => 'alice', net: netOf({ listUsers: { status: 200, body: { users: [], truncated: false } } }) });
+  await flush();
+  assert.equal(ownLineOf(root).hidden, true);
+  assert.equal(ownLineOf(root).textContent, '');
 });
 
 test('the three users source files contain no DOM or storage tokens', () => {

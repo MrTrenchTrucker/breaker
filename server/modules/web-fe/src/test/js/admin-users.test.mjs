@@ -45,9 +45,12 @@ function holdsSecret(obj, secret) {
   return false;
 }
 
-test('the text table is frozen and holds the twenty-five sentences', () => {
+// Re-pointed for the own-account hint sentence, the one line the users page
+// shows while the signed-in admin's own name is chosen: the table grows by
+// that constant and the count grows with it. The pin itself is kept.
+test('the text table is frozen and holds the twenty-six sentences', () => {
   assert.equal(Object.isFrozen(ADMIN_USERS_TEXTS), true);
-  assert.equal(Object.keys(ADMIN_USERS_TEXTS).length, 25);
+  assert.equal(Object.keys(ADMIN_USERS_TEXTS).length, 26);
 });
 
 test('R3: setRole shows the role the server answered, not the value that was requested', async () => {
