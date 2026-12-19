@@ -993,7 +993,7 @@ paths:
 
         The order of the checks is: the token kind (403), the size (413, cap
         4096 bytes, before the body is parsed), the body (400 for a malformed
-        body: exactly the six members, each once, kdf_params with exactly its
+        body: exactly the six members, each once, and device_name when it is given, kdf_params with exactly its
         three whole-number members, every text member a JSON string; only the
         shape and the types are checked here), then the lookups: the username
         is valid and folds to lower case, the account waits for a reset, a live
@@ -1060,6 +1060,16 @@ paths:
                   type: string
                   pattern: "^[A-Za-z0-9+/]{43}=$"
                   description: "The new auth verifier, base64 padded, 32 bytes after decode"
+                device_name:
+                  type: string
+                  nullable: true
+                  minLength: 1
+                  maxLength: 64
+                  description: >-
+                    Optional name of the device, shown on the device list. It may be left out or sent as null,
+                    and both mean no name. A string is checked as sent: at most 64 characters, no control
+                    character and no unpaired surrogate. Surrounding whitespace is then removed, and a name that
+                    is blank after that is refused.
             example:
               username: "alice"
               reset_code: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
@@ -4261,6 +4271,16 @@ components:
           type: string
           pattern: "^[A-Za-z0-9+/]{43}=$"
           description: The auth verifier, base64 padded, 32 bytes after decode
+        device_name:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 64
+          description: >-
+            Optional name of the device, shown on the device list. It may be left out or sent as null,
+            and both mean no name. A string is checked as sent: at most 64 characters, no control
+            character and no unpaired surrogate. Surrounding whitespace is then removed, and a name that
+            is blank after that is refused.
     LoginResponse:
       type: object
       required:
@@ -4426,7 +4446,7 @@ components:
           description: >-
             Optional name of the device. It may be left out or sent as null,
             and both mean no name. When it is a string it is 1 to 64
-            characters, kept as sent with no trimming
+            characters, checked as sent: no control character and no unpaired surrogate. Surrounding whitespace is removed and the name is stored trimmed; a name that is blank after that is refused
     HandoffExchangeResponse:
       type: object
       required:

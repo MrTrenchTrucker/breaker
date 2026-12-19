@@ -17,7 +17,8 @@ internal open class TokenStore(
 ) {
     // Open so that a test can override it to place a reset in the gap between the verify and the insert.
     // A pending account gets no session: the flag is read on this connection, in the same transaction.
-    open suspend fun issueSession(accountId: Long): IssueResult {
+    // The name is the device name the sign-in gives, or null for no name. The caller checks it with isValidDeviceName.
+    open suspend fun issueSession(accountId: Long, deviceName: String? = null): IssueResult {
         val secret = TokenSecret.generate(random)
         val hash = secret.hash()
         val nowMs = clock.millis()
@@ -36,7 +37,7 @@ internal open class TokenStore(
                     hash,
                     nowMs,
                     nowMs + SESSION_IDLE_LIFETIME.toMillis(),
-                    null,
+                    deviceName,
                 )
                 IssueResult.Issued(IssuedToken(id, secret, TokenKind.SESSION, null, null))
             }

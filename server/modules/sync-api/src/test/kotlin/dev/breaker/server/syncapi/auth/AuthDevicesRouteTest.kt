@@ -215,6 +215,18 @@ internal class AuthDevicesRouteTest : TempDatabaseTest() {
     }
 
     @Test
+    fun `rename 400 on a leading unit separator and renames nothing`() {
+        val accountId = account()
+        clock.set(TokenFixtures.START)
+        val session = SyncRouteTestSupport.issuedSession(tokenStore, accountId)
+        val (status, body) = renameRaw(session.tokenId, """{"name":"\u001fPixel"}""", bearer(session.secret.reveal()))
+        assertEquals("status", HttpStatusCode.BadRequest, status)
+        assertEquals("body", BAD_NAME_BODY, body)
+        val stored = runBlocking { tokenStore.deviceSessions(accountId) }.find { it.id == session.tokenId }
+        assertNull("a refused name renamed nothing", stored!!.name)
+    }
+
+    @Test
     fun `rename 404 on an agent token row of the same account`() {
         val accountId = account()
         clock.set(TokenFixtures.START)
