@@ -12,6 +12,8 @@ guard.
 
 Run: python3 -m unittest discover -s tests/unit/server/deploy -p 'test_update.py'
 """
+import hashlib
+import json
 import os
 import shutil
 import sqlite3
@@ -140,6 +142,11 @@ case "$*" in
     *"volume inspect "*whisper_data*)
         [ -n "${STUB_WHISPER_MOUNT:-}" ] || exit 1
         printf '%s\n' "$STUB_WHISPER_MOUNT"
+        exit 0
+        ;;
+    *"volume inspect "*breaker_releases*)
+        [ -n "${STUB_RELEASES_MOUNT:-}" ] || exit 1
+        printf '%s\n' "$STUB_RELEASES_MOUNT"
         exit 0
         ;;
     *"volume inspect "*)
@@ -337,7 +344,7 @@ sys.exit(0)
 
 CORE_TOOLS = ("sh", "dirname", "sed", "awk", "sort", "grep", "tail", "cat",
               "basename", "cut", "tr", "date", "pwd", "chmod", "cp", "mkdir",
-              "rm", "mv", "wc", "sleep", "mktemp", "openssl", "sha256sum")
+              "rm", "mv", "wc", "sleep", "mktemp", "openssl", "sha256sum", "ln")
 
 
 def env_example_names():
@@ -383,7 +390,8 @@ class UpdateTest(unittest.TestCase):
         shutil.copyfile(UPDATE_SRC, self.run_dir / "update.sh")
         os.chmod(str(self.run_dir / "update.sh"), 0o755)
         for name in ("deploy-common.sh", "git-pull.sh", "release-tags.sh",
-                     "health-check.sh", "vpn-bind.sh", "verify-web-manifest.sh"):
+                     "health-check.sh", "vpn-bind.sh", "verify-web-manifest.sh",
+                     "write-manifest.sh", "serve-release.sh"):
             os.symlink(str(SCRIPTS / name), str(self.run_dir / name))
         self._write(self.run_dir / "backup-data.py", STUB_BACKUP_DATA)
         self._write(self.run_dir / "rollback.sh", STUB_ROLLBACK)
@@ -1695,6 +1703,133 @@ class UpdateTest(unittest.TestCase):
         self.assertIn("does not match", r.stderr)
         self.assertEqual(self._env_text(), before)
         self.assertNotIn("up -d", self.log_text())
+
+    # -- the app publish path ---------------------------------------------------
+
+    APP_VERSION = "1.2.3.4"
+    APP_CODE = "5"
+    APP_SIGNATURE = "A" * 86 + "=="
+
+    def _publish_inputs(self):
+        """A real APK file, a canonical 88-character release-time signature
+        file, and the release store directory, so the publish path can run end
+        to end. The signature is a canonical base64 signature of the right length; no key
+        is involved and no real signature is used."""
+        apk = self.tmp / "app.apk"
+        apk.write_bytes(b"PK\x03\x04 fake app bytes for the publish test\n")
+        sig = self.tmp / "app.sig"
+        sig.write_text(self.APP_SIGNATURE + "\n", encoding="utf-8")
+        releases = self.tmp / "releases"
+        releases.mkdir()
+        return apk, sig, releases
+
+    def _publish_args(self, apk, sig):
+        return ["--apk", str(apk), "--apk-signature", str(sig),
+                "--version-name", self.APP_VERSION,
+                "--version-code", self.APP_CODE]
+
+    def test_publish_serves_the_release_after_the_health_check(self):
+        apk, sig, releases = self._publish_inputs()
+        r = self.run_ok(extra=self._publish_args(apk, sig),
+                        env_extra={"STUB_RELEASES_MOUNT": str(releases)})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("update: publish", r.stdout)
+        release_dir = releases / "releases" / ("%s-%s" % (self.APP_VERSION, self.APP_CODE))
+        self.assertTrue((release_dir / "breaker.apk").is_file(), r.stdout + r.stderr)
+        self.assertTrue((release_dir / "latest.json").is_file(), r.stdout + r.stderr)
+        self.assertTrue((release_dir / "breaker.apk.sha256").is_file(), r.stdout + r.stderr)
+        self.assertTrue((releases / "current").is_symlink(), r.stdout + r.stderr)
+        doc = json.loads((release_dir / "latest.json").read_text(encoding="utf-8"))
+        self.assertEqual(doc["version"], self.APP_VERSION)
+        self.assertEqual(doc["version_code"], int(self.APP_CODE))
+        self.assertEqual(doc["apk_url"],
+                         "http://%s:8080/releases/%s-%s/breaker.apk"
+                         % (BIND, self.APP_VERSION, self.APP_CODE))
+        self.assertEqual(doc["signature"], self.APP_SIGNATURE)
+        self.assertEqual(doc["sha256"],
+                         hashlib.sha256((release_dir / "breaker.apk").read_bytes()).hexdigest())
+        self.assertEqual((release_dir / "breaker.apk").read_bytes(), apk.read_bytes())
+
+    def test_a_partial_publish_option_set_is_a_usage_error(self):
+        apk, sig, _releases = self._publish_inputs()
+        for extra in (["--apk", str(apk)],
+                      ["--apk", str(apk), "--apk-signature", str(sig)],
+                      ["--apk", str(apk), "--apk-signature", str(sig),
+                       "--version-name", self.APP_VERSION],
+                      ["--version-code", self.APP_CODE]):
+            with self.subTest(extra=extra):
+                r = self.invoke(["--remote", REMOTE] + extra)
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn("all required together", r.stderr)
+                self.assertEqual(r.stdout, "")
+                self.assertNotIn("up -d", self.log_text())
+
+    def test_no_publish_options_leaves_the_release_store_untouched(self):
+        _apk, _sig, releases = self._publish_inputs()
+        r = self.run_ok()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("update: publish", r.stdout)
+        self.assertFalse((releases / "releases").exists(), r.stdout + r.stderr)
+        self.assertFalse((releases / "current").exists(), r.stdout + r.stderr)
+
+    def test_publish_does_not_run_when_the_health_check_fails(self):
+        # The publish step runs only after the health step passes. When the
+        # health check fails the run exits before the publish step: nothing is
+        # staged and nothing is written to the release store.
+        apk, sig, releases = self._publish_inputs()
+        r = self.run_ok(extra=self._publish_args(apk, sig),
+                        env_extra={"STUB_CURL_RC": "1",
+                                   "STUB_RELEASES_MOUNT": str(releases)})
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertNotIn("update: publish", r.stdout)
+        self.assertFalse((releases / "releases").exists(), r.stdout + r.stderr)
+        self.assertFalse((releases / "current").exists(), r.stdout + r.stderr)
+
+    def test_a_given_but_empty_publish_value_is_a_usage_error(self):
+        # A publish option given with an empty value is a usage error (exit 2)
+        # before any stack change, the same as a partial set.
+        for extra in (["--apk", ""],
+                      ["--apk-signature", ""],
+                      ["--version-name", ""],
+                      ["--version-code", ""]):
+            with self.subTest(extra=extra):
+                r = self.invoke(self.base_args() + extra)
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertEqual(r.stdout, "")
+                self.assertNotIn("up -d", self.log_text())
+
+    def test_a_bad_version_name_is_refused_before_anything_is_staged(self):
+        # deploy_publish_release validates the version name before it stages the
+        # APK, so a bad version name fails with its own message and nothing is
+        # copied or served: the release store stays empty.
+        apk, sig, releases = self._publish_inputs()
+        r = self.run_ok(extra=["--apk", str(apk), "--apk-signature", str(sig),
+                               "--version-name", "1.2.3", "--version-code", self.APP_CODE],
+                        env_extra={"STUB_RELEASES_MOUNT": str(releases)})
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("the version name must be four dot-separated numeric parts", r.stderr)
+        self.assertFalse((releases / "releases").exists(), r.stdout + r.stderr)
+        self.assertFalse((releases / "current").exists(), r.stdout + r.stderr)
+
+    def test_a_bind_that_gives_an_empty_host_is_refused(self):
+        # deploy_publish_release refuses a bind address whose URL host is empty
+        # before anything is staged: exit 1 with the message, nothing copied, and
+        # serve-release not run. The script path cannot reach this check (the bind
+        # class refuses an empty host earlier), so the helper is called directly.
+        apk, sig, releases = self._publish_inputs()
+        snippet = (
+            'SCRIPT_DIR="$1"\n'
+            '. "$SCRIPT_DIR/deploy-common.sh"\n'
+            'deploy_publish_release "$2" "$3" "$4" "$5" "$6" "$7"\n'
+        )
+        r = subprocess.run(
+            ["sh", "-c", snippet, "sh", str(SCRIPTS), str(apk), str(sig),
+             self.APP_VERSION, self.APP_CODE, "[]", "8080"],
+            capture_output=True, text=True, env=self.env, cwd=str(self.tmp), timeout=60)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("the bind address could not be used as a host", r.stderr)
+        self.assertFalse((releases / "releases").exists(), r.stdout + r.stderr)
+        self.assertFalse((releases / "current").exists(), r.stdout + r.stderr)
 
 if __name__ == "__main__":
     unittest.main()

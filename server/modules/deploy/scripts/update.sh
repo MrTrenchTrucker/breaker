@@ -4,6 +4,15 @@
 # Usage: update.sh --remote REMOTE [--tag TAG] [--env-file PATH]
 #                  [--compose FILE] [--staging DIR] [--backup-out DIR]
 #                  [--no-backup] [--keep N] [--timeout SECONDS]
+#                  [--apk FILE --apk-signature FILE --version-name V --version-code N]
+#
+# The publish options are given together or not at all; a partial set is a
+# usage error. After the health check passes the APK is staged under the
+# serve-release name, the manifest is written with write-manifest.sh in
+# signature-file mode (apk_url from the bind address and the proxy port), and
+# serve-release.sh serves the release into the release volume. The signature
+# file holds the release-time base64 signature; no key is read. A publish
+# failure after a healthy swap exits 1 and leaves the stack running.
 #
 # Steps, in order: resolve the tag; preflight part 1; pull; preflight part 2
 # and the service-key check; host build; image build; backup and schema record
@@ -62,6 +71,10 @@ BACKUP_OUT=/var/backups/breaker
 NO_BACKUP=0
 KEEP=5
 TIMEOUT=5
+APK=""
+APK_SIGNATURE=""
+VERSION_NAME=""
+VERSION_CODE=""
 
 update_usage_error() {
     echo "update.sh: $1" >&2
@@ -201,6 +214,30 @@ while [ $# -gt 0 ]; do
             ALLOW_WEB_KEY_CHANGE=1
             shift
             ;;
+        --apk)
+            [ $# -ge 2 ] || update_usage_error "--apk requires a value"
+            [ -n "$2" ] || update_usage_error "--apk requires a value"
+            APK=$2
+            shift 2
+            ;;
+        --apk-signature)
+            [ $# -ge 2 ] || update_usage_error "--apk-signature requires a value"
+            [ -n "$2" ] || update_usage_error "--apk-signature requires a value"
+            APK_SIGNATURE=$2
+            shift 2
+            ;;
+        --version-name)
+            [ $# -ge 2 ] || update_usage_error "--version-name requires a value"
+            [ -n "$2" ] || update_usage_error "--version-name requires a value"
+            VERSION_NAME=$2
+            shift 2
+            ;;
+        --version-code)
+            [ $# -ge 2 ] || update_usage_error "--version-code requires a value"
+            [ -n "$2" ] || update_usage_error "--version-code requires a value"
+            VERSION_CODE=$2
+            shift 2
+            ;;
         --*)
             update_usage_error "unknown option $1"
             ;;
@@ -222,6 +259,15 @@ case "$KEEP" in
 esac
 if [ "$KEEP" -lt 1 ]; then
     update_usage_error "--keep must be a positive integer"
+fi
+
+publish_given=0
+if [ -n "$APK" ]; then publish_given=$((publish_given + 1)); fi
+if [ -n "$APK_SIGNATURE" ]; then publish_given=$((publish_given + 1)); fi
+if [ -n "$VERSION_NAME" ]; then publish_given=$((publish_given + 1)); fi
+if [ -n "$VERSION_CODE" ]; then publish_given=$((publish_given + 1)); fi
+if [ "$publish_given" -ne 0 ] && [ "$publish_given" -ne 4 ]; then
+    update_usage_error "--apk, --apk-signature, --version-name and --version-code are all required together"
 fi
 export TIMEOUT
 
@@ -621,6 +667,14 @@ if [ "$vpn_rc" -ne 0 ]; then
         update_fail "vpn-bind failed"
     fi
     exit 1
+fi
+
+if [ "$publish_given" -eq 4 ]; then
+    printf 'update: publish\n'
+    if ! deploy_publish_release "$APK" "$APK_SIGNATURE" "$VERSION_NAME" "$VERSION_CODE" "$bind" "$proxy_port"; then
+        update_fail "the app release could not be published"
+        exit 1
+    fi
 fi
 
 echo "update: ok"

@@ -4,10 +4,19 @@
 # Usage: install.sh --remote REMOTE [--tag TAG] [--env-file PATH]
 #                 [--compose FILE] [--staging DIR] [--backup-out DIR]
 #                 [--no-backup] [--keep N] [--timeout SECONDS]
+#                 [--apk FILE --apk-signature FILE --version-name V --version-code N]
 #
 # --keep N (default 5) is forwarded to the backup call: the N most recent
 # stamp directories the backup root keeps. A non-integer or <= 0 value is a
 # usage error (exit 2).
+#
+# The publish options are given together or not at all; a partial set is a
+# usage error. After the health check passes the APK is staged under the
+# serve-release name, the manifest is written with write-manifest.sh in
+# signature-file mode (apk_url from the bind address and the proxy port), and
+# serve-release.sh serves the release into the release volume. The signature
+# file holds the release-time base64 signature; no key is read. A publish
+# failure after a healthy swap exits 1 and leaves the stack running.
 #
 # Steps, in order: preflight part 1, pull, env file, service key, preflight
 # part 2, host build, image build, backup and schema record (only when a
@@ -67,6 +76,10 @@ NO_BACKUP=0
 KEEP=5
 ALLOW_UNSIGNED_WEB=0
 ALLOW_WEB_KEY_CHANGE=0
+APK=""
+APK_SIGNATURE=""
+VERSION_NAME=""
+VERSION_CODE=""
 TIMEOUT=5
 KEY_HOST_DEFAULT=${BREAKER_KEY_HOST_DEFAULT:-/etc/breaker/sync-api-service-key}
 
@@ -228,6 +241,30 @@ while [ $# -gt 0 ]; do
             ALLOW_WEB_KEY_CHANGE=1
             shift
             ;;
+        --apk)
+            [ $# -ge 2 ] || usage_error "--apk requires a value"
+            [ -n "$2" ] || usage_error "--apk requires a value"
+            APK=$2
+            shift 2
+            ;;
+        --apk-signature)
+            [ $# -ge 2 ] || usage_error "--apk-signature requires a value"
+            [ -n "$2" ] || usage_error "--apk-signature requires a value"
+            APK_SIGNATURE=$2
+            shift 2
+            ;;
+        --version-name)
+            [ $# -ge 2 ] || usage_error "--version-name requires a value"
+            [ -n "$2" ] || usage_error "--version-name requires a value"
+            VERSION_NAME=$2
+            shift 2
+            ;;
+        --version-code)
+            [ $# -ge 2 ] || usage_error "--version-code requires a value"
+            [ -n "$2" ] || usage_error "--version-code requires a value"
+            VERSION_CODE=$2
+            shift 2
+            ;;
         --*)
             usage_error "unknown option $1"
             ;;
@@ -245,6 +282,15 @@ case "$KEEP" in
         ;;
 esac
 [ "$KEEP" -ge 1 ] || usage_error "--keep must be a positive integer"
+
+publish_given=0
+if [ -n "$APK" ]; then publish_given=$((publish_given + 1)); fi
+if [ -n "$APK_SIGNATURE" ]; then publish_given=$((publish_given + 1)); fi
+if [ -n "$VERSION_NAME" ]; then publish_given=$((publish_given + 1)); fi
+if [ -n "$VERSION_CODE" ]; then publish_given=$((publish_given + 1)); fi
+if [ "$publish_given" -ne 0 ] && [ "$publish_given" -ne 4 ]; then
+    usage_error "--apk, --apk-signature, --version-name and --version-code are all required together"
+fi
 
 if [ -z "$STAGING" ]; then
     STAGING=/var/tmp/breaker-deploy/$(date -u +%Y%m%dT%H%M%SZ)-$$
@@ -739,6 +785,14 @@ if [ -z "$ic_db" ]; then
     printf '%s\n' "install: no install code needed"
 else
     install_show_code "$(dirname "$ic_db")/install-code"
+fi
+
+if [ "$publish_given" -eq 4 ]; then
+    printf 'install: publish\n'
+    if ! deploy_publish_release "$APK" "$APK_SIGNATURE" "$VERSION_NAME" "$VERSION_CODE" "$bind" "$proxy_port"; then
+        install_fail "the app release could not be published"
+        exit 1
+    fi
 fi
 
 printf 'install: ok\n'

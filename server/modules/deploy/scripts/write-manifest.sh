@@ -5,7 +5,7 @@
 # Usage:
 #   write-manifest.sh --apk PATH --version-name V --version-code N \
 #       --apk-url URL --notes-file F --out FILE \
-#       [--key-file PATH] [--current-manifest FILE] [--rollback-offer]
+#       [--key-file PATH] [--signature-file PATH] [--current-manifest FILE] [--rollback-offer]
 #
 # stdout: FILE (the path given to --out) and a newline, only on success.
 # Exit:   0 ok, 1 refused (stderr: "write-manifest.sh: refused: <fixed
@@ -15,6 +15,14 @@
 # sign-manifest.sh (found next to this script); when it is absent the signer's
 # own environment variable BREAKER_MANIFEST_KEY_FILE applies. This script never
 # reads, copies or prints a key.
+#
+# The signature file: --signature-file PATH carries a release-time signature,
+# the 88 character base64 the signer prints. It is exclusive with --key-file:
+# giving both is a usage error. In this mode this script does not call the
+# signer and never sees a key; it only checks that the file holds one
+# canonical 88 character base64 signature and puts it in the manifest. The app
+# verifies the signature against the version name and the sha256, so a
+# signature that does not match this release is refused there, not here.
 #
 # The manifest is ONE line of JSON with exactly six members in this order:
 #   version, version_code (a number), apk_url, sha256, signature, notes
@@ -94,13 +102,13 @@ vcode=""; have_vcode=0
 url=""; have_url=0
 notes=""; have_notes=0
 out=""; have_out=0
-key_file=""; have_key=0
+key_file=""; have_key=0; sigfile=""; have_sigfile=0
 cur=""; have_cur=0
 rollback=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --apk|--version-name|--version-code|--apk-url|--notes-file|--out|--key-file|--current-manifest)
+        --apk|--version-name|--version-code|--apk-url|--notes-file|--out|--key-file|--signature-file|--current-manifest)
             if [ $# -lt 2 ]; then
                 usage_err "$1 requires a value"
             fi
@@ -112,6 +120,7 @@ while [ $# -gt 0 ]; do
                 --notes-file) notes="$2"; have_notes=1 ;;
                 --out) out="$2"; have_out=1 ;;
                 --key-file) key_file="$2"; have_key=1 ;;
+                --signature-file) sigfile="$2"; have_sigfile=1 ;;
                 --current-manifest) cur="$2"; have_cur=1 ;;
             esac
             shift 2
@@ -132,6 +141,10 @@ done
 if [ "$have_apk" = 0 ] || [ "$have_vname" = 0 ] || [ "$have_vcode" = 0 ] \
     || [ "$have_url" = 0 ] || [ "$have_notes" = 0 ] || [ "$have_out" = 0 ]; then
     usage_err "--apk, --version-name, --version-code, --apk-url, --notes-file and --out are required"
+fi
+
+if [ "$have_sigfile" = 1 ] && [ "$have_key" = 1 ]; then
+    usage_err "the signature file and the key file are exclusive"
 fi
 
 case "$0" in
@@ -328,18 +341,35 @@ fi
 
 # ---- sign ------------------------------------------------------------------
 errf=$(mktemp "$outdir/.write-manifest-err.XXXXXX" 2>/dev/null) || refuse "cannot make a temp file"
-if [ "$have_key" = 1 ]; then
-    sig=$(sh "$signer" --key-file "$key_file" --version "$vname" --sha256 "$sha" 2>"$errf" </dev/null)
-else
-    sig=$(sh "$signer" --version "$vname" --sha256 "$sha" 2>"$errf" </dev/null)
-fi
-src=$?
-if [ "$src" != 0 ]; then
-    why=$(head -n 1 "$errf" 2>/dev/null | LC_ALL=C sed -n 's/^sign-manifest\.sh: refused: \([ -~]\{1,100\}\)$/\1/p')
-    if [ -n "$why" ]; then
-        refuse "the signer refused: $why"
+sig=""
+if [ "$have_sigfile" = 1 ]; then
+    if [ -L "$sigfile" ]; then
+        refuse "the signature file is a symlink"
     fi
-    refuse "the signer failed"
+    if [ ! -f "$sigfile" ]; then
+        refuse "the signature file is missing or not a regular file"
+    fi
+    if [ ! -s "$sigfile" ]; then
+        refuse "the signature file is empty"
+    fi
+    sig=$(cat -- "$sigfile")
+    if ! python3 -I -c 'import re, sys; sys.exit(0 if re.fullmatch(r"[A-Za-z0-9+/]{86}==", sys.argv[1]) else 1)' "$sig" 2>/dev/null; then
+        refuse "the signature file does not hold an 88 character signature"
+    fi
+else
+    if [ "$have_key" = 1 ]; then
+        sig=$(sh "$signer" --key-file "$key_file" --version "$vname" --sha256 "$sha" 2>"$errf" </dev/null)
+    else
+        sig=$(sh "$signer" --version "$vname" --sha256 "$sha" 2>"$errf" </dev/null)
+    fi
+    src=$?
+    if [ "$src" != 0 ]; then
+        why=$(head -n 1 "$errf" 2>/dev/null | LC_ALL=C sed -n 's/^sign-manifest\.sh: refused: \([ -~]\{1,100\}\)$/\1/p')
+        if [ -n "$why" ]; then
+            refuse "the signer refused: $why"
+        fi
+        refuse "the signer failed"
+    fi
 fi
 
 # ---- build the file --------------------------------------------------------

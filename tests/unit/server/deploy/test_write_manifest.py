@@ -744,6 +744,57 @@ class WriteManifestTest(WriteManifestBase):
         self.assertEqual(r.returncode, 2)
         self.assertEqual(r.stdout, b'')
 
+    # ---- (7b) the signature file mode --------------------------------------
+    def good_sig(self):
+        return self.write('good-sig.txt', 'A' * 86 + '==\n', 0o644)
+
+    def test_signature_file_mode_writes_the_manifest_with_the_given_signature(self):
+        r = self.wm(self.args(key_file=None, signature_file=self.good_sig()))
+        self.assert_ok(r)
+        doc = json.loads(self.out_bytes())
+        self.assertEqual(doc['signature'], 'A' * 86 + '==')
+        self.assertEqual(doc['version'], NAME)
+        self.assertEqual(doc['version_code'], 5)
+
+    def test_signature_file_mode_does_not_call_the_signer(self):
+        script, d = self.stub_dir(self.STUB_OK)
+        r = self.wm(self.args(key_file=None, signature_file=self.good_sig()), script=script)
+        self.assert_ok(r)
+        self.assertFalse(os.path.exists(os.path.join(d, 'calls.txt')))
+
+    def test_signature_file_and_key_file_together_are_a_usage_error(self):
+        r = self.wm(self.args(signature_file=self.good_sig()))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertEqual(r.stdout, b'')
+        self.assertIn(b'exclusive', r.stderr)
+        self.assertEqual(self.listing(), self.before)
+
+    def test_a_signature_file_of_the_wrong_length_is_refused(self):
+        bad = self.write('bad-sig.txt', 'A' * 87 + '==\n', 0o644)
+        r = self.wm(self.args(key_file=None, signature_file=bad))
+        self.assert_refused(r, 'signature file')
+
+    def test_a_signature_file_with_a_non_base64_character_is_refused(self):
+        bad = self.write('bad-sig.txt', 'A' * 40 + '!' + 'A' * 45 + '==\n', 0o644)
+        r = self.wm(self.args(key_file=None, signature_file=bad))
+        self.assert_refused(r, 'signature file')
+
+    def test_a_missing_signature_file_is_refused(self):
+        r = self.wm(self.args(key_file=None, signature_file=self.path('no-such-sig.txt')))
+        self.assert_refused(r, 'signature file')
+
+    def test_a_symlink_signature_file_is_refused(self):
+        target = self.write('real-sig.txt', 'A' * 86 + '==\n', 0o644)
+        link = self.path('link-sig.txt')
+        os.symlink(target, link)
+        r = self.wm(self.args(key_file=None, signature_file=link))
+        self.assert_refused(r, 'signature file')
+
+    def test_an_empty_signature_file_is_refused(self):
+        empty = self.write('empty-sig.txt', '', 0o644)
+        r = self.wm(self.args(key_file=None, signature_file=empty))
+        self.assert_refused(r, 'signature file')
+
     # ---- (8) the script itself ----
     def header(self):
         with open(SCRIPT) as fh:
