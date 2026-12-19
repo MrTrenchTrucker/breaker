@@ -117,7 +117,8 @@ NODE_MIN_MINOR = 19
 # 1972 = 1963 + 9 (the mic-wav.test.mjs tests: the WAV header, the fmt chunk, the little-endian sample bytes, the empty take, the refusals and the module purity; measured on the assembled whole set).
 # 1977 = 1972 + 5: look-rules 5 (the header logo height, the hero logo width, the hero logo colour switch, the hero logo position and the hero logo images); measured on the assembled whole set.
 # 1978 = 1977 + 1: look-rules 1 (the Home hero card holds exactly one heading); measured on the assembled whole set.
-PASSED_COUNT = 1978
+# 1979 = 1978 + 1: register-view 1 (the register submit is built with the button and button-primary classes); measured on the assembled whole set.
+PASSED_COUNT = 1979
 
 
 def _run(args, env=None):

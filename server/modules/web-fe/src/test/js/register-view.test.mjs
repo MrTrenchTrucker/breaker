@@ -131,6 +131,11 @@ test('the view builds a form and a live status line inside the given root, in or
   assert.equal(message.labels['aria-live'], 'polite');
 });
 
+test('the register submit is built with the button and button-primary classes', () => {
+  const { submit } = mount();
+  assert.equal(submit.className, 'button button-primary');
+});
+
 // A visible label sits above each box, the way the Log In card shows its labels: a field block holding a <label>
 // whose for names the box's id, then the box. The label is the box's accessible name, so no aria-label repeats it.
 test('every box has a visible label above it, tied to the box by for and id', () => {

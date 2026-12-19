@@ -62,6 +62,7 @@ export function mountRegister(root, { register, onRegistered, installCodeField =
   const submit = document.createElement('button');
   submit.type = 'submit';
   submit.textContent = VIEW_TEXTS.submit;
+  submit.className = 'button button-primary';
 
   const message = document.createElement('div');
   message.setAttribute('role', 'status');
