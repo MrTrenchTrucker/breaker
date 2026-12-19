@@ -4,6 +4,7 @@ import dev.breaker.dictation.core.model.AppSettings
 import dev.breaker.dictation.core.model.ThemeMode as StoredThemeMode
 import dev.breaker.dictation.ui.screen.Action
 import dev.breaker.dictation.ui.screen.Box
+import dev.breaker.dictation.ui.screen.KitLook
 import dev.breaker.dictation.ui.screen.Label
 import dev.breaker.dictation.ui.screen.Node
 import dev.breaker.dictation.ui.screen.Screen
@@ -379,7 +380,8 @@ class SettingsServerAddressRowsTest {
         assertFalse("remove is disabled by design on one row", remove.enabled)
         assertFalse("move down is disabled by design on the last row", down.enabled)
         assertEquals("the label stays on the control", SettingsTexts.SERVER_ROW_REMOVE, remove.text)
-        assertEquals("the designed-disabled controls share one kit look", down.kit, remove.kit)
+        assertEquals("the disabled remove keeps the danger look", KitLook.DANGER, remove.kit)
+        assertEquals("the disabled move down keeps the raised look", KitLook.RAISED, down.kit)
         assertEquals("the designed-disabled controls share one emphasis", down.emphasis, remove.emphasis)
     }
 

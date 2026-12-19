@@ -1243,6 +1243,7 @@ dev.breaker.dictation.ui.screen.settings.SettingsServerAddressRowsTest
 dev.breaker.dictation.ui.screen.settings.SettingsServerAddressSaveTest
 dev.breaker.dictation.ui.screen.settings.SettingsServerAddressScreenTest
 dev.breaker.dictation.ui.screen.settings.SettingsServerAddressStatusLineTest
+dev.breaker.dictation.ui.screen.settings.SettingsServerRowLookTest
 dev.breaker.dictation.ui.screen.settings.SettingsSignedOutTest
 dev.breaker.dictation.ui.screen.settings.SettingsTextsTest
 dev.breaker.dictation.ui.screen.settings.SettingsThemeWatchRulesTest

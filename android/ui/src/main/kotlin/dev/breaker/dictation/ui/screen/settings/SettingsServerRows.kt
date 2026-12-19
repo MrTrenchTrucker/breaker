@@ -72,7 +72,7 @@ internal fun serverAddressBlock(
                 enabled = rows.size < SERVER_ROW_LIMIT,
                 visible = rows.last().isNotBlank(),
                 intent = ScreenIntent.AddServerAddress(rows.size),
-                kit = KitLook.OUTLINED,
+                kit = KitLook.RAISED,
             ),
         )
     },
@@ -93,25 +93,31 @@ internal fun serverRowControls(index: Int, rowCount: Int, storedCount: Int): Box
             SettingsTexts.SERVER_ROW_REMOVE,
             ScreenIntent.RemoveServerAddress(index),
             enabled = rowCount > 1 && (index >= storedCount || storedCount > 1),
+            kit = KitLook.DANGER,
         ),
         rowAction(
             serverRowActionId(index, SettingsIds.SERVER_ACTION_MOVE_UP),
             SettingsTexts.SERVER_ROW_MOVE_UP,
             ScreenIntent.MoveServerAddressUp(index),
             enabled = index > 0 && index < storedCount,
+            kit = KitLook.RAISED,
         ),
         rowAction(
             serverRowActionId(index, SettingsIds.SERVER_ACTION_MOVE_DOWN),
             SettingsTexts.SERVER_ROW_MOVE_DOWN,
             ScreenIntent.MoveServerAddressDown(index),
             enabled = index + 1 < storedCount,
+            kit = KitLook.RAISED,
         ),
     ),
 )
 
-/** One server row control: its words, the row action it reports, and whether it is available. */
-private fun rowAction(id: String, text: String, intent: ScreenIntent, enabled: Boolean): Action =
-    Action(id = id, text = text, enabled = enabled, intent = intent, kit = KitLook.OUTLINED)
+/**
+ * One server row control: its words, the row action it reports, whether it is available, and the kit look it is
+ * drawn with. The look is chosen by the caller, so a control keeps its look whether or not it is available.
+ */
+private fun rowAction(id: String, text: String, intent: ScreenIntent, enabled: Boolean, kit: KitLook): Action =
+    Action(id = id, text = text, enabled = enabled, intent = intent, kit = kit)
 
 /**
  * The words a row shows for the stored text [stored].
