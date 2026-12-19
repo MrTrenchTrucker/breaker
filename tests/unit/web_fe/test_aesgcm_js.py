@@ -118,7 +118,9 @@ NODE_MIN_MINOR = 19
 # 1977 = 1972 + 5: look-rules 5 (the header logo height, the hero logo width, the hero logo colour switch, the hero logo position and the hero logo images); measured on the assembled whole set.
 # 1978 = 1977 + 1: look-rules 1 (the Home hero card holds exactly one heading); measured on the assembled whole set.
 # 1979 = 1978 + 1: register-view 1 (the register submit is built with the button and button-primary classes); measured on the assembled whole set.
-PASSED_COUNT = 1979
+# 2001 = 1979 + 22: mic-capture 22 (the capture module, its worklet and the release of the stream tracks); measured on the assembled whole set.
+# 2005 = 2001 + 4: mic-capture 4 (the silent sink on the worklet path and on the fallback path, its release on stop, a context without a gain node); measured on the assembled whole set.
+PASSED_COUNT = 2005
 
 
 def _run(args, env=None):
