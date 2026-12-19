@@ -21,6 +21,8 @@ FEEDBACK_WORDS = [
 ACTIVE_RULE = re.compile(r"(?:^|[\s,}])button:active[\s,{:]", re.M)
 FOCUS_RULE = re.compile(r"(?:^|[\s,}])button:focus-visible[\s,{:]", re.M)
 BUSY_RULE = re.compile(r"\.is-busy\s*[,{]")
+DISABLED_RULE = re.compile(r"(?:^|[\s,}])button:disabled[\s,{:]", re.M)
+BUSY_BLOCK = re.compile(r"(?:^|[\s,}])button\.is-busy\s*\{([^}]*)\}", re.M)
 
 
 def read_web(*parts):
@@ -47,8 +49,24 @@ class SigninButtonStatesTest(unittest.TestCase):
         gaps = sheet_state_gaps(pressed_and_focus)
         self.assertEqual([], [name + " (web-fe) " + gap for gap in gaps])
 
-    def test_signin_css_has_pressed_focus_and_busy_button_states(self):
-        self.check_states("signin.css")
+    def test_signin_page_button_states_come_from_controls_css(self):
+        # The sign-in page links css/controls.css, which holds the pressed, focus, disabled and busy looks of its buttons.
+        # The busy rule must set a progress cursor and a 1px drop, and it must come after the disabled rule, or the disabled face wins.
+        gaps = []
+        if 'href="css/controls.css"' not in read_web("signin.html"):
+            gaps.append("signin.html does not link css/controls.css")
+        controls = read_web("css", "controls.css")
+        gaps += ["controls.css " + gap for gap in sheet_state_gaps(controls)]
+        disabled = DISABLED_RULE.search(controls)
+        busy = BUSY_BLOCK.search(controls)
+        if disabled is None:
+            gaps.append("controls.css has no anchored button:disabled rule")
+        if busy is None or not (re.search(r"cursor:\s*progress;", busy.group(1))
+                                and re.search(r"transform:\s*translateY\(1px\);", busy.group(1))):
+            gaps.append("controls.css has no button.is-busy rule with a progress cursor and a 1px drop")
+        elif disabled is not None and busy.start() < disabled.start():
+            gaps.append("controls.css button.is-busy comes before the disabled rule, so the disabled face wins")
+        self.assertEqual([], ["(web-fe) " + gap for gap in gaps])
 
     def test_site_css_with_controls_css_has_pressed_focus_and_busy_button_states(self):
         self.check_states("site.css")

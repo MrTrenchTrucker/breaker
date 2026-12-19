@@ -84,12 +84,15 @@ class WebStyleTest(unittest.TestCase):
         self.assertIsNone(match, "css/controls.css has a hex colour literal: %s" % (match.group(0) if match else ""))
 
     def test_no_sheet_imports_and_index_links_controls_after_site(self):
-        # No sheet holds an import rule; index.html links the controls sheet after the site sheet; signin.html does not.
+        # No sheet holds an import rule; index.html links the controls sheet after the site sheet; signin.html links
+        # the controls sheet and not the site sheet.
         for name in [CONTROLS] + SHEETS:
             self.assertNotIn("@import", self.css(name), "css/%s: holds an import rule" % name)
         html = read_text(os.path.join(WEB_ROOT, "index.html"))
         self.assertIn(SITE_LINK + "\n" + CONTROLS_LINK, html, "index.html: css/controls.css is not linked right after css/site.css")
-        self.assertNotIn(CONTROLS_LINK, read_text(os.path.join(WEB_ROOT, "signin.html")), "signin.html: links css/controls.css")
+        signin = read_text(os.path.join(WEB_ROOT, "signin.html"))
+        self.assertIn(CONTROLS_LINK, signin, "signin.html: css/controls.css is not linked")
+        self.assertNotIn(SITE_LINK, signin, "signin.html: links css/site.css")
 
     def test_toggle_rule_names_each_state_class(self):
         items = selector_items(self.css(CONTROLS))

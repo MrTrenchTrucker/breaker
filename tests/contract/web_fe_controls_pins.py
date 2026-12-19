@@ -1,8 +1,8 @@
 """Source pins for the shared look of the website controls and the sign-in page.
 
-index.html links css/controls.css directly after css/site.css. css/signin.css keeps its own copy of the button and
-text-field look, because the sign-in page links no other sheet. These rules pin the link, the served file list and
-the equal look values of the copies. Not a `test_*.py` file on purpose: the contract-file bijection counts every
+index.html links css/controls.css directly after css/site.css. signin.html links css/controls.css, and css/signin.css
+keeps no copy of the button and text-field look. These rules pin those links, the served file list and the look that
+css/controls.css holds. Not a `test_*.py` file on purpose: the contract-file bijection counts every
 `tests/contract/test_*.py` as a module's contract test. Collected through `test_web_fe_contract.py`.
 
 Each rule takes a dict of texts (key to text, None when the file is missing). Each rule has a real-tree test and
@@ -22,22 +22,22 @@ CONTROLS, SIGNIN, INDEX, SERVED = "css/controls.css", "css/signin.css", "index.h
 SITE_LINK = '<link rel="stylesheet" href="css/site.css">'
 CONTROLS_LINK = '<link rel="stylesheet" href="css/controls.css">'
 SITEPAGE, SITEPAGE_FILE = "sitepage", "js/site-page.js"
+SIGNIN_HTML = "signin.html"
+SIGNIN_LINK = '<link rel="stylesheet" href="css/controls.css">'
 
 # The selector lists the look is read from. A block is found only when its selector list is one of these.
-BUTTON_SIGNIN = ["button"]
 BUTTON_BASE = ["button", ".button"]
 BUTTON_PRIMARY = [".button-primary", ".header-button", ".toggle-on"]
 FIELD_SIGNIN = ['input:not([type])', 'input[type="text"]', 'input[type="password"]']
 FIELD_CONTROLS = FIELD_SIGNIN + ['input[type="search"]', 'input[type="email"]', 'input[type="url"]',
                                  'input[type="number"]']
 
-# The values that must be equal in the copies. Width and margin-bottom are not compared: the sign-in button
-# fills its column, and the site field has a gap under it. The button colours are compared with the primary look,
-# because the base look of the site buttons is the neutral surface.
-BUTTON_KEYS = ["min-height", "padding", "border", "border-radius", "font-family", "text-transform",
-               "letter-spacing", "font-weight", "font-size"]
-BUTTON_COLOURS = ["background", "color"]
-FIELD_KEYS = ["min-height", "padding", "border", "border-radius", "background", "color", "font"]
+# The properties of the look. A sign-in rule that names a button or a text field and sets one of them is a copy of
+# the look: the sign-in page takes the look from css/controls.css only.
+LOOK_PROPS = ["background", "background-color", "color", "border", "border-color", "border-radius", "box-shadow",
+              "outline", "font", "font-family", "font-size", "font-weight", "letter-spacing", "line-height",
+              "padding", "text-transform", "cursor", "transform"]
+TOUCHES_LOOK_RE = re.compile(r"(?:^|[\s>])(?:button|input)\b")
 COLOUR_PROPS = ["background", "color"]
 COLOUR_RE = re.compile(r"#[0-9A-Fa-f]{3,8}\b|\b(?:rgba?|hsla?)\(", re.I)
 COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
@@ -68,7 +68,7 @@ def served_paths(root):
 
 
 def load_inputs(root):
-    texts = {name: _read(os.path.join(root, WEB, *name.split("/"))) for name in (CONTROLS, SIGNIN, INDEX)}
+    texts = {name: _read(os.path.join(root, WEB, *name.split("/"))) for name in (CONTROLS, SIGNIN, INDEX, SIGNIN_HTML)}
     texts[SERVED] = served_paths(root)
     texts[SITEPAGE] = _read(os.path.join(root, WEB, *SITEPAGE_FILE.split("/")))
     return texts
@@ -97,37 +97,38 @@ def _block(text, selectors):
     return None
 
 
-def button_look_drift(texts):
-    controls, signin = texts.get(CONTROLS), texts.get(SIGNIN)
-    if controls is None or signin is None:
-        return [name + ": missing file" for name, text in ((CONTROLS, controls), (SIGNIN, signin)) if text is None]
-    found = {
-        "signin button": _block(signin, BUTTON_SIGNIN),
-        "controls button": _block(controls, BUTTON_BASE),
-        "controls primary": _block(controls, BUTTON_PRIMARY),
-        "signin field": _block(signin, FIELD_SIGNIN),
-        "controls field": _block(controls, FIELD_CONTROLS),
-    }
-    problems = ["web-fe look: no %s rule" % label for label, decls in found.items() if decls is None]
-    if problems:
-        return problems
-    for label, decls in found.items():
+def signin_uses_controls_look(texts):
+    html, css = texts.get(SIGNIN_HTML), texts.get(SIGNIN)
+    if html is None or css is None:
+        return [name + ": missing file" for name, text in ((SIGNIN_HTML, html), (SIGNIN, css)) if text is None]
+    problems = []
+    if SIGNIN_LINK not in html.splitlines():
+        problems.append(SIGNIN_HTML + ": no css/controls.css link line")
+    for items, decls in _rules(css):
+        touched = sorted(item for item in items if TOUCHES_LOOK_RE.search(item))
+        look = sorted(prop for prop in decls if prop in LOOK_PROPS)
+        if touched and look:
+            problems.append("web-fe look: signin.css keeps a look of its own for %s: %s" % (
+                ", ".join(touched), ", ".join(look)))
+    return problems
+
+
+def controls_holds_the_look(texts):
+    controls = texts.get(CONTROLS)
+    if controls is None:
+        return [CONTROLS + ": missing file"]
+    problems = []
+    for label, selectors in (("button", BUTTON_BASE), ("primary", BUTTON_PRIMARY), ("field", FIELD_CONTROLS)):
+        decls = _block(controls, selectors)
+        if decls is None:
+            problems.append("web-fe look: no controls %s rule" % label)
+            continue
         for prop, value in decls.items():
             if COLOUR_RE.search(value):
-                problems.append("web-fe look: %s holds a literal colour in %s: %s" % (label, prop, value))
+                problems.append("web-fe look: controls %s holds a literal colour in %s: %s" % (label, prop, value))
         for prop in COLOUR_PROPS:
             if prop in decls and "var(--" not in decls[prop]:
-                problems.append("web-fe look: %s %s is not a token name: %s" % (label, prop, decls[prop]))
-    pairs = [
-        ("signin button", "controls button", BUTTON_KEYS),
-        ("signin button", "controls primary", BUTTON_COLOURS),
-        ("signin field", "controls field", FIELD_KEYS),
-    ]
-    for left, right, keys in pairs:
-        for prop in keys:
-            if found[left].get(prop) != found[right].get(prop):
-                problems.append("web-fe look: %s %s is %s, but %s %s is %s" % (
-                    left, prop, found[left].get(prop), right, prop, found[right].get(prop)))
+                problems.append("web-fe look: controls %s %s is not a token name: %s" % (label, prop, decls[prop]))
     return problems
 
 
@@ -181,7 +182,8 @@ def site_page_mounts_menu(texts):
     return problems
 
 
-RULES = [index_links_controls_css, button_look_drift, served_list_has_controls_css, site_page_mounts_menu]
+RULES = [index_links_controls_css, signin_uses_controls_look, controls_holds_the_look,
+         served_list_has_controls_css, site_page_mounts_menu]
 
 
 def check_controls_sources(root):
@@ -217,16 +219,19 @@ CONTROLS_ROWS = [
      "not on the line after"),
     ("served_no_css", served_list_has_controls_css, _drop(SERVED, CONTROLS),
      "holds no css/controls.css"),
-    ("radius_drift", button_look_drift,
-     _replace(SIGNIN, "  border-radius: var(--radius);\n  text-transform: uppercase;",
-              "  border-radius: 5px;\n  text-transform: uppercase;"),
-     "signin button border-radius"),
-    ("padding_drift", button_look_drift,
-     _replace(CONTROLS, "padding: var(--space-s) var(--space-l);", "padding: var(--space-s) var(--space-m);"),
-     "signin button padding"),
-    ("literal_colour", button_look_drift,
-     _replace(SIGNIN, "  background: var(--color-primary);\n  color: var(--color-bg);",
-              "  background: #fff;\n  color: var(--color-bg);"),
+    ("signin_link_removed", signin_uses_controls_look, _replace(SIGNIN_HTML, SIGNIN_LINK + "\n", ""),
+     "no css/controls.css link line"),
+    ("signin_button_copy", signin_uses_controls_look,
+     _replace(SIGNIN, ".signin button {", "button {\n  border-radius: 5px;\n}\n\n.signin button {"),
+     "keeps a look of its own"),
+    ("signin_field_copy", signin_uses_controls_look,
+     _replace(SIGNIN, ".signin button {", 'input[type="text"] {\n  color: var(--color-text);\n}\n\n.signin button {'),
+     "keeps a look of its own"),
+    ("controls_field_rule_removed", controls_holds_the_look, _replace(CONTROLS, "input:not([type]),\n", ""),
+     "no controls field rule"),
+    ("controls_literal_colour", controls_holds_the_look,
+     _replace(CONTROLS, "  background: var(--color-surface);\n  color: var(--color-text);\n  font: inherit;",
+              "  background: #fff;\n  color: var(--color-text);\n  font: inherit;"),
      "holds a literal colour"),
     ("menu_call_removed", site_page_mounts_menu, _replace(SITEPAGE, MENU_LINE, ""),
      "no call to mountMenu("),

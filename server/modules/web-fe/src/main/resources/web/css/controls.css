@@ -125,7 +125,7 @@ button.toggle[role="switch"] {
   min-width: 4.5rem;
 }
 
-/* The disabled look comes last, so it wins over every variant: a flat surface fill, a muted outline, the muted
+/* The disabled look comes after the variants, so it wins over them: a flat surface fill, a muted outline, the muted
    label, no lip and no lit line. */
 button:disabled,
 .button:disabled,
@@ -137,6 +137,13 @@ button:disabled,
   box-shadow: none;
   transform: none;
   cursor: not-allowed;
+}
+
+/* The busy look: the submit is disabled while a run is held, so this rule comes after the disabled rule and
+   keeps its flat face. It shows the progress cursor and drops the button 1px. */
+button.is-busy {
+  cursor: progress;
+  transform: translateY(1px);
 }
 
 /* A row of buttons: the buttons wrap onto a new line when the row is narrow, with a gap between them. */
