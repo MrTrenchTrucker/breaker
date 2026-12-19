@@ -82,6 +82,7 @@ class HttpTranscriptionForwarder(
 
     private val client: HttpClient = HttpClient.newBuilder()
         .connectTimeout(config.connectTimeout)
+        .version(HttpClient.Version.HTTP_1_1)
         .build()
 
     private val limitedBody = HttpResponse.BodyHandler<ByteArray?> {
