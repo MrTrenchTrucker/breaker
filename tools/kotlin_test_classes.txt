@@ -1716,6 +1716,7 @@ dev.breaker.server.syncapi.auth.AuthChangePasswordRouteAuthTest
 dev.breaker.server.syncapi.auth.AuthChangePasswordRouteBodyTest
 dev.breaker.server.syncapi.auth.AuthChangePasswordRouteSafetyTest
 dev.breaker.server.syncapi.auth.AuthChangePasswordRouteTest
+dev.breaker.server.syncapi.auth.AuthCompleteResetDeviceNameTest
 dev.breaker.server.syncapi.auth.AuthCompleteResetRouteBodyTest
 dev.breaker.server.syncapi.auth.AuthCompleteResetRouteIdentityTest
 dev.breaker.server.syncapi.auth.AuthCompleteResetRouteLimitTest
@@ -1734,6 +1735,7 @@ dev.breaker.server.syncapi.auth.AuthKeysRouteExpiryTest
 dev.breaker.server.syncapi.auth.AuthKeysRouteSafetyTest
 dev.breaker.server.syncapi.auth.AuthKeysRouteTest
 dev.breaker.server.syncapi.auth.AuthLoginAddressLockTest
+dev.breaker.server.syncapi.auth.AuthLoginDeviceNameTest
 dev.breaker.server.syncapi.auth.AuthLoginParseFixTest
 dev.breaker.server.syncapi.auth.AuthLoginPendingLockTest
 dev.breaker.server.syncapi.auth.AuthLoginPendingTest
@@ -2056,6 +2058,7 @@ dev.breaker.shared.api.JobAcceptedTest
 dev.breaker.shared.api.JobQueuePositionTest
 dev.breaker.shared.api.JobStatusTest
 dev.breaker.shared.api.JobTest
+dev.breaker.shared.api.LoginRequestDeviceNameTest
 dev.breaker.shared.api.LoginResponseAccountIdTest
 dev.breaker.shared.api.SaltLengthTest
 dev.breaker.shared.api.SecretRequestToStringTest

@@ -52,7 +52,7 @@ A route or job marked Planned, not built below is not installed on main yet.
 - `POST /v1/auth/salt` — `{username} -> {salt, kdf_params, kdf_version}`.
   **No decoy**: an unknown username gets an honest "no such account" (ADR-006
   — account discovery sits inside the VPN perimeter, docs/01/05).
-- `POST /v1/auth/login` — `{username, auth_verifier} -> {token, role,
+- `POST /v1/auth/login` — `{username, auth_verifier, device_name (optional)} -> {token, role,
   wrapped_dek, wrapped_box_privkey, box_pubkey, key_version, prev_wrapped_dek,
   reset_at, rekeyed_at}` (the three key fields (one of them, `box_pubkey`,
   plain rather than wrapped) are `null` together for a keyless account;
@@ -66,7 +66,7 @@ A route or job marked Planned, not built below is not installed on main yet.
   (`2026-11-04T08:47:41.000Z`). The
   client shows "this account was reset on \<date\>" when `reset_at` is new to
   that device and "keys last changed on \<date\>" when `rekeyed_at` is new,
-  each on its own, ADR-006/ADR-018). Token required on all APIs. The raw `auth_verifier` this
+  each on its own, ADR-006/ADR-018). Token required on all APIs. The optional `device_name` is checked as sent: a string of at most 64 code points with no ISO control and no unpaired surrogate, or null for no name. Surrounding whitespace is removed after that check, and a name that is blank after that is refused as the bad-request 400 before any check of the credentials. The session the login makes stores the trimmed name. Every caller of `TokenStore.issueSession` must check the raw name with `isValidDeviceName` first and store the trimmed name, because the store writes the name as given. The raw `auth_verifier` this
   endpoint receives is a login credential in its own right — never logged
   (F32) — not merely guessing-bait; see the honest limit below.
   Sign-in is rate limited per source address before the body is read (20 a minute per address,
@@ -152,7 +152,7 @@ A route or job marked Planned, not built below is not installed on main yet.
   writes nothing and moves no expiry); a token of kind agent is 403 (the same body as `POST
   /v1/sync`) before the body is read, a failed check is 503, and any other header, a session token
   included, is ignored. (2) A body over 4096 bytes is 413. (3) The body is read by a strict reader:
-  exactly the six members, each once, `kdf_params` with exactly its three whole-number members,
+  exactly the six members, each once, and `device_name` when it is given (checked as sent, then trimmed, as at login), `kdf_params` with exactly its three whole-number members,
   every text member a JSON string, nothing after the object; any shape fault is 400. Only the shape
   and the types are checked here. (4) A user name that is not valid, an unknown name, an account that
   is not waiting for a reset, no live code (a code is dead AT its expiry instant), a malformed code

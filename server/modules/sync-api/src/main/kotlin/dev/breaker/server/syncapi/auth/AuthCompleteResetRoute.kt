@@ -142,7 +142,7 @@ internal fun Application.authCompleteResetRoute(
             }
 
             val outcome = try {
-                store.complete(folded, parsed.resetCode, request)
+                store.complete(folded, parsed.resetCode, request, parsed.deviceName)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {

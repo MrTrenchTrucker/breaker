@@ -34,7 +34,7 @@ import org.junit.Test
 private class GapTokenStore(private val temp: TempDatabase, clock: Clock, private val victim: Long) :
     TokenStore(temp.db, clock) {
 
-    override suspend fun issueSession(accountId: Long): IssueResult {
+    override suspend fun issueSession(accountId: Long, deviceName: String?): IssueResult {
         if (accountId == victim) {
             temp.db.transaction<Int> { connection ->
                 connection.prepareStatement("UPDATE accounts SET reset_pending = 1 WHERE id = ?").use { statement ->
@@ -43,7 +43,7 @@ private class GapTokenStore(private val temp: TempDatabase, clock: Clock, privat
                 }
             }
         }
-        return super.issueSession(accountId)
+        return super.issueSession(accountId, deviceName)
     }
 }
 
