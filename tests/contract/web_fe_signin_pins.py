@@ -65,6 +65,7 @@ RUNNER_FILES = sorted([
     "bootstrap-crypto.test.mjs",
     "bootstrap-net.test.mjs",
     "clear-transcriptions-mount.test.mjs",
+    "controls-hover.test.mjs",
     "conversion-encrypt.test.mjs",
     "conversion-upload.test.mjs",
     "devices-net.test.mjs",

@@ -120,7 +120,8 @@ NODE_MIN_MINOR = 19
 # 1979 = 1978 + 1: register-view 1 (the register submit is built with the button and button-primary classes); measured on the assembled whole set.
 # 2001 = 1979 + 22: mic-capture 22 (the capture module, its worklet and the release of the stream tracks); measured on the assembled whole set.
 # 2005 = 2001 + 4: mic-capture 4 (the silent sink on the worklet path and on the fallback path, its release on stop, a context without a gain node); measured on the assembled whole set.
-PASSED_COUNT = 2005
+# 2007 = 2005 + 2: controls-hover 2 (the outline and the danger hover rules); measured on the assembled whole set.
+PASSED_COUNT = 2007
 
 
 def _run(args, env=None):
