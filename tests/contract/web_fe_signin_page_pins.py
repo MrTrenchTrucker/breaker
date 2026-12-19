@@ -34,7 +34,7 @@ NOT_AVAILABLE = ("Signing in through the website is not available yet, so this p
 # The import map's own sha256, the source its inline script needs in script-src, and the integrity
 # of the entry script it loads. Both come from the served tree, so tools/check_web_sri.py is the
 # gate that notices when a module changes and the page must be regenerated.
-MAP_SOURCE = "sha256-qOhMvb6LqFzJDdYjNaVCjN4HVAYUqyvU4WDmtzC58r8="
+MAP_SOURCE = "sha256-fvh1q4HnZw3dch//ExVf9Kk3Oq2sMki/3rAb+r4h8Zs="
 ENTRY_INTEGRITY = "sha256-NFGtf1WzbT4VNmvM/luupL1we+QGqbzXrKzmH99UQXI="
 CSP_VALUE = ("default-src 'none'; script-src 'self' '" + MAP_SOURCE + "'; style-src 'self'; connect-src 'self'; "
              "img-src 'self'; base-uri 'none'; form-action 'none'")
