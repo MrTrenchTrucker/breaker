@@ -29,7 +29,13 @@ function createField(spec, document) {
   if (spec.type === 'switch') {
     const toggle = createToggle(spec.label);
     toggle.setState(false);
-    return { wrapper: toggle.element, input: toggle.element, toggle };
+    // The switch sits in a row with its visible name, as the Settings rows do.
+    const row = document.createElement('div');
+    const name = document.createElement('span');
+    name.textContent = spec.label;
+    row.appendChild(name);
+    row.appendChild(toggle.element);
+    return { wrapper: row, input: toggle.element, toggle };
   }
   const wrapper = document.createElement('div');
   wrapper.className = 'form-field';

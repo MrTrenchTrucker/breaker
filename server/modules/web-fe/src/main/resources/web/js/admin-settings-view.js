@@ -23,8 +23,9 @@ export function mountAdminSettings(root, { getToken, onSignedOut, net }) {
     const box = document.createElement('div');
     const label = document.createElement('span');
     label.textContent = ADMIN_SETTINGS_TEXTS[row.label];
-    const state = document.createElement('span');
-    state.textContent = ADMIN_SETTINGS_TEXTS.unknown_label;
+    // The switch draws On or Off. Before the first answer it draws no text, so the span after it draws the Unknown word.
+    const unknown = document.createElement('span');
+    unknown.textContent = ADMIN_SETTINGS_TEXTS.unknown_label;
     const control = createToggle(ADMIN_SETTINGS_TEXTS[row.label]);
     let busy = false;
     control.element.addEventListener('click', async () => {
@@ -47,10 +48,10 @@ export function mountAdminSettings(root, { getToken, onSignedOut, net }) {
       }
     });
     box.appendChild(label);
-    box.appendChild(state);
     box.appendChild(control.element);
+    box.appendChild(unknown);
     root.appendChild(box);
-    rows[row.key] = { box, state, control };
+    rows[row.key] = { box, control, unknown };
   }
   root.appendChild(message);
 
@@ -59,9 +60,8 @@ export function mountAdminSettings(root, { getToken, onSignedOut, net }) {
     for (const row of ROWS) {
       const value = states[row.key];
       if (value === null || value === undefined) continue;
-      const cells = rows[row.key];
-      cells.control.setState(value === true);
-      cells.state.textContent = value === true ? ADMIN_SETTINGS_TEXTS.on_label : ADMIN_SETTINGS_TEXTS.off_label;
+      rows[row.key].control.setState(value === true);
+      rows[row.key].unknown.textContent = '';
     }
   }
 

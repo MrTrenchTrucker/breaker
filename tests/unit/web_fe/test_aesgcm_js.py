@@ -112,7 +112,9 @@ NODE_MIN_MINOR = 19
 # 1929 = 1919 + 10: signin-css 4, signin-html 4 (the sign-in page links, submit classes and no header), site-page-home-look 2 (the register card submit class); measured on the assembled whole set.
 # 1934 = 1929 + 5: admin-service-panel 5 (the Enabled switch replaces the checkbox, the key is in no value, attribute or text after a GET echo or after Test, Save sends enabled false on an empty row and true after a GET); measured on the assembled whole set.
 # 1951 = 1934 + 17: history-look 8, settings-look 3, look-rules 5, download-look 1 (the look classes of the History, Settings and Get the app views and their rules); measured on the assembled whole set.
-PASSED_COUNT = 1951
+# 1961 = 1951 + 10: admin-look 10 (the look classes of the admin cards: users, agent tokens, store, app updates, transcription service and settings switches, the anchored rule test and the colour test); measured on the assembled whole set.
+# 1963 = 1961 + 2: admin-settings-view 1 (the Unknown word of a row before its first answer), admin-look 1 (a click on the Enabled switch flips its state); measured on the assembled whole set.
+PASSED_COUNT = 1963
 
 
 def _run(args, env=None):

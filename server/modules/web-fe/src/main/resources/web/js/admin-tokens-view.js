@@ -22,6 +22,7 @@ export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
   const dismissButton = document.createElement('button');
   dismissButton.type = 'button';
   dismissButton.textContent = 'Dismiss';
+  dismissButton.className = 'button-outline';
 
   // The create form.
   const nameField = document.createElement('input');
@@ -39,6 +40,7 @@ export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
   const createButton = document.createElement('button');
   createButton.type = 'button';
   createButton.textContent = 'Create agent token';
+  createButton.className = 'button-primary';
 
   secretPanel.appendChild(secretLabel);
   secretPanel.appendChild(secretValue);
@@ -62,9 +64,11 @@ export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
   const confirmButton = document.createElement('button');
   confirmButton.type = 'button';
   confirmButton.textContent = 'Revoke this token';
+  confirmButton.className = 'button-danger';
   const cancelButton = document.createElement('button');
   cancelButton.type = 'button';
   cancelButton.textContent = 'Cancel';
+  cancelButton.className = 'button-outline';
   confirm.appendChild(confirmWords);
   confirm.appendChild(confirmButton);
   confirm.appendChild(cancelButton);
@@ -113,6 +117,7 @@ export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
       const revokeButton = document.createElement('button');
       revokeButton.type = 'button';
       revokeButton.textContent = 'Revoke';
+      revokeButton.className = 'button-danger';
       revokeButton.addEventListener('click', () => {
         // No token means there is nothing to confirm: sign the view out without
         // a call and without opening the confirm.

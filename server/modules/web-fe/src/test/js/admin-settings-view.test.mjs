@@ -92,8 +92,12 @@ async function flush() {
 
 // root.children[0..2] are the three setting boxes, [3] is the message.
 function messageOf(root) { return root.children[3]; }
-function controlOf(root, key) { return root.children[key].children[2]; }
-function stateOf(root, key) { return root.children[key].children[1]; }
+function controlOf(root, key) { return root.children[key].children[1]; }
+// The state words of a row: On, Off or Unknown as whole words of the row text.
+function stateWordsOf(root, key) {
+  const text = root.children[key].children.map((child) => child.textContent).join(' ');
+  return (text.match(/\b(On|Off|Unknown)\b/g) ?? []).length;
+}
 
 // Every element under a node that is an input or a checkbox.
 function inputsIn(node) {
@@ -126,10 +130,11 @@ test('the view builds three rows inside the given root and never sets markup', a
     ADMIN_SETTINGS_TEXTS.registration_open_label,
   ]);
   for (const box of root.children.slice(0, 3)) {
+    // A label, a switch and the span that draws the Unknown word before the first answer.
     assert.equal(box.children.length, 3);
     // Each row control is a toggle button with role switch, not a checkbox.
-    assert.equal(box.children[2].tag, 'button');
-    assert.equal(box.children[2].getAttribute('role'), 'switch');
+    assert.equal(box.children[1].tag, 'button');
+    assert.equal(box.children[1].getAttribute('role'), 'switch');
   }
 });
 
@@ -153,10 +158,10 @@ test('load renders the three states into the controls', async () => {
   // The toggle draws its state as aria-checked and as its text, not as a checked property.
   assert.equal(controlOf(root, 0).getAttribute('aria-checked'), 'true');
   assert.equal(controlOf(root, 0).textContent, TOGGLE_TEXTS.on);
-  assert.equal(stateOf(root, 0).textContent, ADMIN_SETTINGS_TEXTS.on_label);
+  assert.equal(stateWordsOf(root, 0), 1, 'the on row draws its state word once');
   assert.equal(controlOf(root, 1).getAttribute('aria-checked'), 'false');
   assert.equal(controlOf(root, 1).textContent, TOGGLE_TEXTS.off);
-  assert.equal(stateOf(root, 1).textContent, ADMIN_SETTINGS_TEXTS.off_label);
+  assert.equal(stateWordsOf(root, 1), 1, 'the off row draws its state word once');
   assert.equal(controlOf(root, 2).getAttribute('aria-checked'), 'true');
   assert.equal(net.calls.length, 3);
 });
@@ -185,7 +190,7 @@ test('the view shows the server answer when it differs from the request', async 
   assert.equal(net.calls.filter((call) => call.op === 'setWrongPwLimit').length, 1);
   assert.equal(control.getAttribute('aria-checked'), 'true', 'the control shows the server answer true, not the requested false');
   assert.equal(control.textContent, TOGGLE_TEXTS.on);
-  assert.equal(stateOf(root, 0).textContent, ADMIN_SETTINGS_TEXTS.on_label);
+  assert.equal(stateWordsOf(root, 0), 1, 'the row shows the server answer once');
 });
 
 test('the toggle is not sent twice while the first call is pending', async () => {
@@ -263,4 +268,15 @@ test('the settings view holds no checkbox in the unknown, on, off or busy state'
     assert.equal(inputsIn(view.root).length, 0, 'the settings view holds no input or checkbox element');
   }
   assert.equal(controlOf(busy.root, 0).disabled, true, 'the control is disabled while the call is pending');
+});
+
+test('settings: a row with no answer draws the Unknown word', async () => {
+  const down = { status: 503, body: null };
+  const { root } = mount({ net: netOf({ getWrongPwLimit: down, getRateLimits: down, getRegistrationOpen: down }) });
+  await flush();
+  for (const key of [0, 1, 2]) {
+    assert.equal(controlOf(root, key).getAttribute('aria-checked'), null, 'the switch has no answer');
+    assert.equal(stateWordsOf(root, key), 1, 'an unknown row draws the Unknown word');
+  }
+  assert.equal(root.children[0].children[2].textContent, ADMIN_SETTINGS_TEXTS.unknown_label);
 });

@@ -219,7 +219,7 @@ test('a 401 in the settings view drops the session through the panel hand-over',
   });
   for (let i = 0; i < 30; i += 1) await Promise.resolve();  // let the mount-time load finish
   // The row control is a toggle button, so a click replaces the checkbox change event.
-  const control = r.settings.children[0].children[2];
+  const control = r.settings.children[0].children[1];
   await control.click();  // toggle: setWrongPwLimit answers 401
   assert.equal(rec.signedOut, 1);
 });

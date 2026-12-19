@@ -22,16 +22,19 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net }) {
   const makeAdminButton = document.createElement('button');
   makeAdminButton.type = 'button';
   makeAdminButton.textContent = 'Make admin';
+  makeAdminButton.className = 'button-primary';
   makeAdminButton.disabled = true;
 
   const removeAdminButton = document.createElement('button');
   removeAdminButton.type = 'button';
   removeAdminButton.textContent = 'Remove admin';
+  removeAdminButton.className = 'button-danger';
   removeAdminButton.disabled = true;
 
   const resetButton = document.createElement('button');
   resetButton.type = 'button';
   resetButton.textContent = 'Reset account';
+  resetButton.className = 'button-danger';
   resetButton.disabled = true;
 
   // The confirm control: shown only after a click on one of the three action
@@ -44,9 +47,11 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net }) {
   const confirmButton = document.createElement('button');
   confirmButton.type = 'button';
   confirmButton.textContent = 'Reset this account';
+  confirmButton.className = 'button-danger';
   const cancelButton = document.createElement('button');
   cancelButton.type = 'button';
   cancelButton.textContent = 'Cancel';
+  cancelButton.className = 'button-outline';
   confirm.appendChild(confirmWords);
   confirm.appendChild(confirmButton);
   confirm.appendChild(cancelButton);
@@ -63,6 +68,7 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net }) {
   const dismissButton = document.createElement('button');
   dismissButton.type = 'button';
   dismissButton.textContent = 'Dismiss the code';
+  dismissButton.className = 'button-outline';
   codeBox.appendChild(codeText);
   codeBox.appendChild(dismissButton);
 
@@ -161,6 +167,8 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net }) {
       ? 'Make ' + target + ' an admin?'
       : 'Remove the admin role from ' + target + '?';
     confirmButton.textContent = admin ? 'Make admin' : 'Remove admin';
+    // A grant is primary; removing an admin role is destructive, so it is red.
+    confirmButton.className = admin ? 'button-primary' : 'button-danger';
     confirm.hidden = false;
   }
 
@@ -179,6 +187,7 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net }) {
     pending = { username: target, action: 'reset' };
     confirmWords.textContent = 'Reset the account ' + target + '? This deletes the keys, the password check, the sessions, the agent tokens and all stored transcriptions.';
     confirmButton.textContent = 'Reset this account';
+    confirmButton.className = 'button-danger';
     confirm.hidden = false;
   });
 

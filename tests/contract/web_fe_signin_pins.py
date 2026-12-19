@@ -41,6 +41,7 @@ RUNNER_FILES = sorted([
     "admin-health-net.test.mjs",
     "admin-health-view.test.mjs",
     "admin-health.test.mjs",
+    "admin-look.test.mjs",
     "admin-service-view.test.mjs",
     "admin-settings-net.test.mjs",
     "admin-settings-view.test.mjs",
