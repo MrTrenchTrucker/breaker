@@ -41,7 +41,7 @@ internal class HistoryRouteGateTest {
         rx("THE_ROUTE_OPENS_HISTORY_ONLY_ON_A_FRESH_CREATE", "activity", """\bif\s*\(\s*savedInstanceState\s*==\s*null\s*&&\s*NotificationRoute\s*\.\s*opensHistory\s*\(\s*intent\s*\?\s*\.\s*getStringExtra\s*\(\s*NotificationRoute\s*\.\s*EXTRA_ROUTE\s*\)\s*\)\s*\)\s*\{\s*openHistory\s*\(\s*\)\s*\}"""),
         rx("OPEN_HISTORY_HAS_ONE_BODY_AND_TWO_CALLERS", "activity", """\bopenHistory\s*\(\s*\)""", 3),
         rx("NO_ON_NEW_INTENT", "activity", """\bonNewIntent\b""", 0),
-        rx("OPEN_SHOWS_THE_HISTORY_VIEW_AND_REGISTERS_BACK", "activity", """\bprivate\s+fun\s+openHistory\s*\(\s*\)\s*\{\s*if\s*\(\s*historyShown\s*\)\s*return\s+historyShown\s*=\s*true\s+val\s+app\s*=\s*applicationContext\s+as\s+BreakerApp\s+val\s+historyView\s*=\s*dev\s*\.\s*breaker\s*\.\s*dictation\s*\.\s*ui\s*\.\s*createHistoryView\s*\(\s*this\s*,\s*app\s*\.\s*historyStore\s*,\s*app\s*\.\s*settingsStore\s*,\s*app\s*\.\s*olderHistory\s*\)\s+setContentView\s*\(\s*historyView\s*\)\s+applyInsets\s*\(\s*historyView\s*\)\s+registerBack\s*\(\s*\)\s*\}"""),
+        rx("OPEN_SHOWS_THE_HISTORY_VIEW_AND_REGISTERS_BACK", "activity", """\bprivate\s+fun\s+openHistory\s*\(\s*\)\s*\{\s*if\s*\(\s*historyShown\s*\)\s*return\s+historyShown\s*=\s*true\s+val\s+app\s*=\s*applicationContext\s+as\s+BreakerApp\s+val\s+historyView\s*=\s*dev\s*\.\s*breaker\s*\.\s*dictation\s*\.\s*ui\s*\.\s*createHistoryView\s*\(\s*this\s*,\s*app\s*\.\s*historyStore\s*,\s*app\s*\.\s*settingsStore\s*,\s*app\s*\.\s*olderHistory\s*\)\s+setContentView\s*\(\s*historyView\s*\)\s+applyInsets\s*\(\s*historyView\s*\)\s+registerBack\s*\(\s*\)\s*;?\s*app\s*\.\s*syncWorker\s*\.\s*onStart\s*\(\s*\)\s*\}"""),
         rx("CLOSE_RETURNS_TO_THE_SETTINGS_COLUMN", "activity", """\bprivate\s+fun\s+closeHistory\s*\(\s*\)\s*\{\s*(?://[^\n]*\n\s*)*if\s*\(\s*!historyShown\s*\)\s*return\s+historyShown\s*=\s*false\s+if\s*\(\s*settingsShown\s*\)\s*\{\s*(?://[^\n]*\n\s*)*setContentView\s*\(\s*settingsScroll\s*\)\s+applyInsets\s*\(\s*settingsScroll\s*\)\s*\}\s*else\s*\{\s*(?://[^\n]*\n\s*)*unregisterBack\s*\(\s*\)\s+setContentView\s*\(\s*homeView\s*\)\s+applyInsets\s*\(\s*homeView\s*!!\s*\)\s*\}\s*\}"""),
                 rx("BACK_ON_33_AND_UP_REGISTERS_A_PLATFORM_CALLBACK_THAT_CLOSES_THE_OVERLAYS", "activity", """\bprivate\s+fun\s+registerBack\s*\(\s*\)\s*\{\s*(?:if\s*\(\s*backCallback\s*!=\s*null\s*\)\s*return\s*)?if\s*\(\s*android\.\s*os\.\s*Build\.\s*VERSION\.\s*SDK_INT\s*>=\s*33\s*\)\s*\{\s*val\s+callback\s*=\s*android\.\s*window\.\s*OnBackInvokedCallback\s*\{\s*when\s*\{\s*infoScreens\.\s*isInfoShown\s*\(\s*\)\s*->\s*infoScreens\.\s*closeInfo\s*\(\s*\)\s*(?:training\s*\.\s*isShown\s*\(\s*\)\s*->\s*training\s*\.\s*back\s*\(\s*\)\s*)?historyShown\s*->\s*closeHistory\s*\(\s*\)\s*settingsShown\s*->\s*closeSettings\s*\(\s*\)\s*\}\s*\}\s*backCallback\s*=\s*callback\s*onBackInvokedDispatcher\.\s*registerOnBackInvokedCallback\s*\(\s*android\.\s*window\.\s*OnBackInvokedDispatcher\.\s*PRIORITY_DEFAULT\s*,\s*callback\s*,?\s*\)\s*\}\s*\}"""),
         rx("BACK_ON_33_AND_UP_UNREGISTERS_THE_CALLBACK", "activity", """\bprivate\s+fun\s+unregisterBack\s*\(\s*\)\s*\{\s*if\s*\(\s*android\s*\.\s*os\s*\.\s*Build\s*\.\s*VERSION\s*\.\s*SDK_INT\s*>=\s*33\s*\)\s*\{\s*backCallback\s*\?\s*\.\s*let\s*\{\s*onBackInvokedDispatcher\s*\.\s*unregisterOnBackInvokedCallback\s*\(\s*it\s*\)\s*\}\s*backCallback\s*=\s*null\s*\}\s*\}"""),
@@ -76,6 +76,8 @@ internal class HistoryRouteGateTest {
         Sample("NO_ON_NEW_INTENT", "override fun onResume() {", "override fun onNewIntent(intent: android.content.Intent) {\n    }\n\n    override fun onResume() {"),
         Sample("OPEN_SHOWS_THE_HISTORY_VIEW_AND_REGISTERS_BACK", "applyInsets(historyView)\n        registerBack()", "applyInsets(historyView)"),
         Sample("OPEN_SHOWS_THE_HISTORY_VIEW_AND_REGISTERS_BACK", "historyShown = true", "historyShown = false"),
+        Sample("OPEN_SHOWS_THE_HISTORY_VIEW_AND_REGISTERS_BACK", "registerBack(); app.syncWorker.onStart()", "registerBack()"),
+        Sample("OPEN_SHOWS_THE_HISTORY_VIEW_AND_REGISTERS_BACK", "app.syncWorker.onStart()", "app.syncWorker.onSave()"),
         Sample("CLOSE_RETURNS_TO_THE_SETTINGS_COLUMN", "if (settingsShown) {\n            setContentView(settingsScroll)", "if (settingsShown) {\n            setContentView(historyView)"),
         Sample("CLOSE_RETURNS_TO_THE_SETTINGS_COLUMN", "historyShown = false", "historyShown = true"),
         Sample("CLOSE_RETURNS_TO_THE_SETTINGS_COLUMN", "if (settingsShown) {", "if (false) {"),
@@ -175,6 +177,16 @@ internal class HistoryRouteGateTest {
     fun `a sample whose target text is missing fails by name`() {
         val thrown = assertThrows("app: a missing target must fail", IllegalStateException::class.java) { edit("val a = 1", "no such text", "x") }
         assertTrue("app: the failure must name the lost text, got ${thrown.message}", thrown.message!!.contains("no such text"))
+    }
+
+    @Test
+    fun `the history open asks the sync worker to run and the worker is readable`() {
+        val activity = AppSourceFiles.strip(AppSourceFiles.mainFile(files.getValue("activity"))).code
+        val app = AppSourceFiles.strip(AppSourceFiles.mainFile("kotlin/dev/breaker/dictation/BreakerApp.kt")).code
+        assertTrue("app: openHistory must ask the sync worker to run after registerBack",
+            Regex("""registerBack\s*\(\s*\)\s*;\s*app\s*\.\s*syncWorker\s*\.\s*onStart\s*\(\s*\)""").containsMatchIn(activity))
+        assertTrue("app: the sync worker must be readable from the activity",
+            Regex("""\binternal\s+val\s+syncWorker\b""").containsMatchIn(app))
     }
 
     @Test

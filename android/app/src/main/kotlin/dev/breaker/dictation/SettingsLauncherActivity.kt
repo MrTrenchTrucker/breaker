@@ -214,7 +214,7 @@ class SettingsLauncherActivity : android.app.Activity(), ModelDownloadNotice {
         val historyView = dev.breaker.dictation.ui.createHistoryView(this, app.historyStore, app.settingsStore, app.olderHistory)
         setContentView(historyView)
         applyInsets(historyView)
-        registerBack()
+        registerBack(); app.syncWorker.onStart()
     }
     private fun closeHistory() {
         if (!historyShown) return

@@ -121,7 +121,7 @@ class BreakerApp : android.app.Application() {
     private val syncAttention: SyncAttention by lazy { SyncAttention(SystemClockAdapter) }
 
     /** The worker: drains the queue after every save, at app start and on its backoff timer. */
-    private val syncWorker: SyncWorker by lazy {
+    internal val syncWorker: SyncWorker by lazy {
         // D6: while a sign-in clear is in flight the gate reads null, so no pull or push runs over
         // the half-cleared state; commit/abandon clears the marker and the session reads again.
         buildSyncWorker(syncService, syncBackground, syncScheduler(syncBackground), clearMarkers.sessionGate { compositionRoot.addressedSession()?.session },
