@@ -4,8 +4,10 @@ import android.content.Context
 import android.util.Log
 import dev.breaker.dictation.core.model.Transcription
 import dev.breaker.dictation.core.port.Clock
+import dev.breaker.dictation.core.port.HistoryChangeListener
 import dev.breaker.dictation.core.port.HistoryStore
 import dev.breaker.dictation.core.port.PullSink
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Transcription history on the phone's own database.
@@ -274,12 +276,16 @@ class SqliteHistoryStore internal constructor(
      *
      * The sync module's PullApplier calls this for every pulled delete.
      */
-    override fun applyRemoteDelete(id: String, deletedAt: Long): Boolean = database.transaction {
-        val removed = database.deleteById(id)
-        database.putTombstone(
-            Tombstone(id = id, deletedAt = deletedAt, reason = Tombstone.Reason.REMOTE),
-        )
-        removed
+    override fun applyRemoteDelete(id: String, deletedAt: Long): Boolean {
+        val removed = database.transaction {
+            val removedRow = database.deleteById(id)
+            database.putTombstone(
+                Tombstone(id = id, deletedAt = deletedAt, reason = Tombstone.Reason.REMOTE),
+            )
+            removedRow
+        }
+        if (removed) tellListeners()
+        return removed
     }
 
     /**
@@ -301,12 +307,41 @@ class SqliteHistoryStore internal constructor(
      * refusal. Nothing outside the tests calls this yet; rule (b) (an id waiting unsent in the
      * sync push queue) is sync's, not history's.
      */
-    override fun applyRemoteRow(row: Transcription): Boolean = database.transaction {
-        if (database.hasTombstone(row.id)) false
-        else if (row.createdAt < retention.cutoff(java.time.Instant.ofEpochMilli(clock.nowEpochMillis())).toEpochMilli()) false
-        else {
-            database.save(TranscriptionRow.of(row))
-            true
+    override fun applyRemoteRow(row: Transcription): Boolean {
+        val stored = database.transaction {
+            if (database.hasTombstone(row.id)) false
+            else if (row.createdAt < retention.cutoff(java.time.Instant.ofEpochMilli(clock.nowEpochMillis())).toEpochMilli()) false
+            else {
+                database.save(TranscriptionRow.of(row))
+                true
+            }
+        }
+        if (stored) tellListeners()
+        return stored
+    }
+
+    /** The listeners told of each change the pull stores or removes, in the order they were added. */
+    private val listeners = CopyOnWriteArrayList<HistoryChangeListener>()
+
+    override fun addChangeListener(listener: HistoryChangeListener) {
+        listeners.addIfAbsent(listener)
+    }
+
+    override fun removeChangeListener(listener: HistoryChangeListener) {
+        listeners.remove(listener)
+    }
+
+    /**
+     * Tells every listener of a change the pull made. A listener that throws is reported and the
+     * the other listeners are told, so a failing listener never stops the pull that is applying rows.
+     */
+    private fun tellListeners() {
+        for (listener in listeners) {
+            try {
+                listener.onHistoryChanged()
+            } catch (failure: RuntimeException) {
+                report("history change listener failed: ${failure.javaClass.simpleName}")
+            }
         }
     }
 

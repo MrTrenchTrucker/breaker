@@ -1,6 +1,7 @@
 package dev.breaker.dictation.wiring
 
 import dev.breaker.dictation.core.model.Transcription
+import dev.breaker.dictation.core.port.HistoryChangeListener
 import dev.breaker.dictation.core.port.HistoryStore
 import dev.breaker.dictation.core.port.SyncService
 import java.util.concurrent.atomic.AtomicInteger
@@ -84,6 +85,11 @@ class SyncingHistoryStore(
     }
 
     override fun list(limit: Int): List<Transcription> = inner.list(limit)
+
+    /** Change listeners belong to the store that applies the pull, so they are passed through unchanged. */
+    override fun addChangeListener(listener: HistoryChangeListener) = inner.addChangeListener(listener)
+
+    override fun removeChangeListener(listener: HistoryChangeListener) = inner.removeChangeListener(listener)
 
     override fun delete(id: String): Boolean {
         // The tombstone commits first. If it throws or removes nothing, nothing is enqueued:
