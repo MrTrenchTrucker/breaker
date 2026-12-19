@@ -114,7 +114,8 @@ NODE_MIN_MINOR = 19
 # 1951 = 1934 + 17: history-look 8, settings-look 3, look-rules 5, download-look 1 (the look classes of the History, Settings and Get the app views and their rules); measured on the assembled whole set.
 # 1961 = 1951 + 10: admin-look 10 (the look classes of the admin cards: users, agent tokens, store, app updates, transcription service and settings switches, the anchored rule test and the colour test); measured on the assembled whole set.
 # 1963 = 1961 + 2: admin-settings-view 1 (the Unknown word of a row before its first answer), admin-look 1 (a click on the Enabled switch flips its state); measured on the assembled whole set.
-PASSED_COUNT = 1963
+# 1972 = 1963 + 9 (the mic-wav.test.mjs tests: the WAV header, the fmt chunk, the little-endian sample bytes, the empty take, the refusals and the module purity; measured on the assembled whole set).
+PASSED_COUNT = 1972
 
 
 def _run(args, env=None):
