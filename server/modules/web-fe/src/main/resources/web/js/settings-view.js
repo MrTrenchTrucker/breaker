@@ -34,10 +34,17 @@ export function mountSettings(root, { setTheme, document, initial = null }) {
 
   const settings = createSettings({ setTheme, initial });
 
+  // The theme in use is the primary button; the other themes take the outline button, never a flat grey one.
+  function setLook(btn, isPressed) {
+    btn.classList.remove(isPressed ? 'button-outline' : 'button-primary');
+    btn.classList.add(isPressed ? 'button-primary' : 'button-outline');
+  }
+
   function updatePressed() {
     buttons.forEach((btn, i) => {
       const isPressed = options[i].value === settings.current();
       btn.setAttribute('aria-pressed', isPressed ? 'true' : 'false');
+      setLook(btn, isPressed);
     });
   }
 
@@ -47,6 +54,7 @@ export function mountSettings(root, { setTheme, document, initial = null }) {
     btn.classList.add('theme-btn');
     btn.textContent = label;
     btn.setAttribute('aria-pressed', options[i].value === settings.current() ? 'true' : 'false');
+    setLook(btn, options[i].value === settings.current());
     btn.addEventListener('click', () => {
       settings.choose(value);
       updatePressed();
