@@ -954,3 +954,104 @@ deploy_verify_web() {
     [ "$_dvw_keychange" = 1 ] && set -- "$@" --allow-web-key-change
     "$SCRIPT_DIR/verify-web-manifest.sh" "$@"
 }
+
+# deploy_publish_release APK SIG_FILE VERSION_NAME VERSION_CODE BIND PORT ->
+# publish one app release where the stack serves it, after the swap is healthy.
+#
+# The APK and its release-time signature are the operator's; this helper never
+# reads, copies or prints a key. It stages the APK under the name serve-release
+# requires (breaker-A.B.C.D.apk), writes the manifest with write-manifest.sh in
+# signature-file mode (apk_url composed from BIND and PORT through the proxy),
+# and serves the release with serve-release.sh into the release volume. Every
+# failure returns non-zero and names the part that failed; nothing is half
+# served and the temp directory is always removed.
+deploy_publish_release() {
+    _dpr_apk=${1:-}
+    _dpr_sig=${2:-}
+    _dpr_vname=${3:-}
+    _dpr_vcode=${4:-}
+    _dpr_bind=${5:-}
+    _dpr_port=${6:-}
+    _dpr_tmp=''
+    _dpr_rc=0
+
+    if [ -z "$_dpr_apk" ] || [ -z "$_dpr_sig" ] || [ -z "$_dpr_vname" ] \
+        || [ -z "$_dpr_vcode" ] || [ -z "$_dpr_bind" ] || [ -z "$_dpr_port" ]; then
+        deploy_fail "publish needs the apk, the signature file, the version name, the version code, the bind address and the proxy port"
+        return 1
+    fi
+    if [ ! -f "$_dpr_apk" ] || [ -L "$_dpr_apk" ]; then
+        deploy_fail "the apk is missing or not a regular file"
+        return 1
+    fi
+    if [ ! -f "$_dpr_sig" ] || [ -L "$_dpr_sig" ]; then
+        deploy_fail "the apk signature file is missing or not a regular file"
+        return 1
+    fi
+
+    # Validate the release identity and the published address before anything
+    # is staged, so a bad value fails before the APK is copied.
+    if ! python3 -I -c 'import re, sys; sys.exit(0 if re.fullmatch(r"[0-9]{1,9}(\.[0-9]{1,9}){3}", sys.argv[1]) else 1)' "$_dpr_vname" 2>/dev/null; then
+        deploy_fail "the version name must be four dot-separated numeric parts"
+        return 1
+    fi
+    if ! python3 -I -c 'import re, sys; sys.exit(0 if re.fullmatch(r"[1-9][0-9]{0,17}", sys.argv[1]) else 1)' "$_dpr_vcode" 2>/dev/null; then
+        deploy_fail "the version code must be a number of 1 to 18 digits"
+        return 1
+    fi
+    case "$_dpr_port" in
+        ''|*[!0-9]*)
+            deploy_fail "the proxy port must be a number"
+            return 1
+            ;;
+    esac
+    _dpr_host=$(deploy_url_host "$_dpr_bind")
+    if [ -z "$_dpr_host" ]; then
+        deploy_fail "the bind address could not be used as a host"
+        return 1
+    fi
+
+    _dpr_tmp=$(mktemp -d "${TMPDIR:-/tmp}/breaker-publish.XXXXXX") || {
+        deploy_fail "the publish temp directory could not be created"
+        return 1
+    }
+
+    _dpr_staged="$_dpr_tmp/breaker-${_dpr_vname}.apk"
+    if ! cp -- "$_dpr_apk" "$_dpr_staged"; then
+        deploy_fail "the apk could not be staged"
+        _dpr_rc=1
+    fi
+    if [ "$_dpr_rc" -eq 0 ]; then
+        if ! printf 'breaker app release\n' > "$_dpr_tmp/notes.txt"; then
+            deploy_fail "the notes file could not be written"
+            _dpr_rc=1
+        fi
+    fi
+    if [ "$_dpr_rc" -eq 0 ]; then
+        _dpr_url="http://$_dpr_host:$_dpr_port/releases/${_dpr_vname}-${_dpr_vcode}/breaker.apk"
+        if ! sh "$DEPLOY_SCRIPTS_DIR/write-manifest.sh" \
+                --apk "$_dpr_staged" \
+                --version-name "$_dpr_vname" \
+                --version-code "$_dpr_vcode" \
+                --apk-url "$_dpr_url" \
+                --notes-file "$_dpr_tmp/notes.txt" \
+                --signature-file "$_dpr_sig" \
+                --out "$_dpr_tmp/latest.json" >/dev/null; then
+            deploy_fail "the update manifest could not be written"
+            _dpr_rc=1
+        fi
+    fi
+    if [ "$_dpr_rc" -eq 0 ]; then
+        if ! sh "$DEPLOY_SCRIPTS_DIR/serve-release.sh" \
+                --apk "$_dpr_staged" \
+                --manifest "$_dpr_tmp/latest.json" >/dev/null; then
+            deploy_fail "the release could not be served"
+            _dpr_rc=1
+        fi
+    fi
+
+    if [ -n "$_dpr_tmp" ]; then
+        rm -rf -- "$_dpr_tmp" 2>/dev/null || true
+    fi
+    return "$_dpr_rc"
+}
