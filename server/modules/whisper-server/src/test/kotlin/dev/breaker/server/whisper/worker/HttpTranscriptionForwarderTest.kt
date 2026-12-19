@@ -1,7 +1,9 @@
 package dev.breaker.server.whisper.worker
 
 import com.sun.net.httpserver.HttpServer
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -492,5 +494,84 @@ internal class HttpTranscriptionForwarderTest {
     @Test
     fun `the response limit is exactly one mebibyte`() {
         assertEquals(1_048_576, MAX_FORWARDER_RESPONSE_BYTES)
+    }
+
+    /**
+     * The forwarder must speak plain HTTP/1.1 to the adapter. A client left on the HTTP/2
+     * default sends an h2c upgrade on the first request, and the adapter drops the multipart
+     * body in response, so the check records the raw request head on a ServerSocket and
+     * asserts the request line is HTTP/1.1 and that no upgrade header, HTTP2-Settings header
+     * or connection upgrade reaches it. An h2c upgrade sends an HTTP/1.1 request line, so
+     * the upgrade-header assertions are the load-bearing ones, not the request line.
+     */
+    @Test
+    fun `the forwarder sends an http 1 1 request with no upgrade headers`() {
+        val captured = AtomicReference<Pair<String, Map<String, List<String>>>>()
+        val serverSocket = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
+        val worker = Thread {
+            try {
+                val socket = serverSocket.accept()
+                socket.soTimeout = 10_000
+                val input = socket.getInputStream()
+                val head = StringBuilder()
+                while (true) {
+                    val b = input.read()
+                    if (b == -1) break
+                    head.append(b.toChar())
+                    if (head.length >= 4 && head.substring(head.length - 4) == "\r\n\r\n") break
+                }
+                val lines = head.toString().split("\r\n")
+                val requestLine = lines.firstOrNull().orEmpty()
+                val headers = mutableMapOf<String, MutableList<String>>()
+                for (line in lines.drop(1)) {
+                    if (line.isEmpty()) continue
+                    val idx = line.indexOf(':')
+                    if (idx > 0) {
+                        val name = line.substring(0, idx).trim().lowercase()
+                        headers.getOrPut(name) { mutableListOf() } += line.substring(idx + 1).trim()
+                    }
+                }
+                val contentLength = headers["content-length"]?.firstOrNull()?.toLongOrNull() ?: 0L
+                val body = ByteArray(contentLength.toInt())
+                var read = 0
+                while (read < body.size) {
+                    val n = input.read(body, read, body.size - read)
+                    if (n == -1) break
+                    read += n
+                }
+                captured.set(requestLine to headers.mapValues { it.value })
+                val responseBody = "{\"text\":\"ok\",\"segments\":[],\"language\":\"\"}".toByteArray(Charsets.UTF_8)
+                val response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${responseBody.size}\r\nConnection: close\r\n\r\n"
+                socket.getOutputStream().write(response.toByteArray(Charsets.UTF_8) + responseBody)
+                socket.getOutputStream().flush()
+                socket.close()
+            } catch (e: Exception) {
+                // the assertions fail when no request arrives
+            }
+        }
+        worker.start()
+        try {
+            val forwarder = HttpTranscriptionForwarder(
+                DownstreamConfig(
+                    baseUrl = "http://127.0.0.1:${serverSocket.localPort}",
+                    requestTimeout = Duration.ofSeconds(5),
+                ),
+            )
+            val outcome = runBlocking { withTimeout(30_000L) { forwarder.forward(ForwardRequest(1L, byteArrayOf(1, 2, 3), 1)) } }
+            assertTrue("whisper-server: the forward call must succeed but got $outcome", outcome is ForwardOutcome.Success)
+            val capturedPair = captured.get()
+            assertTrue("whisper-server: no request reached the recorder", capturedPair != null)
+            val (requestLine, headers) = capturedPair!!
+            assertTrue("whisper-server: the request line must be HTTP/1.1, got $requestLine", requestLine.endsWith("HTTP/1.1"))
+            assertTrue("whisper-server: the forwarder must not send an upgrade header", headers["upgrade"] == null)
+            assertTrue("whisper-server: the forwarder must not send an HTTP2-Settings header", headers["http2-settings"] == null)
+            assertTrue(
+                "whisper-server: the forwarder must not send a connection upgrade header",
+                headers["connection"]?.none { it.equals("upgrade", ignoreCase = true) } ?: true,
+            )
+        } finally {
+            serverSocket.close()
+            worker.join(5_000)
+        }
     }
 }
