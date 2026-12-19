@@ -31,7 +31,8 @@ test('signed in as admin, every view opens', () => {
 });
 
 test('the admin view needs a session whose role is admin', () => {
-  assert.equal(ROUTES.admin, 'admin');
+  assert.equal(Object.hasOwn(ROUTES, 'admin'), false, 'admin is an alias, not a route');
+  assert.equal(resolve('#admin', { signedIn: true, isAdmin: true }), 'settings');
   assert.equal(resolve('#admin', { signedIn: true, isAdmin: false }), SIGNED_IN_HOME);
   assert.equal(resolve('#admin', { signedIn: true }), SIGNED_IN_HOME);
   assert.equal(resolve('#admin', { signedIn: false, isAdmin: true }), HOME);
@@ -70,4 +71,16 @@ test('hashFor writes a fragment that parseHash reads back to the same view', () 
     assert.equal(parseHash(fragment), name, name);
   }
   assert.equal(parseHash(hashFor('nope')), HOME);
+});
+
+test('the admin fragment opens settings for a signed-in admin', () => {
+  assert.equal(resolve('#admin', { signedIn: true, isAdmin: true }), 'settings');
+});
+
+test('the admin fragment falls back for a signed-in non-admin', () => {
+  assert.equal(resolve('#admin', { signedIn: true, isAdmin: false }), SIGNED_IN_HOME);
+});
+
+test('the admin fragment falls back for a signed-out visitor, even one flagged as admin', () => {
+  assert.equal(resolve('#admin', { signedIn: false, isAdmin: true }), HOME);
 });

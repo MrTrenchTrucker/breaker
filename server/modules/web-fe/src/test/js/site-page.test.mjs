@@ -1,16 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { PAGE_MESSAGES, bannerText, formatStamp, initSitePage } from '../../main/resources/web/js/site-page.js';
 import { MESSAGES as SESSION_MESSAGES } from '../../main/resources/web/js/web-session.js';
 import { BOX_PUB, DEK, KEK, VERIFIER, isZero, loginAnswer, poisoned, saltAnswer, sessionText } from './signin-fixtures.mjs';
 import { fakeDocument } from './site-dom-fixtures.mjs';
 
 const IDS = [
-  'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download', 'view-admin',
-  'nav-history', 'nav-devices', 'nav-settings', 'nav-admin', 'nav-login', 'nav-logout', 'site-banner', 'site-who',
+  'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download',
+  'nav-history', 'nav-devices', 'nav-settings', 'nav-login', 'nav-logout', 'site-banner', 'site-who',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'register-card',
   'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root',
-  'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',
+  'admin-wrapper', 'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',
 ];
 const ORIGIN = 'http://breaker.lan:8080';
 
@@ -79,7 +80,7 @@ function mountPage({ loginBody = {}, loginStatus = 200, available = true, hash =
   return { page, el, rec, win, location, doc, signIn, navigate };
 }
 
-const visible = (el) => ['home', 'history', 'devices', 'settings', 'download', 'admin'].filter((n) => el['view-' + n].hidden === false);
+const visible = (el) => ['home', 'history', 'devices', 'settings', 'download'].filter((n) => el['view-' + n].hidden === false);
 const mountedNames = (rec) => rec.mounted.map((m) => m.name);
 
 test('signed out, the page shows home with the login and register cards and hides the signed-in links', () => {
@@ -341,7 +342,7 @@ test('the sign-in uses only same-site routes, with no cookies', async () => {
 test('a user signed in sees no admin link and #admin lands on history', async () => {
   const page = mountPage();
   await page.signIn();
-  assert.equal(page.el['nav-admin'].hidden, true);
+  assert.equal(page.el['nav-admin'], undefined, 'no admin link in the page');
   await page.navigate('#admin');
   assert.deepEqual(visible(page.el), ['history']);
   assert.equal(mountedNames(page.rec).includes('admin'), false);
@@ -355,9 +356,9 @@ test('signed out, #admin lands on home', () => {
 test('an admin sees the admin link, and #admin mounts the panel into its roots and reads the status', async () => {
   const page = mountPage({ loginBody: { role: 'admin' } });
   await page.signIn();
-  assert.equal(page.el['nav-admin'].hidden, false);
+  assert.equal(page.el['nav-settings'].hidden, false, 'the admin sections are reached through settings');
   await page.navigate('#admin');
-  assert.deepEqual(visible(page.el), ['admin']);
+  assert.deepEqual(visible(page.el), ['settings']);
   const mount = page.rec.mounted.find((m) => m.name === 'admin');
   assert.equal(mount.token, sessionText);
   assert.deepEqual(Object.keys(mount.root).sort(), ['gitTag', 'service', 'settings', 'status', 'store', 'tokens', 'updates', 'users']);
@@ -439,8 +440,76 @@ test('a back-forward-cache restore re-reads the session and shows no stale signe
   for (const l of page.win.listeners) if (l.type === 'pagehide') l.fn();
   for (const l of page.win.listeners) if (l.type === 'pageshow') l.fn();
   assert.deepEqual(visible(page.el), ['home']);
-  assert.equal(page.el['nav-admin'].hidden, true);
+  assert.equal(page.el['admin-wrapper'].hidden, true, 'the admin sections are hidden after the restore');
   assert.equal(page.el['nav-history'].hidden, true);
   assert.equal(page.el['admin-status'].children.length, 0);
   assert.equal(page.el['login-card'].hidden, false);
+});
+
+const ADMIN_ROOT_IDS = ['admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root'];
+const PAGE_HTML = readFileSync(new URL('../../main/resources/web/index.html', import.meta.url), 'utf8');
+
+test('a signed-out visitor sees the admin wrapper hidden and no admin panel is mounted', () => {
+  const { el, rec } = mountPage();
+  assert.equal(el['admin-wrapper'].hidden, true);
+  assert.equal(mountedNames(rec).includes('admin'), false);
+});
+
+test('a signed-in non-admin sees the admin wrapper hidden and no admin panel is mounted on settings', async () => {
+  const page = mountPage();
+  await page.signIn();
+  await page.navigate('#settings');
+  assert.deepEqual(visible(page.el), ['settings']);
+  assert.equal(page.el['admin-wrapper'].hidden, true);
+  assert.equal(mountedNames(page.rec).includes('admin'), false);
+});
+
+test('an admin sees every admin root inside the settings view', async () => {
+  const page = mountPage({ loginBody: { role: 'admin' } });
+  await page.signIn();
+  await page.navigate('#settings');
+  assert.deepEqual(visible(page.el), ['settings']);
+  assert.equal(page.el['admin-wrapper'].hidden, false);
+  for (const id of ADMIN_ROOT_IDS) assert.ok(page.el[id].children.length > 0, 'no content mounted into ' + id);
+});
+
+test('an admin settings visit loads the admin status once', async () => {
+  const page = mountPage({ loginBody: { role: 'admin' } });
+  await page.signIn();
+  await page.navigate('#settings');
+  assert.equal(page.rec.refreshed, 1);
+  assert.equal(mountedNames(page.rec).filter((n) => n === 'admin').length, 1);
+});
+
+test('the status memory from a settings visit is handed to the next admin mount', async () => {
+  const page = mountPage({ loginBody: { role: 'admin' } });
+  await page.signIn();
+  await page.navigate('#settings');
+  const memory = { stamp: 'kept' };
+  page.rec.mounted.find((m) => m.name === 'admin').deps.onMemory(memory);
+  await page.navigate('#devices');
+  await page.navigate('#settings');
+  const second = page.rec.mounted.filter((m) => m.name === 'admin')[1];
+  assert.equal(second.deps.memory, memory);
+});
+
+test('the admin cards keep their headings inside the settings view', () => {
+  const start = PAGE_HTML.indexOf('<section id="view-settings"');
+  const end = PAGE_HTML.indexOf('<section id="view-download"');
+  assert.ok(start >= 0 && end > start, 'the settings view is not where the page puts it');
+  const settings = PAGE_HTML.slice(start, end);
+  for (const heading of ['Services', 'Users', 'Agent tokens', 'Transcription store', 'Settings', 'Transcription service']) {
+    assert.ok(settings.includes('<h2>' + heading + '</h2>'), 'no heading ' + heading + ' in the settings view');
+  }
+  for (const id of ADMIN_ROOT_IDS.concat(['admin-wrapper'])) {
+    assert.ok(settings.includes('id="' + id + '"'), id + ' is not inside the settings view');
+  }
+  assert.equal(PAGE_HTML.split('id="admin-').length - 1, settings.split('id="admin-').length - 1, 'an admin id sits outside the settings view');
+});
+
+test('the page holds no nav-admin link and no duplicate ids', () => {
+  assert.equal(PAGE_HTML.includes('nav-admin'), false);
+  assert.equal(PAGE_HTML.includes('view-admin'), false);
+  const ids = [...PAGE_HTML.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), []);
 });

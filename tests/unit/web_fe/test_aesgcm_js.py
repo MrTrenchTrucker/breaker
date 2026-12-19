@@ -106,7 +106,8 @@ NODE_MIN_MINOR = 19
 # 1438 = 1430 + 8: signin-kdf 1, signin-seal 7 (module tests beside the oracle tests); measured on the assembled whole set.
 # 1439 = 1438 + 1: admin-service-view 1 (the one help line of the transcription service view; measured on the assembled whole set).
 # 1862: the node test runner total with the devices-view button variant class tests (7 added); measured on the assembled whole set.
-PASSED_COUNT = 1862
+# 1872 = 1862 + 10: site-page 7, web-router 3 (admin wrapper inside settings, status refresh and memory hand-off, router alias); measured on the assembled whole set.
+PASSED_COUNT = 1872
 
 
 def _run(args, env=None):
