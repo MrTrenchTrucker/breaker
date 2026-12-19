@@ -289,3 +289,15 @@ test('the outcomes are frozen objects', async () => {
   const pollAnswer = await done.net.pollJob(JOB_ID);
   assert.equal(Object.isFrozen(pollAnswer), true);
 });
+
+// Only 202 starts a job: a 200 or a 201 that carries a queued body with a job id answers FAILED.
+
+test('an upload answered 200 with a queued job id answers FAILED', async () => {
+  const { net } = harness({ response: response({ status: 200, text: JSON.stringify({ job_id: JOB_ID, status: 'queued' }) }) });
+  assert.deepEqual(await net.upload(new Blob([WAV_BYTES], { type: 'audio/wav' })), { outcome: 'FAILED' });
+});
+
+test('an upload answered 201 with a queued job id answers FAILED', async () => {
+  const { net } = harness({ response: response({ status: 201, text: JSON.stringify({ job_id: JOB_ID, status: 'queued' }) }) });
+  assert.deepEqual(await net.upload(new Blob([WAV_BYTES], { type: 'audio/wav' })), { outcome: 'FAILED' });
+});

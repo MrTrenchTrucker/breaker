@@ -124,7 +124,8 @@ NODE_MIN_MINOR = 19
 # 2037 = 2007 + 30: transcriptions-upload 30 (the upload and poll net: the multipart file part and the Authorization header on both calls, the fixed outcome per upload status, the Retry-After seconds read, the queued, failed and done poll answers with the expired and bad-format answers, the refusal when there is no session, the plain-function injection and the frozen outcomes; measured on the assembled whole set).
 # 2044 = 2037 + 7: own-account admin buttons 7 (the own name disables the three buttons and shows the one line, the other names do not, the name is passed through the admin panel and the site page); measured on the assembled whole set.
 # 2048 = 2044 + 4: agent-token create message 4 (an empty or blank name or owner shows its own one sentence and sends nothing, the name before the owner); measured on the assembled whole set.
-PASSED_COUNT = 2048
+# 2050 = 2048 + 2: transcriptions-upload 2 (an upload answered 200 or 201 with a queued job id answers FAILED); measured on the assembled whole set.
+PASSED_COUNT = 2050
 
 
 def _run(args, env=None):
