@@ -121,7 +121,8 @@ NODE_MIN_MINOR = 19
 # 2001 = 1979 + 22: mic-capture 22 (the capture module, its worklet and the release of the stream tracks); measured on the assembled whole set.
 # 2005 = 2001 + 4: mic-capture 4 (the silent sink on the worklet path and on the fallback path, its release on stop, a context without a gain node); measured on the assembled whole set.
 # 2007 = 2005 + 2: controls-hover 2 (the outline and the danger hover rules); measured on the assembled whole set.
-PASSED_COUNT = 2007
+# 2037 = 2007 + 30: transcriptions-upload 30 (the upload and poll net: the multipart file part and the Authorization header on both calls, the fixed outcome per upload status, the Retry-After seconds read, the queued, failed and done poll answers with the expired and bad-format answers, the refusal when there is no session, the plain-function injection and the frozen outcomes; measured on the assembled whole set).
+PASSED_COUNT = 2037
 
 
 def _run(args, env=None):
