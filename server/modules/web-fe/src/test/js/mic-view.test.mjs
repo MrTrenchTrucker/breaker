@@ -200,6 +200,7 @@ function mount(options = {}) {
   mountMic(root, {
     getToken: options.getToken ?? (() => TOKEN),
     onSignedOut: () => { signedOut.push(undefined); },
+    onResult: options.onResult,
     copy: options.copy ?? (async (text) => { copied.push(text); }),
     capture,
     net,
@@ -310,6 +311,16 @@ test('the Copy button copies the result text through the session copy', async ()
   copyButtonOf(root).click();
   await drain();
   assert.deepEqual(copied, [RESULT_TEXT]);
+});
+
+test('a finished dictation hands its text to the page through onResult', async () => {
+  const handed = [];
+  const { root } = mount({ onResult: (text) => { handed.push(text); } });
+  micButtonOf(root).click();
+  await drain();
+  micButtonOf(root).click();
+  await drain();
+  assert.deepEqual(handed, [RESULT_TEXT], 'the finished dictation did not reach the page');
 });
 
 // -- textContent only --

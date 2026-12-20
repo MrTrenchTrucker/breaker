@@ -26,6 +26,7 @@ import { createCopy } from './site-copy.js';
 import { createTranscriptionsNet } from './transcriptions-net.js';
 import { mountDevices } from './devices-view.js';
 import { mountMic } from './mic-view.js';
+import { createHomeStatus } from './home-status.js';
 import { createDevicesNet } from './devices-net.js';
 import { mountDownload } from './download-view.js';
 import { createDownloadNet } from './download.js';
@@ -133,6 +134,7 @@ export function initSitePage({
 
   // The copy helper the history view receives; the paths it takes live in site-copy.js.
   const copy = createCopy({ window, document, clipboard });
+  const home = createHomeStatus({ document, host: location.host });
 
   // Each view is mounted fresh when it is opened, so it loads the current answer and carries nothing from before.
   const mounters = {
@@ -164,7 +166,7 @@ export function initSitePage({
     },
     download: (root) => mounts.download(root, { net: createDownloadNet({ baseUrl: '', fetchFn }), origin: location.origin }).load(),
     reset: (root) => mounts.reset(root, { reset: createReset({ random: randomBytes, derive: crypto.derive, completeReset: createResetNet({ baseUrl: '', fetchFn }).completeReset, bootstrap: createBootstrapCrypto().bootstrap, postKeys: createBootstrapNet({ baseUrl: '', fetchFn }).postKeys }).run, onReset: () => { go(HOME); say(PAGE_MESSAGES.reset_done); username.focus(); } }),
-    home: (root) => { if (session.signedIn()) mounts.mic(root, { getToken, copy, getUserMedia: (constraints) => window.navigator.mediaDevices.getUserMedia(constraints), AudioContext: window.AudioContext, AudioWorkletNode: window.AudioWorkletNode, isSecureContext: () => window.isSecureContext, fetchFn, baseUrl: '' }); },
+    home: (root) => { const signedIn = session.signedIn(); home.setSignedIn(signedIn); if (signedIn) mounts.mic(root, { getToken, copy, onResult: home.showDictation, getUserMedia: (constraints) => window.navigator.mediaDevices.getUserMedia(constraints), AudioContext: window.AudioContext, AudioWorkletNode: window.AudioWorkletNode, isSecureContext: () => window.isSecureContext, fetchFn, baseUrl: '' }); },
     // The setup screen carries the register form: the same form and the same calls the site makes for a
     // first account, mounted fresh each time the screen opens.
     setup: (root) => {

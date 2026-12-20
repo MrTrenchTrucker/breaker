@@ -84,7 +84,10 @@ export function mountMic(root, deps) {
     resultArea.hidden = !showResult;
     if (showResult) {
       const result = detail.result;
-      resultText.textContent = result && typeof result.text === 'string' ? result.text : '';
+      const text = result && typeof result.text === 'string' ? result.text : '';
+      resultText.textContent = text;
+      // Hands the real result text to the page, so the home status card can carry the last dictation.
+      if (text !== '' && typeof options.onResult === 'function') options.onResult(text);
     }
     const showSentence = state === STATES.ERROR || state === STATES.REFUSAL;
     sentenceArea.hidden = !showSentence;

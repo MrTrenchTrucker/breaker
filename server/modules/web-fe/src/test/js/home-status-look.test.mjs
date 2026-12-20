@@ -1,0 +1,117 @@
+// The Home look pins. The status card rows, the mic card and the speed lines are read from the page
+// source and the sheet, in the shape of the other look tests: a deleted row, a restored "Not set",
+// a band placed out of the page flow, a nav-bar copy of the band or a missing no-overlap rule turns a named test red.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createHomeStatus } from '../../main/resources/web/js/home-status.js';
+
+const WEB = new URL('../../main/resources/web/', import.meta.url);
+const read = (path) => readFileSync(new URL(path, WEB), 'utf8');
+
+const HTML = read('index.html');
+const CSS = read('css/site.css');
+const PAGE = read('js/site-page.js');
+const HOME = read('js/home-status.js');
+const MIC = read('js/mic-view.js');
+
+// The text of the Home view section: from its open tag to the open tag of the next view.
+function homeView() {
+  const start = HTML.indexOf('<section id="view-home"');
+  const end = HTML.indexOf('<section id="view-reset"');
+  assert.ok(start >= 0 && end > start, 'index.html: the Home view section is missing');
+  return HTML.slice(start, end);
+}
+
+// The body of the first rule whose selector list is exactly this selector.
+function ruleBody(css, selector) {
+  const flat = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const chunk of flat.split('}')) {
+    const brace = chunk.lastIndexOf('{');
+    if (brace < 0) continue;
+    const selectors = chunk.slice(0, brace).split(',').map((part) => part.trim());
+    if (selectors.includes(selector)) return chunk.slice(brace + 1);
+  }
+  return undefined;
+}
+
+test('the Server row is wired to the page origin host and port and never says "Not set"', () => {
+  assert.ok(HTML.includes('<span class="status-label">Server</span>'), 'index.html: the Server row is gone');
+  assert.ok(HTML.includes('<span class="status-value" id="server-value"></span>'),
+    'index.html: the Server row does not carry an empty value span with id server-value');
+  assert.equal(HTML.includes('Not set'), false, 'index.html: the Server row says "Not set" again');
+  assert.ok(PAGE.includes('host: location.host'), 'site-page.js: the page does not hand the origin host to the home wiring');
+  assert.ok(HOME.includes('serverValue.textContent = host'), 'home-status.js: the Server value is not written with textContent from the host');
+});
+
+test('the Speech model row is gone from the status card', () => {
+  assert.equal(HTML.includes('Speech model'), false, 'index.html: the Speech model row is back');
+  assert.equal(HTML.includes('>Ready<'), false, 'index.html: the hardcoded "Ready" value is back');
+});
+
+test('the Last dictation row and the Last transcript card start hidden and take the real dictation text', () => {
+  assert.ok(HTML.includes('<div class="status-row" id="last-dictation-row" hidden>'),
+    'index.html: the Last dictation row is not hidden until the page keeps a dictation');
+  assert.ok(HTML.includes('<span class="status-value" id="last-dictation-value"></span>'),
+    'index.html: the Last dictation row has no value span with id last-dictation-value');
+  assert.ok(HTML.includes('<section class="card transcript-card" id="transcript-card" hidden>'),
+    'index.html: the Last transcript card is not hidden until the page keeps a transcript');
+  assert.ok(HTML.includes('id="last-transcript"'), 'index.html: the last transcript element is gone');
+  assert.equal(HTML.includes('Nothing here'), false, 'index.html: the empty-state line is back');
+  assert.ok(HOME.includes('dictationValue.textContent = text'), 'home-status.js: the dictation value is not written with textContent');
+  assert.ok(HOME.includes('transcriptText.textContent = text'), 'home-status.js: the transcript text is not written with textContent');
+  assert.ok(HOME.includes('dictationRow.hidden = false'), 'home-status.js: the dictation row is not shown with the real text');
+  assert.ok(HOME.includes('transcriptCard.hidden = false'), 'home-status.js: the transcript card is not shown with the real text');
+  assert.ok(MIC.includes('onResult'), 'mic-view.js: the mic view does not hand its result text to the page');
+});
+
+test('the mic card is hidden until the visitor signs in, so no art shows with no control', () => {
+  assert.ok(HTML.includes('<section class="card mic-card" id="mic-card" hidden>'),
+    'index.html: the mic card is not hidden while signed out');
+  const card = HTML.slice(HTML.indexOf('<section class="card mic-card"'), HTML.indexOf('</section>', HTML.indexOf('<section class="card mic-card"')));
+  assert.ok(card.includes('mic-art'), 'index.html: the mic art is not inside the mic card');
+  assert.ok(card.includes('mic-root'), 'index.html: the mic root is not inside the mic card');
+  assert.ok(HOME.includes('micCard.hidden = !signedIn'), 'home-status.js: the mic card is not toggled with the signed-in state');
+  assert.ok(PAGE.includes('home.setSignedIn('), 'site-page.js: the page does not toggle the mic card with the signed-in state');
+});
+
+test('the speed lines sit in the page flow at the foot of the Home view', () => {
+  const view = homeView();
+  const at = view.indexOf('<div class="stripes"');
+  assert.ok(at >= 0, 'index.html: the speed-line band is not inside the Home view');
+  assert.ok(view.indexOf('class="paths"') < at, 'index.html: the speed-line band is not at the foot of the Home view');
+  assert.match(view.slice(at), /^<div class="stripes" aria-hidden="true">(?:<span class="stripe stripe-\d+"><\/span>){4}<\/div>\s*<\/section>\s*$/,
+    'index.html: the speed-line band is not the last element of the Home view');
+  assert.equal((HTML.match(/class="stripes"/g) || []).length, 1, 'index.html: the page carries more than one speed-line band');
+  assert.equal(HTML.includes('nav-stripes'), false, 'index.html: the nav-bar copy of the speed lines is back');
+});
+
+test('the speed-line band stays in the page flow and the sheet keeps its bar rules', () => {
+  const body = ruleBody(CSS, '.stripes');
+  assert.ok(body !== undefined, 'css/site.css: the .stripes rule is gone');
+  assert.equal(body.includes('position: fixed'), false, 'css/site.css: the band is back out of the page flow and could cover text');
+  assert.ok(CSS.includes('.stripes .stripe'), 'css/site.css: the stripe bar rules are gone');
+  assert.equal(CSS.includes('nav-stripes'), false, 'css/site.css: the nav-bar copy of the speed lines is back');
+});
+
+// A document of plain objects: each id answers one element with the fields the wiring touches.
+function homeDocument() {
+  const ids = ['server-value', 'mic-card', 'last-dictation-row', 'last-dictation-value', 'transcript-card', 'last-transcript'];
+  const elements = {};
+  for (const id of ids) elements[id] = { hidden: true, textContent: '' };
+  return { elements, getElementById: (id) => elements[id] || null };
+}
+
+test('signing out hides the last dictation and the transcript and empties their words', () => {
+  const document = homeDocument();
+  const home = createHomeStatus({ document, host: 'example.test:8443' });
+  home.setSignedIn(true);
+  home.showDictation('the words I said');
+  assert.equal(document.elements['last-transcript'].textContent, 'the words I said');
+  assert.equal(document.elements['transcript-card'].hidden, false);
+  home.setSignedIn(false);
+  assert.equal(document.elements['transcript-card'].hidden, true);
+  assert.equal(document.elements['last-dictation-row'].hidden, true);
+  assert.equal(document.elements['last-transcript'].textContent, '');
+  assert.equal(document.elements['last-dictation-value'].textContent, '');
+});
