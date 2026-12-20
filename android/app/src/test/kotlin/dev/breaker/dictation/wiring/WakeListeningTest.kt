@@ -3,6 +3,7 @@ package dev.breaker.dictation.wiring
 import dev.breaker.dictation.core.model.AppSettings
 import dev.breaker.dictation.core.model.DictationState
 import dev.breaker.dictation.core.model.PhraseEvent
+import dev.breaker.dictation.core.model.VoiceSensitivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -156,5 +157,39 @@ class WakeListeningTest {
         wrapped.save(store.load().copy(wakeListening = false))
         assertEquals("the Voice control switch changes were not told in order", listOf(true, false), told)
         assertEquals("the wrapper did not save through", false, store.load().wakeListening)
+    }
+
+    @Test
+    fun `the settings wrapper tells a change of the sensitivity level and a switch change separately`() {
+        val store = FakeSettingsStore()
+        val switches: MutableList<Boolean> = ArrayList()
+        var levels = 0
+        val wrapped = WakeSwitchSettingsStore(store, onSensitivityChanged = { levels += 1 }) { switches.add(it) }
+        wrapped.save(store.load().copy(voiceSensitivity = VoiceSensitivity.HIGH))
+        assertEquals("a level change is told once", 1, levels)
+        assertEquals("a level change told the Voice control switch", emptyList<Boolean>(), switches)
+        wrapped.save(store.load().copy(wakeListening = true))
+        assertEquals("a switch change told the level", 1, levels)
+        assertEquals("a switch change is told", listOf(true), switches)
+    }
+
+    @Test
+    fun `a changed level restarts a running idle run and the new idle stream is made again`() {
+        val rig = WakeRig().armed()
+        assertEquals("idle listening did not start once", 1, rig.mic.starts)
+        rig.wake.restart()
+        rig.settle()
+        assertEquals("the running idle microphone is let go", 1, rig.mic.stops)
+        assertEquals("the idle microphone did not start again", 2, rig.mic.starts)
+        assertEquals("the idle detector is made again", 2, rig.triggers.size)
+        assertTrue("the new idle detector is not listening", rig.idleTrigger().isListening)
+    }
+
+    @Test
+    fun `a restart with idle listening off starts nothing`() {
+        val rig = WakeRig()
+        rig.wake.restart()
+        rig.settle()
+        assertEquals("a restart opened the microphone with idle listening off", 0, rig.mic.starts)
     }
 }

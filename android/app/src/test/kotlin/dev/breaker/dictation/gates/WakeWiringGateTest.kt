@@ -32,8 +32,11 @@ internal class WakeWiringGateTest {
         Rule("THE_SWITCH_CHECKS_AGAIN_AND_FETCHES_THE_MODEL", host) { code ->
             count(code, """\bfun\s+onWakeSwitchChanged\s*\(\s*on\s*:\s*Boolean\s*\)\s*\{\s*wake\s*\.\s*nudge\s*\(\s*\)\s*;?\s*if\s*\(\s*on\s*\)\s*keyword\s*\.\s*maybeStart\s*\(\s*\)\s*\}""") == 1
         },
+        Rule("THE_SENSITIVITY_RESTARTS_THE_IDLE_RUN", host) { code ->
+            count(code, """\bfun\s+onSensitivityChanged\s*\(\s*\)\s*\{\s*wake\s*\.\s*restart\s*\(\s*\)\s*\}""") == 1
+        },
         Rule("THE_SETTINGS_SCREEN_TELLS_THE_SWITCH", launcher) { code ->
-            count(code, """\bWakeSwitchSettingsStore\s*\(\s*ProbeRefreshingSettingsStore\s*\([^)]*\{[^}]*\}\s*,?\s*\)\s*\)\s*\{\s*on\s*->\s*app\s*\.\s*tileHost\s*\.\s*onWakeSwitchChanged\s*\(\s*on\s*\)\s*\}""") == 1
+            count(code, """\bWakeSwitchSettingsStore\s*\(\s*ProbeRefreshingSettingsStore\s*\([^)]*\{[^}]*\}\s*,?\s*\)\s*,\s*onSensitivityChanged\s*=\s*\{\s*app\s*\.\s*tileHost\s*\.\s*onSensitivityChanged\s*\(\s*\)\s*\}\s*\)\s*\{\s*on\s*->\s*app\s*\.\s*tileHost\s*\.\s*onWakeSwitchChanged\s*\(\s*on\s*\)\s*\}""") == 1
         },
         Rule("THE_IDLE_MICROPHONE_IS_THE_ROOTS_ONE_SOURCE_AND_FEEDS_ONLY_THE_IDLE_STREAM", wakeHost) { code ->
             count(code, """\bMicCapture\s*\(\s*root\s*\.\s*micSource\s*,""") == 1 &&
@@ -58,6 +61,10 @@ internal class WakeWiringGateTest {
         Sample("THE_SWITCH_CHECKS_AGAIN_AND_FETCHES_THE_MODEL", "wake.nudge(); if (on) keyword.maybeStart()", "wake.nudge()"),
         Sample("THE_SETTINGS_SCREEN_TELLS_THE_SWITCH", "{ on -> app.tileHost.onWakeSwitchChanged(on) }", "{ _ -> }"),
         Sample("THE_SETTINGS_SCREEN_TELLS_THE_SWITCH", "val refreshing = WakeSwitchSettingsStore(ProbeRefreshingSettingsStore(", "val refreshing = (ProbeRefreshingSettingsStore("),
+        Sample("THE_SETTINGS_SCREEN_TELLS_THE_SWITCH", ", onSensitivityChanged = { app.tileHost.onSensitivityChanged() })", ")"),
+        Sample("THE_SETTINGS_SCREEN_TELLS_THE_SWITCH", "{ app.tileHost.onSensitivityChanged() }", "{ }"),
+        Sample("THE_SENSITIVITY_RESTARTS_THE_IDLE_RUN", "wake.restart()", "wake.nudge()"),
+        Sample("THE_SENSITIVITY_RESTARTS_THE_IDLE_RUN", "wake.restart()", ""),
         Sample("THE_IDLE_MICROPHONE_IS_THE_ROOTS_ONE_SOURCE_AND_FEEDS_ONLY_THE_IDLE_STREAM", "MicCapture(root.micSource,", "MicCapture(appMicSource(context.getSystemService(android.media.AudioManager::class.java)),"),
         Sample("THE_IDLE_MICROPHONE_IS_THE_ROOTS_ONE_SOURCE_AND_FEEDS_ONLY_THE_IDLE_STREAM", "{ phrase.idleStream() }", "{ phrase.currentStream() }"),
         Sample("THE_SWITCH_THE_TAKE_AND_THE_GATE_ARE_READ_FROM_THE_APP", "switchOn = { root.settingsStore.load().wakeListening },", "switchOn = { true },"),
@@ -69,6 +76,7 @@ internal class WakeWiringGateTest {
         Sample("A_WAKE_SHOWS_THE_TILE_BEGINS_A_TAKE_AND_CHECKS_AGAIN", "it.onShake(); it.onBegin(); wake.nudge()", "it.onShake(); it.onBegin(); wake.nudge() /* begin */"),
         Sample("THE_SWITCH_CHECKS_AGAIN_AND_FETCHES_THE_MODEL", "wake.nudge(); if (on) keyword.maybeStart()", "wake.nudge()\n        if (on) keyword.maybeStart()"),
         Sample("THE_SETTINGS_SCREEN_TELLS_THE_SWITCH", "{ on -> app.tileHost.onWakeSwitchChanged(on) }", "{ on -> app.tileHost.onWakeSwitchChanged(on) } // ADR-056"),
+        Sample("THE_SENSITIVITY_RESTARTS_THE_IDLE_RUN", "wake.restart()", "wake.restart() /* level */"),
         Sample("THE_IDLE_MICROPHONE_IS_THE_ROOTS_ONE_SOURCE_AND_FEEDS_ONLY_THE_IDLE_STREAM", "MicCapture(root.micSource,", "MicCapture(root.micSource, // the one source\n       "),
         Sample("THE_SWITCH_THE_TAKE_AND_THE_GATE_ARE_READ_FROM_THE_APP", "    phrase.idleGate = wake\n", "    phrase.idleGate = wake // bound\n"),
     )

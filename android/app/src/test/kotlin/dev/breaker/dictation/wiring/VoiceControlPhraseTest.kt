@@ -56,7 +56,7 @@ private class VoiceRig(initial: Boolean = true, private val throwing: Boolean = 
     val handler = PhraseSendHandler(
         background,
         main,
-        KeywordPhraseSource({ loads += 1; KeywordLoad.Ready(model) }) { stream },
+        KeywordPhraseSource({ loads += 1; KeywordLoad.Ready(model) }) { _, _ -> stream },
         voiceControlOn = { if (throwing) throw IllegalStateException("the switch cannot be read") else voice },
     )
     val take = PhraseFakeTake()

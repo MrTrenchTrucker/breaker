@@ -1653,6 +1653,7 @@ dev.breaker.dictation.wiring.UserModelInstallPinsTest
 dev.breaker.dictation.wiring.UserModelInstallTest
 dev.breaker.dictation.wiring.VoiceControlPhraseTest
 dev.breaker.dictation.wiring.VoiceControlSlotTest
+dev.breaker.dictation.wiring.VoiceTuningTest
 dev.breaker.dictation.wiring.WakeGestureGateTest
 dev.breaker.dictation.wiring.WakeGuardCounterTest
 dev.breaker.dictation.wiring.WakeGuardExitTest

@@ -1,5 +1,6 @@
 package dev.breaker.dictation.wiring
 
+import dev.breaker.dictation.core.model.VoiceSensitivity
 import dev.breaker.dictation.gates.AppSourceFiles
 import dev.breaker.dictation.stt.ondevice.KEYWORD_MODEL_ID
 import dev.breaker.dictation.stt.ondevice.KeywordChooser
@@ -58,7 +59,7 @@ class KeywordLoadWiringTest {
     fun `a user folder with no install stamp gives the source no stream`() {
         val files: File = tmp.newFolder("files")
         File(files, "user-keywords/current").mkdirs()
-        val source: PhraseStreamSource = keywordPhraseSource(shippedStore(), files)
+        val source: PhraseStreamSource = keywordPhraseSource(shippedStore(), files, sensitivity = { VoiceSensitivity.LOW })
         assertNull("app: an unstamped user folder reached the take", source.newStream())
     }
 
@@ -117,7 +118,7 @@ class KeywordLoadWiringTest {
 
     @Test
     fun `the keyword source and keyword load keep their signatures`() {
-        val sourceSignature: (LocalModelStore, File) -> PhraseStreamSource = ::keywordPhraseSource
+        val sourceSignature: (LocalModelStore, File, () -> VoiceSensitivity) -> PhraseStreamSource = ::keywordPhraseSource
         val loadSignature: (LocalModelStore, UserKeywordStore) -> () -> KeywordLoad = ::keywordLoad
         assertNotNull("app: the keyword source reference is missing", sourceSignature)
         assertNotNull("app: the keyword load reference is missing", loadSignature)

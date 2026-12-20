@@ -74,7 +74,7 @@ class KeywordSpokenSendTest {
     private class Rig(load: () -> KeywordLoad, val stream: ScriptedWordStream = ScriptedWordStream()) {
         val background = ManualBackground()
         val main = ManualMain()
-        val handler = PhraseSendHandler(background, main, KeywordPhraseSource(load) { stream })
+        val handler = PhraseSendHandler(background, main, KeywordPhraseSource(load) { _, _ -> stream })
         var sends: Int = 0
 
         fun begin() = handler.begun { sends += 1 }
@@ -168,7 +168,7 @@ class KeywordSpokenSendTest {
         val seen: MutableList<PhraseEvent> = ArrayList()
         val background = ManualBackground()
         val main = ManualMain()
-        val handler = PhraseSendHandler(background, main, KeywordPhraseSource({ KeywordLoad.Ready(model) }) { stream }) { words ->
+        val handler = PhraseSendHandler(background, main, KeywordPhraseSource({ KeywordLoad.Ready(model) }) { _, _ -> stream }) { words ->
             SeenTrigger(PhraseDetector(words), seen)
         }
         var sends: Int = 0

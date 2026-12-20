@@ -10,8 +10,8 @@ package dev.breaker.dictation.stt.ondevice
  * tokens file is not in this repository, so a match with the real model is not
  * checked here.
  *
- * No line carries a boost or a threshold, so the engine's own defaults apply;
- * whether those defaults work for these phrases is not measured.
+ * With no tuning, no line carries a boost or a threshold, so the engine's own defaults apply. A
+ * [KeywordTuning] writes the same pair on every line.
  */
 object FixedPhrases {
     /** The word marker of the tokeniser, U+2581, written here as the literal character. */
@@ -32,6 +32,13 @@ object FixedPhrases {
         listOf("${MARK}AND", "${MARK}I", "M", "${MARK}GO", "NE"),
     )
 
-    /** Every fixed line, in this order: wake, send, send without the apostrophe. */
-    fun all(): List<KeywordLine> = listOf(WAKE, SEND, SEND_NO_APOSTROPHE)
+    /**
+     * Every line, in this order: wake, send, send without the apostrophe. With no [tuning] the lines are the
+     * constants above; with one, each line is a copy of its tokens that carries the tuning's boost and threshold.
+     */
+    fun all(tuning: KeywordTuning? = null): List<KeywordLine> {
+        val lines = listOf(WAKE, SEND, SEND_NO_APOSTROPHE)
+        if (tuning == null) return lines
+        return lines.map { KeywordLine(it.tokens, tuning.boost, tuning.threshold) }
+    }
 }

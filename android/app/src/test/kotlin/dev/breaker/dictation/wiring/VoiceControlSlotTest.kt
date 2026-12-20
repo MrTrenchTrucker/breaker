@@ -51,7 +51,7 @@ private class SlotRig(initial: Boolean) {
     val handler = PhraseSendHandler(
         background,
         main,
-        KeywordPhraseSource({ KeywordLoad.Ready(model) }) { stream },
+        KeywordPhraseSource({ KeywordLoad.Ready(model) }) { _, _ -> stream },
     )
     val take = PhraseFakeTake()
     var homeSends: Int = 0
