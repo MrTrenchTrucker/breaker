@@ -68,6 +68,7 @@ RUNNER_FILES = sorted([
     "controls-hover.test.mjs",
     "conversion-encrypt.test.mjs",
     "conversion-upload.test.mjs",
+    "devices-look.test.mjs",
     "devices-net.test.mjs",
     "devices-view.test.mjs",
     "devices.test.mjs",
