@@ -603,6 +603,8 @@ values) live in `shared/ui-tokens`:
 Deletes are meant to propagate via tombstones so the phone and web FE stay consistent
 (decided, not built on the phone).
 
+- History order (ADR-061): every History screen, in the app and on the website, shows the newest take first, by the time the take was spoken (the `created_at` stamp inside the encrypted body). The server list keeps change order for the sync cursor; the clients sort.
+
 ## 12. Multi-User & Auth
 
 **Accounts (F14):** username/password registration (one-time). Any user on the

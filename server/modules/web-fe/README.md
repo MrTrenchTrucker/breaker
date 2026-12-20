@@ -8,3 +8,5 @@ Built now: an AES-GCM layer for the page (wrap and unwrap the data key, seal and
 @noble/ciphers 2.4.0, imported by `js/login-steps.js` (which `js/signin.js` and `js/web-session.js` use); with `available` true the form is enabled. Mounted by the website page: the device list (`js/devices*.js`), the registration modules, the transcriptions modules, and in the admin view the admin panel clients and the status banner (`js/status-*.js`). The transcriptions reader is strict (R1 bodies only, shared `isStrictBody`), and the view re-applies the search term after a delete.
 
 Full module card, including how to run its tests: `AGENTS.md` in this folder.
+
+History order (ADR-061): the website History shows the newest take first by the time it was spoken. Decided; the build step is in `AGENTS.md`.
