@@ -695,6 +695,10 @@ dev.breaker.dictation.settings.SettingsServerWaitTest
 dev.breaker.dictation.settings.SettingsStoreLastGoodTest
 dev.breaker.dictation.settings.SettingsTilePositionTest
 dev.breaker.dictation.settings.SettingsValidationTest
+dev.breaker.dictation.settings.SettingsVoiceControlCodecTest
+dev.breaker.dictation.settings.SettingsVoiceControlDefaultsTest
+dev.breaker.dictation.settings.SettingsVoiceControlFallbackTest
+dev.breaker.dictation.settings.SettingsVoiceControlMissingKeysTest
 dev.breaker.dictation.settings.SettingsWakeListeningTest
 dev.breaker.dictation.settings.SettingsWriteFailureTest
 dev.breaker.dictation.settings.SettingsWrittenKeysTest

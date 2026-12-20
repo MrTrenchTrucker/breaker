@@ -97,8 +97,8 @@ modules implement, and the use cases that run a dictation.
 - `AppSettings(mode: AUTO|LOCAL|SERVER, modelSize, serverUrl, apiKeyRef,
   wakeGestureMode, tilePosition, language, preloadModel, formattingEnabled,
   themeMode: SYSTEM|LIGHT|DARK, microphoneAsked, serverAddresses, serverLastGood, accountResetShownMillis, keysChangedShownMillis, wakeListening,
-  serverWaitSeconds)`,
-  `SttMode`, `ThemeMode`, `TilePosition`
+  serverWaitSeconds, voiceListenWhen, voiceSensitivity)`,
+  `SttMode`, `ThemeMode`, `TilePosition`, `VoiceListenWhen`, `VoiceSensitivity`
   `microphoneAsked` is bookkeeping: whether the system microphone prompt was shown once. It is not a user setting.
   `wakeListening` is the one Voice control switch (the Settings row "Voice control", F10): on, the wake phrase is heard while Breaker is armed and idle and the send phrase during a take; off by default. The app reads it for idle wake listening (ADR-056) and at each take and each report of the spoken send.
   `serverUrl` is entry 1 of `serverAddresses`, the ordered 1-3 list whose order is probe priority;

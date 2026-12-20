@@ -36,6 +36,8 @@ internal const val KEY_THEME_MODE = "theme_mode"
 internal const val KEY_MICROPHONE_ASKED = "microphone_asked"
 internal const val KEY_WAKE_LISTENING = "wake_listening"
 internal const val KEY_SERVER_WAIT_SECONDS = "server_wait_seconds"
+internal const val KEY_VOICE_LISTEN_WHEN = "voice_listen_when"
+internal const val KEY_VOICE_SENSITIVITY = "voice_sensitivity"
 
 /**
  * Every key a saved settings file carries: the eleven settings keys, the three
@@ -60,6 +62,8 @@ internal val THE_WRITTEN_KEYS: Set<String> = setOf(
     KEY_SERVER_WAIT_SECONDS,
     "account_reset_shown_millis",
     "credentials_changed_shown_millis",
+    KEY_VOICE_LISTEN_WHEN,
+    KEY_VOICE_SENSITIVITY,
 )
 
 /**

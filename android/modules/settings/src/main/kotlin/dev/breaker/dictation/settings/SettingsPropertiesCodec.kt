@@ -6,6 +6,8 @@ import dev.breaker.dictation.core.model.MIN_SERVER_WAIT_SECONDS
 import dev.breaker.dictation.core.model.SttMode
 import dev.breaker.dictation.core.model.ThemeMode
 import dev.breaker.dictation.core.model.TilePosition
+import dev.breaker.dictation.core.model.VoiceListenWhen
+import dev.breaker.dictation.core.model.VoiceSensitivity
 import dev.breaker.dictation.core.model.WakeGestureMode
 import java.util.Properties
 
@@ -61,6 +63,8 @@ internal object SettingsPropertiesCodec {
     private const val KEY_SERVER_WAIT_SECONDS = "server_wait_seconds"
     private const val KEY_ACCOUNT_RESET_SHOWN = "account_reset_shown_millis"
     private const val KEY_CREDENTIALS_CHANGED_SHOWN = "credentials_changed_shown_millis"
+    private const val KEY_VOICE_LISTEN_WHEN = "voice_listen_when"
+    private const val KEY_VOICE_SENSITIVITY = "voice_sensitivity"
 
     /** The keys this module writes, in no particular order on disk. */
     private val WRITTEN_KEYS = arrayOf(
@@ -82,6 +86,8 @@ internal object SettingsPropertiesCodec {
         KEY_SERVER_WAIT_SECONDS,
         KEY_ACCOUNT_RESET_SHOWN,
         KEY_CREDENTIALS_CHANGED_SHOWN,
+        KEY_VOICE_LISTEN_WHEN,
+        KEY_VOICE_SENSITIVITY,
     )
 
     /** Every key this codec writes; used by tests to prove nothing extra is written. */
@@ -116,6 +122,8 @@ internal object SettingsPropertiesCodec {
         properties[KEY_SERVER_WAIT_SECONDS] = settings.serverWaitSeconds.toString()
         properties[KEY_ACCOUNT_RESET_SHOWN] = settings.accountResetShownMillis.toString()
         properties[KEY_CREDENTIALS_CHANGED_SHOWN] = settings.keysChangedShownMillis.toString()
+        properties[KEY_VOICE_LISTEN_WHEN] = settings.voiceListenWhen.name
+        properties[KEY_VOICE_SENSITIVITY] = settings.voiceSensitivity.name
         return properties
     }
 
@@ -186,6 +194,16 @@ internal object SettingsPropertiesCodec {
             serverWaitSeconds = SettingsValidation.intInRangeOrFallback(
                 properties.getProperty(KEY_SERVER_WAIT_SECONDS), defaults.serverWaitSeconds,
                 MIN_SERVER_WAIT_SECONDS, MAX_SERVER_WAIT_SECONDS,
+            ),
+            voiceListenWhen = SettingsValidation.enumOrFallback(
+                properties.getProperty(KEY_VOICE_LISTEN_WHEN),
+                VoiceListenWhen.entries.toTypedArray(),
+                defaults.voiceListenWhen,
+            ),
+            voiceSensitivity = SettingsValidation.enumOrFallback(
+                properties.getProperty(KEY_VOICE_SENSITIVITY),
+                VoiceSensitivity.entries.toTypedArray(),
+                defaults.voiceSensitivity,
             ),
             accountResetShownMillis = millisOrZero(properties.getProperty(KEY_ACCOUNT_RESET_SHOWN)),
             keysChangedShownMillis = millisOrZero(properties.getProperty(KEY_CREDENTIALS_CHANGED_SHOWN)),
