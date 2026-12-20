@@ -212,13 +212,12 @@ def html_status_text(texts):
     html, page = texts.get(HTML), texts.get(PAGE)
     if html is None or page is None:
         return [name + ": missing file" for name, text in ((HTML, html), (PAGE, page)) if text is None]
-    message = re.search(r"^  not_available: '([^']*)',$", page, re.M)
+    if NOT_AVAILABLE not in page:
+        return [PAGE + ": not_available sentence missing"]
     shown = re.search(r'<(\w+)\b[^>]*\bid="signin-status"[^>]*>(.*?)</\1>', html, re.S)
-    if message is None:
-        return [PAGE + ": no not_available line"]
     if shown is None:
         return [HTML + ": no signin-status text"]
-    return [] if shown.group(2) == message.group(1) else [HTML + ": status text differs from " + PAGE]
+    return [] if not shown.group(2).strip() else [HTML + ": signin-status carries static text"]
 
 
 def css_no_url_or_import(key, text):
@@ -463,7 +462,7 @@ RULES = [
     ("html_submit", _file(HTML, html_submit), HTML, 'type="submit" disabled', 'type="submit"'),
     ("html_status", _file(HTML, html_status), HTML, 'role="status" aria-live="polite"', 'role="status"'),
     ("html_ids", _file(HTML, html_ids), HTML, 'id="signin-status"', 'id="signin-state"'),
-    ("html_status_text", html_status_text, HTML, NOT_AVAILABLE, "Signing in is not available."),
+    ("html_status_text", html_status_text, HTML, '<p id="signin-status" role="status" aria-live="polite"></p>', '<p id="signin-status" role="status" aria-live="polite">SIGNAL</p>'),
     ("css_no_url_or_import", _file(CSS, css_no_url_or_import), CSS, "font-family: var(--font-body);",
      "background-image: url(x.png);"),
     ("css_colours", _file(CSS, css_colours), CSS, "color: var(--color-text);", "color: " + "#" + "fff;"),
@@ -547,7 +546,7 @@ GOOD_HTML = "\n".join([
     '<input id="signin-username" name="username" type="text" autocomplete="username" required>',
     '<input id="signin-password" name="password" type="password" autocomplete="current-password" required>',
     '<button id="signin-submit" type="submit" disabled>Sign in</button></form>',
-    '<p id="signin-status" role="status" aria-live="polite">' + NOT_AVAILABLE + "</p></body></html>",
+    '<p id="signin-status" role="status" aria-live="polite"></p></body></html>',
 ]) + "\n"
 GOOD_CSS = "\n".join([
     "[hidden] { display: none; }",
@@ -700,6 +699,8 @@ STORAGE_CONTROLS = [
      "const saved = localStorage;\nexport const PAGE_MESSAGES"),
     ("storage_net_session_storage", _file(NET, forbidden), NET, "return { urls: URLS, fetchFn };",
      "return { urls: URLS, fetchFn, saved: sessionStorage };"),
+    ("html_status_text_no_not_available", html_status_text, PAGE,
+     "not_available: '" + NOT_AVAILABLE + "'", "not_available: ''"),
 ]
 for _name, _rule, _key, _old, _new in STORAGE_CONTROLS:
     setattr(WebFeSigninPagePinsTest, "test_control_" + _name, _control_test(_rule, _key, _old, _new))

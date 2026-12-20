@@ -136,7 +136,8 @@ NODE_MIN_MINOR = 19
 # 2144 = 2131 + 13: home-status-look 7 (the Server row wired to the origin host, the Speech model row gone, the dictation row and transcript card hidden until a real dictation, the mic card hidden until signed in, the speed lines in the page flow at the foot of the Home view and the sheet rules behind them, and signing out emptying the dictation words), site-page-home-wiring 5 (the Server row shows the origin host and port, the mic card hidden while signed out and shown on home once signed in, the mic card hidden again on sign-out, a finished dictation filling the Last dictation row and the Last transcript card, and both hiding again on sign-out) and mic-view 1 (the finished dictation handing its text to the page through onResult); measured on the assembled whole set.
 # 2146 = 2144 + 2: devices-look 2 (the devices row rule declares display: flex and flex-wrap: wrap, read from the sheet); measured on the assembled whole set.
 # 2152 = 2146 + 6: transcriptions 2 (decryptRowText answers the body source, the view rows carry the source), history-look 3 (a Phone pill and a Server pill on readable rows, no pill on an unreadable row), look-rules 1 (the site.css source tag pill rule); measured on the assembled whole set.
-PASSED_COUNT = 2152
+# 2154 = 2152 + 2: signin-html 1 (the status paragraph is empty and keeps id/role/aria-live), signin-page 1 (signin-page.js keeps the not_available sentence); measured on the assembled whole set.
+PASSED_COUNT = 2154
 
 
 def _run(args, env=None):
