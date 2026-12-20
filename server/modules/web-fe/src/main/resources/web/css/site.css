@@ -203,6 +203,18 @@ button.is-busy {
 .history > div > div > span, .devices span { margin-right: var(--space-m); }
 .history input[type="search"] { margin-top: var(--space-m); }
 
+/* The source tag pill: a small chip beside the row time that shows where a take came
+   from, as the app's History rows show it. Muted text on a surface chip, rounded with
+   the site radius, small type. */
+.source-tag {
+  display: inline-block;
+  padding: 0 var(--space-xs);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
 .release-sha, code {
   font-family: var(--font-mono);
   overflow-wrap: anywhere;

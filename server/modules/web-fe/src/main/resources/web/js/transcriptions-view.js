@@ -60,6 +60,16 @@ export function mountTranscriptions(root, {
       time.textContent = hasTakeTime ? row.created_at_text : row.stored_at_text;
       time.title = hasTakeTime ? row.created_at : row.stored_at;
 
+      // The source tag pill: where the take came from, as the app's History rows show
+      // it. A readable row carries the body's source, local or server; a row that
+      // cannot be read has no source and draws no pill.
+      let sourceTag = null;
+      if (row.source === 'local' || row.source === 'server') {
+        sourceTag = document.createElement('span');
+        sourceTag.className = 'source-tag';
+        sourceTag.textContent = row.source === 'local' ? 'Phone' : 'Server';
+      }
+
       const copyButton = document.createElement('button');
       copyButton.type = 'button';
       copyButton.textContent = 'Copy text';
@@ -90,6 +100,7 @@ export function mountTranscriptions(root, {
 
       rowEl.appendChild(text);
       rowEl.appendChild(time);
+      if (sourceTag !== null) rowEl.appendChild(sourceTag);
       rowEl.appendChild(copyButton);
       rowEl.appendChild(deleteButton);
       rowEl.appendChild(confirm);

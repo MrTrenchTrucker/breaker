@@ -799,3 +799,30 @@ test('decryptRowText hands the frame and the row AAD to cipher.open and answers 
   assert.ok(seen[0].frame.tag instanceof Uint8Array);
   assert.equal(seen[0].frame.tag.length, 16);
 });
+
+test('decryptRowText answers the source of the body next to the words and the take time', () => {
+  const localCipher = { open: () => new TextEncoder().encode(plainBody()) };
+  const localRow = rowSealing(plainBody(), { clientId: CLIENT_A, keyVersion: 1 });
+  assert.equal(decryptRowText(localRow, localCipher).source, 'local');
+  const serverBody = plainBody({ source: JSON.stringify('server') });
+  const serverCipher = { open: () => new TextEncoder().encode(serverBody) };
+  const serverRow = rowSealing(serverBody, { clientId: CLIENT_B, keyVersion: 2 });
+  assert.equal(decryptRowText(serverRow, serverCipher).source, 'server');
+});
+
+test('the view rows carry the source of a readable row and null for a row that cannot be read', async () => {
+  const phoneRow = rowOf({ clientId: CLIENT_A, text: 'phone words' });
+  const serverRow = rowOf({ clientId: CLIENT_B, text: 'server words', source: 'server' });
+  const unreadableRow = rowOf({ clientId: CLIENT_A, text: 'unreadable words', keyVersion: 2 });
+  unreadableRow.encrypted = 'not base64';
+  const net = netOf({
+    list: { status: 200, body: { items: [phoneRow, serverRow, unreadableRow], next: null, more: false } },
+  });
+  const { flow, rows } = flowOf({ net });
+  await flow.load();
+  const sources = rows[0].map((row) => row.source);
+  assert.equal(sources.filter((source) => source === 'local').length, 1, 'one row carries the local source');
+  assert.equal(sources.filter((source) => source === 'server').length, 1, 'one row carries the server source');
+  assert.equal(sources.filter((source) => source === null).length, 1, 'the unreadable row carries no source');
+  assert.equal(sources.length, 3, 'all three rows are drawn');
+});

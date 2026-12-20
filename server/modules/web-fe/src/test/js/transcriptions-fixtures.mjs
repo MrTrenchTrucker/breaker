@@ -20,12 +20,13 @@ export function aadFor(clientId, keyVersion) {
 }
 
 // The R1 body a transcription is stored as, with the text and the take time under
-// test. The take time is the created_at stamp of the body.
-export function bodyOf(text, createdAt = '2026-10-11T12:00:00.000Z') {
+// test. The take time is the created_at stamp of the body. The source is the body's
+// local or server; a test can plant the server value to drive the tag pill.
+export function bodyOf(text, createdAt = '2026-10-11T12:00:00.000Z', source = 'local') {
   return JSON.stringify({
     v: 1,
     text,
-    source: 'local',
+    source,
     model: 'test-model',
     duration_ms: 1200,
     created_at: createdAt,
@@ -56,7 +57,8 @@ export function sealFrame(text, aad, nonce) {
 // A live TranscriptionRecord whose encrypted field was produced by the real
 // aesgcm module. `aad` may be overridden to build a row sealed under the wrong
 // associated data; `nonce` fixes the nonce for a deterministic frame; `createdAt`
-// sets the take time in the body; `change` sets the change number of the record.
+// sets the take time in the body; `change` sets the change number of the record;
+// `source` sets the body's source, local or server.
 export function rowOf({
   clientId,
   keyVersion = 1,
@@ -66,6 +68,7 @@ export function rowOf({
   change = 7,
   nonce,
   aad,
+  source = 'local',
 } = {}) {
   const associated = aad === undefined ? aadFor(clientId, keyVersion) : aad;
   return {
@@ -73,7 +76,7 @@ export function rowOf({
     change,
     deleted: false,
     key_version: keyVersion,
-    encrypted: sealFrame(bodyOf(text, createdAt), associated, nonce),
+    encrypted: sealFrame(bodyOf(text, createdAt, source), associated, nonce),
     stored_at: storedAt,
   };
 }

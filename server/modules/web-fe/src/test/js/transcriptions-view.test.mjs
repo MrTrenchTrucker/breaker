@@ -101,12 +101,17 @@ function listOf(root) { return root.children[0]; }
 function messageOf(root) { return root.children[1]; }
 function searchOf(root) { return root.children[2]; }
 
-// row.children[0] text, [1] time, [2] copy, [3] delete, [4] confirm
+// One row's drawn children. A readable row draws the source tag pill between the time
+// span and the copy button, so its children are [0] text, [1] time, [2] pill, [3] copy,
+// [4] delete, [5] confirm; a row that cannot be read has no source and draws no pill, so
+// its children are [0] text, [1] time, [2] copy, [3] delete, [4] confirm. The helpers
+// resolve each row by whether it draws a pill, so both shapes read the same way.
 function textCell(row) { return row.children[0]; }
 function timeCell(row) { return row.children[1]; }
-function copyButton(row) { return row.children[2]; }
-function deleteButton(row) { return row.children[3]; }
-function confirmOf(row) { return row.children[4]; }
+function drawsPill(row) { return row.children.some((child) => child.className === 'source-tag'); }
+function copyButton(row) { return row.children[drawsPill(row) ? 3 : 2]; }
+function deleteButton(row) { return row.children[drawsPill(row) ? 4 : 3]; }
+function confirmOf(row) { return row.children[drawsPill(row) ? 5 : 4]; }
 function confirmDeleteButton(row) { return confirmOf(row).children[1]; }
 function cancelButton(row) { return confirmOf(row).children[2]; }
 
