@@ -111,5 +111,6 @@ existing ADR can then change: amended in place, or superseded by a new one.
 | [ADR-058](ADR-058-website-keeps-its-own-session.md) | The website keeps its own signed-in session, with the data key in memory only; website files signed at release and every script pinned by SRI | accepted |
 | [ADR-059](ADR-059-app-depends-on-android-training-client.md) | App depends on android_training_client  -  registry edge added with the training server adapter | accepted |
 | [ADR-060](ADR-060-sealed-hand-off-to-sync-api.md) | whisper-server hands each sealed copy to sync-api from a durable outbox | accepted |
+| [ADR-061](ADR-061-history-newest-first-by-spoken-time.md) | The History list shows the newest take first, by the time it was spoken, on the website and in the app | accepted |
 
-Next free number: **ADR-061** (ADR-055, ADR-056 and ADR-057 are taken by open pull requests or proposals).
+Next free number: **ADR-062** (ADR-055, ADR-056 and ADR-057 are taken by open pull requests or proposals).

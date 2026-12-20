@@ -669,7 +669,7 @@ completes it by rotating the DEK at the account's next password change
 - A repeat of the same pair is a no-op that never overwrites the stored text, and a higher
   key_version replaces the one row of its client id in place, so the list keeps its place.
   BUILT.
-- `GET /v1/transcriptions` returns only the rows of the caller's own account, in change order.
+- `GET /v1/transcriptions` returns only the rows of the caller's own account, in change order. The order is a contract of the sync pull cursor and does not change; the clients sort rows for display, newest first by spoken time (ADR-061).
   BUILT.
 - A username is 1 to 64 characters from `A-Z a-z 0-9 . _ -` only. It is
   stored as typed; uniqueness and every lookup use its lower-case form, so
