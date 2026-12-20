@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-vpzZalY9A/Up+xNgB8xx33+xqswYgSGfkERG6t1Z5SY='; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-P1gCPxrdstlrTFjDjxG1BvhUPMumCpsjjvpP88C9l7A='; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Breaker</title>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/site.css">
@@ -49,6 +49,7 @@
   "/js/menu-toggle.js": "sha256-d+/RePfpCrGcX804gco7GA5E3koZAEHANnEfl9OKcPU=",
   "/js/mic-capture.js": "sha256-KY07Do9w60UId4lg8SJb+P6orQ1+mvBmGKDnVrV09+s=",
   "/js/mic-flow.js": "sha256-9fIMtud+zSu+YdK/6OdC1ZxHn5q9+GLDn6ekNRlXImI=",
+  "/js/mic-view.js": "sha256-a9WkGJV8cXkkKodeqaIZtcJdNalqo8e5lFVOGGFLKo0=",
   "/js/mic-wav.js": "sha256-VzsFgMF7TRT7Q5xv8+JLX0UvBe/D3cEsjANN9ZwYNKA=",
   "/js/mic-worklet.js": "sha256-V2csf4rCD8tr0bN1dK+k8fiEQ1zbPkTfXjSWN8LPZA0=",
   "/js/password-change-backoff.js": "sha256-Xc+uKyfxM8VnVq7ynM77DWxvpk/rdpHWsmjtu9buh9k=",
@@ -78,7 +79,8 @@
   "/js/signin-page.js": "sha256-NFGtf1WzbT4VNmvM/luupL1we+QGqbzXrKzmH99UQXI=",
   "/js/signin-seal.js": "sha256-IXpBkDeHIOpmELkc4LTRzEIaDOsM+a36QLllri5ISHA=",
   "/js/signin.js": "sha256-WIc8OYvi4OvTWV853P3ffJlZPHHcj7wvUL8yL+ufBsA=",
-  "/js/site-page.js": "sha256-edsh9uWnBhnc6J/qt6kXtTnBqOrFh8ISWk1hHjROz8U=",
+  "/js/site-copy.js": "sha256-mQ+Aju2mQwusgn1Sd/H8i7VXohRkEFY06XFm9V3nN/s=",
+  "/js/site-page.js": "sha256-oV4LU+0A6tiutr/7G2BlvqA66KvzYpoTLl6oBYG2iP0=",
   "/js/site-text.js": "sha256-sol7STA9fonWObt4akw3o6V3LGYjuhsQvHETLsahNJM=",
   "/js/status-banner.js": "sha256-cy1UIYN6m7OK3Va3RIDE+j3+k6EABPU83sPV17C93rM=",
   "/js/status-net.js": "sha256-osHtbvIdAiopUNWKU367S3k803qk091TsAllxsXtcbY=",
@@ -114,11 +116,11 @@
   "/js/vendor/noble-hashes/hmac.js": "sha256-/sn4867aeF6i3pHMTAWdVO+YGWJhwCbEP0g0EAeuUsk=",
   "/js/vendor/noble-hashes/sha2.js": "sha256-RxdGu6bsTGI4ykE1jR07QLb/Mc8zY/C01VDGScGo6Ds=",
   "/js/vendor/noble-hashes/utils.js": "sha256-A3rUmtt4FotraZWY/TP4X3h3RWsdKLTQMuKhoWgHlHw=",
-  "/js/web-router.js": "sha256-H1pcG8HKp5dGBjzL8LXqKbIr63QRxzYYofZvDR0ZXEE=",
+  "/js/web-router.js": "sha256-1DP3OqjuwzhIFaYjrLOdxdCwtpo7aPRC+MwKauKvpbo=",
   "/js/web-session.js": "sha256-1pMhzFq7RoFfxiyFYTL4osAsbpNDgSBUzwiLnpTt17w="
 }}
 </script>
-<script type="module" src="js/site-page.js" integrity="sha256-edsh9uWnBhnc6J/qt6kXtTnBqOrFh8ISWk1hHjROz8U="></script>
+<script type="module" src="js/site-page.js" integrity="sha256-oV4LU+0A6tiutr/7G2BlvqA66KvzYpoTLl6oBYG2iP0="></script>
 </head>
 <body>
 <header class="site-header">
@@ -144,6 +146,7 @@
 <h1>Your words, your rig</h1>
 <p>Breaker turns your voice into text on your phone and keeps your transcriptions on your own server, encrypted with a key only you hold. Sign in here to read, search and copy them from any device on your network.</p>
 </div>
+<div id="mic-root"></div>
 <div class="paths">
 <section id="login-card" class="card">
 <h2>Log In</h2>
@@ -160,11 +163,7 @@
 </form>
 <p id="login-status" class="status" role="status" aria-live="polite"></p>
 <p class="note"><a href="#reset">Have a reset code?</a></p>
-</section>
-<section id="register-card" class="card">
-<h2>Register</h2>
-<p>The first account on a new server becomes its admin. Ask your admin for an install code if the server needs one.</p>
-<div id="register-root" class="register"></div>
+<p class="note"><a href="#setup">First time on this server? Set up the admin account</a></p>
 </section>
 <section class="card">
 <h2>Get the App</h2>
@@ -177,6 +176,11 @@
 <h1>Complete your reset</h1>
 <p class="note">Your admin reset your account. Type the one-time code they gave you and a new password. This runs the same first-login key setup as registering, so only you can read your words.</p>
 <div id="reset-root" class="reset"></div>
+</section>
+<section id="view-setup" class="view" hidden>
+<h1>Set up the admin account</h1>
+<p class="note">The first account on a new server becomes its admin. Ask your admin for an install code if the server needs one.</p>
+<div id="register-root" class="register"></div>
 </section>
 <section id="view-history" class="view" hidden>
 <h1>History</h1>

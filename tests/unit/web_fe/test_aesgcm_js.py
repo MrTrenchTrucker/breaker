@@ -128,7 +128,10 @@ NODE_MIN_MINOR = 19
 # 2076 = 2050 + 26: mic-flow 26 (the flow states, the plain-http refusal, the no-token refusal, the upload and poll retries, the five-minute cap, cancel and the frozen answers); measured on the assembled whole set.
 # 2079 = 2076 + 3: mic-flow 3 (a cancel while the permission prompt is open stops the capture that starts afterwards, a second start while it is open starts no second capture, and a take after a cancelled take starts a new capture); measured on the assembled whole set.
 # 2081 = 2079 + 2: web look pass row A-D 2 (the service test answer stays on the line, a 401 or 403 on the test shows the test-failed sentence); measured on the assembled whole set.
-PASSED_COUNT = 2081
+# 2092 = 2081 + 11: site-page-copy 9 (the secure clipboard path, the plain http fallback and its temporary readonly field, the page without the secure mark, the field removed when a command is refused or throws, and the page with neither clipboard nor command) and transcriptions-view-copy 2 (the copied notice with the disabled button and the copy-failed notice); measured on the assembled whole set.
+# 2100 = 2092 + 8: site-setup 6 (the home sign-in area contains no setup fields, the login card contains the first-time setup link, the setup screen contains the register root under its own heading, every register field id sits inside the setup screen, the app hand-off sign-in page contains no setup fields, and the router opens the setup screen for signed-out and signed-in visitors) and site-page 2 (the setup fragment opens the setup screen and mounts the register form into its root, and leaving the setup screen clears the register form); measured on the assembled whole set.
+# 2115 = 2100 + 15: mic-view 11 (the Home microphone card view: the idle look, the recording and sending states, the result with its Copy button, the error and refusal sentences, the textContent-only text, the card hidden without a session, the pending-start double tap and the prompt cancel), site-page 1 (the mic card mounts on home for a signed-in session and not for a signed-out one), mic-flow 3 (the poll delay literal, the sixty-second wait cap and the frozen detail); measured on the assembled whole set.
+PASSED_COUNT = 2115
 
 
 def _run(args, env=None):

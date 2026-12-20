@@ -8,7 +8,7 @@ import { fakeDocument } from './site-dom-fixtures.mjs';
 const IDS = [
   'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download',
   'nav-history', 'nav-devices', 'nav-settings', 'nav-login', 'nav-logout', 'site-banner', 'site-who',
-  'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'register-card',
+  'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'view-setup',
   'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root',
   'admin-wrapper', 'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',
 ];
@@ -21,7 +21,7 @@ function reply(status, body) {
   return { status, json: async () => body };
 }
 
-// A page whose register card is the real register view and whose register flow is the real one. The network
+// A page whose setup screen is the real register view and whose register flow is the real one. The network
 // answers the register routes; the keys answer is given by the test. The history view is a recording fake.
 function mountRegistration({ keys = reply(200, { key_version: 1 }) } = {}) {
   const doc = fakeDocument(IDS);
@@ -53,7 +53,11 @@ function mountRegistration({ keys = reply(200, { key_version: 1 }) } = {}) {
   };
   const clipboard = { writeText: async () => {} };
   const page = initSitePage({ document: doc, window: win, location, history, fetch, crypto, clipboard, mounts });
-  return { page, rec, location, el: doc.elements };
+  async function navigate(next) {
+    location.hash = next;
+    for (const l of win.listeners) if (l.type === 'hashchange') l.fn();
+  }
+  return { page, rec, location, el: doc.elements, navigate };
 }
 
 async function registerNewAccount(rec) {
@@ -63,7 +67,8 @@ async function registerNewAccount(rec) {
 }
 
 test('a registration with keys signs the new account in: the banner names it, history opens and log out shows', async () => {
-  const { page, rec, location, el } = mountRegistration();
+  const { page, rec, location, el, navigate } = mountRegistration();
+  await navigate('#setup');
   await registerNewAccount(rec);
   assert.equal(page.session.signedIn(), true, 'site-page: a registration with keys signs the account in');
   assert.equal(el['site-banner'].hidden, false, 'site-page: the banner shows after a signed-in registration');
@@ -73,12 +78,13 @@ test('a registration with keys signs the new account in: the banner names it, hi
   assert.ok(rec.calls.some((call) => call.url === '/v1/auth/keys'), 'site-page: the keys were uploaded before the sign-in');
 });
 
-test('a refused key upload keeps the banner empty and the page signed out, and the register card shows the sentence', async () => {
-  const { page, rec, el } = mountRegistration({ keys: reply(409, { message: 'conflict' }) });
+test('a refused key upload keeps the banner empty and the page signed out, and the setup screen shows the sentence', async () => {
+  const { page, rec, el, navigate } = mountRegistration({ keys: reply(409, { message: 'conflict' }) });
+  await navigate('#setup');
   await registerNewAccount(rec);
   assert.equal(page.session.signedIn(), false, 'site-page: a refused upload signs nothing in');
   assert.equal(el['site-banner'].hidden, true, 'site-page: the banner stays hidden after a refused upload');
   assert.equal(el['site-banner'].text, '', 'site-page: the banner stays empty after a refused upload');
   assert.equal(el['nav-logout'].hidden, true, 'site-page: log out stays hidden after a refused upload');
-  assert.equal(rec.view.message.textContent, UPLOAD_REFUSED, 'site-page: the register card shows the refused upload sentence');
+  assert.equal(rec.view.message.textContent, UPLOAD_REFUSED, 'site-page: the setup screen shows the refused upload sentence');
 });

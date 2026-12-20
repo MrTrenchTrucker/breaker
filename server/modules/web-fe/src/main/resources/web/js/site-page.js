@@ -1,6 +1,6 @@
 // Website page: the DOM glue for index.html. Only this file touches document, window and location for the site.
 // It signs the person in through web-session.js (token and data key in memory only), shows one view at a time from
-// the URL fragment (web-router.js), and mounts the built views into their roots: the register card, the history
+// the URL fragment (web-router.js), and mounts the built views into their roots: the setup screen, the history
 // list, the device list and the app download. Every sentence is written with textContent.
 import * as cryptoModule from './signin-crypto.js';
 import { createNet } from './signin-net.js';
@@ -22,8 +22,10 @@ import { randomBytes } from './vendor/noble-ciphers/utils.js';
 import { mountRegister } from './register-view.js';
 import { mountReset } from './reset-view.js';
 import { mountTranscriptions } from './transcriptions-view.js';
+import { createCopy } from './site-copy.js';
 import { createTranscriptionsNet } from './transcriptions-net.js';
 import { mountDevices } from './devices-view.js';
+import { mountMic } from './mic-view.js';
 import { createDevicesNet } from './devices-net.js';
 import { mountDownload } from './download-view.js';
 import { createDownloadNet } from './download.js';
@@ -35,14 +37,14 @@ import { PAGE_MESSAGES, formatStamp, bannerText, signedUpText } from './site-tex
 export { PAGE_MESSAGES, formatStamp, bannerText, signedUpText } from './site-text.js';
 
 const TITLES = Object.freeze({
-  home: 'Breaker', reset: 'Complete your reset', history: 'History', devices: 'Devices', settings: 'Settings', download: 'Get the App',
+  home: 'Breaker', reset: 'Complete your reset', setup: 'Set up the admin account', history: 'History', devices: 'Devices', settings: 'Settings', download: 'Get the App',
 });
 
 function defaultMounts() {
   return {
     register: mountRegister, reset: mountReset, transcriptions: mountTranscriptions, devices: mountDevices, download: mountDownload,
     admin: mountAdminPanel, settings: mountSettings,
-    settingsSections: mountSettingsSections,
+    settingsSections: mountSettingsSections, mic: mountMic,
   };
 }
 
@@ -90,9 +92,9 @@ export function initSitePage({
   const password = $('login-password');
   const submit = $('login-submit');
   const status = $('login-status');
-  const signedOutCards = [$('login-card'), $('register-card')];
+  const signedOutCards = [$('login-card')];
   const roots = {
-    history: $('history-root'), devices: $('devices-root'), download: $('download-root'), register: $('register-root'), reset: $('reset-root'), settings: $('settings-root'),
+    history: $('history-root'), devices: $('devices-root'), download: $('download-root'), setup: $('register-root'), reset: $('reset-root'), settings: $('settings-root'), home: $('mic-root'),
   };
   const adminRoots = {
     status: $('admin-status'), users: $('admin-users-root'), tokens: $('admin-tokens-root'),
@@ -116,7 +118,7 @@ export function initSitePage({
   function empty(root) { while (root.firstChild !== null) root.removeChild(root.firstChild); }
   // Empties every root of one view; settings also holds the admin roots.
   function clearView(name) {
-    for (const root of name === 'settings' ? [roots.settings, ...Object.values(adminRoots)] : [roots[name]]) empty(root);
+    for (const root of name === 'settings' ? [roots.settings, ...Object.values(adminRoots)] : [roots[name]]) { if (root !== null) empty(root); }
   }
 
   // A view's own 401 or 403: the server already ended the session, so the page drops it with no logout call.
@@ -129,16 +131,10 @@ export function initSitePage({
     go(HOME);
   }
 
-  const copy = async (text) => {
-    try {
-      await clipboard.writeText(text);
-      return 'COPIED';
-    } catch {
-      return 'FAILED';
-    }
-  };
+  // The copy helper the history view receives; the paths it takes live in site-copy.js.
+  const copy = createCopy({ window, document, clipboard });
 
-  // Each view is mounted fresh when it is opened, so it loads the current answer and holds nothing from before.
+  // Each view is mounted fresh when it is opened, so it loads the current answer and carries nothing from before.
   const mounters = {
     history: (root) => mounts.transcriptions(root, {
       getToken, onSignedOut, net: createTranscriptionsNet({ baseUrl: '', fetchFn }), dek: session.dek(), copy, format: formatStamp,
@@ -168,6 +164,36 @@ export function initSitePage({
     },
     download: (root) => mounts.download(root, { net: createDownloadNet({ baseUrl: '', fetchFn }), origin: location.origin }).load(),
     reset: (root) => mounts.reset(root, { reset: createReset({ random: randomBytes, derive: crypto.derive, completeReset: createResetNet({ baseUrl: '', fetchFn }).completeReset, bootstrap: createBootstrapCrypto().bootstrap, postKeys: createBootstrapNet({ baseUrl: '', fetchFn }).postKeys }).run, onReset: () => { go(HOME); say(PAGE_MESSAGES.reset_done); username.focus(); } }),
+    home: (root) => { if (session.signedIn()) mounts.mic(root, { getToken, copy, getUserMedia: (constraints) => window.navigator.mediaDevices.getUserMedia(constraints), AudioContext: window.AudioContext, AudioWorkletNode: window.AudioWorkletNode, isSecureContext: () => window.isSecureContext, fetchFn, baseUrl: '' }); },
+    // The setup screen carries the register form: the same form and the same calls the site makes for a
+    // first account, mounted fresh each time the screen opens.
+    setup: (root) => {
+      const registerNet = createRegisterNet({ baseUrl: '', fetchFn });
+      const net = createNet(fetchFn);
+      mounts.register(root, {
+        // The salt comes from the browser's crypto.getRandomValues, the source aesgcm.js and bootstrap-crypto.js use.
+        register: createRegister({
+          random: randomBytes,
+          derive: crypto.derive,
+          register: registerNet.register,
+          login: net.login,
+          bootstrap: createBootstrapCrypto().bootstrap,
+          postKeys: createBootstrapNet({ baseUrl: '', fetchFn }).postKeys,
+          adopt: session.adopt,
+        }),
+        onRegistered: () => {
+          if (session.signedIn()) {
+            sessionMark += 1;
+            say('');
+            showBanner(signedUpText(session.username()));
+            go('history');
+          } else {
+            say(PAGE_MESSAGES.registered);
+            username.focus();
+          }
+        },
+      });
+    },
   };
 
   function render() {
@@ -245,32 +271,6 @@ export function initSitePage({
     password.value = '';
     session.end();
     sessionMark += 1;
-  });
-
-  const registerNet = createRegisterNet({ baseUrl: '', fetchFn });
-  const net = createNet(fetchFn);
-  mounts.register(roots.register, {
-    register: createRegister({
-      // The salt comes from the browser's crypto.getRandomValues, the source aesgcm.js and bootstrap-crypto.js use.
-      random: randomBytes,
-      derive: crypto.derive,
-      register: registerNet.register,
-      login: net.login,
-      bootstrap: createBootstrapCrypto().bootstrap,
-      postKeys: createBootstrapNet({ baseUrl: '', fetchFn }).postKeys,
-      adopt: session.adopt,
-    }),
-    onRegistered: () => {
-      if (session.signedIn()) {
-        sessionMark += 1;
-        say('');
-        showBanner(signedUpText(session.username()));
-        go('history');
-      } else {
-        say(PAGE_MESSAGES.registered);
-        username.focus();
-      }
-    },
   });
 
   if (crypto.available !== true) {
