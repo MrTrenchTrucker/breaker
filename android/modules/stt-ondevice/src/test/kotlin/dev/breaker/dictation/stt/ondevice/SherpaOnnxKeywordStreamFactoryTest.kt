@@ -255,6 +255,28 @@ class SherpaOnnxKeywordStreamFactoryTest {
     }
 
     @Test
+    fun `create with a tuning writes the tuned lines and nothing else`() {
+        val s = setup()
+        val dir = modelDir()
+        val tuning = KeywordTuning(1.0f, 0.5f)
+        s.factory.create(keywordModel(dir), tuning)
+        assertEquals("$tag the writer is called once", 1, s.writer.texts.size)
+        assertEquals("$tag the text is the rendered tuned lines", KeywordsFileText.render(FixedPhrases.all(tuning)), s.writer.texts.single())
+        assertTrue(
+            "$tag the wake line carries the boost and threshold",
+            s.writer.texts.single().startsWith("${mark}B RE A K ER ${mark}B RE A K ER :1.0 #0.5\n"),
+        )
+    }
+
+    @Test
+    fun `a tuned create refuses a token table that lacks a phrase token and writes nothing`() {
+        val s = setup()
+        val lacking = phraseTokens.first()
+        val dir = modelDir(text = tokenText(without = lacking))
+        assertRefused("tuned table lacks [$lacking]", s, dir, tokensMessage) { s.factory.create(keywordModel(dir), KeywordTuning(1.0f, 0.5f)) }
+    }
+
+    @Test
     fun `a thread count below one is refused at construction and one is accepted`() {
         for (bad in listOf(0, -1)) {
             try {

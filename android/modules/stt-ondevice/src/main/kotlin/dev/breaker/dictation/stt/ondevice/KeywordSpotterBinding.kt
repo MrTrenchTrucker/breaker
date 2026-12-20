@@ -18,8 +18,8 @@ import java.io.File
  * engine failure. This file is compiled only against the library and is never run by the unit tests; whether it
  * works on a device is not measured.
  *
- * The keywords file at [keywordsFile] must already exist. No boost and no threshold is passed: the library's own
- * defaults for the keyword score and the trigger threshold apply, and their values are not known here.
+ * The keywords file at [keywordsFile] must exist. Its lines carry the boost and the threshold that the caller
+ * tuned, or none, in which case the library's own defaults for the keyword score and the trigger threshold apply.
  *
  * UNVERIFIED, read from the library's class and method names only (strings in the shipped build), never from its
  * source: every shape below is an assumption that the compile settles.

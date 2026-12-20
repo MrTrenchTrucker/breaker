@@ -8,7 +8,7 @@ import java.io.File
  *
  * A null [boost] or [threshold] means the line carries no number and the engine
  * uses its own default. This type holds the values and checks nothing; the range
- * checks are in [KeywordsFileText]. Nothing in the app passes a number yet.
+ * checks are in [KeywordsFileText]. The spoken-phrase lines take their numbers from a [KeywordTuning], when one is given.
  *
  * @property tokens the encoded tokens, in order, one list entry per token.
  * @property boost the boosting score, written after a colon, or null.

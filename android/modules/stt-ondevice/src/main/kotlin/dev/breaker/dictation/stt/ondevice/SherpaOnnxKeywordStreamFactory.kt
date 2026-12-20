@@ -41,14 +41,15 @@ class SherpaOnnxKeywordStreamFactory internal constructor(
     }
 
     /**
-     * Creates a word stream for [model]. The stream is a [FedWordStream], so audio can be fed to it with feed().
+     * Creates a word stream for [model], with the keyword lines of [tuning], or with no numbers when [tuning] is null.
+     * The stream is a [FedWordStream], so audio can be fed to it with feed().
      *
      * @throws SherpaTranscriptionException if the model is not the keyword model or has no unpack profile, its
      *   directory lacks one of the files, the install stamp is missing or does not match, the token table is
      *   unreadable or too large or lacks a token of the fixed phrases, or the keywords file cannot be written.
      *   The messages are fixed and carry no path, file name or model id.
      */
-    fun create(model: KeywordModel): FedWordStream {
+    fun create(model: KeywordModel, tuning: KeywordTuning? = null): FedWordStream {
         if (model.modelId != KEYWORD_MODEL_ID || ExtractionProfiles.forModel(model.modelId) == null) {
             throw SherpaTranscriptionException(MESSAGE_PROFILE)
         }
@@ -56,7 +57,7 @@ class SherpaOnnxKeywordStreamFactory internal constructor(
             ?: throw SherpaTranscriptionException(MESSAGE_FILES)
         if (!stampMatches(model.directory, files)) throw SherpaTranscriptionException(MESSAGE_FILES)
         val tokens = readTokens(files.tokens) ?: throw SherpaTranscriptionException(MESSAGE_TOKENS)
-        val text = KeywordsFileText.render(FixedPhrases.all())
+        val text = KeywordsFileText.render(FixedPhrases.all(tuning))
         if (KeywordsFileText.refusal(text, tokens) != null) throw SherpaTranscriptionException(MESSAGE_TOKENS)
         val keywordsFile = try {
             writer.write(text)

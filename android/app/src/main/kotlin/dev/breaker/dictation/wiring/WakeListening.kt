@@ -64,6 +64,12 @@ internal class WakeListening(
     /** Check again whether idle listening should run: the switch, the model or the take may have changed. Any thread. */
     override fun nudge() = submit { check() }
 
+    /** Starts idle listening again when it runs, so a changed sensitivity level reaches the running idle run. Any thread. */
+    fun restart() = submit {
+        if (listening) stopListening()
+        check()
+    }
+
     /** Stops idle listening now. Take worker only: a take's begin calls it before it opens the microphone. */
     override fun pause() {
         if (listening) stopListening()
@@ -211,17 +217,20 @@ internal class WakeListening(
 
 /**
  * Wraps a [SettingsStore] and calls [onWakeSwitchChanged] with the new value only when a save changed the
- * Voice control switch. [load] passes through; a throwing save calls nothing and the exception passes on.
+ * Voice control switch, and [onSensitivityChanged] only when a save changed the Voice control level.
+ * [load] passes through; a throwing save calls nothing and the exception passes on.
  */
 internal class WakeSwitchSettingsStore(
     private val delegate: SettingsStore,
+    private val onSensitivityChanged: () -> Unit = {},
     private val onWakeSwitchChanged: (Boolean) -> Unit,
 ) : SettingsStore {
     override fun load(): AppSettings = delegate.load()
 
     override fun save(settings: AppSettings) {
-        val before: Boolean = delegate.load().wakeListening
+        val before: AppSettings = delegate.load()
         delegate.save(settings)
-        if (settings.wakeListening != before) onWakeSwitchChanged(settings.wakeListening)
+        if (settings.wakeListening != before.wakeListening) onWakeSwitchChanged(settings.wakeListening)
+        if (settings.voiceSensitivity != before.voiceSensitivity) onSensitivityChanged()
     }
 }

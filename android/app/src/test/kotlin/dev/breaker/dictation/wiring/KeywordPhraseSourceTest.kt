@@ -3,6 +3,7 @@ package dev.breaker.dictation.wiring
 import dev.breaker.dictation.stt.ondevice.FedWordStream
 import dev.breaker.dictation.stt.ondevice.KeywordLoad
 import dev.breaker.dictation.stt.ondevice.KeywordModel
+import dev.breaker.dictation.stt.ondevice.KeywordTuning
 import dev.breaker.dictation.stt.ondevice.ModelLoader
 import dev.breaker.dictation.stt.ondevice.SherpaTranscriptionException
 import java.io.File
@@ -30,7 +31,7 @@ class KeywordPhraseSourceTest {
 
         val source: PhraseStreamSource = KeywordPhraseSource(
             load = { loads[loadCalls++ % loads.size]() },
-            create = { m ->
+            create = { m, _ ->
                 made.add(m)
                 make(m).also { streams.add(it) }
             },
@@ -90,6 +91,24 @@ class KeywordPhraseSourceTest {
         assertSame("app: a model installed later was not picked up", rig.streams.single(), picked)
         assertNull("app: a model removed later still answered a stream", rig.source.newStream())
         assertEquals("app: the loader was not asked once per call", 3, rig.loadCalls)
+    }
+
+    @Test
+    fun `the tuning is read on every call so a changed level reaches the next stream`() {
+        var level: KeywordTuning? = KeywordTuning(1.0f, 0.5f)
+        val boosts: MutableList<Float?> = ArrayList()
+        val source = KeywordPhraseSource(
+            load = { ready() },
+            create = { _, tuning ->
+                boosts.add(tuning?.boost)
+                PhraseFakeWordStream()
+            },
+            tuning = { level },
+        )
+        source.newStream()
+        level = KeywordTuning(2.0f, 0.10f)
+        source.newStream()
+        assertEquals("app: the tuning is read at each stream", listOf<Float?>(1.0f, 2.0f), boosts)
     }
 
     @Test

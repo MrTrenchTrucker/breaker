@@ -114,7 +114,7 @@ internal class TileHost(
     internal val takeOwner: TakeOwner = TakeOwner()
 
     /** The one spoken-send handler of the app, made on first use over the take worker; the root's slot is bound to it then. */
-    internal val phrase: PhraseSendHandler by lazy { phraseHandlerFor(takeWorker, main, keywordPhraseSource(root.modelStore, context.filesDir)).also { root.phraseSlot.bind(it) } }
+    internal val phrase: PhraseSendHandler by lazy { phraseHandlerFor(takeWorker, main, keywordPhraseSource(root.modelStore, context.filesDir, sensitivity = { root.settingsStore.load().voiceSensitivity })).also { root.phraseSlot.bind(it) } }
 
     /** Idle "Breaker Breaker" wake listening (ADR-056), off unless Voice control is on; a wake shows the tile and begins a take. */
     internal val wake: WakeListening by lazy { wakeListeningFor(context, root, takeWorker, main, phrase, onWake = { toCoordinator { it.onShake(); it.onBegin(); wake.nudge() } }).also { keyword.onDone = { wake.nudge() } } }
@@ -233,6 +233,11 @@ internal class TileHost(
     /** The Voice control switch was saved as [on]: check idle listening again, and fetch the keyword model when it is missing. Main thread. */
     fun onWakeSwitchChanged(on: Boolean) {
         wake.nudge(); if (on) keyword.maybeStart()
+    }
+
+    /** Called when the Voice control level changes: restarts idle listening so a running idle run takes the new level. Main thread. */
+    fun onSensitivityChanged() {
+        wake.restart()
     }
 
     /** Shows the tile again when the switch is on, for a tile that could not be shown before. Any thread. */

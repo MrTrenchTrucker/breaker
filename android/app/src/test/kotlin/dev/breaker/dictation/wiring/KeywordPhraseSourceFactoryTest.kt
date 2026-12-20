@@ -1,5 +1,6 @@
 package dev.breaker.dictation.wiring
 
+import dev.breaker.dictation.core.model.VoiceSensitivity
 import dev.breaker.dictation.stt.ondevice.LocalModelStore
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -27,7 +28,7 @@ class KeywordPhraseSourceFactoryTest {
 
     @Test
     fun `with no keyword model installed the source answers null for every take`() {
-        val source: PhraseStreamSource = keywordPhraseSource(emptyStore(), filesDir())
+        val source: PhraseStreamSource = keywordPhraseSource(emptyStore(), filesDir(), sensitivity = { VoiceSensitivity.NORMAL })
         assertNull("app: the source answered a stream with no keyword model installed", source.newStream())
         assertNull("app: the second take got a stream with no keyword model installed", source.newStream())
     }
@@ -35,7 +36,7 @@ class KeywordPhraseSourceFactoryTest {
     @Test
     fun `building the source and asking it writes no keywords file and makes no folder`() {
         val files: File = filesDir()
-        val source: PhraseStreamSource = keywordPhraseSource(emptyStore(), files)
+        val source: PhraseStreamSource = keywordPhraseSource(emptyStore(), files, sensitivity = { VoiceSensitivity.NORMAL })
         assertEquals("app: building the source touched the files folder", emptyList<String>(), (files.list() ?: emptyArray()).sorted())
         source.newStream()
         assertEquals("app: an empty take touched the files folder", emptyList<String>(), (files.list() ?: emptyArray()).sorted())
@@ -49,7 +50,7 @@ class KeywordPhraseSourceFactoryTest {
 
     @Test
     fun `a handler over the app source starts nothing and gives no stream when no model is installed`() {
-        val handler: PhraseSendHandler = phraseHandlerFor(ManualBackground(), ManualMain(), keywordPhraseSource(emptyStore(), filesDir()))
+        val handler: PhraseSendHandler = phraseHandlerFor(ManualBackground(), ManualMain(), keywordPhraseSource(emptyStore(), filesDir(), sensitivity = { VoiceSensitivity.NORMAL }))
         handler.begun { }
         assertNull("app: the audio tee got a stream with no keyword model installed", handler.currentStream())
     }

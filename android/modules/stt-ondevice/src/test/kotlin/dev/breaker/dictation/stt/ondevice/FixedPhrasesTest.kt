@@ -125,6 +125,41 @@ class FixedPhrasesTest {
     }
 
     @Test
+    fun `a null tuning gives the untuned lines and the untuned text`() {
+        val plain = FixedPhrases.all()
+        val withNull = FixedPhrases.all(null)
+        assertEquals("stt-ondevice: null tuning line count", plain.size, withNull.size)
+        for (i in plain.indices) assertSame("stt-ondevice: null tuning line $i", plain[i], withNull[i])
+        assertEquals(
+            "stt-ondevice: null tuning text",
+            "▁B RE A K ER ▁B RE A K ER\n▁AND ▁I ' M ▁GO NE\n▁AND ▁I M ▁GO NE\n",
+            KeywordsFileText.render(withNull),
+        )
+    }
+
+    @Test
+    fun `a tuning writes its boost and threshold on all three lines`() {
+        val expected = "▁B RE A K ER ▁B RE A K ER :1.0 #0.5\n" +
+            "▁AND ▁I ' M ▁GO NE :1.0 #0.5\n" +
+            "▁AND ▁I M ▁GO NE :1.0 #0.5\n"
+        assertEquals("stt-ondevice: tuned text", expected, KeywordsFileText.render(FixedPhrases.all(KeywordTuning(1.0f, 0.5f))))
+    }
+
+    @Test
+    fun `the tuned lines keep the tokens of the untuned lines`() {
+        val tuned = FixedPhrases.all(KeywordTuning(2.0f, 0.10f))
+        assertEquals("stt-ondevice: tuned tokens", FixedPhrases.all().map { it.tokens }, tuned.map { it.tokens })
+        assertEquals("stt-ondevice: tuned boosts", listOf<Float?>(2.0f, 2.0f, 2.0f), tuned.map { it.boost })
+        assertEquals("stt-ondevice: tuned thresholds", listOf<Float?>(0.1f, 0.1f, 0.1f), tuned.map { it.threshold })
+    }
+
+    @Test
+    fun `a tuned text passes the token check with every phrase token`() {
+        val text = KeywordsFileText.render(FixedPhrases.all(KeywordTuning(2.0f, 0.10f)))
+        assertNull("stt-ondevice: tuned text refused", KeywordsFileText.refusal(text, KeywordsTestTokens.ALL))
+    }
+
+    @Test
     fun `the token file lines split at the last space`() {
         val tokens = KeywordsTestTokens.tokenSet("' 18\n▁B 11\n")
         assertEquals(setOf("'", "▁B"), tokens)
