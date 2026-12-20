@@ -1,6 +1,7 @@
 /* The website's own rules. Colors and fonts come from css/tokens.css (shared ui-tokens); nothing here picks a
    color of its own. Sizes come from tokens.css except for the px literals that remain, named here: the border
-   widths, the focus outline and its offset, a margin, the menu icon bar sizes, and the breakpoints at 640px and 1024px.
+   widths, the focus outline and its offset, a margin, the menu icon bar sizes, the home card and stripe
+   geometry copied from the app's home art, and the breakpoints at 640px and 1024px.
    Mobile first: under 640px the main links open from a menu button as a panel under the header; from 1024px they
    become a sidebar. */
 
@@ -33,9 +34,15 @@ h3 { font-size: 1.1rem; margin: 0 0 var(--space-s); }
   gap: var(--space-m);
   padding: var(--space-m) var(--space-l);
   border-bottom: 2px solid var(--color-accent);
+  position: relative;
 }
 
+/* The logo sits centred over the bar, as the app's top bar carries it. */
 .brand {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
   display: flex;
   align-items: center;
   gap: var(--space-s);
@@ -200,9 +207,8 @@ button.is-busy {
 
 :focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
 
-/* Tablet: the paths sit side by side. */
+/* Tablet: the paths sit side by side. The menu button stays at the left at every width, as the app keeps it. */
 @media (min-width: 640px) {
-  .menu-button { display: none; }
   .brand-logo { height: 2.75rem; }
   .site-nav {
     display: flex;
@@ -233,4 +239,46 @@ button.is-busy {
   }
   .site-nav a { justify-content: flex-start; }
   .site-main { margin: 0; width: 100%; }
+}
+
+/* The home cards, copied from the app's home art: the status panel with its accent strip on the left
+   edge, the mic card with the tap-to-talk control and the hint under it, and the outlined last-transcript box. */
+.status-card { background: var(--color-surface); border-left: 4px solid var(--color-accent); }
+.status-row { display: flex; align-items: center; gap: var(--space-s); padding: var(--space-xs) 0; }
+.status-label { flex: 1; color: var(--color-text-muted); }
+.status-dash { width: 8px; height: 8px; background: var(--color-accent); }
+.status-value { color: var(--color-text); }
+.mic-card { text-align: center; }
+.mic-art { display: block; width: clamp(8rem, 40vw, 11.25rem); height: auto; margin: 0 auto var(--space-m); }
+.mic-controls { display: flex; flex-direction: column; align-items: center; gap: var(--space-s); }
+.mic-controls button[role="switch"] { text-transform: uppercase; }
+.tap-hint { color: var(--color-text-muted); margin: var(--space-m) 0 0; }
+.transcript-card { border: 2px solid var(--color-primary); }
+.transcript-title { font-family: var(--font-display); text-transform: uppercase; letter-spacing: 0.02em; font-size: 0.95rem; color: var(--color-text-muted); margin: 0 0 var(--space-s); }
+.transcript-text { margin: 0; overflow-wrap: anywhere; }
+
+/* The app's green speed lines: slanted bars at the bottom-left of the page and at the foot of the menu
+   panel, in the app's spans. The page band carries four bars, the panel band three. */
+.stripes { position: fixed; left: 0; bottom: 0; pointer-events: none; }
+.stripes .stripe { display: block; height: 6.67px; margin-bottom: 5.33px; transform: skewX(-12deg); transform-origin: bottom left; }
+.stripes .stripe:last-child { margin-bottom: 0; }
+.stripes .stripe-1 { width: 200px; background: var(--color-accent); }
+.stripes .stripe-2 { width: 260px; margin-left: 26.67px; background: var(--color-primary); }
+.stripes .stripe-3 { width: 146.67px; background: var(--color-accent); }
+.stripes .stripe-4 { width: 173.33px; margin-left: 166.67px; background: var(--color-primary); }
+.nav-stripes { position: static; margin-top: auto; padding: var(--space-l) 0; }
+.nav-stripes .stripe-1 { width: 173.33px; background: var(--color-accent); }
+.nav-stripes .stripe-2 { width: 200px; margin-left: 20px; background: var(--color-primary); }
+.nav-stripes .stripe-3 { width: 126.67px; background: var(--color-accent); }
+
+/* The page keeps breathing room under the last row so the speed lines never cover it. */
+.site-main { padding-bottom: 64px; }
+
+/* Landscape and wide viewports: the status panel and the mic card sit side by side and the rest of the
+   home runs full width, so the home lays out for the wide shape and nothing is clipped. */
+@media (min-width: 640px) and (orientation: landscape) {
+  #view-home { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-l); align-items: start; }
+  #view-home > .card { margin-bottom: 0; }
+  #view-home > .hero, #view-home > .transcript-card, #view-home > .paths { grid-column: 1 / -1; }
+  .mic-art { width: clamp(6rem, 22vh, 9rem); }
 }

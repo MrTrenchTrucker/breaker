@@ -175,6 +175,7 @@ RUNNER_FILES = sorted([
     "register-invalid-field.test.mjs",
     "register-view-hint.test.mjs",
     "site-page-home-look.test.mjs",
+    "site-page-home-wiring.test.mjs",
     "site-page-register.test.mjs",
     "web-session-adopt.test.mjs",
     "admin-service-panel.test.mjs",
