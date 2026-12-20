@@ -112,5 +112,6 @@ existing ADR can then change: amended in place, or superseded by a new one.
 | [ADR-059](ADR-059-app-depends-on-android-training-client.md) | App depends on android_training_client  -  registry edge added with the training server adapter | accepted |
 | [ADR-060](ADR-060-sealed-hand-off-to-sync-api.md) | whisper-server hands each sealed copy to sync-api from a durable outbox | accepted |
 | [ADR-061](ADR-061-history-newest-first-by-spoken-time.md) | The History list shows the newest take first, by the time it was spoken, on the website and in the app | accepted |
+| [ADR-062](ADR-062-voice-listen-and-sensitivity-settings.md) | Voice control gets a listening setting (anywhere or keyboard up only) and a sensitivity setting (low, normal or high), shown under the switch while it is on | accepted |
 
-Next free number: **ADR-062** (ADR-055, ADR-056 and ADR-057 are taken by open pull requests or proposals).
+Next free number: **ADR-063** (ADR-055, ADR-056 and ADR-057 are taken by open pull requests or proposals).

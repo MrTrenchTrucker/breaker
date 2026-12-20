@@ -2,6 +2,8 @@ package dev.breaker.dictation.ui.screen.settings
 
 import dev.breaker.dictation.core.model.AppSettings
 import dev.breaker.dictation.core.model.SttMode
+import dev.breaker.dictation.core.model.VoiceListenWhen
+import dev.breaker.dictation.core.model.VoiceSensitivity
 import dev.breaker.dictation.ui.TrainingControl
 import dev.breaker.dictation.ui.screen.Action
 import dev.breaker.dictation.ui.screen.BottomStripes
@@ -127,8 +129,8 @@ internal class SettingsScreen {
     /**
      * The change [intent] asks for, or null when this screen does not offer it.
      *
-     * Only the three boolean switches, the routing mode, the wake-gesture mode,
-     * the server address rows and the row actions are accepted, because those
+     * Only the boolean switches, the routing mode, the wake-gesture mode, the
+     * spoken-phrase rows, the server address rows and the row actions are accepted, because those
      * are the only settings this screen offers a control for. A routing mode is
      * matched by its exact enum name and a boolean by the two literals
      * [Boolean.toString] produces, so a name in another case and a word that is
@@ -149,6 +151,8 @@ internal class SettingsScreen {
         is ScreenIntent.SetRoutingMode -> routingEdit(intent.mode)
         is ScreenIntent.SetSetting -> wakeModeEdit(intent.key, intent.value)
             ?: booleanEdit(intent.key, intent.value)
+            ?: listenWhenEdit(intent.key, intent.value)
+            ?: sensitivityEdit(intent.key, intent.value)
             ?: serverAddressEdit(intent.key, intent.value)
         is ScreenIntent.AddServerAddress -> addServerAddressEdit(intent)
         is ScreenIntent.RemoveServerAddress -> removeServerAddressRowEdit(intent.index)
@@ -201,6 +205,18 @@ internal class SettingsScreen {
         WakeGestureMode.entries.firstOrNull { it.name == value }
             ?.let { target -> { settings: AppSettings -> settings.copy(wakeGestureMode = target) } }
             .takeIf { key == SettingsIds.KEY_WAKE_GESTURE_MODE }
+
+    /** The listening choice [value] names, as a change of that field, or null when it names no choice. Matched by exact enum name only. */
+    private fun listenWhenEdit(key: String, value: String): ((AppSettings) -> AppSettings)? =
+        VoiceListenWhen.entries.firstOrNull { it.name == value }
+            ?.let { target -> { settings: AppSettings -> settings.copy(voiceListenWhen = target) } }
+            .takeIf { key == VoiceRowIds.KEY_LISTEN_WHEN }
+
+    /** The sensitivity [value] names, as a change of that field, or null when it names no level. Matched by exact enum name only. */
+    private fun sensitivityEdit(key: String, value: String): ((AppSettings) -> AppSettings)? =
+        VoiceSensitivity.entries.firstOrNull { it.name == value }
+            ?.let { target -> { settings: AppSettings -> settings.copy(voiceSensitivity = target) } }
+            .takeIf { key == VoiceRowIds.KEY_SENSITIVITY }
 
     /**
      * The server address [value] names for the row [key] belongs to, as a change of

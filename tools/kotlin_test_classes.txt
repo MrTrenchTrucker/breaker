@@ -1273,6 +1273,9 @@ dev.breaker.dictation.ui.screen.settings.SettingsTextsTest
 dev.breaker.dictation.ui.screen.settings.SettingsThemeWatchRulesTest
 dev.breaker.dictation.ui.screen.settings.SettingsTrainRowTest
 dev.breaker.dictation.ui.screen.settings.VoiceControlRowTest
+dev.breaker.dictation.ui.screen.settings.VoiceListenRowTest
+dev.breaker.dictation.ui.screen.settings.VoiceSensitivityRowTest
+dev.breaker.dictation.ui.screen.settings.VoiceSettingsEditTest
 dev.breaker.dictation.ui.screen.settings.ZeroTierWordingScanTest
 dev.breaker.dictation.ui.screen.signin.SignInStartIntentHandlerTest
 dev.breaker.dictation.ui.screen.signin.SignInStartStateTest
