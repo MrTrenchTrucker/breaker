@@ -177,6 +177,7 @@ RUNNER_FILES = sorted([
     "admin-service-panel.test.mjs",
     "menu-toggle.test.mjs",
     "mic-capture.test.mjs",
+    "mic-flow.test.mjs",
     "mic-wav.test.mjs",
     "toggle-button.test.mjs",
     "register-noadopt-wipe.test.mjs",
