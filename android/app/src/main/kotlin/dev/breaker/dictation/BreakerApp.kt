@@ -72,7 +72,6 @@ import java.io.File
  * [onCreate].
  */
 class BreakerApp : android.app.Application() {
-
     private val purgeScope = createPurgeScope()
 
     /** Whether the phone sets its clock automatically; the purge guard reads it to trust or suspect `now`. */
@@ -191,12 +190,12 @@ class BreakerApp : android.app.Application() {
             committer = textCommitter,
             micSource = realMicSource,
             background = OneShotBackground(),
-        ).also { it.accountChangeGuard = { accountChangeGuard } }.also { it.rekey.pass = { syncService.finishRekeyPass() } }
+        ).also { it.accountChangeGuard = { accountChangeGuard } }.also { it.rekey.pass = { syncService.finishRekeyPass() } }.also { it.handoffMain = dev.breaker.dictation.host.MainLooperPost() }
     }
 
     /** One status refresh per Settings open: coalesced, bounded, drawn once on the main thread. */
     internal val probeStatusRefresh: ProbeStatusRefresh by lazy {
-        ProbeStatusRefresh(refreshProbe = { compositionRoot.probe.refresh() })
+        ProbeStatusRefresh(refreshProbe = { compositionRoot.probe.measureEntries() })
     }
 
     /** The on and off switch over the service; a switch-off is kept in a small file of the app. */
@@ -226,6 +225,7 @@ class BreakerApp : android.app.Application() {
 
     /** The app's settings, proxied through the lazily-built composition root. */
     val settingsStore: SettingsStore get() = compositionRoot.settingsStore
+    override fun attachBaseContext(base: android.content.Context) { super.attachBaseContext(base); CrashReporter.install(this) }
 
     override fun onCreate() {
         super.onCreate()
@@ -282,7 +282,7 @@ class BreakerApp : android.app.Application() {
                 )
             },
             onFailure = { e -> Log.w("BreakerApp", "start-up purge failed", e) },
-        )
+        ); dev.breaker.dictation.wiring.startWakeGuard(this, SystemClockAdapter::nowEpochMillis)
         dictationServiceController.setStateObserver { armed, reason ->
             armedSwitch.onStateChanged(armed, reason)
             tileHost.onArmedChanged(armed)

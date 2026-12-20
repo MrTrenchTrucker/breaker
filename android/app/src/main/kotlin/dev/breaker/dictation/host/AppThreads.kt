@@ -152,3 +152,15 @@ internal fun runBoundedOnOwnThread(name: String, timeoutMillis: Long, block: () 
         // The caller was interrupted: the block keeps running on its own daemon thread.
     }
 }
+
+/**
+ * Installs [onUncaught] as the process-wide handler for an exception that no thread catches. It gets the name of
+ * the thread that died, the exception, and a call that hands the exception to the handler installed before it.
+ * The handler makes that call once its own work is done, so the process ends as it would have without it.
+ */
+internal fun installUncaughtHandler(onUncaught: (threadName: String, error: Throwable, chainPrevious: () -> Unit) -> Unit) {
+    val previous = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+        onUncaught(thread.name, error) { previous?.uncaughtException(thread, error) }
+    }
+}

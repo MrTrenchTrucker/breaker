@@ -22,7 +22,7 @@ class ServiceStatusHomeTest {
     private val twoHours: Long = 2 * 60 * 60 * 1000L
 
     private fun wired(asked: () -> Boolean = { true }): ServiceStatusHome =
-        ServiceStatusHome(asker, asked, post, statusClock(post))
+        ServiceStatusHome(asker, asked, InlineBackground, StatusInlineMain, post, statusClock(post))
 
     private fun replyOf(vararg services: Pair<String, Boolean>): ServiceStatusAnswer =
         ServiceStatusAnswer.Answered(ServiceStatusReply(services.map { ServiceStatus(it.first, it.second) }))
@@ -113,6 +113,24 @@ class ServiceStatusHomeTest {
         assertEquals(FakeHome.Status(null, failed = true, asked = true), home.status.last())
         post.advance(twoHours)
         assertEquals("a failure does not stop the next ask", 2, asker.asks)
+    }
+
+    @Test
+    fun `a resume that asks while signed in calls the asker only on the background and shows a failed line when it throws`() {
+        val background = StatusQueuedBackground()
+        val main = StatusQueuedMain()
+        val live = SessionLiveState(true)
+        val view = FakeHome()
+        asker.thrown = IllegalStateException("a network call on the resume thread")
+        val wiring = ServiceStatusHome(asker, { live.liveNow() }, background, main, post, statusClock(post))
+        wiring.onResume(view)
+        assertEquals("the asker is not called on the resume thread", 0, asker.asks)
+        assertTrue("no line is drawn before the background runs", view.status.isEmpty())
+        background.runAll()
+        assertEquals("the asker runs on the background", 1, asker.asks)
+        assertTrue("the answer is drawn only through the main post", view.status.isEmpty())
+        main.runAll()
+        assertEquals(FakeHome.Status(null, failed = true, asked = true), view.status.last())
     }
 
     /** The facts the app hands the Home view, recorded in the order they arrived. */

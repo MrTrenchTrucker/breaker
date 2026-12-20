@@ -21,6 +21,7 @@ internal object ControlsFactors {
     const val TOUCH_MIN_DP: Float = 48f   // the touch-target floor
     const val STRIPE_SOFT_FACTOR_LIGHT: Float = 0.7f  // the pale mint stripe: the primary lightened toward white
     const val STRIPE_SOFT_FACTOR_DARK: Float = -0.3f  // the deeper green stripe: the primary darkened toward black
+    const val DISABLED_ALPHA: Int = 128               // the alpha, on the byte scale, a disabled role colour is drawn at
 }
 
 /**

@@ -28,10 +28,18 @@ class SettingsTextsTest {
     }
 
     @Test
-    fun `the plain http line words are exactly the approved words`() {
+    fun `the plain http help line is the approved neutral sentence for a private or VPN host`() {
+        assertEquals(
+            "Plain http is fine over a VPN. Use https on a public network.",
+            SettingsTexts.PLAIN_HTTP_HELP,
+        )
+    }
+
+    @Test
+    fun `the plain http warning holds the warning sentence for a public host only`() {
         assertEquals(
             "This connection is not encrypted. Use a VPN or an https address.",
-            SettingsTexts.PLAIN_HTTP_HELP,
+            SettingsTexts.PLAIN_HTTP_WARNING,
         )
     }
 

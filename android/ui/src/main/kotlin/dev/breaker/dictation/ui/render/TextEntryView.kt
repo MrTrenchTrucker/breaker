@@ -1,6 +1,7 @@
 package dev.breaker.dictation.ui.render
 
 import android.content.Context
+import dev.breaker.dictation.ui.screen.settings.ServerAddressEntry
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
@@ -119,6 +120,10 @@ internal class TextEntryView(
         super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
         if (!gainFocus) post { if (isAttachedToWindow) rule.finished(text.toString()) }
         post { refreshRowControls() }
+        // The soft keyboard opens after the focus change; once it has, bring this field above it (the view's own delayed work).
+        if (gainFocus) ViewDelayedWork(this).schedule(ServerAddressEntry.KEYBOARD_SETTLE_MS) {
+            if (isAttachedToWindow) requestRectangleOnScreen(Rect(0, 0, width, height))
+        }
     }
 
     override fun onDraw(canvas: Canvas) {

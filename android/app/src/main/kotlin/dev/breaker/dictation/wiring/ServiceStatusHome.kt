@@ -7,7 +7,8 @@ import dev.breaker.dictation.ui.HomeControl
  * The service-status line's foreground wiring: the ask, the answer and the Home line.
  *
  * One ask on every resume of the launcher activity, then one every two hours while it stays resumed
- * (the injected [ServiceStatusSchedule]); [onPause] takes the queued ask back. The answer is handed
+ * (the injected [ServiceStatusSchedule]); [onPause] takes the queued ask back. The ask runs on
+ * [background], and its answer comes back on [main] before it is handed
  * to the Home view the activity is showing, and the view's own [HomeControl.showServiceStatus] turns
  * the reply's names and up/down into the one line - the app never writes the words.
  *
@@ -17,10 +18,12 @@ import dev.breaker.dictation.ui.HomeControl
 internal class ServiceStatusHome(
     private val asker: ServiceStatusAsker,
     private val asked: () -> Boolean,
+    background: Background,
+    main: MainPost,
     post: DelayedPost,
     clock: Clock,
 ) {
-    private val schedule = ServiceStatusSchedule(asker, asked, post, clock) { answer -> show(answer) }
+    private val schedule = ServiceStatusSchedule(asker, asked, background, main, post, clock) { answer -> show(answer) }
     private var home: HomeControl? = null
 
     /** The launcher came to the front with [control] on screen; null while no home view is up. */

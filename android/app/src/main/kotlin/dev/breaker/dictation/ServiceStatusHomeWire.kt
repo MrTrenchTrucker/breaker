@@ -1,6 +1,7 @@
 package dev.breaker.dictation
 
 import dev.breaker.dictation.host.MainLooperPost
+import dev.breaker.dictation.host.OneShotBackground
 import dev.breaker.dictation.http.JdkHttpTransport
 import dev.breaker.dictation.wiring.ServiceStatusHome
 import dev.breaker.dictation.wiring.ServiceStatusProbe
@@ -27,6 +28,7 @@ internal fun BreakerApp.serviceStatusHome(): ServiceStatusHome {
     val app = this
     synchronized(homesLock) {
         return homes.getOrPut(app) {
+            val looper = MainLooperPost()
             ServiceStatusHome(
                 asker = ServiceStatusProbe(
                     transport = JdkHttpTransport(app.compositionRoot.serverUrl),
@@ -35,7 +37,9 @@ internal fun BreakerApp.serviceStatusHome(): ServiceStatusHome {
                 asked = {
                     syncAllowed(app.applicationInfo.flags) && app.compositionRoot.sessionLive.liveNow() && app.compositionRoot.serverUrl().isNotBlank()
                 },
-                post = MainLooperPost(),
+                background = OneShotBackground("breaker-service-status"),
+                main = looper,
+                post = looper,
                 clock = SystemClockAdapter,
             )
         }

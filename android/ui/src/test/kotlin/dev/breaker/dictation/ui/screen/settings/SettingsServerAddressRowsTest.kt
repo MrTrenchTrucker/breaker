@@ -251,8 +251,17 @@ class SettingsServerAddressRowsTest {
     }
 
     @Test
-    fun `a plain http row carries its own plain http line`() {
+    fun `a plain http row on a public host carries the warning line`() {
         val held = TWO_ENTRIES.copy(serverAddresses = listOf("https://a.example", "http://b.example"))
+        val s = screen.render(held, themeOf(), null)
+        val lines = nodesOf(s).filter { it.id.startsWith(SettingsIds.PLAIN_HTTP_LINE) }
+        assertEquals(listOf("settings.server.plainHttp.2"), lines.map { it.id })
+        assertEquals(SettingsTexts.PLAIN_HTTP_WARNING, (lines.single() as Label).text)
+    }
+
+    @Test
+    fun `a plain http row on a private or VPN host carries the neutral help line`() {
+        val held = TWO_ENTRIES.copy(serverAddresses = listOf("https://a.example", "http://10.0.0.5:18300"))
         val s = screen.render(held, themeOf(), null)
         val lines = nodesOf(s).filter { it.id.startsWith(SettingsIds.PLAIN_HTTP_LINE) }
         assertEquals(listOf("settings.server.plainHttp.2"), lines.map { it.id })
@@ -373,13 +382,15 @@ class SettingsServerAddressRowsTest {
     }
 
     @Test
-    fun `remove and move stay greyed on a one-row install by design, with their labels in place`() {
+    fun `remove and move stay disabled on a one-row install by design, with their labels in place`() {
         val one = screen.render(SINGLE, themeOf(), null)
         val remove = action(one, "settings.server.remove.1")
         val down = action(one, "settings.server.down.1")
         assertFalse("remove is disabled by design on one row", remove.enabled)
         assertFalse("move down is disabled by design on the last row", down.enabled)
         assertEquals("the label stays on the control", SettingsTexts.SERVER_ROW_REMOVE, remove.text)
+        // Each role has its own kit (Remove is the destructive red, Move the raised look), so the two
+        // designed-disabled controls do not share one kit: the role sets the colour, and a disabled state only fades it.
         assertEquals("the disabled remove keeps the danger look", KitLook.DANGER, remove.kit)
         assertEquals("the disabled move down keeps the raised look", KitLook.RAISED, down.kit)
         assertEquals("the designed-disabled controls share one emphasis", down.emphasis, remove.emphasis)

@@ -167,14 +167,14 @@ class BreakerCompositionRoot(
     internal val rekey = dev.breaker.dictation.wiring.RekeyWiring(cryptoService) { serverAuth }
 
     /** The flow the return activity hands its link to: it reads the link and records the state. */
-    val handoffReturnFlow: HandoffReturnFlow = HandoffReturnFlow(
+    val handoffReturnFlow: HandoffReturnFlow by lazy { HandoffReturnFlow(
         SignInStartWiring(
             signInHolder,
             rekey.handoff(HandoffReceiver { code, attempt -> handoffFinish.onHandoff(code, attempt) }),
         ),
-        signInReturnStore,
-        background,
-    )
+        signInReturnStore, background, { sessionLive }, handoffMain,
+    ) }
+    /** The main-thread post the return sets the live flag through; the app sets it before the first return. */ internal var handoffMain: dev.breaker.dictation.wiring.MainPost = dev.breaker.dictation.wiring.InlineMainPost
 
     /** The effective address and its probe, built once: see [EffectiveAddress]. */
     private val effectiveAddress = EffectiveAddress(settingsStore, SystemClockAdapter)

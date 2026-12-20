@@ -61,6 +61,8 @@ class KitFlatLookRulesTest {
     private val STROKE = Regex("""paint\.style\s*=\s*Paint\.Style\.STROKE\b""")
     private val WIDTH = Regex("""paint\.strokeWidth\s*=\s*ControlsGeometry\.OUTLINE_DP\b""")
     private val OUTLINE = Regex("""paint\.color\s*=\s*ControlsPalette\.partColor\(\s*ControlPart\.OUTLINE\s*,\s*theme\s*\)""")
+    /** The outline step of the outlined button: the accent outline drawn faded, the disabled role colour. */
+    private val OUTLINE_FADED_ACCENT = Regex("""paint\.color\s*=\s*ControlsPalette\.partColor\(\s*ControlPart\.OUTLINE_ACCENT\s*,\s*theme\s*,\s*faded\s*=\s*true\s*\)""")
     private val LABEL_COLOUR = Regex("""textPaint\.color\s*=\s*ControlsPalette\.partColor\(\s*ControlPart\.LABEL_DISABLED\s*,\s*theme\s*\)""")
     private val LABEL_SIZE = Regex("""textPaint\.textSize\s*=\s*ControlsGeometry\.LABEL_CAP_DP\b""")
     private val LABEL_FACE = Regex("""textPaint\.typeface\s*=\s*Typeface\.DEFAULT\b""")
@@ -92,11 +94,13 @@ class KitFlatLookRulesTest {
      * that is not one of the steps (the allowlist: every body line must match a step's whole statement, and a step line
      * may appear only as often as the steps name it); one problem per miss.
      */
-    private fun orderedProblems(body: String): List<String> {
+    private fun orderedProblems(body: String, outline: Regex = OUTLINE): List<String> {
         if (body.isEmpty()) return listOf("the flat look is missing drawFlat")
+        // The outline step is the muted outline for the neutral button and the faded accent outline for the outlined one.
+        val steps = STEPS.map { (name, shape) -> if (name == "OUTLINE colour") name to outline else name to shape }
         val problems = mutableListOf<String>()
         var cursor = 0
-        for ((name, shape) in STEPS) {
+        for ((name, shape) in steps) {
             val found = shape.find(body, cursor)
             if (found == null) problems.add("the flat look misses step $name") else cursor = found.range.last + 1
         }
@@ -106,10 +110,10 @@ class KitFlatLookRulesTest {
         if (calls != CANVAS_CALLS_WANTED) problems.add("the flat look does not make exactly three canvas calls, found $calls")
         val code = body.lines().map { it.trim() }.filter { it.isNotEmpty() }
         for (line in code) {
-            if (STEPS.none { it.second.matches(line) }) problems.add("unexpected line in the flat look: $line")
+            if (steps.none { it.second.matches(line) }) problems.add("unexpected line in the flat look: $line")
         }
-        for (shape in STEPS.map { it.second }.distinct()) {
-            val wanted = STEPS.count { it.second == shape }
+        for (shape in steps.map { it.second }.distinct()) {
+            val wanted = steps.count { it.second == shape }
             code.filter { shape.matches(it) }.drop(wanted).forEach { problems.add("unexpected line in the flat look: $it") }
         }
         return problems
@@ -251,7 +255,12 @@ class KitFlatLookRulesTest {
     fun `the correct flat look is quiet and both real buttons draw every step in order`() {
         assertQuiet("the correct flat look", orderedProblems(flatBody(sampleOf(LINES))))
         assertQuiet("the real neutral button", orderedProblems(flatBody(realFile(NEUTRAL))))
-        assertQuiet("the real outlined button", orderedProblems(flatBody(realFile(OUTLINED))))
+        assertQuiet("the real outlined button", orderedProblems(flatBody(realFile(OUTLINED)), OUTLINE_FADED_ACCENT))
+        assertFires(
+            "the outlined button read with the muted outline step",
+            orderedProblems(flatBody(realFile(OUTLINED))),
+            "OUTLINE colour",
+        )
     }
 
     /** A failure means a statement that is not one of the fourteen steps changes the flat look where no step notices it. */
@@ -293,7 +302,8 @@ class KitFlatLookRulesTest {
             val real = realFile(path)
             val mutated = real.replace(L_FILL, L_FILL + alpha)
             assertTrue("render: flat look: the inserted alpha line did not land in $path", mutated != real)
-            assertFires("a paint alpha inserted in the real $path", orderedProblems(flatBody(mutated)), unexpected + "paint.alpha = 0")
+            val outline = if (path == OUTLINED) OUTLINE_FADED_ACCENT else OUTLINE
+            assertFires("a paint alpha inserted in the real $path", orderedProblems(flatBody(mutated), outline), unexpected + "paint.alpha = 0")
         }
     }
 }

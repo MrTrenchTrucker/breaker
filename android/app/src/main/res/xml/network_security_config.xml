@@ -1,14 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Cleartext is permitted at the platform level: the app itself refuses plain http
-  in code to every host except the configured server. Only the system certificate
-  store is trusted. There is no per-host exception, no debug override, no user
-  certificate and no pinned key here.
+  in code to every host except the configured server. Two trust anchors: the system
+  certificate store, and the user certificate store, so the private root CA the
+  owner installed on his phone verifies his own server over https (ADR-034 TLS is
+  the admin's choice). The http transport opens its connections through the platform
+  default trust path, so this config is what it trusts. There is no per-host exception,
+  no debug override and no pinned key here.
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
+            <certificates src="user" />
         </trust-anchors>
     </base-config>
 </network-security-config>

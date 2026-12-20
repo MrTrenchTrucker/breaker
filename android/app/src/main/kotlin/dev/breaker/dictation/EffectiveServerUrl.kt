@@ -13,12 +13,17 @@ import dev.breaker.dictation.transport.ProbeSelection
  * answer and it is only ever asked about an entry, never about the last good, which is a start
  * value and a fallback and nothing else.
  *
+ * A last good address that is not in the stored list is not a start value: it is dropped, so
+ * the fallback is entry 1 and a removed address can never be the one a request is checked against.
  * This is the function the composition root's `serverUrl` provider calls, so every reader of the
  * server address reads this one decision. The source gate
  * (`EffectiveAddressSourceGateTest`) fails if any other main file reads `serverUrl` directly.
  */
-internal fun effectiveServerUrl(settings: AppSettings, answers: (String) -> Boolean): String =
-    ProbeSelection.select(settings.serverAddressList(), settings.serverLastGood, answers)
+internal fun effectiveServerUrl(settings: AppSettings, answers: (String) -> Boolean): String {
+    val entries = settings.serverAddressList()
+    val lastGood = settings.serverLastGood.takeIf { it in entries } ?: ""
+    return ProbeSelection.select(entries, lastGood, answers)
+}
 
 /**
  * Persists the address the probe answered on, safely.

@@ -23,9 +23,10 @@ internal fun applyInsets(view: android.view.View) {
 private fun applyPadding(view: android.view.View, insets: WindowInsets) {
     val bars = insets.getInsets(WindowInsets.Type.systemBars())
     val cutout = insets.getInsets(WindowInsets.Type.displayCutout())
+    val keyboard = insets.getInsets(WindowInsets.Type.ime())
     val padding = paddingFor(
         dev.breaker.dictation.wiring.Insets(bars.left, bars.top, bars.right, bars.bottom),
-        dev.breaker.dictation.wiring.Insets(cutout.left, cutout.top, cutout.right, cutout.bottom),
+        dev.breaker.dictation.wiring.Insets(cutout.left, cutout.top, cutout.right, bottomInsetWithKeyboard(cutout.bottom, keyboard.bottom)),
     )
     val gutter = gutterPx(TruckingTokens.metrics.gutterDp, view.resources.displayMetrics.density)
     val (clear, inner) = layoutFor(padding, gutter)

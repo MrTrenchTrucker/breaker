@@ -16,6 +16,13 @@ package dev.breaker.dictation.ui.screen.settings
 
 /** The address rule for the settings screen's server field, and the key the field writes. */
 internal object ServerAddressEntry {
+
+    /**
+     * How long after a server field takes focus the screen waits before it asks to be shown, so the soft
+     * keyboard has opened first. The wait is the view's own delayed work; this constant only names the time.
+     */
+    const val KEYBOARD_SETTLE_MS: Long = 300L
+
     /** The stored key of the server address; the same name the settings file uses. */
     const val KEY = "server_url"
 
@@ -89,6 +96,30 @@ internal object ServerAddressEntry {
         if (split < 0) return false
         val scheme = value.substring(0, split)
         return isHttpScheme(scheme) && scheme.lowercase() == "http"
+    }
+
+    /**
+     * True when the host of the stored address is one a private network or a VPN uses: localhost, a
+     * loopback, link-local, RFC 1918 (10/8, 172.16/12, 192.168/16) or carrier-grade NAT (100.64/10)
+     * IPv4 address. Any other name, and any address that does not parse, is a public host. This is read only to
+     * choose the words under a plain http row; it never decides whether an address is stored.
+     */
+    fun isPrivateHost(stored: String): Boolean {
+        val value = accepted(stored) ?: return false
+        val split = value.indexOf("://")
+        if (split < 0) return false
+        val authority = value.substring(split + 3).substringBefore('/')
+        val host = if (authority.contains(':')) authority.substringBeforeLast(':') else authority
+        if (host.equals("localhost", ignoreCase = true)) return true
+        val octets = host.split('.').map { it.toIntOrNull() ?: return false }
+        if (octets.size != 4 || octets.any { it !in 0..255 }) return false
+        val (a, b) = octets[0] to octets[1]
+        return a == 10 ||
+            a == 127 ||
+            (a == 172 && b in 16..31) ||
+            (a == 192 && b == 168) ||
+            (a == 169 && b == 254) ||
+            (a == 100 && b in 64..127)
     }
 
     /** True for the text http or https in any ASCII letter case. */

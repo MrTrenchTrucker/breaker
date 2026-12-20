@@ -12,8 +12,12 @@ internal class FakeAsker : ServiceStatusAsker {
     var asks = 0
         private set
 
+    /** When set, [ask] throws it after the ask is counted, the way a broken asker would. */
+    var thrown: Throwable? = null
+
     override fun ask(): ServiceStatusAnswer {
         asks++
+        thrown?.let { throw it }
         return answers.removeFirstOrNull() ?: ServiceStatusAnswer.Failed
     }
 }
@@ -40,3 +44,40 @@ internal class FakeStatusTransport : HttpTransport {
  * schedule reads the time and the queue from the same source, as it does from one looper in the app.
  */
 internal fun statusClock(post: FakeDelayedPost): Clock = Clock { post.now }
+
+/** A background that only queues: each block runs when the test calls [runAll]. */
+internal class StatusQueuedBackground : Background {
+    val queue: ArrayDeque<() -> Unit> = ArrayDeque()
+
+    /** When set, [submit] throws it and queues nothing, the way a background that cannot start a thread would. */
+    var refusal: RuntimeException? = null
+
+    override fun submit(block: () -> Unit) {
+        refusal?.let { throw it }
+        queue.addLast(block)
+    }
+
+    fun runAll() {
+        while (queue.isNotEmpty()) queue.removeFirst()()
+    }
+}
+
+/** A main post that only queues: each block runs when the test calls [runAll]. */
+internal class StatusQueuedMain : MainPost {
+    val queue: ArrayDeque<() -> Unit> = ArrayDeque()
+
+    override fun post(block: () -> Unit) {
+        queue.addLast(block)
+    }
+
+    fun runAll() {
+        while (queue.isNotEmpty()) queue.removeFirst()()
+    }
+}
+
+/** A main post that runs each block at once, for the tests that need the answer in the same call. */
+internal object StatusInlineMain : MainPost {
+    override fun post(block: () -> Unit) {
+        block()
+    }
+}

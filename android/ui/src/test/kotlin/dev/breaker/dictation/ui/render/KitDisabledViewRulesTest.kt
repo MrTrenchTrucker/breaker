@@ -61,10 +61,12 @@ class KitDisabledViewRulesTest {
     private val FLAT_FACE = Regex("""ControlPart\.FACE_SURFACE\b""")
     /** The word boundary keeps OUTLINE_ACCENT from passing as the muted outline. */
     private val FLAT_OUTLINE = Regex("""ControlPart\.OUTLINE\b""")
+    /** The outlined button's outline part: the accent outline drawn faded, which the disabled role colour takes. */
+    private val FLAT_OUTLINE_FADED = Regex("""ControlPart\.OUTLINE_ACCENT\s*,\s*theme\s*,\s*faded\s*=\s*true""")
     private val FLAT_CAPITALS = Regex("""drawnLabel\(label\)""")
 
     /** Each way the disabled look of a lipped button breaks, one line each. */
-    private fun flatProblems(text: String): List<String> {
+    private fun flatProblems(text: String, outline: Regex = FLAT_OUTLINE): List<String> {
         val code = codeOf(text)
         val draw = memberText(code, "override fun onDraw(")
         val flat = memberText(code, "private fun drawFlat(")
@@ -75,7 +77,7 @@ class KitDisabledViewRulesTest {
             "the flat look does not call ControlsGeometry.disabled".takeUnless { FLAT_GEOMETRY.containsMatchIn(flat) },
             "the flat look does not use ControlPart.LABEL_DISABLED".takeUnless { FLAT_LABEL.containsMatchIn(flat) },
             "the flat look does not use ControlPart.FACE_SURFACE".takeUnless { FLAT_FACE.containsMatchIn(flat) },
-            "the flat look does not use ControlPart.OUTLINE".takeUnless { FLAT_OUTLINE.containsMatchIn(flat) },
+            "the flat look does not use the outline part ControlPart.OUTLINE".takeUnless { outline.containsMatchIn(flat) },
             "the flat look does not draw drawnLabel(label)".takeUnless { FLAT_CAPITALS.containsMatchIn(flat) },
         )
     }
@@ -144,7 +146,7 @@ class KitDisabledViewRulesTest {
         assertFires("no flat look at all", flatProblems(ON_DRAW), "missing drawFlat")
         assertQuiet("the enabled test and the flat look as written", flatProblems(sample))
         assertQuiet("the real neutral button", flatProblems(realFile(NEUTRAL)))
-        assertQuiet("the real outlined button", flatProblems(realFile(OUTLINED)))
+        assertQuiet("the real outlined button", flatProblems(realFile(OUTLINED), FLAT_OUTLINE_FADED))
     }
 
     // ---- Rule (ii): the press redraw, super first and invalidate after ----

@@ -1,7 +1,9 @@
 dev.breaker.dictation.AndroidAutomaticTimeOnTest
 dev.breaker.dictation.AppStartPurgeTest
 dev.breaker.dictation.CompositionRootTest
+dev.breaker.dictation.CrashReportCoreTest
 dev.breaker.dictation.EffectiveAddressStatusTest
+dev.breaker.dictation.EffectiveServerUrlLastGoodTest
 dev.breaker.dictation.EffectiveServerUrlTest
 dev.breaker.dictation.FileCredentialRefHolderTest
 dev.breaker.dictation.HistorySweepVisibilityTest
@@ -337,6 +339,7 @@ dev.breaker.dictation.gates.BrandArtGateTest
 dev.breaker.dictation.gates.BreakerAppStartUpSourceTest
 dev.breaker.dictation.gates.BreakerAppStartupGateTest
 dev.breaker.dictation.gates.BreakerAppSweepSourceTest
+dev.breaker.dictation.gates.BreakerAppWakeGuardSourceTest
 dev.breaker.dictation.gates.BuildFileGateTest
 dev.breaker.dictation.gates.BuildFileSherpaGateTest
 dev.breaker.dictation.gates.ChangePasswordJointsSourceGateTest
@@ -411,6 +414,7 @@ dev.breaker.dictation.gates.RootSlotsGateTest
 dev.breaker.dictation.gates.ServerKeyFromOneReadGateTest
 dev.breaker.dictation.gates.ServerLinkGateTest
 dev.breaker.dictation.gates.ServerWaitWiringGateTest
+dev.breaker.dictation.gates.ServiceStatusWiringGateTest
 dev.breaker.dictation.gates.SettingsColumnSingleChildTest
 dev.breaker.dictation.gates.SettingsColumnTest
 dev.breaker.dictation.gates.SettingsLaunchThemeGuardGateTest
@@ -996,6 +1000,7 @@ dev.breaker.dictation.transport.TcpConnectivityProbeConfiguredTargetTest
 dev.breaker.dictation.transport.TcpConnectivityProbeHostCaseTest
 dev.breaker.dictation.transport.TcpConnectivityProbeInterruptTest
 dev.breaker.dictation.transport.TcpConnectivityProbeMarkReleaseTest
+dev.breaker.dictation.transport.TcpConnectivityProbeMeasureTest
 dev.breaker.dictation.transport.TcpConnectivityProbeRefreshOrderTest
 dev.breaker.dictation.transport.TcpConnectivityProbeRefusedStartTest
 dev.breaker.dictation.transport.TcpConnectivityProbeRejectionResubmitTest
@@ -1032,6 +1037,7 @@ dev.breaker.dictation.ui.controls.ControlsStepAndFaceRulesTest
 dev.breaker.dictation.ui.controls.ControlsSwitchTrackTest
 dev.breaker.dictation.ui.controls.ControlsSwitchViewRulesTest
 dev.breaker.dictation.ui.controls.ControlsViewGateTest
+dev.breaker.dictation.ui.controls.DisabledRoleFadeTest
 dev.breaker.dictation.ui.controls.DownloadBarMathTest
 dev.breaker.dictation.ui.controls.DownloadBarViewGateTest
 dev.breaker.dictation.ui.gate.AndroidConfinementGateTest
@@ -1056,6 +1062,7 @@ dev.breaker.dictation.ui.render.BleedViewsTest
 dev.breaker.dictation.ui.render.CollapseRenderRulesTest
 dev.breaker.dictation.ui.render.CompactButtonRulesTest
 dev.breaker.dictation.ui.render.CompactOnlyInHistoryRulesTest
+dev.breaker.dictation.ui.render.DisabledRoleFadeRulesTest
 dev.breaker.dictation.ui.render.DropFinalPeriodTest
 dev.breaker.dictation.ui.render.EntryCommitRuleTest
 dev.breaker.dictation.ui.render.EntrySurfaceTest
@@ -1222,6 +1229,8 @@ dev.breaker.dictation.ui.screen.onboarding.SwitchRefusedNoticeTest
 dev.breaker.dictation.ui.screen.settings.ModelRowDefaultTest
 dev.breaker.dictation.ui.screen.settings.ServerAddressEntryTest
 dev.breaker.dictation.ui.screen.settings.ServerAddressListTest
+dev.breaker.dictation.ui.screen.settings.ServerRowDisabledKitTest
+dev.breaker.dictation.ui.screen.settings.ServerRowPresentationTest
 dev.breaker.dictation.ui.screen.settings.SettingsAppearanceTest
 dev.breaker.dictation.ui.screen.settings.SettingsChangePasswordHostRulesTest
 dev.breaker.dictation.ui.screen.settings.SettingsChangePasswordRowTest
@@ -1253,6 +1262,7 @@ dev.breaker.dictation.ui.screen.settings.SettingsTextsTest
 dev.breaker.dictation.ui.screen.settings.SettingsThemeWatchRulesTest
 dev.breaker.dictation.ui.screen.settings.SettingsTrainRowTest
 dev.breaker.dictation.ui.screen.settings.VoiceControlRowTest
+dev.breaker.dictation.ui.screen.settings.ZeroTierWordingScanTest
 dev.breaker.dictation.ui.screen.signin.SignInStartIntentHandlerTest
 dev.breaker.dictation.ui.screen.signin.SignInStartStateTest
 dev.breaker.dictation.ui.screen.signin.SignInStartTextsTest
@@ -1325,6 +1335,7 @@ dev.breaker.dictation.wiring.AuthServiceTransportTest
 dev.breaker.dictation.wiring.AuthServiceWiresEachPartTest
 dev.breaker.dictation.wiring.BackfillTest
 dev.breaker.dictation.wiring.BackfillWalkTest
+dev.breaker.dictation.wiring.BottomInsetWithKeyboardTest
 dev.breaker.dictation.wiring.BreakerSwitchAdapterTest
 dev.breaker.dictation.wiring.BulkClearTest
 dev.breaker.dictation.wiring.ChangePasswordMountTest
@@ -1628,8 +1639,14 @@ dev.breaker.dictation.wiring.UserModelInstallTest
 dev.breaker.dictation.wiring.VoiceControlPhraseTest
 dev.breaker.dictation.wiring.VoiceControlSlotTest
 dev.breaker.dictation.wiring.WakeGestureGateTest
+dev.breaker.dictation.wiring.WakeGuardCounterTest
+dev.breaker.dictation.wiring.WakeGuardExitTest
+dev.breaker.dictation.wiring.WakeGuardTest
+dev.breaker.dictation.wiring.WakeGuardUnrecordedTest
+dev.breaker.dictation.wiring.WakeListeningGuardTest
 dev.breaker.dictation.wiring.WakeListeningTest
 dev.breaker.dictation.wiring.WakeListeningYieldTest
+dev.breaker.dictation.wiring.WakeStartExitTest
 dev.breaker.dictation.wiring.WakeVoiceControlSwitchTest
 dev.breaker.dictation.wiring.WakeYieldOnTakenBeginTest
 dev.breaker.dictation.wiring.WindowColorTest

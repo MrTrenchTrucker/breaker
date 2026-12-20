@@ -25,7 +25,7 @@ internal class SettingsStoreGateTest {
     /** The refreshing store: built over the app's store, calling the root's background refresh, inside the wake switch store (ADR-056). */
     private val decoratorRule = Regex(
         """\bval\s+refreshing\s*=\s*WakeSwitchSettingsStore\s*\(\s*ProbeRefreshingSettingsStore\s*\(\s*delegate\s*=\s*app\s*\.\s*settingsStore\s*,\s*""" +
-            """onServerUrlChanged\s*=\s*\{\s*app\s*\.\s*compositionRoot\s*\.\s*refreshProbeInBackground\s*\(\s*\)\s*;?\s*onAddressSaved\s*\?\.\s*invoke\s*\(\s*\)\s*\}\s*,?\s*\)""",
+            """onServerUrlChanged\s*=\s*\{\s*app\s*\.\s*compositionRoot\s*\.\s*refreshProbeInBackground\s*\(\s*\)\s*;?\s*onAddressSaved\s*\?\.\s*invoke\s*\(\s*\)\s*;?\s*redrawAfterAddressSave\s*\(\s*app\s*,\s*onAddressProbed\s*\)\s*\}\s*,?\s*\)""",
     )
 
     /** [old] replaced by [new] at its first place; fails by name when it is not there. */

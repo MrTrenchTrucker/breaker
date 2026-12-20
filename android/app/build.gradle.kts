@@ -37,8 +37,8 @@ android {
         targetSdk = libs.versions.targetSdk.get().toInt()
 
         // Debug placeholders; the release numbers are set when a release is cut.
-        versionCode = 1
-        versionName = "0.1.0-debug"
+        versionCode = 28
+        versionName = "0.1.0-debug-28e"
 
         // arm64-v8a is the primary target device architecture.
         ndk { abiFilters += "arm64-v8a" }
