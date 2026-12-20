@@ -102,8 +102,9 @@ function decodeFrame(text) {
 // The decrypted row of a transcription, or null when it cannot be read: a delete
 // record, a row with no usable key_version, a frame that is not strict base64, a
 // tag that does not verify, or a plaintext that is not the R1 body. A readable row
-// answers { text, createdAtMs }: the words and the take time, the created_at stamp
-// of the body. One decode, one place: the take time travels with the text.
+// answers { text, createdAtMs, source }: the words, the take time and the source
+// of the body, local or server. One decode, one place: the take time and the source
+// travel with the text.
 export function decryptRowText(row, cipher) {
   if (!isObject(row)) return null;
   if (row.deleted === true) return null;
@@ -130,13 +131,15 @@ export function decryptRowText(row, cipher) {
   } catch {
     return null;
   }
-  return { text: body.text, createdAtMs: body.created_at };
+  return { text: body.text, createdAtMs: body.created_at, source: body.source };
 }
 
 // One view row per live record. A row that cannot be read keeps its place and carries
 // the fixed unreadable text, so it never disappears and never renders blank.
 // The take time travels with the row: created_at is the body's stamp for a readable row
 // and the empty string for a row that cannot be read, which sorts and shows by its stored time.
+// The source travels with the row too: source is the body's local or server for a readable
+// row and null for a row that cannot be read, so the view can draw its tag pill.
 function rowsFrom(items, cipher, format) {
   const out = [];
   for (const item of items) {
@@ -151,6 +154,7 @@ function rowsFrom(items, cipher, format) {
       id: item.client_id,
       text: unreadable ? UNREADABLE : decoded.text,
       unreadable,
+      source: unreadable === true ? null : decoded.source,
       change: Number.isInteger(item.change) ? item.change : 0,
       stored_at: storedAt,
       stored_at_text: format(storedAt),

@@ -29,9 +29,15 @@ async function flush() {
   for (let i = 0; i < 30; i += 1) await Promise.resolve();
 }
 
-// root.children[0] list, [1] message, [2] search field; row.children[2] the copy button.
+// root.children[0] list, [1] message, [2] search field; the row draws the source tag
+// pill at [2] when it is readable, so the copy button sits at [3] with the pill and at
+// [2] without it. The helper finds the copy button by the row's pill, either way.
 function messageOf(root) { return root.children[1]; }
-function copyButtonOf(root) { return root.children[0].children[0].children[2]; }
+function copyButtonOf(root) {
+  const row = root.children[0].children[0];
+  const withPill = row.children.some((child) => child.className === 'source-tag');
+  return row.children[withPill ? 3 : 2];
+}
 
 function mountView({ copy }) {
   const root = fakeElement('root');

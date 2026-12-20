@@ -104,3 +104,26 @@ test('settings: the Delete all button of Clear my transcriptions is a danger but
   });
   assert.equal(oneButton(root, 'Delete all').className, 'button-danger');
 });
+
+test('history: a row from the phone shows the Phone tag pill', () => {
+  const { root, view } = mountHistory();
+  view.render.showRows([{ id: 'row-1', text: 'Hello there', stored_at_text: 'Today', stored_at: '2026-12-19T00:00:00Z', unreadable: false, source: 'local' }]);
+  const pills = walk(root).filter((element) => element.className === 'source-tag');
+  assert.equal(pills.length, 1, 'the row draws exactly one tag pill');
+  assert.equal(pills[0].text, 'Phone');
+});
+
+test('history: a row from the server shows the Server tag pill', () => {
+  const { root, view } = mountHistory();
+  view.render.showRows([{ id: 'row-1', text: 'Hello there', stored_at_text: 'Today', stored_at: '2026-12-19T00:00:00Z', unreadable: false, source: 'server' }]);
+  const pills = walk(root).filter((element) => element.className === 'source-tag');
+  assert.equal(pills.length, 1, 'the row draws exactly one tag pill');
+  assert.equal(pills[0].text, 'Server');
+});
+
+test('history: a row that cannot be read shows no tag pill', () => {
+  const { root, view } = mountHistory();
+  view.render.showRows([{ id: 'row-1', text: 'cannot be read', stored_at_text: 'Today', stored_at: '2026-12-19T00:00:00Z', unreadable: true, source: null }]);
+  const pills = walk(root).filter((element) => element.className === 'source-tag');
+  assert.equal(pills.length, 0, 'the unreadable row draws no tag pill');
+});

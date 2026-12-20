@@ -10,6 +10,7 @@ const WEB = new URL('../../main/resources/web/', import.meta.url);
 const read = (path) => readFileSync(new URL(path, WEB), 'utf8');
 
 const CONTROLS = read('css/controls.css');
+const SITE = read('css/site.css');
 const LOOK_CLASSES = ['button-primary', 'button-outline', 'button-danger'];
 
 // The views of the four pages (History, Settings, Devices and Get the app) and the module that mounts the Settings
@@ -184,4 +185,16 @@ test('the Home hero card holds exactly one heading', () => {
   const card = html.slice(hero, html.indexOf('</div>', hero));
   const headings = card.match(/<h1[\s>]/g) || [];
   assert.equal(headings.length, 1, 'index.html: the hero card heading count is wrong');
+});
+
+test('site.css gives the source tag pill a small chip style from the tokens', () => {
+  const rules = rulesOf(outsideMedia(SITE));
+  const pill = rules.find((rule) => rule.selectors.includes('.source-tag'));
+  assert.ok(pill !== undefined, 'css/site.css: no rule for .source-tag');
+  assert.match(pill.body, /background\s*:\s*var\(--color-/,
+    'css/site.css: the .source-tag rule sets background from a colour token');
+  assert.equal(valueOf(rules, '.source-tag', 'border-radius'), 'var(--radius)',
+    'css/site.css: the .source-tag rule rounds with the site radius');
+  assert.equal(valueOf(rules, '.source-tag', 'color'), 'var(--color-text-muted)',
+    'css/site.css: the .source-tag rule sets muted text');
 });
