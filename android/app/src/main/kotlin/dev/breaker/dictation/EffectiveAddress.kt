@@ -47,7 +47,7 @@ internal class EffectiveAddress(
      * a test double can stand here and fail loudly if a dial is ever asked for.
      */
     private val answerSource: ServerAddressProbe = object : ServerAddressProbe {
-        override fun cachedAnswer(address: String): Boolean? = probe.cachedAnswer(address)
+        override fun measuredAnswer(address: String): Boolean? = probe.measuredAnswer(address)
         override fun isServerReachable(): Boolean = probe.isServerReachable()
         override fun refresh(): Boolean = probe.refresh()
     }
@@ -55,9 +55,9 @@ internal class EffectiveAddress(
     /**
      * The status of the stored addresses the settings screen draws, read on every call.
      *
-     * One snapshot per entry over the freshly loaded list. Never dials: only the cache-only
-     * [TcpConnectivityProbe.cachedAnswer] is read, so a cold cache can never put socket work on
-     * the thread that draws.
+     * One snapshot per entry over the freshly loaded list. Never dials: only the last measured
+     * answer, [TcpConnectivityProbe.measuredAnswer], is read, so the status does not expire while
+     * the screen is open and a read can never put socket work on the thread that draws.
      */
     val serverAddressStatus: () -> ServerAddressStatus = {
         serverAddressStatusOf(settingsStore.load(), answerSource)
@@ -71,8 +71,8 @@ internal class EffectiveAddress(
  * the seam so a test double can fail the test if that promise is ever broken.
  */
 internal interface ServerAddressProbe {
-    /** The measured answer for [address] inside the cache window, or null when none was measured. */
-    fun cachedAnswer(address: String): Boolean?
+    /** The last measured answer for [address], or null when nothing has tried it. Never dials. */
+    fun measuredAnswer(address: String): Boolean?
 
     /** A dial path the status must never call. */
     fun isServerReachable(): Boolean
@@ -82,21 +82,21 @@ internal interface ServerAddressProbe {
 }
 
 /**
- * Answers what the stored addresses were last seen to be doing, from ONE snapshot of [probe]'s
- * cached answers over [settings].
+ * Answers what the stored addresses were last measured to be doing, from ONE snapshot of [probe]'s
+ * measured answers over [settings].
  *
  * The list is read once and every entry is asked once, in list order; nothing is re-read to choose
  * the winner. [ServerAddressStatus.InUse] only when some entry measured true, and the winner is the
- * first such entry in list order ([ProbeSelection.select]; its last-good fallback is never reached here, because some entry answered). Only when EVERY
- * entry measured false — each non-null — is it [ServerAddressStatus.NoneAnswered]; a single
- * unmeasured (null) entry leaves it [ServerAddressStatus.Checking], because a measurement has not
- * been made yet. An empty list is [ServerAddressStatus.Checking]: there is no entry and therefore
- * no answer.
+ * first such entry in list order ([ProbeSelection.select]; its last-good fallback is never reached
+ * here, because some entry answered). Only when EVERY entry measured false (each one non-null) is it
+ * [ServerAddressStatus.NoneAnswered]. A single entry nothing has measured (null) leaves it
+ * [ServerAddressStatus.Checking]. An empty list is [ServerAddressStatus.Checking]: there is no entry
+ * and therefore no answer.
  */
 internal fun serverAddressStatusOf(settings: AppSettings, probe: ServerAddressProbe): ServerAddressStatus {
     val entries = settings.serverAddressList()
     if (entries.isEmpty()) return ServerAddressStatus.Checking
-    val snapshot = entries.associateWith { probe.cachedAnswer(it) }
+    val snapshot = entries.associateWith { probe.measuredAnswer(it) }
     if (snapshot.values.any { it == true }) {
         return ServerAddressStatus.InUse(ProbeSelection.select(entries, entries.first()) { snapshot[it] == true })
     }

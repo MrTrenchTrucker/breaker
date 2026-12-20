@@ -112,7 +112,7 @@ class SettingsLauncherActivity : android.app.Activity(), ModelDownloadNotice {
         training = dev.breaker.dictation.wiring.TrainingScreens(this, app) { settingsRebuilt.again().also { settingsView = swapInColumn(settingsColumn, settingsView, it) }; settingsScroll }
         val changePassword = mountChangePasswordHost(this, app.compositionRoot, ::openSettings, ::closeSettings)
         val devices = mountDevicesHost(this, app.compositionRoot, ::openSettings, ::closeSettings)
-        settingsRebuilt = buildSettingsRebuilt(this, app, modelReady, downloadLine = { downloadSentence }, onSignIn = { openSignIn() }, onOpenTraining = { training.open() }, onChangePassword = changePassword?.let { host -> { host.open() } }, onDevices = devices?.let { host -> { host.open() } }, onAddressSaved = { if (this::signInStart.isInitialized) (signInStart.view as dev.breaker.dictation.ui.SignInStartControl).refresh() })
+        settingsRebuilt = buildSettingsRebuilt(this, app, modelReady, downloadLine = { downloadSentence }, onSignIn = { openSignIn() }, onOpenTraining = { training.open() }, onChangePassword = changePassword?.let { host -> { host.open() } }, onDevices = devices?.let { host -> { host.open() } }, onAddressSaved = { if (this::signInStart.isInitialized) (signInStart.view as dev.breaker.dictation.ui.SignInStartControl).refresh() }, onAddressProbed = { if (settingsShown && !isFinishing) downloadControlOf(false, firstRunView, settingsView)?.refresh() })
         settingsView = settingsRebuilt.current
         val parts = buildSettingsColumn(this, app, settingsView)
         settingsColumn = parts.column
@@ -233,7 +233,7 @@ class SettingsLauncherActivity : android.app.Activity(), ModelDownloadNotice {
         settingsShown = true
         setContentView(settingsScroll)
         applyInsets(settingsScroll)
-        registerBack()
+        registerBack(); redrawSettingsAfterProbe(applicationContext as BreakerApp, { !isFinishing && settingsShown }) { downloadControlOf(false, firstRunView, settingsView)?.refresh() }
     }
     private fun closeSettings() {
         if (!settingsShown) return

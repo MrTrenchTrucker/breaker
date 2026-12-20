@@ -42,6 +42,13 @@ internal fun paddingFor(bars: Insets, cutout: Insets): Padding = Padding(
 )
 
 /**
+ * The bottom inset a screen must clear: the larger of [edgeBottom] (the bottom inset read for the edge:
+ * the cutout here, or the system bars) and the soft keyboard's height. The window is edge to edge, so it does
+ * not resize for the keyboard; a keyboard that is not counted here covers the field being typed in.
+ */
+internal fun bottomInsetWithKeyboard(edgeBottom: Int, keyboardBottom: Int): Int = maxOf(edgeBottom, keyboardBottom)
+
+/**
  * The window background colour for the current theme.
  *
  * [mode] is the user's theme preference; [systemIsNight] reports whether the

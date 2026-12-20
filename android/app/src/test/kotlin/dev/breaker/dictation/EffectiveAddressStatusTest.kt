@@ -26,7 +26,7 @@ class EffectiveAddressStatusTest {
         val asked: MutableList<String> = ArrayList()
         var dials: Int = 0
 
-        override fun cachedAnswer(address: String): Boolean? {
+        override fun measuredAnswer(address: String): Boolean? {
             asked += address
             return answers[address]
         }

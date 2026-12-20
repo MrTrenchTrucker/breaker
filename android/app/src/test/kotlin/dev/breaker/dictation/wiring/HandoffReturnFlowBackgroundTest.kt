@@ -31,6 +31,21 @@ private class HrbQueuedBackground : Background {
     }
 }
 
+/** A main post that only queues: the block runs when the test says so. */
+private class HrbQueuedMain : MainPost {
+    val queue: MutableList<() -> Unit> = mutableListOf()
+
+    override fun post(block: () -> Unit) {
+        queue.add(block)
+    }
+
+    fun runAll() {
+        val blocks: List<() -> Unit> = queue.toList()
+        queue.clear()
+        for (block in blocks) block()
+    }
+}
+
 /** A background whose scheduling fails with [failure]. */
 private class HrbRefusingBackground(private val failure: Throwable) : Background {
     var submits: Int = 0
@@ -212,5 +227,64 @@ class HandoffReturnFlowBackgroundTest {
         assertTrue("wiring: the attempt must be wiped", attempt.isWiped)
         assertEquals("wiring: the listener must be called once", 1, heard)
         assertEquals("wiring: NOT_FINISHED must be recorded", SignInReturnState.NOT_FINISHED, store.take())
+    }
+
+    @Test
+    fun `a taken return sets the session live on the main post and not on the background`() {
+        val wiring = SignInStartWiring(holder, HrbReceiver(HandoffReceipt.TAKEN))
+        wiring.start("https://h.example")
+        val queued = HrbQueuedBackground()
+        val main = HrbQueuedMain()
+        val live = SessionLiveState(false)
+        val flow = HandoffReturnFlow(wiring, store, queued, { live }, main)
+        assertTrue("wiring: handle must answer true", flow.handle(HRB_VIEW, HRB_LINK))
+        queued.runAll()
+        assertFalse("wiring: the flag must not be set on the background", live.liveNow())
+        assertEquals("wiring: one block must be queued on the main post", 1, main.queue.size)
+        main.runAll()
+        assertTrue("wiring: a taken return must set the session live", live.liveNow())
+        assertEquals("wiring: the taken return must be recorded", SignInReturnState.TAKEN, store.take())
+    }
+
+    @Test
+    fun `a return that is not finished leaves the session flag unchanged`() {
+        val wiring = SignInStartWiring(holder, HrbReceiver(HandoffReceipt.NOT_FINISHED))
+        wiring.start("https://h.example")
+        val queued = HrbQueuedBackground()
+        val main = HrbQueuedMain()
+        val live = SessionLiveState(false)
+        val flow = HandoffReturnFlow(wiring, store, queued, { live }, main)
+        flow.handle(HRB_VIEW, HRB_LINK)
+        queued.runAll()
+        main.runAll()
+        assertFalse("wiring: a return that is not finished must leave the flag unchanged", live.liveNow())
+        assertEquals("wiring: NOT_FINISHED must be recorded", SignInReturnState.NOT_FINISHED, store.take())
+    }
+
+    @Test
+    fun `a link the intent rule refuses leaves the session flag unchanged`() {
+        val wiring = SignInStartWiring(holder, HrbReceiver(HandoffReceipt.TAKEN))
+        wiring.start("https://h.example")
+        val main = HrbQueuedMain()
+        val live = SessionLiveState(false)
+        val flow = HandoffReturnFlow(wiring, store, HrbQueuedBackground(), { live }, main)
+        assertTrue("wiring: a null action must answer true", flow.handle(null, HRB_LINK))
+        main.runAll()
+        assertFalse("wiring: a refused link must leave the flag unchanged", live.liveNow())
+        assertEquals("wiring: IGNORED must be recorded", SignInReturnState.IGNORED, store.take())
+    }
+
+    @Test
+    fun `a return with no waiting attempt leaves the session flag unchanged`() {
+        val wiring = SignInStartWiring(holder, HrbReceiver(HandoffReceipt.TAKEN))
+        val queued = HrbQueuedBackground()
+        val main = HrbQueuedMain()
+        val live = SessionLiveState(false)
+        val flow = HandoffReturnFlow(wiring, store, queued, { live }, main)
+        flow.handle(HRB_VIEW, HRB_LINK)
+        queued.runAll()
+        main.runAll()
+        assertFalse("wiring: a return with no attempt must leave the flag unchanged", live.liveNow())
+        assertEquals("wiring: NO_ATTEMPT must be recorded", SignInReturnState.NO_ATTEMPT, store.take())
     }
 }

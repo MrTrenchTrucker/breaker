@@ -88,12 +88,14 @@ internal fun buildSettingsRebuilt(
     onChangePassword: (() -> Unit)? = null,
     onDevices: (() -> Unit)? = null,
     onAddressSaved: (() -> Unit)? = null,
+    onAddressProbed: (() -> Unit)? = null,
 ): Rebuilt<android.view.View> {
     val refreshing = WakeSwitchSettingsStore(ProbeRefreshingSettingsStore(
         delegate = app.settingsStore,
         onServerUrlChanged = {
             app.compositionRoot.refreshProbeInBackground()
             onAddressSaved?.invoke()
+            redrawAfterAddressSave(app, onAddressProbed)
         },
     )) { on -> app.tileHost.onWakeSwitchChanged(on) }
     return Rebuilt {
@@ -147,6 +149,11 @@ internal fun buildSettingsColumn(
  */
 internal fun redrawSettingsAfterProbe(app: BreakerApp, stillShown: () -> Boolean, redraw: () -> Unit) {
     app.probeStatusRefresh.start { MainLooperPost().post { if (stillShown()) redraw() } }
+}
+
+/** After a saved address: one bounded measurement of every stored address, then [onProbed] on the main thread. */
+internal fun redrawAfterAddressSave(app: BreakerApp, onProbed: (() -> Unit)?) {
+    redrawSettingsAfterProbe(app, { true }) { onProbed?.invoke() }
 }
 
 /**

@@ -59,7 +59,17 @@ internal enum class BadgeKind {
  */
 internal object ControlsPalette {
 
-    fun partColor(part: ControlPart, theme: Theme): Int {
+    /**
+     * The colour of [part] in [theme]. With [faded] the colour keeps its rgb and takes the disabled share as its alpha:
+     * that is the colour a disabled role button is drawn in, so it keeps its role without the full strength of it.
+     */
+    fun partColor(part: ControlPart, theme: Theme, faded: Boolean = false): Int {
+        val colour = fullPartColor(part, theme)
+        return if (faded) scaledAlpha(colour, ControlsFactors.DISABLED_ALPHA) else colour
+    }
+
+    /** The colour of [part] in [theme] at full opacity. */
+    private fun fullPartColor(part: ControlPart, theme: Theme): Int {
         val face = theme.color(PaletteSlot.PRIMARY).argb
         val hover = theme.color(PaletteSlot.PRIMARY_HOVER).argb
         val danger = theme.color(PaletteSlot.DANGER).argb

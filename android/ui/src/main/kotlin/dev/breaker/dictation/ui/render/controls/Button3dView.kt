@@ -38,7 +38,7 @@ internal fun buttonWidthPx(paint: TextPaint, label: String, density: Float, comp
 /**
  * The main button as one Android view: a raised face with the lit line along
  * its top and the darker lip under it, pushed down into the lip while the touch
- * presses it, and flat and muted while disabled.
+ * presses it, and drawn faded in its role colour while disabled.
  *
  * The button presses itself: it is clickable, so the framework keeps its own
  * pressed flag for the finger on it, the flag's change redraws the button, and
@@ -165,16 +165,19 @@ internal open class Button3dView(
         drawLabel(canvas, w, parts.labelTop)
     }
 
-    /** The disabled button: the flat surface fill, the muted outline and the muted label, with no lip and no lit line. */
+    /**
+     * The disabled button: the role face drawn faded, in the fill and in the outline, with no lip and no lit line, and the
+     * muted label. The face is the one the enabled button draws, so a disabled button keeps its role colour.
+     */
     private fun drawFlat(canvas: Canvas, w: Float, h: Float) {
         val parts = ControlsGeometry.disabled(w, h)
         val corner = ControlsFactors.CORNER_DP
         paint.style = Paint.Style.FILL
-        paint.color = ControlsPalette.partColor(ControlPart.FACE_SURFACE, theme)
+        paint.color = ControlsPalette.partColor(facePart(), theme, faded = true)
         canvas.drawRoundRect(0f, 0f, w, h, corner, corner, paint)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = ControlsGeometry.OUTLINE_DP
-        paint.color = ControlsPalette.partColor(ControlPart.OUTLINE, theme)
+        paint.color = ControlsPalette.partColor(facePart(), theme, faded = true)
         canvas.drawRoundRect(0f, 0f, w, h, corner, corner, paint)
         drawLabel(canvas, w, parts.labelTop, ControlPart.LABEL_DISABLED)
     }

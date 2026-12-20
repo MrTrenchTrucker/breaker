@@ -2,6 +2,7 @@ package dev.breaker.dictation.transport
 
 import dev.breaker.dictation.core.port.Clock
 import dev.breaker.dictation.core.port.ConnectivityProbe
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
@@ -109,9 +110,20 @@ class TcpConnectivityProbe internal constructor(
         recordLastGood: (String) -> Unit = {},
     ) : this(serverUrlProvider, clock, SystemHostResolver, SocketTcpConnector, serverAddressProvider, recordLastGood)
 
-    /** One immutable entry, published as a whole: two separate fields could be read torn. */
-    @Volatile
-    private var cache: CacheEntry? = null
+    /**
+     * The dial-decision cache: one immutable entry per host and port, so a measurement of one
+     * stored address never overwrites the answer of another. A learned answer is stored under
+     * [probeLock]; [invalidate] clears it.
+     */
+    private val cache = ConcurrentHashMap<String, CacheEntry>()
+
+    /**
+     * The last measured answer per host and port, from [refresh] and [measureEntries]: a dial that
+     * runs out of budget or is refused before it runs is recorded as false, so a stored address that
+     * has been tried always has an answer. Unlike [cache] it has no time window; only a new measurement
+     * replaces it. Read by [measuredAnswer] for the settings status.
+     */
+    private val measured = ConcurrentHashMap<String, Boolean>()
 
     /**
      * Returns true when the configured Local Server accepted a TCP connection
@@ -135,7 +147,7 @@ class TcpConnectivityProbe internal constructor(
      * The domain calls this after a server attempt failed.
      */
     override fun invalidate() {
-        cache = null
+        cache.clear()
     }
 
     /**
@@ -210,7 +222,9 @@ class TcpConnectivityProbe internal constructor(
         } ?: return false
         for (entry in entries) {
             val target = targetFor(entry) ?: continue
-            if (probeAndStore(target, allowFreshCache = false)) {
+            val answered = probeAndStore(target, allowFreshCache = false)
+            measured[keyOf(target)] = answered
+            if (answered) {
                 recordLastGood(entry)
                 return true
             }
@@ -219,12 +233,51 @@ class TcpConnectivityProbe internal constructor(
     }
 
     /**
+     * The last measured answer for [address], with no time window: true or false once [refresh] or
+     * [measureEntries] has tried the address, null only when nothing has tried it or the
+     * address cannot be turned into a connection. Only a measurement changes it, so the settings
+     * status does not expire while the screen is open. It never dials.
+     */
+    fun measuredAnswer(address: String): Boolean? {
+        val target = targetFor(address) ?: return null
+        return measured[keyOf(target)]
+    }
+
+    /**
+     * Dials EVERY stored address in list order and records a measured answer for each, so the
+     * settings status can say what each stored address is doing. Unlike [refresh] it does not stop
+     * at the first answer. The first entry that answers is handed to [recordLastGood], as in
+     * [refresh]. Returns true when some entry answered.
+     *
+     * An entry that runs out of budget, or that the executor refuses, is measured as false and
+     * caches nothing for the dial path, exactly as in [refresh].
+     */
+    fun measureEntries(): Boolean {
+        val entries = try {
+            serverAddressProvider()
+        } catch (_: RuntimeException) {
+            null
+        } ?: return false
+        var winner: String? = null
+        for (entry in entries) {
+            val target = targetFor(entry) ?: continue
+            val answered = probeAndStore(target, allowFreshCache = false)
+            measured[keyOf(target)] = answered
+            if (answered && winner == null) winner = entry
+        }
+        winner?.let(recordLastGood)
+        return winner != null
+    }
+
+    /** The key of [target] in [cache] and [measured]: the host case-folded, and the port. */
+    private fun keyOf(target: Target): String = "${target.host.lowercase()}:${target.port}"
+
+    /**
      * Returns the cached entry for [target] when it is still inside the cache
      * window, or null when a probe is needed.
      */
     private fun freshEntryFor(target: Target): CacheEntry? {
-        val entry = cache ?: return null
-        if (!entry.host.equals(target.host, ignoreCase = true) || entry.port != target.port) return null
+        val entry = cache[keyOf(target)] ?: return null
         val age = clock.nowEpochMillis() - entry.storedAtMillis
         return if (age in 0 until CACHE_TTL_MS) entry else null
     }
@@ -292,7 +345,7 @@ class TcpConnectivityProbe internal constructor(
                     // that has just come back from the very question meant to
                     // find it. See [ProbeAttempt].
                     if (attempt.learned) {
-                        cache = CacheEntry(target.host, target.port, attempt.reachable, clock.nowEpochMillis())
+                        cache[keyOf(target)] = CacheEntry(target.host, target.port, attempt.reachable, clock.nowEpochMillis())
                     }
                     return@withLock attempt.reachable
                 }

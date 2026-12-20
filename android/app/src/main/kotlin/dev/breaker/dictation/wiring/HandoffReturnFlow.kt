@@ -9,14 +9,20 @@ package dev.breaker.dictation.wiring
  * thread. With the default [InlineBackground] the block runs at once and the state is recorded
  * before [handle] returns. A link the intent rule refuses is recorded as ignored at once, with
  * no call to the background. If the background cannot take the block, the attempt the holder
- * still holds is wiped and the return is recorded as not finished, so the start screen is
+ * holds is wiped and the return is recorded as not finished, so the start screen is
  * never left waiting with nothing recorded. Any failure to schedule, an Error included (a thread
  * that cannot start fails with one), wipes the attempt and records NOT_FINISHED.
+ *
+ * A taken return sets the session-live flag through [main]. The flag is main-thread only, so
+ * [sessionLive] is read on the background and the flag is set only in a block that [main] runs.
+ * With no [sessionLive] given, a taken return sets nothing.
  */
 class HandoffReturnFlow(
     private val wiring: SignInStartWiring,
     private val store: SignInReturnStore,
     private val background: Background = InlineBackground,
+    private val sessionLive: (() -> SessionLiveState)? = null,
+    private val main: MainPost = InlineMainPost,
 ) {
 
     /** Handle one incoming intent. Always true: the return activity finishes on every outcome. */
@@ -38,16 +44,31 @@ class HandoffReturnFlow(
     /** Runs the whole return and records its state when it ends. A receiver that throws records nothing. */
     private fun finishReturn(link: String) {
         try {
-            store.record(wiring.returned(link))
+            val state = wiring.returned(link)
+            if (state == SignInReturnState.TAKEN) setSessionLive()
+            store.record(state)
         } catch (ignored: Exception) {
             return
         }
+    }
+
+    /** Sets the flag live in a block that [main] runs. The flag is read here, on the background, never on the main thread. */
+    private fun setSessionLive() {
+        val live = sessionLive?.invoke() ?: return
+        main.post { live.setLive(true) }
     }
 }
 
 /** A [Background] that runs each block at once, on the calling thread: the return flow's default. */
 object InlineBackground : Background {
     override fun submit(block: () -> Unit) {
+        block()
+    }
+}
+
+/** A [MainPost] that runs each block at once: the return flow's default when the caller gives no main post. */
+object InlineMainPost : MainPost {
+    override fun post(block: () -> Unit) {
         block()
     }
 }

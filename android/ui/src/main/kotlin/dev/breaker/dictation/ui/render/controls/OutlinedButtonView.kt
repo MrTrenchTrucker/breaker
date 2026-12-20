@@ -18,8 +18,8 @@ import dev.breaker.dictation.ui.theme.Theme
  * The outlined button as one Android view: the page fill inside an accent outline, with the lip
  * under it, for the buttons that take a secondary step such as skipping a screen.
  *
- * A disabled button draws the flat look instead: the surface fill and the muted outline, with no
- * lip, and the muted label, the same as the disabled main button.
+ * A disabled button draws the flat look instead: the surface fill and the accent outline drawn
+ * faded, with no lip, and the muted label.
  *
  * The view draws only what the plain layer returns: [ControlsGeometry.outlined] and
  * [ControlsGeometry.disabled] give the parts and their numbers, [ControlsPalette.partColor]
@@ -112,7 +112,7 @@ internal class OutlinedButtonView(
         canvas.restore()
     }
 
-    /** The disabled button: the surface fill and the muted outline, with no lip, and the muted label. */
+    /** The disabled button: the surface fill and the accent outline drawn faded, with no lip, and the muted label. */
     private fun drawFlat(canvas: Canvas, w: Float, h: Float) {
         val parts = ControlsGeometry.disabled(w, h)
         val corner = ControlsFactors.CORNER_DP
@@ -121,7 +121,7 @@ internal class OutlinedButtonView(
         canvas.drawRoundRect(0f, 0f, w, h, corner, corner, paint)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = ControlsGeometry.OUTLINE_DP
-        paint.color = ControlsPalette.partColor(ControlPart.OUTLINE, theme)
+        paint.color = ControlsPalette.partColor(ControlPart.OUTLINE_ACCENT, theme, faded = true)
         canvas.drawRoundRect(0f, 0f, w, h, corner, corner, paint)
         // the label in the muted colour, drawn the way the enabled label is drawn
         textPaint.color = ControlsPalette.partColor(ControlPart.LABEL_DISABLED, theme)

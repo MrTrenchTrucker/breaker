@@ -6,17 +6,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The network security config permits clear text for the platform and trusts only the
- * system certificate store, and the manifest points at it and says the same about clear text.
+ * The network security config permits clear text for the platform and trusts the system
+ * certificate store and the user certificate store, in that order, and the manifest points at it
+ * and says the same about clear text.
  *
  * The app accepts a plain http address for the one server the user configures, and its own
  * code refuses plain http to every other host, so the platform must let clear text through.
- * A config can also allow clear text for one host, trust certificates the user installed,
- * trust an app-bundled authority, or loosen everything in a debug build. The app
- * needs none of that, so the file holds one base-config with clear text on and one
- * trust anchor, the system store, and nothing else: no host entry, no debug override,
- * no pinned key, no extra attribute. The file is parsed as XML, so comments are not
- * content and attribute order does not matter.
+ * A config can also allow clear text for one host, trust an app-bundled authority, or loosen
+ * everything in a debug build. The app needs none of that, so the file holds one base-config
+ * with clear text on and exactly two trust anchors, the system store and the user store, and
+ * nothing else: no host entry, no debug override, no pinned key, no extra attribute. The user
+ * store is the one exception, pinned by [userAnchorIsTheOnlyUserTrust] below. The file is parsed
+ * as XML, so comments are not content and attribute order does not matter.
  */
 internal class NetworkConfigGateTest {
 
@@ -27,6 +28,7 @@ internal class NetworkConfigGateTest {
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
+            <certificates src="user" />
         </trust-anchors>
     </base-config>
 </network-security-config>
@@ -53,7 +55,13 @@ internal class NetworkConfigGateTest {
                     XmlExpect(
                         name = "trust-anchors",
                         attributes = emptyMap(),
-                        children = listOf(XmlExpect("certificates", mapOf("src" to "system"))),
+                        // Two anchors in this order: the system store, then the user store. The user store is the one
+                        // allowed exception: the owner's own server uses a private root CA that he installed as a
+                        // user certificate on his phone, so the https request to that server verifies only with it.
+                        children = listOf(
+                            XmlExpect("certificates", mapOf("src" to "system")),
+                            XmlExpect("certificates", mapOf("src" to "user")),
+                        ),
                     ),
                 ),
             ),
@@ -100,14 +108,15 @@ internal class NetworkConfigGateTest {
         XmlSample("a second base config", "</network-security-config>", "<base-config cleartextTrafficPermitted=\"true\" />\n</network-security-config>", "holds the element <base-config>"),
         XmlSample("user certificates", "src=\"system\"", "src=\"user\"", "attribute src is \"user\""),
         XmlSample("a raw resource authority", "src=\"system\"", "src=\"@raw/extra_ca\"", "attribute src is \"@raw/extra_ca\""),
-        XmlSample("user certificates beside the system store", "<certificates src=\"system\" />", "<certificates src=\"system\" />\n            <certificates src=\"user\" />", "holds the element <certificates>"),
+        XmlSample("a second user certificates entry", "<certificates src=\"system\" />", "<certificates src=\"system\" />\n            <certificates src=\"user\" />", "holds the element <certificates>"),
+        XmlSample("no user anchor beside the system store", "\n            <certificates src=\"user\" />", "", "lacks the element <certificates>"),
         XmlSample("an override of pins on the anchor", "<certificates src=\"system\" />", "<certificates src=\"system\" overridePins=\"true\" />", "has the attribute overridePins"),
         XmlSample("no source on the anchor", "<certificates src=\"system\" />", "<certificates />", "lacks the attribute src"),
-        XmlSample("no anchors", "        <trust-anchors>\n            <certificates src=\"system\" />\n        </trust-anchors>\n", "", "lacks the element <trust-anchors>"),
+        XmlSample("no anchors", "        <trust-anchors>\n            <certificates src=\"system\" />\n            <certificates src=\"user\" />\n        </trust-anchors>\n", "", "lacks the element <trust-anchors>"),
         XmlSample("an attribute on the anchors", "<trust-anchors>", "<trust-anchors extra=\"1\">", "has the attribute extra"),
         XmlSample("another attribute on the base config", "<base-config ", "<base-config android:foo=\"1\" ", "has the attribute android:foo"),
         XmlSample("an attribute on the root", "<network-security-config>", "<network-security-config xmlns:android=\"http://schemas.android.com/apk/res/android\">", "has the attribute xmlns:android"),
-        XmlSample("no base config", "    <base-config cleartextTrafficPermitted=\"true\">\n        <trust-anchors>\n            <certificates src=\"system\" />\n        </trust-anchors>\n    </base-config>\n", "", "lacks the element <base-config>"),
+        XmlSample("no base config", "    <base-config cleartextTrafficPermitted=\"true\">\n        <trust-anchors>\n            <certificates src=\"system\" />\n            <certificates src=\"user\" />\n        </trust-anchors>\n    </base-config>\n", "", "lacks the element <base-config>"),
         XmlSample("character data in the base config", "cleartextTrafficPermitted=\"true\">", "cleartextTrafficPermitted=\"true\">text", "holds character data"),
     )
 
@@ -118,11 +127,25 @@ internal class NetworkConfigGateTest {
     )
 
     @Test
-    fun `the real network config holds one base config with clear text on and the system store only`() {
+    fun `the real network config holds one base config with clear text on and the system and user stores only`() {
         val text: String = AppSourceFiles.mainFile(configPath)
         assertTrue("app: src/main/$configPath is empty", text.isNotBlank())
         val problems: List<String> = configProblems(text)
         assertEquals("app: the network config differs from its allow-list: $problems", emptyList<String>(), problems)
+    }
+
+    /**
+     * The one trust the user store grants is named here and why: the private root CA of the owner's own
+     * server, installed as a user certificate on his phone, so the https request to that server verifies. ADR-034
+     * TLS is the admin's choice, and the app has no UI for trusting anything else. The user store is the second
+     * anchor, after the system store, and no other user trust exists in the file.
+     */
+    @Test
+    fun `the user store is the only user trust and it is the second anchor`() {
+        val text: String = AppSourceFiles.mainFile(configPath)
+        val base: XmlNode = XmlTree.parse(text).children.first { it.name == "base-config" }
+        val anchors: List<String?> = base.children.first { it.name == "trust-anchors" }.children.map { it.attributes["src"] }
+        assertEquals("app: the trust anchors are not the system store then the user store", listOf<String?>("system", "user"), anchors)
     }
 
     @Test

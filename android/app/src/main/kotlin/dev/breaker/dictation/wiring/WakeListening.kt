@@ -37,6 +37,7 @@ internal class WakeListening(
     private val delayed: DelayedPost,
     private val watcher: () -> MicReleaseWatcher,
     private val onWake: () -> Unit,
+    private val marker: () -> WakeMarker = { WakeMarkerSlot.current },
 ) : IdleGate {
     // Take worker only.
     private var armed: Boolean = false
@@ -90,15 +91,29 @@ internal class WakeListening(
     }
 
     private fun startListening() {
-        if (!handler.startIdle { onWakeHeard() }) return
-        starts.incrementAndGet()
+        var started = false
         try {
-            mic.start(AudioListener { })
-            listening = true
-        } catch (e: Exception) {
-            handler.stopIdle()
-            yieldNow()
+            marker().markPending()
+            if (!handler.startIdle { onWakeHeard() }) return
+            starts.incrementAndGet()
+            try {
+                mic.start(AudioListener { })
+                listening = true
+                started = true
+                survive()
+            } catch (e: Exception) {
+                handler.stopIdle()
+                yieldNow()
+            }
+        } finally {
+            if (!started) marker().markSurvived()
         }
+    }
+
+    /** Clears the marker [WAKE_SURVIVE_MS] later, unless a later start has been made since, which has its own timer. */
+    private fun survive() {
+        val attempt: Int = starts.get()
+        marker().markSurvivedAfter(WAKE_SURVIVE_MS) { starts.get() == attempt }
     }
 
     private fun stopListening() {

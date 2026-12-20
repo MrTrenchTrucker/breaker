@@ -53,15 +53,7 @@ internal fun serverAddressBlock(
                     entryKey = serverRowKey(index),
                 ),
             )
-            if (ServerAddressEntry.isPlainHttp(stored)) {
-                add(
-                    bodyLabel(
-                        serverRowPlainHttpId(index),
-                        SettingsTexts.PLAIN_HTTP_HELP,
-                        PaletteSlot.TEXT_MUTED,
-                    ),
-                )
-            }
+            if (ServerAddressEntry.isPlainHttp(stored)) add(plainHttpLine(index, stored))
             add(serverRowControls(index, rows.size, controlStoredCount(storedAddressCount(held), draft)))
         }
         serverAddressStatusLine(status, serverAddressRows(held))?.let { add(it) }
@@ -72,11 +64,35 @@ internal fun serverAddressBlock(
                 enabled = rows.size < SERVER_ROW_LIMIT,
                 visible = rows.last().isNotBlank(),
                 intent = ScreenIntent.AddServerAddress(rows.size),
-                kit = KitLook.RAISED,
+                kit = serverRowKit(ServerRowRole.ADD),
             ),
         )
     },
 )
+
+/** The roles of the server row buttons; each role has one kit, so its colour follows from the role. */
+internal enum class ServerRowRole { ADD, REMOVE, MOVE }
+
+/**
+ * The button kit of a server row [role]: Add and Move are the primary raised look ([KitLook.RAISED]), and
+ * Remove is the destructive one (the danger red, [KitLook.DANGER]).
+ */
+internal fun serverRowKit(role: ServerRowRole): KitLook = when (role) {
+    ServerRowRole.ADD -> KitLook.RAISED
+    ServerRowRole.REMOVE -> KitLook.DANGER
+    ServerRowRole.MOVE -> KitLook.RAISED
+}
+
+/**
+ * The line under the plain http row [index] for the stored address [stored]: the neutral words when
+ * its host is private or a VPN address, and the warning words only when it is a public host.
+ */
+internal fun plainHttpLine(index: Int, stored: String): Label =
+    if (ServerAddressEntry.isPrivateHost(stored)) {
+        bodyLabel(serverRowPlainHttpId(index), SettingsTexts.PLAIN_HTTP_HELP, PaletteSlot.TEXT_MUTED)
+    } else {
+        bodyLabel(serverRowPlainHttpId(index), SettingsTexts.PLAIN_HTTP_WARNING, PaletteSlot.STATE_WARNING)
+    }
 
 /**
  * The remove and move controls of row [index]: remove is unavailable while one
@@ -93,31 +109,31 @@ internal fun serverRowControls(index: Int, rowCount: Int, storedCount: Int): Box
             SettingsTexts.SERVER_ROW_REMOVE,
             ScreenIntent.RemoveServerAddress(index),
             enabled = rowCount > 1 && (index >= storedCount || storedCount > 1),
-            kit = KitLook.DANGER,
+            role = ServerRowRole.REMOVE,
         ),
         rowAction(
             serverRowActionId(index, SettingsIds.SERVER_ACTION_MOVE_UP),
             SettingsTexts.SERVER_ROW_MOVE_UP,
             ScreenIntent.MoveServerAddressUp(index),
             enabled = index > 0 && index < storedCount,
-            kit = KitLook.RAISED,
+            role = ServerRowRole.MOVE,
         ),
         rowAction(
             serverRowActionId(index, SettingsIds.SERVER_ACTION_MOVE_DOWN),
             SettingsTexts.SERVER_ROW_MOVE_DOWN,
             ScreenIntent.MoveServerAddressDown(index),
             enabled = index + 1 < storedCount,
-            kit = KitLook.RAISED,
+            role = ServerRowRole.MOVE,
         ),
     ),
 )
 
 /**
- * One server row control: its words, the row action it reports, whether it is available, and the kit look it is
- * drawn with. The look is chosen by the caller, so a control keeps its look whether or not it is available.
+ * One server row control: its words, the row action it reports, whether it is available, and its role's kit.
+ * The role decides the look, so a control keeps its look whether or not it is available.
  */
-private fun rowAction(id: String, text: String, intent: ScreenIntent, enabled: Boolean, kit: KitLook): Action =
-    Action(id = id, text = text, enabled = enabled, intent = intent, kit = kit)
+private fun rowAction(id: String, text: String, intent: ScreenIntent, enabled: Boolean, role: ServerRowRole): Action =
+    Action(id = id, text = text, enabled = enabled, intent = intent, kit = serverRowKit(role))
 
 /**
  * The words a row shows for the stored text [stored].
