@@ -36,6 +36,9 @@ internal data class RecordState(
     val note: RecordNote,
     val anyStored: Boolean,
     val canNext: Boolean,
+    val onPhone: Int = stored,
+    val minSeconds: Float = TrainingControl.NO_LIMIT_SECONDS,
+    val maxSeconds: Float = TrainingControl.NO_LIMIT_SECONDS,
 ) {
     /** The take was judged and rejected; the note names the reason. */
     val rejected: Boolean
@@ -47,8 +50,11 @@ internal data class RecordState(
     /** Keep is offered for a kept take, while no take runs. */
     val keepOffered: Boolean get() = kept && !recording
 
-    /** Delete last is offered while this phrase has a recording and no take runs. */
-    val deleteLastOffered: Boolean get() = stored > 0 && !recording
+    /** Delete last is offered while a recording of this phrase is kept on the phone and no take runs. */
+    val deleteLastOffered: Boolean get() = onPhone > 0 && !recording
+
+    /** The sent line is said while this phrase has recordings and none is kept on the phone, and no take runs. */
+    val sentToServerOffered: Boolean get() = stored > 0 && onPhone == 0 && !recording
 
     /** Next phrase or Done recording is offered when canNext is set and no take runs. The app sets canNext from the stored count against its minimum (TrainingFacts.kt, recordFactsOf); this page does not compare counts. */
     val nextOffered: Boolean get() = canNext && !recording
@@ -75,6 +81,12 @@ internal data class TrainState(
     /** The start control takes a tap only when both phrases have the minimum. */
     val startEnabled: Boolean get() = startOffered && bothEnough
 
+    /** The progress bar is drawn while the job is queued or running. */
+    val progressOffered: Boolean get() = step == TrainStep.QUEUED || step == TrainStep.RUNNING
+
+    /** The green check is drawn once the job is done, and while its model is installed. */
+    val markOffered: Boolean get() = step == TrainStep.DONE || step == TrainStep.INSTALLED
+
     /** The use-standard control is drawn while a trained model is installed and the job is idle. */
     val standardOffered: Boolean get() = usingTrained && step == TrainStep.IDLE
 
@@ -100,6 +112,9 @@ internal fun TrainingControl.RecordFacts.toState(): RecordState = RecordState(
     note = noteOf(note),
     anyStored = anyStored,
     canNext = canNext,
+    onPhone = onPhone,
+    minSeconds = minSeconds,
+    maxSeconds = maxSeconds,
 )
 
 /** The training facts as the page state; unknown codes take the safe default. */

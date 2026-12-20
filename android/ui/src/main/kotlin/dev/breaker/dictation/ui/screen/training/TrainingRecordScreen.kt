@@ -11,7 +11,6 @@ import dev.breaker.dictation.ui.screen.Screen
 import dev.breaker.dictation.ui.screen.ScreenIntent
 import dev.breaker.dictation.ui.screen.Space
 import dev.breaker.dictation.ui.screen.Spacer
-import dev.breaker.dictation.ui.screen.settings.bodyLabel
 import dev.breaker.dictation.ui.screen.settings.sectionLabel
 import dev.breaker.dictation.ui.screen.titleBar
 import dev.breaker.dictation.ui.theme.PaletteSlot
@@ -35,18 +34,19 @@ internal class TrainingRecordScreen {
                 add(mutedLine(TrainingIds.RECORD_PHRASE_OF, TrainingTexts.phraseOf(state.phrase)))
                 add(centredLine(TrainingIds.RECORD_SAY, TrainingTexts.SAY_THIS_PHRASE, PaletteSlot.TEXT_MUTED))
                 add(bigWord(TrainingIds.RECORD_PHRASE, TrainingTexts.phraseWord(state.phrase)))
-                add(mutedLine(TrainingIds.RECORD_SURROUNDINGS, TrainingTexts.SURROUNDINGS))
-                add(bodyLabel(TrainingIds.RECORD_COUNT, TrainingTexts.progressLine(state.stored, state.usual, state.most), PaletteSlot.TEXT)
+                add(countLine(TrainingIds.RECORD_COUNT, TrainingTexts.progressLine(state.stored, state.usual, state.most))
                     .copy(description = TrainingTexts.progressDescription(state.stored, state.usual, state.most)))
-                TrainingTexts.extraLine(state.stored, state.minimum)?.let { add(mutedLine(TrainingIds.RECORD_EXTRA, it)) }
+                TrainingTexts.extraLine(state.stored, state.minimum)?.let { add(centredLine(TrainingIds.RECORD_EXTRA, it, PaletteSlot.TEXT_MUTED)) }
+                add(mutedLine(TrainingIds.RECORD_SURROUNDINGS, TrainingTexts.SURROUNDINGS))
             }))
             add(Spacer(TrainingIds.RECORD_GAP_MIC, Space.XL))
             add(Box(id = TrainingIds.RECORD_MIC))
             add(Spacer(TrainingIds.RECORD_GAP_WORD, Space.S))
             add(block(TrainingIds.RECORD_WORDS, buildList<Node> {
                 add(bigWord(TrainingIds.RECORD_MIC_WORD, if (state.recording) TrainingTexts.STOP else TrainingTexts.RECORD))
+                TrainingTexts.limitLine(state.minSeconds, state.maxSeconds)?.let { add(centredLine(TrainingIds.RECORD_LIMIT, it, PaletteSlot.TEXT_MUTED)) }
                 if (state.recording) add(centredLine(TrainingIds.RECORD_RECORDING, TrainingTexts.RECORDING_LINE, PaletteSlot.TEXT_MUTED))
-                noteLine(state.note)?.let { add(it) }
+                noteLine(state)?.let { add(it) }
             }))
             add(Spacer(TrainingIds.RECORD_GAP_BUTTONS, Space.L))
             add(block(TrainingIds.RECORD_BUTTONS, buttons(state)))
@@ -80,10 +80,10 @@ internal class TrainingRecordScreen {
     private fun nextWord(phrase: Int): String =
         if (phrase > 1) TrainingTexts.DONE_RECORDING else TrainingTexts.NEXT_PHRASE
 
-    /** The line about the last take or the last delete, or null when there is none to say. */
-    private fun noteLine(note: RecordNote): Label? {
-        val text = noteWord(note) ?: return null
-        return noticeLine(TrainingIds.RECORD_NOTE, text, danger = note != RecordNote.DELETED)
+    /** The line about the last take or the last delete; the sent line when no recording is kept on the phone; else null. */
+    private fun noteLine(state: RecordState): Label? {
+        val text: String = noteWord(state.note) ?: if (state.sentToServerOffered) TrainingTexts.SENT_TO_SERVER else return null
+        return noticeLine(TrainingIds.RECORD_NOTE, text, danger = state.note != RecordNote.NONE && state.note != RecordNote.DELETED)
     }
 
     /** The words of each note, or null for none. */

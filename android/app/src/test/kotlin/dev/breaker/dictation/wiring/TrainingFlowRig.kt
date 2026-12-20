@@ -2,6 +2,7 @@ package dev.breaker.dictation.wiring
 
 import dev.breaker.dictation.core.model.PhraseKind
 import dev.breaker.dictation.core.model.TrainedPhraseModel
+import dev.breaker.dictation.core.port.AudioSource
 import dev.breaker.dictation.core.port.IdSource
 import dev.breaker.dictation.core.port.WavEncoder
 import dev.breaker.dictation.training.client.StoreResult
@@ -15,6 +16,9 @@ import java.io.File
  * [scriptedIds] gives the ids of the first stored samples in order (the others are s0, s1, ... by count), so an id
  * can be made to sort before an earlier one.
  *
+ * [levelsOnMic] puts a level tap between the capture and the take, with a level feed to [mic] that reads the flow's
+ * recording state, the way the training screens build it.
+ *
  * [settle] runs the workers and the main queue in the order the real threads would, with a bound. [restarted] makes a
  * second flow over the same wiring, as after an app restart. Not a test class.
  */
@@ -23,6 +27,7 @@ internal class TrainingFlowRig(
     wavBytes: Int = 3,
     fixedId: String? = null,
     private val scriptedIds: List<String> = emptyList(),
+    levelsOnMic: Boolean = false,
 ) {
     val take = ManualBackground()
     val io = ManualBackground()
@@ -32,6 +37,7 @@ internal class TrainingFlowRig(
     val capture = FakeFlowCapture()
     val server = FakeFlowServer()
     val slot = FakeFlowSlot()
+    val delayed = FakeFlowDelayed()
     val installed: MutableList<TrainedPhraseModel> = ArrayList()
     var installAnswer: UserModelInstallResult = UserModelInstallResult.Installed(false)
     var trained: Boolean = false
@@ -45,7 +51,13 @@ internal class TrainingFlowRig(
         fixedId ?: scriptedIds.getOrNull(n) ?: "s$n"
     }
 
-    val sampleMic = TrainingMic(capture, {}, {}, {})
+    private val source: AudioSource = if (levelsOnMic) {
+        LevelTap(capture, HomeLevelFeed(onLevel = { level -> mic.setLevel(level) }, main = main, isRecording = { flow.isRecording() }))
+    } else {
+        capture
+    }
+
+    val sampleMic = TrainingMic(source, {}, {}, {})
     val ends = TakeEndHandoff()
 
     init {
@@ -77,6 +89,7 @@ internal class TrainingFlowRig(
         main = main,
         work = take,
         io = io,
+        delayed = delayed,
         plainHttp = { plain },
         installModel = { model, done ->
             installed.add(model)
@@ -112,6 +125,12 @@ internal class TrainingFlowRig(
             io.runAll()
             main.drain()
         }
+    }
+
+    /** Runs the queued checks that are due, then the workers and the main queue until nothing is pending. */
+    fun tick() {
+        delayed.fire()
+        settle()
     }
 
     /** The last recording page drawn. */

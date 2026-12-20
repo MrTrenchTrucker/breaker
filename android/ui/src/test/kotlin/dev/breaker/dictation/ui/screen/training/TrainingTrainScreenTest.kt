@@ -13,6 +13,7 @@ import dev.breaker.dictation.ui.screen.flatten
 import dev.breaker.dictation.ui.theme.PaletteSlot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -165,5 +166,43 @@ class TrainingTrainScreenTest {
         assertEquals(Emphasis.SECONDARY, standard.emphasis)
         assertEquals(ScreenIntent.Setup(TrainingActions.STANDARD), standard.intent)
         assertNull(nodeOf(state(usingTrained = false), "training.train.standard"))
+    }
+
+    @Test
+    fun theProgressSlotFollowsTheStepLineWhileTheJobIsQueuedOrRunningAndNowhereElse() {
+        for (step in listOf(TrainStep.QUEUED, TrainStep.RUNNING)) {
+            val s = state(wake = 10, send = 10, step = step)
+            assertEquals(
+                "the progress slot is not drawn after the step line for $step",
+                listOf(TrainingIds.TRAIN_STEP_LINE, TrainingIds.TRAIN_PROGRESS),
+                childIds(s, TrainingIds.TRAIN_STATUS),
+            )
+        }
+        for (step in listOf(TrainStep.IDLE, TrainStep.CHECKING_EARLIER, TrainStep.UPLOADING, TrainStep.DONE, TrainStep.INSTALLING, TrainStep.INSTALLED)) {
+            assertNull("a progress slot is drawn for $step", nodeOf(state(wake = 10, send = 10, step = step), TrainingIds.TRAIN_PROGRESS))
+        }
+    }
+
+    @Test
+    fun theCheckSlotFollowsTheStepLineOnceTheJobIsDoneOrInstalledAndNotBefore() {
+        for (step in listOf(TrainStep.DONE, TrainStep.INSTALLED)) {
+            val s = state(wake = 10, send = 10, step = step)
+            assertEquals(
+                "the check slot is not drawn after the step line for $step",
+                listOf(TrainingIds.TRAIN_STEP_LINE, TrainingIds.TRAIN_MARK),
+                childIds(s, TrainingIds.TRAIN_STATUS),
+            )
+        }
+        for (step in listOf(TrainStep.IDLE, TrainStep.CHECKING_EARLIER, TrainStep.UPLOADING, TrainStep.QUEUED, TrainStep.RUNNING, TrainStep.INSTALLING)) {
+            assertNull("a check slot is drawn for $step", nodeOf(state(wake = 10, send = 10, step = step), TrainingIds.TRAIN_MARK))
+        }
+    }
+
+    @Test
+    fun theDoneStepKeepsItsWordsAndItsSlotIsOnlyAPlaceForTheCheck() {
+        val s = state(wake = 10, send = 10, step = TrainStep.DONE)
+        assertEquals(TrainingTexts.DONE, labelOf(s, TrainingIds.TRAIN_STEP_LINE).text)
+        val slot = nodeOf(s, TrainingIds.TRAIN_MARK) as? Box ?: throw AssertionError("the check slot is not a box")
+        assertTrue("the check slot holds children: ${slot.children.map { it.id }}", slot.children.isEmpty())
     }
 }

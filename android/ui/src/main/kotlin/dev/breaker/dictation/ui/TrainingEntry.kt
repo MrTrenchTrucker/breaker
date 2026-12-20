@@ -19,9 +19,10 @@ import dev.breaker.dictation.ui.theme.storedTheme
  * @param context the context the views are built with, normally an activity's.
  * @param settings the store the app owns, through which the stored theme is read.
  * @param micView the app's mic view, placed in the mic slot of the recording page.
+ * @param doneMark the app's check view, placed in the check slot of the training page once the job is done.
  * @param usableHeightDp the window height left after the system bars, in dp, that the mic slot is sized from.
  * @param onShownMode is handed the mode the view draws in, once when the view is built, so the app can paint
- *   the mic it placed here with the same mode the pages drew with.
+ *   the mic and the check it placed here with the same mode the pages drew with.
  * @return a view that shows the training pages and also implements [TrainingControl].
  */
 // The parameter types are written out in full, for the same reason as in the other entries.
@@ -29,11 +30,12 @@ fun createTrainingView(
     context: android.content.Context,
     settings: dev.breaker.dictation.core.port.SettingsStore,
     micView: android.view.View,
+    doneMark: android.view.View,
     usableHeightDp: Float,
     onShownMode: (dev.breaker.shared.tokens.ThemeMode) -> Unit,
 ): android.view.View {
     val theme = storedTheme(settings, isNightMode(context.resources.configuration.uiMode))
-    return TrainingHostView(context, theme, ScreenRenderer(context), micView, usableHeightDp, onShownMode)
+    return TrainingHostView(context, theme, ScreenRenderer(context), micView, doneMark, usableHeightDp, onShownMode)
 }
 
 /**
@@ -78,6 +80,12 @@ interface TrainingControl {
         val anyStored: Boolean,
         /** Whether this phrase has at least [minimum] recordings. */
         val canNext: Boolean,
+        /** Recordings of this phrase kept on this phone and not sent: a part of [stored]. */
+        val onPhone: Int = stored,
+        /** The shortest take in seconds, or [NO_LIMIT_SECONDS] when the app gives no limit. */
+        val minSeconds: Float = TrainingControl.NO_LIMIT_SECONDS,
+        /** The longest take in seconds, or [NO_LIMIT_SECONDS] when the app gives no limit. */
+        val maxSeconds: Float = TrainingControl.NO_LIMIT_SECONDS,
     )
 
     /** The facts of the training page. */
@@ -246,6 +254,9 @@ interface TrainingControl {
 
         /** The Settings training row shows its open button unavailable with a line that says what to do first. */
         const val ROW_LOCKED = 3
+
+        /** The take limit when the app gives none: the recording page then shows no limit line. */
+        const val NO_LIMIT_SECONDS: Float = 0f
 
         /** What a screen reader reads for the idle mic on the recording page. */
         val MIC_LABEL: String get() = TrainingTexts.MIC_LABEL

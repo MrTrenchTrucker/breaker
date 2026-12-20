@@ -101,7 +101,7 @@ private const val SETTLED_COMPLETE_RESET_SWITCH = "interface CompleteResetSwitch
 private const val SETTLED_TRAINING_VIEW =
     "fun createTrainingView(context: android.content.Context, " +
         "settings: dev.breaker.dictation.core.port.SettingsStore, " +
-        "micView: android.view.View, usableHeightDp: Float, " +
+        "micView: android.view.View, doneMark: android.view.View, usableHeightDp: Float, " +
         "onShownMode: (dev.breaker.shared.tokens.ThemeMode) -> Unit): android.view.View"
 
 /** The training control interface, as written in its file. */
@@ -158,7 +158,7 @@ private const val SETTLED_HOME = "fun createHomeView(context: android.content.Co
     "onShownMode: (dev.breaker.shared.tokens.ThemeMode) -> Unit, " +
     "sessionLive: () -> Boolean, " +
     "onSignIn: () -> Unit, " +
-    "onSignOut: () -> Unit): android.view.View"
+    "onSignOut: () -> Unit, serverAddress: () -> String): android.view.View"
 
 /** The home control, as written in its file. */
 private const val SETTLED_HOME_CONTROL = "interface HomeControl"

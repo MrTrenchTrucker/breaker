@@ -91,6 +91,7 @@ internal object SettingsIds {
     const val SERVER_LABEL = "settings.server.label"
     const val SERVER_FIELD = "settings.server.field"
     const val PLAIN_HTTP_LINE = "settings.server.plainHttp"
+    const val SERVER_KEEP_ONE_LINE = "settings.server.keepOne"
 
     /** The action names of a server row's controls, used in their node ids. */
     const val SERVER_ACTION_REMOVE = "remove"

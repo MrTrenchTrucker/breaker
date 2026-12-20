@@ -116,8 +116,8 @@ internal class HomeScreen(private val format: TimestampFormat = TimestampFormat 
                     ),
                 )
                 add(statusRow("$card.row.model", HomeTexts.HEADING_MODEL, modelValue(state.modelReady), TypeRole.BODY, dot = true))
-                // the app cannot know reachability: no probe exists, so the server row's one fixed word is always drawn
-                add(statusRow("$card.row.server", HomeTexts.TAG_SERVER, HomeTexts.STATUS_NOT_SET, TypeRole.BODY, dot = true))
+                // the server row shows the address the app uses, or the not-set word when no address is set
+                add(statusRow("$card.row.server", HomeTexts.TAG_SERVER, state.serverAddress.takeIf { it.isNotBlank() } ?: HomeTexts.STATUS_NOT_SET, TypeRole.BODY, dot = true))
                 add(statusRow("$card.row.dictation", HomeTexts.STATUS_LAST_DICTATION, state.lastDictationAt?.let { format.format(it) }, TypeRole.MONO))
             },
         )

@@ -4,7 +4,6 @@ import dev.breaker.dictation.core.model.AppSettings
 import dev.breaker.dictation.core.model.ThemeMode as StoredThemeMode
 import dev.breaker.dictation.ui.screen.Action
 import dev.breaker.dictation.ui.screen.Box
-import dev.breaker.dictation.ui.screen.KitLook
 import dev.breaker.dictation.ui.screen.Label
 import dev.breaker.dictation.ui.screen.Node
 import dev.breaker.dictation.ui.screen.Screen
@@ -21,6 +20,7 @@ import dev.breaker.dictation.ui.theme.ThemeState
 import dev.breaker.shared.tokens.ThemeMode as ShownThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -50,6 +50,9 @@ class SettingsServerAddressRowsTest {
 
     private fun action(s: Screen, id: String): Action =
         actionsOf(s).firstOrNull { it.id == id } ?: throw AssertionError("no action with id $id")
+
+    /** The server row control with the id [id] on [s], or null when that control is not drawn. */
+    private fun actionOrNull(s: Screen, id: String): Action? = actionsOf(s).firstOrNull { it.id == id }
 
     /** The notice on the screen, or null when none is shown. */
     private fun Rendered.noticeText(): String? =
@@ -126,36 +129,37 @@ class SettingsServerAddressRowsTest {
     }
 
     @Test
-    fun `the four controls are disabled exactly where the screen cannot act`() {
+    fun `the four controls are drawn exactly where the screen can act`() {
         val one = Fixture(SINGLE)
         val oneRow = one.handler.current().screen
         assertTrue("add is available while fewer than three rows show", action(oneRow, SERVER_ROW_ADD_ID).enabled)
-        assertFalse("remove is unavailable while one row remains", action(oneRow, "settings.server.remove.1").enabled)
-        assertFalse("move up is unavailable on row 1", action(oneRow, "settings.server.up.1").enabled)
-        assertFalse("move down is unavailable on the last row", action(oneRow, "settings.server.down.1").enabled)
+        assertNull("remove is not drawn while one row remains", actionOrNull(oneRow, "settings.server.remove.1"))
+        assertNull("move up is not drawn on row 1", actionOrNull(oneRow, "settings.server.up.1"))
+        assertNull("move down is not drawn on the last row", actionOrNull(oneRow, "settings.server.down.1"))
 
         val three = Fixture(THREE_ENTRIES)
         val threeRows = three.handler.current().screen
         assertFalse("add is unavailable at three rows", action(threeRows, SERVER_ROW_ADD_ID).enabled)
         assertTrue(action(threeRows, "settings.server.remove.1").enabled)
         assertTrue(action(threeRows, "settings.server.remove.3").enabled)
-        assertFalse("move up is unavailable on row 1", action(threeRows, "settings.server.up.1").enabled)
+        assertNull("move up is not drawn on row 1", actionOrNull(threeRows, "settings.server.up.1"))
         assertTrue(action(threeRows, "settings.server.up.2").enabled)
         assertTrue(action(threeRows, "settings.server.down.2").enabled)
-        assertFalse("move down is unavailable on the last row", action(threeRows, "settings.server.down.3").enabled)
+        assertNull("move down is not drawn on the last row", actionOrNull(threeRows, "settings.server.down.3"))
     }
 
     @Test
     fun `each row control carries the row action and the words held for it`() {
         val s = screen.render(SINGLE, themeOf(), null)
         assertEquals(ScreenIntent.AddServerAddress(1), action(s, SERVER_ROW_ADD_ID).intent)
-        assertEquals(ScreenIntent.RemoveServerAddress(0), action(s, "settings.server.remove.1").intent)
-        assertEquals(ScreenIntent.MoveServerAddressUp(0), action(s, "settings.server.up.1").intent)
-        assertEquals(ScreenIntent.MoveServerAddressDown(0), action(s, "settings.server.down.1").intent)
         assertEquals(SettingsTexts.SERVER_ROW_ADD, action(s, SERVER_ROW_ADD_ID).text)
-        assertEquals(SettingsTexts.SERVER_ROW_REMOVE, action(s, "settings.server.remove.1").text)
-        assertEquals(SettingsTexts.SERVER_ROW_MOVE_UP, action(s, "settings.server.up.1").text)
-        assertEquals(SettingsTexts.SERVER_ROW_MOVE_DOWN, action(s, "settings.server.down.1").text)
+        val two = screen.render(TWO_ENTRIES, themeOf(), null)
+        assertEquals(ScreenIntent.RemoveServerAddress(0), action(two, "settings.server.remove.1").intent)
+        assertEquals(ScreenIntent.MoveServerAddressDown(0), action(two, "settings.server.down.1").intent)
+        assertEquals(ScreenIntent.MoveServerAddressUp(1), action(two, "settings.server.up.2").intent)
+        assertEquals(SettingsTexts.SERVER_ROW_REMOVE, action(two, "settings.server.remove.1").text)
+        assertEquals(SettingsTexts.SERVER_ROW_MOVE_UP, action(two, "settings.server.up.2").text)
+        assertEquals(SettingsTexts.SERVER_ROW_MOVE_DOWN, action(two, "settings.server.down.1").text)
     }
 
     @Test
@@ -382,18 +386,12 @@ class SettingsServerAddressRowsTest {
     }
 
     @Test
-    fun `remove and move stay disabled on a one-row install by design, with their labels in place`() {
+    fun `remove and move are not drawn on a one-row install, and a drawn control keeps its label`() {
         val one = screen.render(SINGLE, themeOf(), null)
-        val remove = action(one, "settings.server.remove.1")
-        val down = action(one, "settings.server.down.1")
-        assertFalse("remove is disabled by design on one row", remove.enabled)
-        assertFalse("move down is disabled by design on the last row", down.enabled)
+        assertNull("remove is not drawn on one row", actionOrNull(one, "settings.server.remove.1"))
+        assertNull("move down is not drawn on the last row", actionOrNull(one, "settings.server.down.1"))
+        val remove = action(screen.render(TWO_ENTRIES, themeOf(), null), "settings.server.remove.1")
         assertEquals("the label stays on the control", SettingsTexts.SERVER_ROW_REMOVE, remove.text)
-        // Each role has its own kit (Remove is the destructive red, Move the raised look), so the two
-        // designed-disabled controls do not share one kit: the role sets the colour, and a disabled state only fades it.
-        assertEquals("the disabled remove keeps the danger look", KitLook.DANGER, remove.kit)
-        assertEquals("the disabled move down keeps the raised look", KitLook.RAISED, down.kit)
-        assertEquals("the designed-disabled controls share one emphasis", down.emphasis, remove.emphasis)
     }
 
     @Test
@@ -455,13 +453,13 @@ class SettingsServerAddressRowsTest {
     }
 
     @Test
-    fun `remove on the only stored address with a blank draft drawn changes nothing and looks disabled`() {
+    fun `remove on the only stored address with a blank draft drawn changes nothing and is not drawn`() {
         val f = Fixture(SINGLE.copy(serverUrl = "https://a.example", serverAddresses = emptyList()))
         f.handler.handle(ScreenIntent.AddServerAddress(1))
         assertEquals("the screen draws the stored row and the draft row", 2, f.fields().size)
-        assertFalse(
-            "remove on the stored row is disabled",
-            action(f.handler.current().screen, serverRowActionId(0, SettingsIds.SERVER_ACTION_REMOVE)).enabled,
+        assertNull(
+            "remove on the stored row is not drawn",
+            actionOrNull(f.handler.current().screen, serverRowActionId(0, SettingsIds.SERVER_ACTION_REMOVE)),
         )
         f.handler.handle(ScreenIntent.RemoveServerAddress(0))
         assertEquals("the stored address is kept", listOf("https://a.example"), f.store.current.serverAddressList())
@@ -485,17 +483,17 @@ class SettingsServerAddressRowsTest {
     }
 
     @Test
-    fun `move down on the last stored row is disabled while a blank draft row is drawn`() {
+    fun `move down on the last stored row is not drawn while a blank draft row is drawn`() {
         val f = Fixture(TWO_ENTRIES.copy(serverAddresses = listOf("https://a.example", "https://b.example")))
         f.handler.handle(ScreenIntent.AddServerAddress(2))
-        assertFalse(
-            "move down on the last stored row is disabled",
-            action(f.handler.current().screen, serverRowActionId(1, SettingsIds.SERVER_ACTION_MOVE_DOWN)).enabled,
+        assertNull(
+            "move down on the last stored row is not drawn",
+            actionOrNull(f.handler.current().screen, serverRowActionId(1, SettingsIds.SERVER_ACTION_MOVE_DOWN)),
         )
     }
 
     @Test
-    fun `row 1 remove is enabled while row 2 holds typed text that a press would save, and disabled while row 2 is blank`() {
+    fun `row 1 remove is drawn while row 2 holds typed text that a press would save, and not drawn while row 2 is blank`() {
         val held = SINGLE.copy(serverUrl = "https://a.example", serverAddresses = emptyList())
         val typed = serverAddressBlock(held, 2, null, ServerDraft(1, "https://b.example"))
         assertTrue(
@@ -503,13 +501,17 @@ class SettingsServerAddressRowsTest {
             blockAction(typed, "settings.server.remove.1").enabled,
         )
         val blank = serverAddressBlock(held, 2, null, ServerDraft(1, ""))
-        assertFalse(
-            "remove on row 1 is disabled while row 2 is blank",
-            blockAction(blank, "settings.server.remove.1").enabled,
+        assertNull(
+            "remove on row 1 is not drawn while row 2 is blank",
+            blockActionOrNull(blank, "settings.server.remove.1"),
         )
     }
 
     /** The action of the server block [block] with the id [id]. */
     private fun blockAction(block: Box, id: String): Action =
-        block.flatten().filterIsInstance<Action>().firstOrNull { it.id == id } ?: throw AssertionError("no action with id $id")
+        blockActionOrNull(block, id) ?: throw AssertionError("no action with id $id")
+
+    /** The action of the server block [block] with the id [id], or null when that action is not drawn. */
+    private fun blockActionOrNull(block: Box, id: String): Action? =
+        block.flatten().filterIsInstance<Action>().firstOrNull { it.id == id }
 }

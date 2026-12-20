@@ -6,6 +6,7 @@ import dev.breaker.dictation.BreakerApp
 import dev.breaker.dictation.audio.MicCapture
 import dev.breaker.dictation.host.MainLooperPost
 import dev.breaker.dictation.host.windowHeightAfterBarsDp
+import dev.breaker.dictation.overlay.ControlMark
 import dev.breaker.dictation.ui.HomeControl
 import dev.breaker.dictation.ui.TrainingControl
 import dev.breaker.dictation.ui.createTrainingView
@@ -26,6 +27,9 @@ internal class TrainingScreens(
 ) {
     private var shown: Boolean = false
 
+    /** The one main-looper post of the screens: the take level feed and the training flow both queue on it. */
+    private val posts = MainLooperPost()
+
     private val mic: HomeScreenMic by lazy {
         HomeScreenMic(
             context = activity,
@@ -40,6 +44,17 @@ internal class TrainingScreens(
         )
     }
 
+    /** The level feed of the training take: the training mic gets a level only while a training take records. */
+    private val levels: HomeLevelFeed by lazy {
+        HomeLevelFeed(
+            onLevel = { level -> mic.setLevel(level) },
+            main = posts,
+            isRecording = { flow.isRecording() },
+        )
+    }
+
+    private val doneMark: ControlMark by lazy { ControlMark.create(activity, ThemeMode.LIGHT) }
+
     private val control: TrainingControl by lazy { view as TrainingControl }
 
     private val view: View by lazy {
@@ -47,8 +62,12 @@ internal class TrainingScreens(
             context = activity,
             settings = app.settingsStore,
             micView = mic.view,
+            doneMark = doneMark.asView(),
             usableHeightDp = windowHeightAfterBarsDp(activity),
-            onShownMode = { mode -> mic.setTheme(mode) },
+            onShownMode = { mode ->
+                mic.setTheme(mode)
+                doneMark.setTheme(mode)
+            },
         )
     }
 
@@ -63,7 +82,10 @@ internal class TrainingScreens(
             serverUrl = { app.compositionRoot.serverUrl() },
             addressedSession = { app.compositionRoot.addressedSession() },
             accountId = { accountIdOf(app.compositionRoot.previousIdentity()) },
-            capture = MicCapture(app.compositionRoot.micSource, onTakeEnded = { failure -> handoff.deliver(failure) }),
+            capture = LevelTap(
+                MicCapture(app.compositionRoot.micSource, onTakeEnded = { failure -> handoff.deliver(failure) }),
+                levels,
+            ),
             phrase = app.phraseHandler,
             io = io,
             install = install,
@@ -73,7 +95,8 @@ internal class TrainingScreens(
             wiring = wiring,
             control = control,
             mic = mic,
-            main = MainLooperPost(),
+            main = posts,
+            delayed = posts,
             work = app.tileHost.takeWorker,
             io = io,
             plainHttp = { isPlainHttpAddress(app.compositionRoot.serverUrl()) },

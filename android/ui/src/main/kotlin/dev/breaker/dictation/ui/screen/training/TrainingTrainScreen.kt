@@ -1,6 +1,7 @@
 package dev.breaker.dictation.ui.screen.training
 
 import dev.breaker.dictation.ui.screen.Action
+import dev.breaker.dictation.ui.screen.Box
 import dev.breaker.dictation.ui.screen.BottomStripes
 import dev.breaker.dictation.ui.screen.Emphasis
 import dev.breaker.dictation.ui.screen.KitLook
@@ -41,7 +42,10 @@ internal class TrainingTrainScreen {
         },
     )
 
-    /** The start control and its lines while the job is idle, then the line of the step, then the failure line. */
+    /**
+     * The start control and its lines while the job is idle, then the line of the step, then the slot of the
+     * progress bar or of the check, then the failure line.
+     */
     private fun statusNodes(state: TrainState): List<Node> = buildList<Node> {
         if (state.startOffered) {
             if (!state.bothEnough) {
@@ -55,6 +59,8 @@ internal class TrainingTrainScreen {
             if (state.plainHttp) add(mutedLine(TrainingIds.TRAIN_PLAIN_HTTP, TrainingTexts.PLAIN_HTTP_START))
         }
         stepLine(state.step)?.let { add(it) }
+        if (state.progressOffered) add(Box(TrainingIds.TRAIN_PROGRESS))
+        if (state.markOffered) add(Box(TrainingIds.TRAIN_MARK))
         failureLine(state)?.let { add(it) }
     }
 

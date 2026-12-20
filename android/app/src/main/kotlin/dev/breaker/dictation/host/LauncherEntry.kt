@@ -74,6 +74,7 @@ internal fun buildHomeEntry(
                 refresh = { (homeView() as? dev.breaker.dictation.ui.HomeControl)?.refresh() ?: Unit },
                 pushForSignout = { app.signOutPush() },
             ),
+            serverAddress = { app.compositionRoot.serverUrl() },
         )
     }
 }

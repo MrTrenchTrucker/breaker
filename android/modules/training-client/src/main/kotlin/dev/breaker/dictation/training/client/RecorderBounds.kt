@@ -24,6 +24,12 @@ object RecorderBounds {
 
     /** Peak absolute amplitude (full scale is 1.0) below which a sample counts as silent; a peak of exactly this value is not silent. */
     const val SILENT_PEAK: Float = 0.02f
+
+    /** The shortest take in seconds: [MIN_SAMPLES] at the capture rate. */
+    val MIN_SECONDS: Float get() = MIN_SAMPLES.toFloat() / AudioSource.SAMPLE_RATE_HZ
+
+    /** The longest take in seconds: [MAX_SAMPLES] at the capture rate. */
+    val MAX_SECONDS: Float get() = MAX_SAMPLES.toFloat() / AudioSource.SAMPLE_RATE_HZ
 }
 
 /** How many samples of each phrase a training run asks for. */

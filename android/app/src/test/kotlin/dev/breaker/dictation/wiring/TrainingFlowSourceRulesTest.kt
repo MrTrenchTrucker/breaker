@@ -6,14 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The flow has no timer and no thread of its own: the phone checks a training job only when the screen opens, and every
- * other call is a worker the app hands in. Each word below is a use in code if it is named there; a word in a comment or
+ * The flow has no timer and no thread of its own: a check of a training job is queued through the app's delayed port
+ * (TrainingPollClock), and every other call is a worker the app hands in. Each word below is a use in code if it is named there; a word in a comment or
  * a string is not a use (AppSourceFiles blanks both before the rule reads the text). Each word has a broken sample that
  * the rule must refuse and the real source must pass.
  */
 class TrainingFlowSourceRulesTest {
 
-    private val forbidden: List<String> = listOf("Thread", "Handler", "Timer", "schedule", "sleep", "postDelayed")
+    private val forbidden: List<String> = listOf("Thread", "Handler", "Timer", "schedule", "sleep")
 
     /** The files the glob must find: a floor, not the scope. */
     private val flowFiles: List<String> = listOf("wiring/TrainingFlow.kt", "wiring/TrainingFlowInstall.kt", "wiring/TrainingFlowDeletes.kt")
@@ -34,7 +34,7 @@ class TrainingFlowSourceRulesTest {
 
     @Test
     fun `every Training file of the wiring names none of the timer and thread words`() {
-        assertEquals("app: the word table has the wrong size", 6, forbidden.size)
+        assertEquals("app: the word table has the wrong size", 5, forbidden.size)
         for ((name, text) in flowSources()) {
             assertTrue("app: $name has no code to read (a blank file must not pass)", AppSourceFiles.strip(text).code.length > 200)
         }

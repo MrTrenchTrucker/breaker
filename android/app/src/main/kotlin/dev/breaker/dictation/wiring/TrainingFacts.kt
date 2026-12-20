@@ -1,10 +1,19 @@
 package dev.breaker.dictation.wiring
 
+import dev.breaker.dictation.training.client.RecorderBounds
 import dev.breaker.dictation.training.client.SampleCounts
 import dev.breaker.dictation.ui.TrainingControl
 
 /** The stored counts of the two phrases, and whether a trained model is installed. */
-internal class TrainingCounts(val wake: Int, val send: Int, val trained: Boolean)
+internal class TrainingCounts(
+    val wake: Int,
+    val send: Int,
+    val trained: Boolean,
+    /** Wake recordings kept on the phone and not sent; all of [wake] unless given. */
+    val wakeOnPhone: Int = wake,
+    /** Send recordings kept on the phone and not sent; all of [send] unless given. */
+    val sendOnPhone: Int = send,
+)
 
 /** The facts of the recording page for [phrase]: the phrase's own count, the take and the note. */
 internal fun recordFactsOf(
@@ -26,6 +35,9 @@ internal fun recordFactsOf(
         note = note,
         anyStored = counts.wake + counts.send > 0,
         canNext = stored >= SampleCounts.MIN_PER_PHRASE,
+        onPhone = if (phrase == 1) counts.wakeOnPhone else counts.sendOnPhone,
+        minSeconds = RecorderBounds.MIN_SECONDS,
+        maxSeconds = RecorderBounds.MAX_SECONDS,
     )
 }
 

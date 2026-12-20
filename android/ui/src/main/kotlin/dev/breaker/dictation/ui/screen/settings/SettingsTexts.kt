@@ -61,6 +61,9 @@ internal object SettingsTexts {
     const val SERVER_ROW_MOVE_UP = "Move up"
     const val SERVER_ROW_MOVE_DOWN = "Move down"
 
+    /** The plain line under the rows when one address is stored: the controls that would remove it are not drawn. */
+    const val SERVER_ROW_KEEP_ONE = "Keep at least one server address."
+
     /** The state of the stored server addresses, drawn under the rows. Words are provisional. */
     const val SERVER_STATUS_CHECKING = "Checking the server addresses..."
     const val SERVER_IN_USE_LEAD = "Using "

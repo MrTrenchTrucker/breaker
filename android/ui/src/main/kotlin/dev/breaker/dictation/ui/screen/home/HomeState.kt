@@ -9,10 +9,14 @@ package dev.breaker.dictation.ui.screen.home
  * [lastDictationAt] is the epoch-millis time of the last dictation, formatted
  * by the [TimestampFormat] the screen is given. [opened] is the transcript
  * card's toggle: whether the last-transcript text is shown whole.
+ *
+ * [serverAddress] is the server address the Server row shows, as the app holds it. A blank address
+ * shows the not-set word.
  */
 internal data class HomeState(
     val switchOn: Boolean = false,
     val modelReady: Boolean = false,
+    val serverAddress: String = "",
     val serverReachable: Boolean = false,
     val lastDictationAt: Long? = null,
     val lastTranscript: String? = null,
