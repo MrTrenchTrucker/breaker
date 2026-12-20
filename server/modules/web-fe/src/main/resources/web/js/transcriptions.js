@@ -17,7 +17,7 @@ export const MESSAGES = Object.freeze({
   signed_out: 'You are signed out. Sign in again to see your transcriptions.',
   retry: 'The server is unavailable. Try again in a moment.',
   list_failed: 'The list could not be loaded. Try again in a moment.',
-  empty: 'No transcriptions to show.',
+  empty: 'No transcriptions to show. Rows appear when the phone app dictates them or an agent token sends them in.',
   copied: 'Copied to the clipboard.',
   copy_failed: 'The text could not be copied.',
   partial: 'Some transcriptions were deleted, but not all. Try again in a moment.',
