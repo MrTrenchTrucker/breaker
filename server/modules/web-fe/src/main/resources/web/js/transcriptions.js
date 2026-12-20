@@ -99,9 +99,11 @@ function decodeFrame(text) {
   };
 }
 
-// The decrypted text of a row, or null when it cannot be read: a delete record, a row
-// with no usable key_version, a frame that is not strict base64, a tag that does not
-// verify, or a plaintext that is not the R1 body.
+// The decrypted row of a transcription, or null when it cannot be read: a delete
+// record, a row with no usable key_version, a frame that is not strict base64, a
+// tag that does not verify, or a plaintext that is not the R1 body. A readable row
+// answers { text, createdAtMs }: the words and the take time, the created_at stamp
+// of the body. One decode, one place: the take time travels with the text.
 export function decryptRowText(row, cipher) {
   if (!isObject(row)) return null;
   if (row.deleted === true) return null;
@@ -128,28 +130,62 @@ export function decryptRowText(row, cipher) {
   } catch {
     return null;
   }
-  return body.text;
+  return { text: body.text, createdAtMs: body.created_at };
 }
 
 // One view row per live record. A row that cannot be read keeps its place and carries
 // the fixed unreadable text, so it never disappears and never renders blank.
+// The take time travels with the row: created_at is the body's stamp for a readable row
+// and the empty string for a row that cannot be read, which sorts and shows by its stored time.
 function rowsFrom(items, cipher, format) {
   const out = [];
   for (const item of items) {
     if (!isObject(item)) continue;
     if (item.deleted === true) continue;
     if (!isString(item.client_id) || item.client_id === '') continue;
-    const text = decryptRowText(item, cipher);
+    const decoded = decryptRowText(item, cipher);
+    const unreadable = decoded === null;
     const storedAt = isString(item.stored_at) ? item.stored_at : '';
+    const createdAt = unreadable || !isString(decoded.createdAtMs) ? '' : decoded.createdAtMs;
     out.push({
       id: item.client_id,
-      text: text === null ? UNREADABLE : text,
-      unreadable: text === null,
+      text: unreadable ? UNREADABLE : decoded.text,
+      unreadable,
+      change: Number.isInteger(item.change) ? item.change : 0,
       stored_at: storedAt,
       stored_at_text: format(storedAt),
+      created_at: createdAt,
+      created_at_text: createdAt === '' ? '' : format(createdAt),
     });
   }
   return out;
+}
+
+// The one sort of the list, a pure function over the decoded rows: newest first by the
+// take time; ties fall back to the change number, the higher one first. A row that
+// cannot be read has no take time and sorts by its stored time; it keeps its place and
+// is never dropped. A row with neither time sorts by its change number alone. It
+// answers a new array and mutates nothing.
+function sortRows(rows) {
+  return rows.slice().sort(compareRows);
+}
+
+function rowTimeMs(row) {
+  const stamp = row.unreadable === true || !isString(row.created_at) || row.created_at === ''
+    ? row.stored_at
+    : row.created_at;
+  if (!isString(stamp) || stamp === '') return null;
+  const ms = Date.parse(stamp);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function compareRows(a, b) {
+  const ta = rowTimeMs(a);
+  const tb = rowTimeMs(b);
+  if (ta !== null && tb !== null && ta !== tb) return tb - ta;
+  const ca = Number.isInteger(a.change) ? a.change : 0;
+  const cb = Number.isInteger(b.change) ? b.change : 0;
+  return cb - ca;
 }
 
 export function createTranscriptions({ getToken, net, dek, copy, format, render }) {
@@ -227,7 +263,7 @@ export function createTranscriptions({ getToken, net, dek, copy, format, render 
     if (token === null) return 'signed_out';
     const pulled = await pull(token, net.listTranscriptions, null);
     if (pulled.status !== 'ok') { rows = []; return pulled.status; }
-    rows = rowsFrom(pulled.items, makeCipher(), format);
+    rows = sortRows(rowsFrom(pulled.items, makeCipher(), format));
     render.showRows(rows);
     return 'ok';
   }
@@ -239,7 +275,7 @@ export function createTranscriptions({ getToken, net, dek, copy, format, render 
     if (token === null) return 'signed_out';
     const pulled = await pull(token, net.listOlder, olderThan);
     if (pulled.status !== 'ok') return pulled.status;
-    rows = rows.concat(rowsFrom(pulled.items, makeCipher(), format));
+    rows = sortRows(rows.concat(rowsFrom(pulled.items, makeCipher(), format)));
     render.showRows(rows);
     return 'ok';
   }

@@ -53,9 +53,12 @@ export function mountTranscriptions(root, {
       const text = document.createElement('span');
       text.textContent = row.text;
 
-      const stored = document.createElement('span');
-      stored.textContent = row.stored_at_text;
-      stored.title = row.stored_at;
+      // The row time is the take time. A row without one (a row that cannot be read,
+      // or a body without a stamp) draws its stored time, as before.
+      const hasTakeTime = typeof row.created_at_text === 'string' && row.created_at_text !== '';
+      const time = document.createElement('span');
+      time.textContent = hasTakeTime ? row.created_at_text : row.stored_at_text;
+      time.title = hasTakeTime ? row.created_at : row.stored_at;
 
       const copyButton = document.createElement('button');
       copyButton.type = 'button';
@@ -86,7 +89,7 @@ export function mountTranscriptions(root, {
       confirm.appendChild(cancelButton);
 
       rowEl.appendChild(text);
-      rowEl.appendChild(stored);
+      rowEl.appendChild(time);
       rowEl.appendChild(copyButton);
       rowEl.appendChild(deleteButton);
       rowEl.appendChild(confirm);

@@ -101,9 +101,9 @@ function listOf(root) { return root.children[0]; }
 function messageOf(root) { return root.children[1]; }
 function searchOf(root) { return root.children[2]; }
 
-// row.children[0] text, [1] stored, [2] copy, [3] delete, [4] confirm
+// row.children[0] text, [1] time, [2] copy, [3] delete, [4] confirm
 function textCell(row) { return row.children[0]; }
-function storedCell(row) { return row.children[1]; }
+function timeCell(row) { return row.children[1]; }
 function copyButton(row) { return row.children[2]; }
 function deleteButton(row) { return row.children[3]; }
 function confirmOf(row) { return row.children[4]; }
@@ -372,17 +372,47 @@ test('a delete that signs out does not re-apply the term', async () => {
   assert.equal(listOf(root).children.length, 0, 'no row is drawn after sign-out');
 });
 
-test('the stored_at cell carries the formatted text and the raw stamp as the title', async () => {
+test('the time cell carries the formatted take time and the raw stamp as the title', async () => {
   const { root } = mount({
     net: netOf({ list: { status: 200, body: { items: [
-      rowOf({ clientId: CLIENT_A, text: 'words', storedAt: '2026-10-11T12:00:05.000Z' }),
+      rowOf({ clientId: CLIENT_A, text: 'words', createdAt: '2026-10-11T12:03:00.000Z', storedAt: '2026-10-11T12:00:05.000Z' }),
     ], next: null, more: false } } }),
     format: (iso) => 'ZONE:' + iso,
   });
   await flush();
-  const cell = storedCell(listOf(root).children[0]);
+  const cell = timeCell(listOf(root).children[0]);
+  assert.equal(cell.textContent, 'ZONE:2026-10-11T12:03:00.000Z');
+  assert.equal(cell.title, '2026-10-11T12:03:00.000Z');
+});
+
+test('a row that cannot be read draws its stored time in the time cell', async () => {
+  const bad = rowOf({ clientId: CLIENT_A, text: 'secret', storedAt: '2026-10-11T12:00:05.000Z' });
+  bad.encrypted = 'not base64';
+  const { root } = mount({
+    net: netOf({ list: { status: 200, body: { items: [bad], next: null, more: false } } }),
+    format: (iso) => 'ZONE:' + iso,
+  });
+  await flush();
+  const row = listOf(root).children[0];
+  assert.equal(row.children[0].textContent, 'cannot be read');
+  const cell = timeCell(row);
   assert.equal(cell.textContent, 'ZONE:2026-10-11T12:00:05.000Z');
   assert.equal(cell.title, '2026-10-11T12:00:05.000Z');
+});
+
+test('the list draws the newest take first', async () => {
+  const { root } = mount({
+    net: netOf({ list: { status: 200, body: { items: [
+      rowOf({ clientId: CLIENT_A, text: 'early words', createdAt: '2026-10-11T12:00:00.000Z', change: 3 }),
+      rowOf({ clientId: CLIENT_B, text: 'late words', createdAt: '2026-10-11T12:05:00.000Z', change: 1 }),
+      rowOf({ clientId: CLIENT_A, text: 'middle words', keyVersion: 2, createdAt: '2026-10-11T12:02:00.000Z', change: 9 }),
+    ], next: null, more: false } } }),
+  });
+  await flush();
+  assert.deepEqual(
+    listOf(root).children.map((row) => row.children[0].textContent),
+    ['late words', 'middle words', 'early words'],
+  );
 });
 
 test('a delete record never reaches the list', async () => {
