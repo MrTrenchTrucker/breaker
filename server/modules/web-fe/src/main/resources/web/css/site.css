@@ -187,10 +187,17 @@ button.is-busy {
 #login-submit { width: 100%; }
 
 /* The built views add plain divs and spans; give their rows some air and a rule between them. */
-.history > div > div, .devices > ul > li, .devices > div > div {
+.history > div > div, .devices > div > div {
   border-bottom: 1px solid var(--color-surface);
   padding: var(--space-s) 0;
   overflow-wrap: anywhere;
+}
+
+.devices > div > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-s);
 }
 
 .history > div > div > span, .devices span { margin-right: var(--space-m); }
