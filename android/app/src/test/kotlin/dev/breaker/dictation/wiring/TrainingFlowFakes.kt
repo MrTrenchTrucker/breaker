@@ -127,6 +127,37 @@ internal class FakeFlowServer : TrainingServer {
     }
 }
 
+/**
+ * A delayed port with no real time. Each post is kept until [fire] runs it, and a cancel takes it back. [delays] lists the
+ * delay of every post in order. Not a test class.
+ */
+internal class FakeFlowDelayed : DelayedPost {
+    private class Entry(val block: () -> Unit) : PostHandle {
+        var cancelled: Boolean = false
+        override fun cancel() { cancelled = true }
+    }
+
+    private var entries: MutableList<Entry> = ArrayList()
+    val delays: MutableList<Long> = ArrayList()
+
+    /** The posts that are not cancelled and have not run. */
+    val live: Int get() = entries.count { !it.cancelled }
+
+    override fun postDelayed(delayMs: Long, block: () -> Unit): PostHandle {
+        val entry = Entry(block)
+        entries.add(entry)
+        delays.add(delayMs)
+        return entry
+    }
+
+    /** Runs each post that is not cancelled, once. A post that posts again waits for the next [fire]. */
+    fun fire() {
+        val due: List<Entry> = entries.filter { !it.cancelled }
+        entries = ArrayList()
+        for (entry in due) entry.block()
+    }
+}
+
 /** The installed user model slot: counts removals and answers the removal with [removed]. */
 internal class FakeFlowSlot : UserKeywordSlot {
     var removed: Boolean = true

@@ -103,7 +103,7 @@ private class Harness(start: AppSettings) {
         val draft = typed()?.let { (key, text) -> ServerDraft(SERVER_ROW_KEYS.indexOf(key), text) }
         val block = serverAddressBlock(store.current, rows().size, null, draft)
         val remove = serverRowActionId(intent.index, SettingsIds.SERVER_ACTION_REMOVE)
-        val enabled = block.flatten().filterIsInstance<Action>().first { it.id == remove }.enabled
+        val enabled = block.flatten().filterIsInstance<Action>().firstOrNull { it.id == remove }?.enabled == true
         if (enabled) press(intent)
         return enabled
     }
@@ -318,7 +318,7 @@ class PressCommitBehaviourTest {
         val h = Harness(SINGLE.copy(serverUrl = a, serverAddresses = emptyList()))
         h.press(ScreenIntent.AddServerAddress(1))
         h.type(SERVER_ROW_KEYS[1], "")
-        assertFalse("the look says Remove on row 1 is disabled, so no press is made", h.pressIfEnabled(ScreenIntent.RemoveServerAddress(0)))
+        assertFalse("the look draws no Remove on row 1, so no press is made", h.pressIfEnabled(ScreenIntent.RemoveServerAddress(0)))
         assertEquals("the stored list holds A only", listOf(a), h.stored())
     }
 }

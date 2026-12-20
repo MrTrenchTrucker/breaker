@@ -363,6 +363,7 @@ dev.breaker.dictation.gates.HomeMicForwardGateTest
 dev.breaker.dictation.gates.HomeMicLabelsGateTest
 dev.breaker.dictation.gates.HomeMicThemeSourceGateTest
 dev.breaker.dictation.gates.HomeMicWiringGateTest
+dev.breaker.dictation.gates.HomeServerAddressGateTest
 dev.breaker.dictation.gates.HostGateNoticeTest
 dev.breaker.dictation.gates.HostGateNotifyTest
 dev.breaker.dictation.gates.HostGateTest
@@ -435,6 +436,9 @@ dev.breaker.dictation.gates.ThemeSwitchRepaintGateTest
 dev.breaker.dictation.gates.TileHostDelayedPostGateTest
 dev.breaker.dictation.gates.TrainingAttachedGateTest
 dev.breaker.dictation.gates.TrainingClearAttachedGateTest
+dev.breaker.dictation.gates.TrainingDoneSourceGateTest
+dev.breaker.dictation.gates.TrainingLevelWiringGateTest
+dev.breaker.dictation.gates.TrainingPollAndLimitSourceGateTest
 dev.breaker.dictation.gates.TrainingRowLockGateTest
 dev.breaker.dictation.gates.UninstallCleanGateTest
 dev.breaker.dictation.gates.UpdateInstallerFinishGateTest
@@ -546,6 +550,7 @@ dev.breaker.dictation.overlay.CloseTargetViewLayoutGateTest
 dev.breaker.dictation.overlay.CloseTargetWindowFrameTest
 dev.breaker.dictation.overlay.ControlArtSvgTest
 dev.breaker.dictation.overlay.ControlDrawGateTest
+dev.breaker.dictation.overlay.ControlMarkLayoutTest
 dev.breaker.dictation.overlay.FloatingTileFacadeTest
 dev.breaker.dictation.overlay.FloatingTileImeProbeTest
 dev.breaker.dictation.overlay.GlowDrawColorTest
@@ -1256,7 +1261,9 @@ dev.breaker.dictation.ui.screen.settings.SettingsServerAddressRowsTest
 dev.breaker.dictation.ui.screen.settings.SettingsServerAddressSaveTest
 dev.breaker.dictation.ui.screen.settings.SettingsServerAddressScreenTest
 dev.breaker.dictation.ui.screen.settings.SettingsServerAddressStatusLineTest
+dev.breaker.dictation.ui.screen.settings.SettingsServerOneAddressTest
 dev.breaker.dictation.ui.screen.settings.SettingsServerRowLookTest
+dev.breaker.dictation.ui.screen.settings.SettingsServerRowsSourceTest
 dev.breaker.dictation.ui.screen.settings.SettingsSignedOutTest
 dev.breaker.dictation.ui.screen.settings.SettingsTextsTest
 dev.breaker.dictation.ui.screen.settings.SettingsThemeWatchRulesTest
@@ -1267,6 +1274,7 @@ dev.breaker.dictation.ui.screen.signin.SignInStartIntentHandlerTest
 dev.breaker.dictation.ui.screen.signin.SignInStartStateTest
 dev.breaker.dictation.ui.screen.signin.SignInStartTextsTest
 dev.breaker.dictation.ui.screen.training.TrainingHostRulesTest
+dev.breaker.dictation.ui.screen.training.TrainingHostSlotsGateTest
 dev.breaker.dictation.ui.screen.training.TrainingIntentRulesTest
 dev.breaker.dictation.ui.screen.training.TrainingRecordScreenNotesTest
 dev.breaker.dictation.ui.screen.training.TrainingRecordScreenTest
@@ -1392,6 +1400,7 @@ dev.breaker.dictation.wiring.HomeMicFacePushTest
 dev.breaker.dictation.wiring.HomeMicFaceReleaseTest
 dev.breaker.dictation.wiring.HomeMicFaceTest
 dev.breaker.dictation.wiring.HomeSentencesTest
+dev.breaker.dictation.wiring.HomeServerAddressWiringTest
 dev.breaker.dictation.wiring.HomeTakeAdapterBusyTest
 dev.breaker.dictation.wiring.HomeTakeAdapterCancelTest
 dev.breaker.dictation.wiring.HomeTakeAdapterSendingGuardTest
@@ -1615,11 +1624,13 @@ dev.breaker.dictation.wiring.TrainingFlowMicNotesTest
 dev.breaker.dictation.wiring.TrainingFlowOpenTakeTest
 dev.breaker.dictation.wiring.TrainingFlowPendingBeginTest
 dev.breaker.dictation.wiring.TrainingFlowPendingGuardTest
+dev.breaker.dictation.wiring.TrainingFlowPollTest
 dev.breaker.dictation.wiring.TrainingFlowSourceRulesTest
 dev.breaker.dictation.wiring.TrainingFlowStartTest
 dev.breaker.dictation.wiring.TrainingFlowTakeTest
 dev.breaker.dictation.wiring.TrainingFlowTest
 dev.breaker.dictation.wiring.TrainingFlowTrainTest
+dev.breaker.dictation.wiring.TrainingLevelFeedTest
 dev.breaker.dictation.wiring.TrainingMicTest
 dev.breaker.dictation.wiring.TrainingOutcomesPlainHttpTest
 dev.breaker.dictation.wiring.TrainingOutcomesTest

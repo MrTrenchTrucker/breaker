@@ -16,7 +16,7 @@ import dev.breaker.dictation.core.model.AppSettings
  * cut to it, and nothing is written until the person fills the row. A draft
  * row that is never filled therefore does not survive a reload, which is the
  * intended meaning of a blank entry. [SERVER_ROW_LIMIT] is the most rows the
- * screen offers; the add control is disabled at it, and remove is disabled on
+ * screen offers; the add control is disabled at it, and remove is not drawn on
  * the last remaining row.
  */
 

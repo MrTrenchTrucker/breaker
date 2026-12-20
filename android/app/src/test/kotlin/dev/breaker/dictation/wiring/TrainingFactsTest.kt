@@ -26,6 +26,17 @@ class TrainingFactsTest {
     }
 
     @Test
+    fun `the record facts carry the phone count of the phrase and the take limit in seconds`() {
+        val counts = TrainingCounts(wake = 4, send = 7, trained = false, wakeOnPhone = 1, sendOnPhone = 0)
+        val wake = recordFactsOf(1, counts, recording = false, kept = false, note = TrainingControl.NOTE_NONE)
+        val send = recordFactsOf(2, counts, recording = false, kept = false, note = TrainingControl.NOTE_NONE)
+        assertEquals("app: the wake phrase phone count is not its own", 1, wake.onPhone)
+        assertEquals("app: the send phrase phone count is not its own", 0, send.onPhone)
+        assertEquals("app: the shortest take is not 0.5 seconds", 0.5f, wake.minSeconds, 0f)
+        assertEquals("app: the longest take is not 3 seconds", 3f, wake.maxSeconds, 0f)
+    }
+
+    @Test
     fun `every field of the record facts comes from its input for the wake phrase`() {
         val facts = recordFactsOf(1, TrainingCounts(4, 7, true), recording = true, kept = true, note = TrainingControl.NOTE_SILENT)
         assertEquals("app: phrase", 1, facts.phrase)

@@ -88,6 +88,7 @@ class TrainingTextsApprovedWordsTest {
         assertEquals(w("U9b", "CANCEL"), TrainingTexts.CANCEL)
         assertEquals(w("U9c", "DELETED"), TrainingTexts.DELETED)
         assertEquals(w("U9c", "DELETE_FAILED"), TrainingTexts.DELETE_FAILED)
+        assertEquals(w("U9e", "SENT_TO_SERVER"), TrainingTexts.SENT_TO_SERVER)
         assertEquals(w("U10", "STAY_NOTE"), TrainingTexts.STAY_NOTE)
     }
 

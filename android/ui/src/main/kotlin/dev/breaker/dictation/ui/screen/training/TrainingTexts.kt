@@ -1,5 +1,7 @@
 package dev.breaker.dictation.ui.screen.training
 
+import dev.breaker.dictation.ui.TrainingControl
+
 /*
  * Every word the training screens show. Each constant is a sentence or label as
  * the approved words are written. The counts (10, 15, 20) are never written here:
@@ -48,6 +50,7 @@ internal object TrainingTexts {
     const val DELETE = "Delete"
     const val DELETED = "Deleted."
     const val DELETE_FAILED = "Could not delete it."
+    const val SENT_TO_SERVER = "Sent to the server"
 
     // Accessibility words
     const val MIC_LABEL = "Record the phrase"
@@ -105,6 +108,14 @@ internal object TrainingTexts {
     /** The line under the count while [stored] is below [minimum], or null when it is not. */
     fun extraLine(stored: Int, minimum: Int): String? =
         if (stored < minimum) "At least $minimum are needed." else null
+
+    /** The take limit in plain words, from the shortest and the longest take in seconds; null when the app gives no limit. */
+    fun limitLine(minSeconds: Float, maxSeconds: Float): String? =
+        if (maxSeconds > TrainingControl.NO_LIMIT_SECONDS) "Say it in ${seconds(minSeconds)} to ${seconds(maxSeconds)} seconds" else null
+
+    /** A length in seconds, without a decimal part when it is whole: the shortest take reads as "0.5", the longest as "3". */
+    private fun seconds(value: Float): String =
+        if (value == value.toInt().toFloat()) value.toInt().toString() else value.toString()
 
     /** The line that says why training is not offered yet. */
     fun notEnoughLine(minimum: Int, wake: Int, send: Int): String =

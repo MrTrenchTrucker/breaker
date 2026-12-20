@@ -1,6 +1,7 @@
 package dev.breaker.dictation.wiring
 
 import dev.breaker.dictation.core.model.PhraseKind
+import dev.breaker.dictation.training.client.StoreResult
 import dev.breaker.dictation.ui.TrainingControl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -130,6 +131,30 @@ class TrainingFlowDeleteLastTest {
         assertEquals("app: a mic tap during a delete last queued a begin", 1, r.take.pending)
         r.settle()
         assertEquals("app: a mic tap during a delete last began the source", 0, r.capture.starts)
+    }
+
+    @Test
+    fun `a take sent to the server is not on the phone, so delete last has nothing to offer for it`() {
+        val r = rig()
+        r.seed(PhraseKind.WAKE, 2)
+        val store = checkNotNull(r.wiring.session()).store
+        for (id in store.list(PhraseKind.WAKE)) {
+            check(store.markConfirmed(PhraseKind.WAKE, id) is StoreResult.Ok<*>) { "app: a take could not be marked sent" }
+            check(store.deleteOne(PhraseKind.WAKE, id) is StoreResult.Ok<*>) { "app: a sent take could not be removed from the phone" }
+        }
+        r.flow.open()
+        r.settle()
+        assertEquals("app: the sent takes are not counted as stored", 2, r.record().stored)
+        assertEquals("app: a sent take is counted on the phone", 0, r.record().onPhone)
+    }
+
+    @Test
+    fun `a take on the phone is counted on the phone, so delete last is offered for it`() {
+        val r = rig()
+        r.seed(PhraseKind.WAKE, 1)
+        r.flow.open()
+        r.settle()
+        assertEquals("app: a take on the phone is not counted on the phone", 1, r.record().onPhone)
     }
 
     @Test

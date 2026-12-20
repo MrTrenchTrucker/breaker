@@ -68,6 +68,7 @@ import java.time.ZoneId
  * @param onShownMode is handed the mode this view draws in, once it is resolved, so the app can
  *   paint the mic it placed here with the same mode the page drew with instead of reading the
  *   phone's own mode again.
+ * @param serverAddress answers the server address the app uses for sync and the status ask, or blank when none is set.
  * @return a view that shows the home screen and can be put in a layout as it
  *   stands.
  */
@@ -92,6 +93,7 @@ fun createHomeView(
     sessionLive: () -> Boolean,
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
+    serverAddress: () -> String,
 ): android.view.View {
     val theme = storedTheme(settings, isNightMode(context.resources.configuration.uiMode))
     onShownMode(theme.mode)
@@ -115,6 +117,7 @@ fun createHomeView(
         theme,
         micView,
         usableHeightDp,
+        serverAddress,
         ScreenRenderer(context),
         sessionLive,
         onSignIn,

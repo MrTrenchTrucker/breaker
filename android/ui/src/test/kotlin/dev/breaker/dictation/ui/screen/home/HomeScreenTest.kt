@@ -127,13 +127,32 @@ class HomeScreenTest {
         assertFalse("home: no dictation value when there is none", ids(quiet).contains("home.card.row.dictation.value"))
     }
 
+    /** A failure means the server row does not show the address the state holds. */
+    @Test
+    fun `the server row shows the configured address`() {
+        val address = "https://breaker.example.test:8443"
+        val shown = label(HomeState(serverAddress = address), "home.card.row.server.value").text
+        assertEquals("home: the server value is the configured address", address, shown)
+        assertFalse("home: the server value is not the not-set word", shown == HomeTexts.STATUS_NOT_SET)
+    }
+
+    /** A failure means a blank address shows something other than the not-set word in the server row. */
+    @Test
+    fun `the server row says not set when the address is blank`() {
+        assertEquals("home: no address", HomeTexts.STATUS_NOT_SET, label(HomeState(), "home.card.row.server.value").text)
+        assertEquals(
+            "home: a blank address",
+            HomeTexts.STATUS_NOT_SET,
+            label(HomeState(serverAddress = "   "), "home.card.row.server.value").text,
+        )
+    }
+
     /**
-     * A failure means the server row's value is not the one fixed word in every
-     * state: the app cannot know reachability: no probe exists, so the tree
-     * carries no branch and no blank state for it.
+     * A failure means the server row shows a reachability word, or no value, when no address is set:
+     * reachability has no word of its own on this row, so both states read the not-set word.
      */
     @Test
-    fun `the server row's one value is pinned in both states`() {
+    fun `the server row shows not set with no address in both reachability states`() {
         val reachable = HomeState(serverReachable = true)
         assertTrue(
             "home: the server value is drawn when reachable",

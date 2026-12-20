@@ -29,6 +29,10 @@ internal fun centredLine(id: String, text: String, color: PaletteSlot): Label =
 internal fun bigWord(id: String, text: String): Label =
     Label(id = id, text = text, role = TypeRole.DISPLAY, color = PaletteSlot.TEXT, align = TextAlign.CENTER, caps = true)
 
+/** The count of one phrase's recordings: the display role in the text slot, centred, the main line under the phrase. */
+internal fun countLine(id: String, text: String): Label =
+    Label(id = id, text = text, role = TypeRole.DISPLAY, color = PaletteSlot.TEXT, align = TextAlign.CENTER)
+
 /** A block of lines or controls on the page background, with the block gap between each two. */
 internal fun block(id: String, children: List<Node>): Box =
     Box(id = id, background = PaletteSlot.BACKGROUND, gap = Space.S, children = children)

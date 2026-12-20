@@ -16,7 +16,6 @@ import dev.breaker.dictation.ui.controls.ControlPart
 import dev.breaker.dictation.ui.controls.ControlsFactors
 import dev.breaker.dictation.ui.controls.ControlsGeometry
 import dev.breaker.dictation.ui.controls.ControlsPalette
-import dev.breaker.dictation.ui.screen.Action
 import dev.breaker.dictation.ui.screen.ScreenIntent
 import dev.breaker.dictation.ui.screen.Space
 import dev.breaker.dictation.ui.screen.ValueField
@@ -24,7 +23,7 @@ import dev.breaker.dictation.ui.screen.settings.SERVER_ROW_ADD_ID
 import dev.breaker.dictation.ui.screen.settings.SERVER_ROW_KEYS
 import dev.breaker.dictation.ui.screen.settings.ServerDraft
 import dev.breaker.dictation.ui.screen.settings.controlStoredCount
-import dev.breaker.dictation.ui.screen.settings.serverRowControls
+import dev.breaker.dictation.ui.screen.settings.serverRowActions
 import dev.breaker.dictation.ui.screen.settings.serverRowKey
 import dev.breaker.dictation.ui.theme.PaletteSlot
 import dev.breaker.dictation.ui.theme.Theme
@@ -92,9 +91,11 @@ internal class TextEntryView(
     }
 
     /**
-     * Draws the enabled state of every server row control for the rows on screen and the focused typed row, the way a press
-     * reads them. The count is the stored rows, plus the focused row when a press would save its text. It runs on each text
-     * change and each focus change, so a Remove or a Move is enabled exactly when the press would go through.
+     * Draws every server row control for the rows on screen and the focused typed row, the way a press reads them. The count
+     * is the stored rows, plus the focused row when a press would save its text. A control that can act is shown and enabled,
+     * and a control that cannot act is hidden. It runs on each text change and each focus change, so a Remove or a Move is
+     * shown exactly when the press would go through. A control that the last screen build did not draw is not added here:
+     * the next screen build draws it.
      */
     private fun refreshRowControls() {
         if (!isAttachedToWindow) return
@@ -107,8 +108,11 @@ internal class TextEntryView(
         val draft = if (focused != null && focusedRow >= 0) ServerDraft(focusedRow, focused.text.toString()) else null
         val count = controlStoredCount(stored, draft)
         for (index in 0 until rowCount) {
-            serverRowControls(index, rowCount, count).children.filterIsInstance<Action>().forEach { action ->
-                root.findViewWithTag<View>(action.id)?.isEnabled = action.enabled
+            serverRowActions(index, rowCount, count).forEach { action ->
+                root.findViewWithTag<View>(action.id)?.let { view ->
+                    view.isEnabled = action.enabled
+                    view.visibility = if (action.enabled) View.VISIBLE else View.GONE
+                }
             }
         }
     }

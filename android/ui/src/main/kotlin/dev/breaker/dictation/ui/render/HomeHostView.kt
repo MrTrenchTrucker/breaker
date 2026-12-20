@@ -65,6 +65,7 @@ import dev.breaker.dictation.ui.theme.Theme
  * @param micView the overlay-built mic view the host places in the mic slot (ADR-026).
  * @param usableHeight the window height left after the system bars, in dp, that the mic slot is
  *   sized from.
+ * @param serverAddress answers the server address the app uses for sync and the status ask, or blank when none is set.
  * @param renderer draws a described screen into views.
  */
 internal class HomeHostView(
@@ -84,6 +85,7 @@ internal class HomeHostView(
     private val theme: Theme,
     private val micView: android.view.View,
     private val usableHeight: Float,
+    private val serverAddress: () -> String,
     private val renderer: ScreenRenderer,
     private val sessionLive: () -> Boolean,
     private val onSignIn: () -> Unit,
@@ -236,6 +238,7 @@ internal class HomeHostView(
         opened = source?.nodes?.flatMap { it.flatten() }?.filterIsInstance<CollapsibleText>()?.any { it.opened } ?: false,
         notice = handler.notice(),
         sessionLive = sessionLive(),
+        serverAddress = serverAddress(),
     )
 
     /**

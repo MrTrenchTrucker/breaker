@@ -21,6 +21,7 @@ internal class TrainingFlow(
     private val main: MainPost,
     private val work: Background,
     private val io: Background,
+    private val delayed: DelayedPost,
     private val plainHttp: () -> Boolean,
     private val installModel: (TrainedPhraseModel, (UserModelInstallResult) -> Unit) -> Unit,
     private val usingTrained: () -> Boolean,
@@ -41,10 +42,12 @@ internal class TrainingFlow(
     private var lastKept: Pair<PhraseKind, String>? = null
     private val deletes: TrainingFlowDeletes = TrainingFlowDeletes(wiring, work, main)
     private val installs: TrainingFlowInstall = TrainingFlowInstall(wiring, main, io, installModel, ::showStep, ::settle)
+    private val clock: TrainingPollClock = TrainingPollClock(delayed) { onPollDue() }
 
     /** Opens the screens: the training page with a check of the saved job when there is one, else the recording page for the wake phrase. */
     fun open() {
         if (serverBusy) { publish(); return }
+        clock.stop()
         if (pending) cancelMark = true
         if (recording) { recording = false; mic.setState(TileState.IDLE); work.submit { wiring.session()?.guided?.cancel() } }
         work.submit {
@@ -70,6 +73,7 @@ internal class TrainingFlow(
     fun back(): Boolean {
         if (!training) return false
         training = false
+        clock.stop()
         confirm = TrainingControl.CONFIRM_NONE
         publish()
         return true
@@ -117,11 +121,15 @@ internal class TrainingFlow(
 
     /** The screens were left: a take that runs is cancelled. */
     fun closed() {
+        clock.stop()
         if (!recording) { if (pending) cancelMark = true; return }
         recording = false
         mic.setState(TileState.IDLE)
         work.submit { wiring.session()?.guided?.cancel() }
     }
+
+    /** Whether a training take is recording at this moment. Read on [main], where the flag changes, so a level feed reads it there. */
+    fun isRecording(): Boolean = recording
 
     /** The account clear ended a take outside the page: the page forgets it. Called from any thread; the state changes on [main]. */
     fun takeEndedByClear() {
@@ -229,10 +237,17 @@ internal class TrainingFlow(
         deletes.everything { deleted -> settle(TrainingControl.STEP_IDLE, everythingFailureOf(deleted)) }
     }
 
-    /** Ends a server call: clears the busy flag, then shows the step. */
+    /** Ends a server call: clears the busy flag, then shows the step. A job that is queued or running is checked again at the interval. */
     private fun settle(newStep: Int, newFailure: Int) {
         serverBusy = false
         showStep(newStep, newFailure)
+        if (training && (newStep == TrainingControl.STEP_QUEUED || newStep == TrainingControl.STEP_RUNNING)) clock.arm() else clock.stop()
+    }
+
+    /** A queued check comes due: it asks for the job only while the training page is open, the job waits, and no server call runs. */
+    private fun onPollDue() {
+        if (!training || (step != TrainingControl.STEP_QUEUED && step != TrainingControl.STEP_RUNNING)) return
+        if (serverBusy) clock.arm() else poll()
     }
 
     private fun showStep(newStep: Int, newFailure: Int) {
@@ -263,7 +278,13 @@ internal class TrainingFlow(
     /** The stored counts and whether a trained model is installed. Read on the take worker. */
     private fun counts(): TrainingCounts {
         val guided = wiring.session()?.guided
-        return TrainingCounts(guided?.progress(PhraseKind.WAKE)?.have ?: 0, guided?.progress(PhraseKind.SEND)?.have ?: 0, usingTrained())
+        return TrainingCounts(
+            guided?.progress(PhraseKind.WAKE)?.have ?: 0,
+            guided?.progress(PhraseKind.SEND)?.have ?: 0,
+            usingTrained(),
+            guided?.storedIds(PhraseKind.WAKE)?.size ?: 0,
+            guided?.storedIds(PhraseKind.SEND)?.size ?: 0,
+        )
     }
 
     private fun kindOf(phrase: Int): PhraseKind = if (phrase == 2) PhraseKind.SEND else PhraseKind.WAKE

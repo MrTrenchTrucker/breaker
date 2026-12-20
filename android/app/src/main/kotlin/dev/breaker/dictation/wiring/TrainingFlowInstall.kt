@@ -65,3 +65,32 @@ internal class TrainingFlowInstall(
         }
     }
 }
+
+/**
+ * The interval check of a job that is queued or running. One check is queued at a time on the main thread
+ * through [delayed]: [arm] takes back the check queued earlier and queues the next one, and [stop] takes the queued one
+ * back. [onDue] runs on the main thread when a queued check comes due.
+ */
+internal class TrainingPollClock(private val delayed: DelayedPost, private val onDue: () -> Unit) {
+    private var queued: PostHandle? = null
+
+    /** Queues one check after [INTERVAL_MS]. A check queued by an earlier call is taken back first. */
+    fun arm() {
+        queued?.cancel()
+        queued = delayed.postDelayed(INTERVAL_MS) {
+            queued = null
+            onDue()
+        }
+    }
+
+    /** Takes back the queued check, so that no check runs. */
+    fun stop() {
+        queued?.cancel()
+        queued = null
+    }
+
+    companion object {
+        /** The time from one check of the job to the next, in milliseconds. */
+        const val INTERVAL_MS: Long = 5_000L
+    }
+}

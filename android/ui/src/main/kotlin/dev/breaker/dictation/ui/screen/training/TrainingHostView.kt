@@ -7,7 +7,9 @@ import android.view.ViewGroup
 import android.widget.ScrollView
 import dev.breaker.dictation.ui.TrainingControl
 import dev.breaker.dictation.ui.render.ScreenRenderer
+import dev.breaker.dictation.ui.render.controls.DownloadBarView
 import dev.breaker.dictation.ui.render.openForBleed
+import dev.breaker.dictation.ui.render.placeInSlot
 import dev.breaker.dictation.ui.render.placeMicSlot
 import dev.breaker.dictation.ui.screen.Screen
 import dev.breaker.dictation.ui.screen.ScreenIntent
@@ -20,8 +22,10 @@ import dev.breaker.dictation.ui.theme.Theme
  * A scroll view that answers [TrainingControl]: it holds the last facts the app handed in for the
  * page shown and the callback [bind] stored, and every drawing renders the page from the held
  * state. A redraw removes the child drawn before and adds the new one. The record page places the
- * app's mic view in its mic slot. A tap on a control reaches the bound callback only when the page
- * offers that control in its current state. Before [bind] there is no callback, so a tap does nothing.
+ * app's mic view in its mic slot. The training page places the model download bar, drawn in its
+ * checking state, while the job is queued or running, and the app's check view once the job is done.
+ * A tap on a control reaches the bound callback only when the page offers that control in its current
+ * state. Before [bind] there is no callback, so a tap does nothing.
  *
  * Everything here runs on the main thread: taps and drawings. There is no thread, no posted work
  * and no lock.
@@ -31,6 +35,7 @@ internal class TrainingHostView(
     private val theme: Theme,
     private val renderer: ScreenRenderer,
     private val micView: View,
+    private val doneMark: View,
     private val usableHeightDp: Float,
     private val onShownMode: (dev.breaker.shared.tokens.ThemeMode) -> Unit,
 ) : ScrollView(context), TrainingControl {
@@ -48,6 +53,9 @@ internal class TrainingHostView(
 
     /** The callback a control tap calls, set by [bind] and absent before it. */
     private var onAction: (String) -> Unit = {}
+
+    /** The model download bar the training page shows while the job runs; drawn in its checking state. */
+    private val progressBar: DownloadBarView = DownloadBarView(context, theme)
 
     init {
         openForBleed()
@@ -90,8 +98,19 @@ internal class TrainingHostView(
         if (page == Page.RECORD) {
             placeMicSlot(rendered, micView, TrainingIds.RECORD_MIC, usableHeightDp, resources.displayMetrics.density)
         }
+        if (page == Page.TRAIN) placeTrainSlots(rendered)
         addView(rendered, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         setBackgroundColor(theme.color(PaletteSlot.BACKGROUND).argb)
+    }
+
+    /** Places the progress bar while the job is queued or running, and the app's check once the job is done. */
+    private fun placeTrainSlots(rendered: View) {
+        val state: TrainState = train ?: return
+        if (state.progressOffered) {
+            progressBar.setChecking()
+            placeInSlot(rendered, progressBar, TrainingIds.TRAIN_PROGRESS)
+        }
+        if (state.markOffered) placeInSlot(rendered, doneMark, TrainingIds.TRAIN_MARK)
     }
 
     /**

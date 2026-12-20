@@ -12,7 +12,7 @@ import dev.breaker.dictation.ui.testing.TWO_ENTRIES
 import dev.breaker.dictation.ui.theme.ThemeState
 import dev.breaker.shared.tokens.ThemeMode as ShownThemeMode
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -35,6 +35,9 @@ class SettingsServerRowLookTest {
     private fun action(s: Screen, id: String): Action =
         actionsOf(s).firstOrNull { it.id == id } ?: throw AssertionError("no server row action with id $id")
 
+    /** The server row control with the id [id] on [s], or null when that control is not drawn. */
+    private fun drawnOrNull(s: Screen, id: String): Action? = actionsOf(s).firstOrNull { it.id == id }
+
     @Test
     fun `every server row remove control is drawn with the danger look`() {
         val s = renderOf(THREE_ENTRIES)
@@ -48,20 +51,11 @@ class SettingsServerRowLookTest {
     }
 
     @Test
-    fun `every server row move up and move down control is drawn with the raised look`() {
+    fun `every server row move up and move down control that is drawn has the raised look`() {
         val s = renderOf(THREE_ENTRIES)
-        for (index in 0 until SERVER_ROW_LIMIT) {
-            assertEquals(
-                "move up look of row ${index + 1}",
-                KitLook.RAISED,
-                action(s, serverRowActionId(index, SettingsIds.SERVER_ACTION_MOVE_UP)).kit,
-            )
-            assertEquals(
-                "move down look of row ${index + 1}",
-                KitLook.RAISED,
-                action(s, serverRowActionId(index, SettingsIds.SERVER_ACTION_MOVE_DOWN)).kit,
-            )
-        }
+        val moves = actionsOf(s).filter { it.id.contains(".up.") || it.id.contains(".down.") }
+        assertTrue("some move control is drawn", moves.isNotEmpty())
+        for (move in moves) assertEquals("look of ${move.id}", KitLook.RAISED, move.kit)
     }
 
     @Test
@@ -70,24 +64,23 @@ class SettingsServerRowLookTest {
     }
 
     @Test
-    fun `an unavailable remove keeps the danger look and an unavailable move up keeps the raised look`() {
-        val one = renderOf(SINGLE)
-        val remove = action(one, serverRowActionId(0, SettingsIds.SERVER_ACTION_REMOVE))
-        assertFalse("remove is unavailable on the only row", remove.enabled)
-        assertEquals("the unavailable remove keeps the danger look", KitLook.DANGER, remove.kit)
-        val up = action(one, serverRowActionId(0, SettingsIds.SERVER_ACTION_MOVE_UP))
-        assertFalse("move up is unavailable on the first row", up.enabled)
-        assertEquals("the unavailable move up keeps the raised look", KitLook.RAISED, up.kit)
+    fun `a single address draws no remove or move control and keeps the add control`() {
+        val ids = actionsOf(renderOf(SINGLE)).map { it.id }
+        assertTrue(
+            "no remove, move up or move down control is drawn",
+            ids.none { it.contains(".remove.") || it.contains(".up.") || it.contains(".down.") },
+        )
+        assertTrue("the add control is drawn", SERVER_ROW_ADD_ID in ids)
     }
 
     @Test
     fun `the availability of the server row controls is unchanged on two rows`() {
         val two = renderOf(TWO_ENTRIES)
-        assertTrue("remove is available on the first row", action(two, serverRowActionId(0, SettingsIds.SERVER_ACTION_REMOVE)).enabled)
-        assertFalse("move up is unavailable on the first row", action(two, serverRowActionId(0, SettingsIds.SERVER_ACTION_MOVE_UP)).enabled)
-        assertTrue("move down is available on the first row", action(two, serverRowActionId(0, SettingsIds.SERVER_ACTION_MOVE_DOWN)).enabled)
-        assertTrue("move up is available on the last row", action(two, serverRowActionId(1, SettingsIds.SERVER_ACTION_MOVE_UP)).enabled)
-        assertFalse("move down is unavailable on the last row", action(two, serverRowActionId(1, SettingsIds.SERVER_ACTION_MOVE_DOWN)).enabled)
+        assertTrue("remove is drawn and available on the first row", drawnOrNull(two, serverRowActionId(0, SettingsIds.SERVER_ACTION_REMOVE))?.enabled == true)
+        assertNull("move up is not drawn on the first row", drawnOrNull(two, serverRowActionId(0, SettingsIds.SERVER_ACTION_MOVE_UP)))
+        assertTrue("move down is drawn and available on the first row", drawnOrNull(two, serverRowActionId(0, SettingsIds.SERVER_ACTION_MOVE_DOWN))?.enabled == true)
+        assertTrue("move up is drawn and available on the last row", drawnOrNull(two, serverRowActionId(1, SettingsIds.SERVER_ACTION_MOVE_UP))?.enabled == true)
+        assertNull("move down is not drawn on the last row", drawnOrNull(two, serverRowActionId(1, SettingsIds.SERVER_ACTION_MOVE_DOWN)))
     }
 
     @Test

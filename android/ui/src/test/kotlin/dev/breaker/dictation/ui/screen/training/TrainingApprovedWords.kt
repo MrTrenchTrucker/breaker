@@ -41,6 +41,7 @@ internal object TrainingApprovedWords {
         ApprovedWord("U9b", "CANCEL", "Cancel"),
         ApprovedWord("U9c", "DELETED", "Deleted."),
         ApprovedWord("U9c", "DELETE_FAILED", "Could not delete it."),
+        ApprovedWord("U9e", "SENT_TO_SERVER", "Sent to the server"),
         ApprovedWord("U10", "STAY_NOTE", "Your recordings stay on this phone until you train or delete them."),
         ApprovedWord("U12a", "START", "Train my voice"),
         ApprovedWord("U12b", "START_NOTE", "Pressing this sends your recordings to your server. Nothing is sent before."),
