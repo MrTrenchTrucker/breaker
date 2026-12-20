@@ -40,6 +40,7 @@ internal class WakeRig(answers: Boolean = true) {
     val mic = FakeAudioSource()
     val log: MutableList<String> = ArrayList()
     var switchOn: () -> Boolean = { true }
+    var keyboardOk: () -> Boolean = { true }
     val take = PhraseFakeTake()
     var wakes: Int = 0
 
@@ -56,6 +57,7 @@ internal class WakeRig(answers: Boolean = true) {
         mic = mic,
         switchOn = { switchOn() },
         takeIdle = { take.sessionState == DictationState.IDLE },
+        keyboardOk = { keyboardOk() },
         background = background,
         main = countingMain,
         delayed = delayed,

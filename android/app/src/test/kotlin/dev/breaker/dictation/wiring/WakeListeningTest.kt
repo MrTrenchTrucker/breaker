@@ -3,6 +3,7 @@ package dev.breaker.dictation.wiring
 import dev.breaker.dictation.core.model.AppSettings
 import dev.breaker.dictation.core.model.DictationState
 import dev.breaker.dictation.core.model.PhraseEvent
+import dev.breaker.dictation.core.model.VoiceListenWhen
 import dev.breaker.dictation.core.model.VoiceSensitivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -191,5 +192,68 @@ class WakeListeningTest {
         rig.wake.restart()
         rig.settle()
         assertEquals("a restart opened the microphone with idle listening off", 0, rig.mic.starts)
+    }
+
+    @Test
+    fun `the keyboard condition is always true and for keyboard only follows the keyboard`() {
+        assertTrue("always with the keyboard down", keyboardAllowsListening(VoiceListenWhen.ALWAYS, false))
+        assertTrue("always with the keyboard up", keyboardAllowsListening(VoiceListenWhen.ALWAYS, true))
+        assertFalse("keyboard only with the keyboard down", keyboardAllowsListening(VoiceListenWhen.KEYBOARD_ONLY, false))
+        assertTrue("keyboard only with the keyboard up", keyboardAllowsListening(VoiceListenWhen.KEYBOARD_ONLY, true))
+    }
+
+    @Test
+    fun `with the keyboard condition false idle listening never opens the microphone`() {
+        val rig = WakeRig()
+        rig.keyboardOk = { false }
+        rig.armed()
+        rig.wake.nudge()
+        rig.settle()
+        assertEquals("idle listening opened the microphone with the keyboard down", 0, rig.mic.starts)
+        assertEquals("idle listening started a detector with the keyboard down", 0, rig.triggers.size)
+    }
+
+    @Test
+    fun `the keyboard going up starts idle listening and going down stops a running idle run`() {
+        val rig = WakeRig()
+        var up = false
+        rig.keyboardOk = { up }
+        rig.armed()
+        assertEquals("idle listening opened the microphone with the keyboard down", 0, rig.mic.starts)
+        up = true
+        rig.wake.nudge()
+        rig.settle()
+        assertEquals("the keyboard up did not start idle listening", 1, rig.mic.starts)
+        assertTrue("the idle detector is not listening with the keyboard up", rig.idleTrigger().isListening)
+        up = false
+        rig.wake.nudge()
+        rig.settle()
+        assertEquals("the keyboard down did not stop the idle microphone", 1, rig.mic.stops)
+        assertFalse("the idle detector listens with the keyboard down", rig.idleTrigger().isListening)
+    }
+
+    @Test
+    fun `a keyboard read that throws opens no microphone`() {
+        val rig = WakeRig()
+        rig.keyboardOk = { throw IllegalStateException("keyboard probe unreadable") }
+        rig.armed()
+        assertEquals("a throwing keyboard read opened the microphone", 0, rig.mic.starts)
+    }
+
+    @Test
+    fun `the settings wrapper tells a change of the listen-when setting once and no other change`() {
+        val store = FakeSettingsStore()
+        val switches: MutableList<Boolean> = ArrayList()
+        var listens = 0
+        val wrapped = WakeSwitchSettingsStore(store, onListenWhenChanged = { listens += 1 }) { switches.add(it) }
+        wrapped.save(store.load().copy(voiceListenWhen = VoiceListenWhen.KEYBOARD_ONLY))
+        assertEquals("a listen-when change is told once", 1, listens)
+        wrapped.save(store.load().copy(voiceListenWhen = VoiceListenWhen.KEYBOARD_ONLY))
+        assertEquals("a save that kept the listen-when setting is told", 1, listens)
+        wrapped.save(store.load().copy(voiceSensitivity = VoiceSensitivity.HIGH))
+        assertEquals("a sensitivity change told the listen-when setting", 1, listens)
+        wrapped.save(store.load().copy(wakeListening = true))
+        assertEquals("a switch change told the listen-when setting", 1, listens)
+        assertEquals("a switch change is told", listOf(true), switches)
     }
 }

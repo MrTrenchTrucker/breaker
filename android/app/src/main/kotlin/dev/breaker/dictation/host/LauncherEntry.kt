@@ -98,7 +98,7 @@ internal fun buildSettingsRebuilt(
             onAddressSaved?.invoke()
             redrawAfterAddressSave(app, onAddressProbed)
         },
-    ), onSensitivityChanged = { app.tileHost.onSensitivityChanged() }) { on -> app.tileHost.onWakeSwitchChanged(on) }
+    ), onSensitivityChanged = { app.tileHost.onSensitivityChanged() }, onListenWhenChanged = { app.tileHost.wake.nudge() }) { on -> app.tileHost.onWakeSwitchChanged(on) }
     return Rebuilt {
         createSettingsView(
             activity,

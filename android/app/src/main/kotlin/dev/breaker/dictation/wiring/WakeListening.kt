@@ -4,11 +4,19 @@ import dev.breaker.dictation.audio.MicReleaseWatcher
 import dev.breaker.dictation.core.port.AudioListener
 import dev.breaker.dictation.core.port.AudioSource
 import dev.breaker.dictation.core.model.AppSettings
+import dev.breaker.dictation.core.model.VoiceListenWhen
 import dev.breaker.dictation.core.port.SettingsStore
 import java.util.concurrent.atomic.AtomicInteger
 
 /** How long the microphone must have been free before idle listening starts again after a yield (F37). */
 internal const val WAKE_FREE_FOR_MS: Long = 30_000L
+
+/**
+ * The keyboard condition of idle listening: true for [VoiceListenWhen.ALWAYS]; for [VoiceListenWhen.KEYBOARD_ONLY]
+ * it is true only while [keyboardUp] is true.
+ */
+internal fun keyboardAllowsListening(listenWhen: VoiceListenWhen, keyboardUp: Boolean): Boolean =
+    listenWhen != VoiceListenWhen.KEYBOARD_ONLY || keyboardUp
 
 /**
  * Idle "Breaker Breaker" wake listening (ADR-056): between takes, while the service is armed and the
@@ -18,7 +26,9 @@ internal const val WAKE_FREE_FOR_MS: Long = 30_000L
  * Its state lives on the take worker [background]: every change is submitted there and decided by one
  * check, so it runs in order with the take's begin, which stops idle listening first ([pause]). It runs
  * only when the service is armed, the switch is on ([switchOn], read at each check), no take runs
- * ([takeIdle]) and the handler has a word stream (the keyword model is installed). Nothing heard is kept.
+ * ([takeIdle]), the keyboard condition holds ([keyboardOk], read at each check: with the keyboard-only setting
+ * for the spoken phrases it holds only while the keyboard is up) and the handler has a word stream (the keyword
+ * model is installed). Nothing heard is kept.
  *
  * When the idle microphone is taken by another app or a call, or cannot be opened, it stops and waits:
  * the release watcher [watcher] reports on main when the microphone is free, each such report starts a
@@ -32,6 +42,7 @@ internal class WakeListening(
     private val mic: AudioSource,
     private val switchOn: () -> Boolean,
     private val takeIdle: () -> Boolean,
+    private val keyboardOk: () -> Boolean = { true },
     private val background: Background,
     private val main: MainPost,
     private val delayed: DelayedPost,
@@ -92,7 +103,7 @@ internal class WakeListening(
 
     /** The one check, on the take worker: start or stop idle listening to match what it needs. */
     private fun check() {
-        val want: Boolean = armed && !yielded && ask(switchOn) && ask(takeIdle)
+        val want: Boolean = armed && !yielded && ask(switchOn) && ask(takeIdle) && ask(keyboardOk)
         if (want && !listening) startListening() else if (!want && listening) stopListening()
     }
 
@@ -217,12 +228,14 @@ internal class WakeListening(
 
 /**
  * Wraps a [SettingsStore] and calls [onWakeSwitchChanged] with the new value only when a save changed the
- * Voice control switch, and [onSensitivityChanged] only when a save changed the Voice control level.
+ * Voice control switch, [onSensitivityChanged] only when a save changed the Voice control level, and
+ * [onListenWhenChanged] only when a save changed the Voice control listen setting.
  * [load] passes through; a throwing save calls nothing and the exception passes on.
  */
 internal class WakeSwitchSettingsStore(
     private val delegate: SettingsStore,
     private val onSensitivityChanged: () -> Unit = {},
+    private val onListenWhenChanged: () -> Unit = {},
     private val onWakeSwitchChanged: (Boolean) -> Unit,
 ) : SettingsStore {
     override fun load(): AppSettings = delegate.load()
@@ -232,5 +245,6 @@ internal class WakeSwitchSettingsStore(
         delegate.save(settings)
         if (settings.wakeListening != before.wakeListening) onWakeSwitchChanged(settings.wakeListening)
         if (settings.voiceSensitivity != before.voiceSensitivity) onSensitivityChanged()
+        if (settings.voiceListenWhen != before.voiceListenWhen) onListenWhenChanged()
     }
 }

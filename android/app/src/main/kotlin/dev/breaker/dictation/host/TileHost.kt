@@ -150,7 +150,7 @@ internal class TileHost(
             main,
         )
         c.yield.releaseWatch = { releaseWatcher }
-        val wiring = KeyboardTileWiring({ ime, focus, timeMs -> c.onKeyboardReading(ime, focus, timeMs) }, main)
+        val wiring = KeyboardTileWiring({ ime, focus, timeMs -> c.onKeyboardReading(ime, focus, timeMs); wake.nudge() }, main)
         wiring.start()
         c
     }
