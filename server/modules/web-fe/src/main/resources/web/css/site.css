@@ -150,7 +150,7 @@ h3 { font-size: 1.1rem; margin: 0 0 var(--space-s); }
 /* The Home hero logo sits above the heading: the light and dark pair of the header, with the dark image hidden by default. */
 .hero-logo {
   display: block;
-  width: clamp(12rem, 40vw, 20rem);
+  width: clamp(16rem, 45vw, 28rem);
   height: auto;
   margin-bottom: var(--space-m);
 }
