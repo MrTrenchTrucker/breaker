@@ -269,6 +269,32 @@ test('Test connection shows not reachable', async () => {
   assert.equal(root.children[0].textContent, SERVICE_TEXTS.test_not_reachable);
 });
 
+test('the test answer stays on the line until the next action', async () => {
+  const { root, view } = mountView({ testService: async () => TEST_REACHABLE });
+  view.fillForm({ name: 'whisper-server', base_url: 'https://example.com', api_key_set: true, enabled: true });
+  await view.doTest();
+  assert.equal(root.children[0].textContent, SERVICE_TEXTS.test_reachable);
+  await wait(2100);
+  assert.equal(root.children[0].textContent, SERVICE_TEXTS.test_reachable, 'the test answer does not time out');
+  await view.doSave();
+  assert.equal(root.children[0].textContent, SERVICE_TEXTS.saved, 'the next action replaces the test answer');
+});
+
+test('the test on a dead session signs out and shows the test sentence', async () => {
+  let signedOut = false;
+  const root = fakeElement('div');
+  const net = {
+    getService: async () => SERVICE_GET_EMPTY,
+    saveService: async () => SERVICE_SAVE_OK,
+    testService: async () => ({ status: 401, data: null }),
+  };
+  const view = mountAdminService(root, { getToken: () => TOKEN, onSignedOut: () => { signedOut = true; }, net }, document);
+  view.fillForm({ name: 'whisper-server', base_url: 'https://example.com', api_key_set: true, enabled: true });
+  await view.doTest();
+  assert.equal(signedOut, true);
+  assert.equal(root.children[0].textContent, SERVICE_TEXTS.test_failed);
+});
+
 test('Test connection on network error shows test_failed', async () => {
   const { root, view } = mountView({ testService: async () => { throw new Error('offline'); } });
   view.fillForm({ name: 'whisper-server', base_url: 'https://example.com', api_key_set: true, enabled: true });

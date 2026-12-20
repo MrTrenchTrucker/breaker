@@ -283,7 +283,7 @@ export function mountAdminService(root, { getToken, onSignedOut, net }, document
 
       if (res.status === 401 || res.status === 403) {
         onSignedOut();
-        show('unknown');
+        show('test_failed');
         setButtonsDisabled([saveBtn, testBtn], false);
         return;
       }
@@ -293,7 +293,7 @@ export function mountAdminService(root, { getToken, onSignedOut, net }, document
         return;
       }
 
-      flash(res.data.reachable ? 'test_reachable' : 'test_not_reachable', 2000);
+      show(res.data.reachable ? 'test_reachable' : 'test_not_reachable');
       setButtonsDisabled([saveBtn, testBtn], false);
     } catch {
       show('test_failed');

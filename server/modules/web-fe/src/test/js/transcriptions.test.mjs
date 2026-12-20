@@ -542,12 +542,12 @@ test('deleteOne 503 shows retry and does not reload', async () => {
 
 // --- the fixed tables and the source scan ----------------------------------------
 
-test('MESSAGES holds the fixed sentences and UNREADABLE is exactly cannot be read', () => {
+test('MESSAGES holds the fixed sentences and the empty line names its causes and UNREADABLE is exactly cannot be read', () => {
   assert.equal(UNREADABLE, 'cannot be read');
   assert.equal(MESSAGES.signed_out, 'You are signed out. Sign in again to see your transcriptions.');
   assert.equal(MESSAGES.retry, 'The server is unavailable. Try again in a moment.');
   assert.equal(MESSAGES.list_failed, 'The list could not be loaded. Try again in a moment.');
-  assert.equal(MESSAGES.empty, 'No transcriptions to show.');
+  assert.equal(MESSAGES.empty, 'No transcriptions to show. Rows appear when the phone app dictates them or an agent token sends them in.');
   assert.equal(MESSAGES.copied, 'Copied to the clipboard.');
   assert.equal(MESSAGES.copy_failed, 'The text could not be copied.');
 });

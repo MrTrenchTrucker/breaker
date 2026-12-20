@@ -127,7 +127,8 @@ NODE_MIN_MINOR = 19
 # 2050 = 2048 + 2: transcriptions-upload 2 (an upload answered 200 or 201 with a queued job id answers FAILED); measured on the assembled whole set.
 # 2076 = 2050 + 26: mic-flow 26 (the flow states, the plain-http refusal, the no-token refusal, the upload and poll retries, the five-minute cap, cancel and the frozen answers); measured on the assembled whole set.
 # 2079 = 2076 + 3: mic-flow 3 (a cancel while the permission prompt is open stops the capture that starts afterwards, a second start while it is open starts no second capture, and a take after a cancelled take starts a new capture); measured on the assembled whole set.
-PASSED_COUNT = 2079
+# 2081 = 2079 + 2: web look pass row A-D 2 (the service test answer stays on the line, a 401 or 403 on the test shows the test-failed sentence); measured on the assembled whole set.
+PASSED_COUNT = 2081
 
 
 def _run(args, env=None):
