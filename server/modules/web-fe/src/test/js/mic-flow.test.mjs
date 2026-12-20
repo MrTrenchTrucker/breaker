@@ -15,6 +15,7 @@ import { REFUSALS } from '../../main/resources/web/js/mic-capture.js';
 import {
   DEFAULT_MAX_DURATION_MS,
   MAX_ATTEMPTS,
+  MAX_WAIT_SECONDS,
   POLL_DELAY_MS,
   REASONS,
   SCHEDULE_SECONDS,
@@ -549,6 +550,53 @@ test('cancel from sending drops the answers in flight and the flow answers idle'
   await drain();
   assert.equal(flow.getState(), 'idle', 'a dropped run responds after the cancel');
   assert.equal(net.calls.filter((call) => call.kind === 'poll').length, 1, 'the dropped run polled again');
+});
+
+test('the poll waits the literal one thousand milliseconds between two queued answers', async () => {
+  const { flow, net, waits } = harness({
+    net: fakeNet({
+      uploads: [queued()],
+      polls: [
+        Object.freeze({ outcome: 'QUEUED', queuePosition: 2 }),
+        Object.freeze({ outcome: 'QUEUED', queuePosition: 1 }),
+        done({ text: 'the words' }),
+      ],
+    }),
+  });
+  await flow.start();
+  await drain();
+  flow.stop();
+  await drain();
+  assert.equal(flow.getState(), 'result');
+  assert.equal(net.calls.filter((call) => call.kind === 'poll').length, 3);
+  assert.deepEqual(waits, [1000, 1000]);
+});
+
+test('an upload rate-limited with Retry-After 600 waits the cap of sixty seconds', async () => {
+  const { flow, net, waits } = harness({
+    net: fakeNet({ uploads: [rateLimited(600), queued()], polls: [done({ text: 'the words' })] }),
+  });
+  await flow.start();
+  await drain();
+  flow.stop();
+  await drain();
+  assert.equal(flow.getState(), 'result');
+  assert.equal(net.calls.filter((call) => call.kind === 'upload').length, 2);
+  assert.deepEqual(waits, [60000]);
+  assert.equal(MAX_WAIT_SECONDS, 60);
+});
+
+test('the detail passed to the state listener and the detail from the flow are frozen', async () => {
+  const { flow, changes } = harness();
+  await flow.start();
+  await drain();
+  flow.stop();
+  await drain();
+  assert.ok(changes.length > 1, 'the flow emitted too few state changes');
+  for (const change of changes) {
+    assert.equal(Object.isFrozen(change.detail), true);
+  }
+  assert.equal(Object.isFrozen(flow.getDetail()), true);
 });
 
 test('a start that is not from idle is ignored', async () => {

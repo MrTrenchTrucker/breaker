@@ -5,6 +5,7 @@
 export const ROUTES = Object.freeze({
   home: 'any',
   reset: 'any',
+  setup: 'any',
   download: 'any',
   history: 'signed_in',
   devices: 'signed_in',

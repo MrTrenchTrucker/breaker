@@ -9,8 +9,8 @@ import { fakeDocument } from './site-dom-fixtures.mjs';
 const IDS = [
   'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download',
   'nav-history', 'nav-devices', 'nav-settings', 'nav-login', 'nav-logout', 'site-banner', 'site-who',
-  'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'register-card',
-  'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root',
+  'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'view-setup',
+  'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root', 'mic-root',
   'admin-wrapper', 'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',
 ];
 const ORIGIN = 'http://breaker.lan:8080';
@@ -29,7 +29,7 @@ function mountPage({ loginBody = {}, loginStatus = 200, available = true, hash =
   globalThis.localStorage = poisoned('localStorage');
   globalThis.sessionStorage = poisoned('sessionStorage');
   const rec = { calls: [], mounted: [], replaced: [], copied: [], derived: [], attributes };
-  const win = { listeners: [], addEventListener(type, fn) { win.listeners.push({ type, fn }); } };
+  const win = { isSecureContext: true, listeners: [], addEventListener(type, fn) { win.listeners.push({ type, fn }); } };
   const location = { hash, origin: ORIGIN };
   const history = {
     replaceState(state, unused, url) { rec.replaced.push(url); location.hash = url; },
@@ -55,7 +55,7 @@ function mountPage({ loginBody = {}, loginStatus = 200, available = true, hash =
     return { load: async () => {} };
   };
   const mounts = {
-    register: record('register'), reset: record('reset'), transcriptions: record('history'), devices: record('devices'), settings: record('settings'), download: record('download'),
+    register: record('register'), reset: record('reset'), transcriptions: record('history'), devices: record('devices'), settings: record('settings'), download: record('download'), mic: record('mic'),
     settingsSections: record('settingsSections'),
     admin: (roots, deps) => {
       rec.mounted.push({ name: 'admin', root: roots, deps, token: deps.getToken() });
@@ -80,10 +80,10 @@ function mountPage({ loginBody = {}, loginStatus = 200, available = true, hash =
   return { page, el, rec, win, location, doc, signIn, navigate };
 }
 
-const visible = (el) => ['home', 'history', 'devices', 'settings', 'download'].filter((n) => el['view-' + n].hidden === false);
+const visible = (el) => ['home', 'setup', 'history', 'devices', 'settings', 'download'].filter((n) => el['view-' + n].hidden === false);
 const mountedNames = (rec) => rec.mounted.map((m) => m.name);
 
-test('signed out, the page shows home with the login and register cards and hides the signed-in links', () => {
+test('signed out, the page shows home with the login card only and hides the signed-in links', () => {
   const { el, rec, location } = mountPage();
   assert.deepEqual(visible(el), ['home']);
   assert.equal(location.hash, '#home');
@@ -93,16 +93,29 @@ test('signed out, the page shows home with the login and register cards and hide
   assert.equal(el['nav-logout'].hidden, true);
   assert.equal(el['nav-login'].hidden, false);
   assert.equal(el['login-card'].hidden, false);
-  assert.equal(el['register-card'].hidden, false);
-  assert.deepEqual(mountedNames(rec), ['register']);
+  assert.deepEqual(mountedNames(rec), []);
 });
 
 test('signed out, a history or devices link lands on home and mounts nothing', async () => {
   for (const hash of ['#history', '#devices']) {
     const { el, rec } = mountPage({ hash });
     assert.deepEqual(visible(el), ['home']);
-    assert.deepEqual(mountedNames(rec), ['register']);
+    assert.deepEqual(mountedNames(rec), []);
   }
+});
+
+test('the mic card mounts on home when signed in and not when signed out', async () => {
+  const signedIn = mountPage();
+  await signedIn.signIn();
+  await signedIn.navigate('#home');
+  const mount = signedIn.rec.mounted.find((m) => m.name === 'mic');
+  assert.ok(mount, 'the mic card is not mounted on home for a signed-in session');
+  assert.equal(mount.root, signedIn.el['mic-root']);
+  assert.equal(mount.token, sessionText);
+  assert.equal(typeof mount.deps.getToken, 'function');
+  assert.equal(typeof mount.deps.getUserMedia, 'function');
+  const signedOut = mountPage({ hash: '#home' });
+  assert.equal(mountedNames(signedOut.rec).includes('mic'), false);
 });
 
 test('signed out, the download view opens and mounts the download view with this site as origin', () => {
@@ -127,7 +140,6 @@ test('signing in lands on history with the token and the data key, and shows the
   assert.equal(el['nav-logout'].hidden, false);
   assert.equal(el['nav-login'].hidden, true);
   assert.equal(el['login-card'].hidden, true);
-  assert.equal(el['register-card'].hidden, true);
   assert.equal(el['site-who'].text, 'account one');
   assert.equal(el['login-password'].value, '');
 });
@@ -281,8 +293,9 @@ test('a finished reset returns to home and asks to sign in with the new password
   assert.equal(el['login-username'].focused, true);
 });
 
-test('the register card is mounted into its root and a finished registration asks to sign in', () => {
+test('the setup screen mounts the register form into its root and a finished registration asks to sign in', () => {
   const page = mountPage();
+  page.navigate('#setup');
   const mount = page.rec.mounted.find((m) => m.name === 'register');
   assert.equal(mount.root, page.el['register-root']);
   assert.equal(typeof mount.deps.register.run, 'function');
@@ -295,6 +308,7 @@ test('the register card is mounted into its root and a finished registration ask
 // the page's own source and send it, never stop at the random refusal.
 test('a register run through the page wiring draws a fresh salt and sends it', async () => {
   const page = mountPage();
+  page.navigate('#setup');
   const flow = page.rec.mounted.find((m) => m.name === 'register').deps.register;
   const answer = await flow.run({ username: 'account.one', typedText: 'a long sample phrase', installCode: '' });
   assert.notEqual(answer.code, 'random_refused');
@@ -522,4 +536,25 @@ test('the page hands the admin panel the signed-in name', async () => {
   assert.ok(mount, 'no admin panel mount found');
   assert.equal(typeof mount.deps.ownUsername, 'function', 'the page passes the own-name getter');
   assert.equal(mount.deps.ownUsername(), 'account one');
+});
+
+test('the setup fragment opens the setup screen and mounts the register form into its root', () => {
+  const page = mountPage();
+  page.navigate('#setup');
+  assert.deepEqual(visible(page.el), ['setup']);
+  assert.equal(page.location.hash, '#setup');
+  const mount = page.rec.mounted.find((m) => m.name === 'register');
+  assert.ok(mount, 'the setup screen did not mount the register form');
+  assert.equal(mount.root, page.el['register-root']);
+  assert.equal(page.doc.title, 'Set up the admin account');
+  assert.equal(page.el['login-card'].hidden, false);
+});
+
+test('leaving the setup screen clears the register form', () => {
+  const page = mountPage();
+  page.navigate('#setup');
+  assert.ok(page.el['register-root'].children.length > 0, 'the setup screen did not mount the register form');
+  page.navigate('#home');
+  assert.equal(page.el['register-root'].children.length, 0, 'the register form stays on the page after the screen closes');
+  assert.deepEqual(visible(page.el), ['home']);
 });
