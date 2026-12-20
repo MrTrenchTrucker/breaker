@@ -383,3 +383,68 @@ test('cancel during the prompt keeps the idle look', async () => {
   assert.equal(micButton.textContent, 'Tap to talk');
   assert.equal(micButton.writes.includes('Recording'), false, 'a dropped start showed recording');
 });
+
+// -- the flow is built on the first tap --
+
+// A card with the real capture and the real net, driven by browser-piece fakes: a
+// getUserMedia that records and refuses, an AudioContext that records, and a fetch
+// that records. Nothing is requested before the first tap; the tap builds the flow
+// and asks for the microphone.
+function mountReal() {
+  const calls = { gum: 0, ac: 0, fetch: 0 };
+  const getUserMedia = async () => { calls.gum += 1; throw new Error('denied'); };
+  function AudioContext() { calls.ac += 1; }
+  const AudioWorkletNode = function () {};
+  const fetchFn = async () => { calls.fetch += 1; return { status: 204, json: async () => null }; };
+  const timers = fakeTimers();
+  const { wait } = fakeWait();
+  const root = fakeElement('root');
+  mountMic(root, {
+    getToken: () => TOKEN,
+    copy: async () => {},
+    getUserMedia,
+    AudioContext,
+    AudioWorkletNode,
+    fetchFn,
+    baseUrl: '',
+    isSecureContext: true,
+    setTimeout: timers.setTimeout,
+    clearTimeout: timers.clearTimeout,
+    wait,
+  });
+  return { root, calls };
+}
+
+test('the flow is built on the first tap and nothing is requested before it', async () => {
+  const { root, calls } = mountReal();
+  assert.equal(calls.gum, 0, 'the microphone is requested before the first tap');
+  assert.equal(calls.ac, 0, 'an audio context is built before the first tap');
+  assert.equal(calls.fetch, 0, 'the net is called before the first tap');
+  micButtonOf(root).click();
+  await drain();
+  assert.equal(calls.gum, 1, 'the first tap did not build the flow and ask for the microphone');
+  assert.equal(calls.fetch, 0, 'the net is called without a take');
+});
+
+// -- the token never reaches the card --
+
+// Collects every text write and every attribute value under the root, so the test
+// proves the session token is never written into the card.
+function collectWrites(element) {
+  const parts = [element.text];
+  for (const value of Object.values(element.attributes)) parts.push(String(value));
+  for (const child of element.children) parts.push(...collectWrites(child));
+  return parts;
+}
+
+test('the token never appears in the card', async () => {
+  const { root } = mount();
+  micButtonOf(root).click();
+  await drain();
+  micButtonOf(root).click();
+  await drain();
+  assert.equal(resultTextOf(root).textContent, RESULT_TEXT);
+  for (const part of collectWrites(root)) {
+    assert.equal(part.includes(TOKEN), false, 'the session token reached the card');
+  }
+});

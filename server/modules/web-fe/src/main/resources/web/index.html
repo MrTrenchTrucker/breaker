@@ -136,6 +136,7 @@
 <a id="nav-devices" href="#devices" hidden>Devices</a>
 <a id="nav-settings" href="#settings" hidden>Settings</a>
 <a id="nav-download" href="#download">Get the App</a>
+<div class="stripes nav-stripes" aria-hidden="true"><span class="stripe stripe-1"></span><span class="stripe stripe-2"></span><span class="stripe stripe-3"></span></div>
 </nav>
 <main class="site-main">
 <p id="site-banner" class="banner" role="status" aria-live="polite" hidden></p>
@@ -146,7 +147,20 @@
 <h1>Your words, your rig</h1>
 <p>Breaker turns your voice into text on your phone and keeps your transcriptions on your own server, encrypted with a key only you hold. Sign in here to read, search and copy them from any device on your network.</p>
 </div>
-<div id="mic-root"></div>
+<section class="card status-card" aria-label="Status">
+<div class="status-row"><span class="status-label">Speech model</span><span class="status-dash" aria-hidden="true"></span><span class="status-value">Ready</span></div>
+<div class="status-row"><span class="status-label">Server</span><span class="status-dash" aria-hidden="true"></span><span class="status-value">Not set</span></div>
+<div class="status-row"><span class="status-label">Last dictation</span><span class="status-value"></span></div>
+</section>
+<section class="card mic-card">
+<img class="mic-art" src="img/breaker-icon.svg" alt="Breaker microphone">
+<div id="mic-root" class="mic-controls"></div>
+<p class="tap-hint">Your words go straight to the clipboard.</p>
+</section>
+<section class="card transcript-card">
+<h2 class="transcript-title">Last transcript</h2>
+<p class="transcript-text" id="last-transcript">Nothing here. What you dictate will show up here.</p>
+</section>
 <div class="paths">
 <section id="login-card" class="card">
 <h2>Log In</h2>
@@ -233,6 +247,7 @@
 <p class="note">Android will ask you to allow installs from your browser the first time. That is normal for an app that does not come from a store.</p>
 <div id="download-root" class="download"></div>
 </section>
+<div class="stripes" aria-hidden="true"><span class="stripe stripe-1"></span><span class="stripe stripe-2"></span><span class="stripe stripe-3"></span><span class="stripe stripe-4"></span></div>
 </main>
 </body>
 </html>

@@ -93,13 +93,13 @@ class MenuStyleTest(unittest.TestCase):
         self.assertNotIn("var(--color-primary)", bars[0],
                          "web-fe: the menu bars must not use the primary green")
 
-    def test_menu_button_is_hidden_from_640px_up(self):
+    def test_menu_button_stays_visible_at_every_width(self):
         css = read_text(os.path.join("css", "site.css"))
         block = media_block(css, "@media (min-width: 640px)")
         self.assertNotEqual(block, "", "web-fe: site.css must have a 640px media block")
         hidden = [body for selector, body in css_rules(block)
                   if selector == ".menu-button" and "display: none" in body]
-        self.assertEqual(len(hidden), 1, "web-fe: the 640px block must hide .menu-button")
+        self.assertEqual(hidden, [], "web-fe: the menu button must stay visible at every width")
 
 
 if __name__ == "__main__":
