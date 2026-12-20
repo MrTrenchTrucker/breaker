@@ -86,6 +86,8 @@ class SettingsLookTest {
                 "settings.switches.heading", "settings.preloadModel", "settings.hairline.preload",
                 "settings.wakeGesture", "settings.hairline.wake", "settings.formattingEnabled",
                 "settings.hairline.voice", "settings.voiceControl",
+                "settings.hairline.listens", "settings.listens",
+                "settings.hairline.sensitivity", "settings.sensitivity",
             ),
             childIds(s, "settings.switches"),
         )

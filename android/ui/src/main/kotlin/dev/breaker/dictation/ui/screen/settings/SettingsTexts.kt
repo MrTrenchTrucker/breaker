@@ -44,6 +44,19 @@ internal object SettingsTexts {
     const val VOICE_LABEL = "Voice control"
     const val VOICE_HELP = "Off: touch only. On: also the spoken wake and send phrases. While it is on, the microphone listens for \"Breaker Breaker\", Android shows its microphone dot, and it uses more battery. Listening may stop while the phone sleeps. Nothing is kept until you say it."
 
+    /** The Listens row under the Voice control switch: its heading, its cells and its line. */
+    const val LISTENS_LABEL = "Listens"
+    const val LISTENS_ANYWHERE = "Anywhere"
+    const val LISTENS_KEYBOARD_UP = "Keyboard up only"
+    const val LISTENS_HELP = "Keyboard up only: the wake phrase is heard only while the keyboard is showing."
+
+    /** The Sensitivity row under the Voice control switch: its heading, its cells and its line. */
+    const val SENSITIVITY_LABEL = "Sensitivity"
+    const val SENSITIVITY_LOW = "Low"
+    const val SENSITIVITY_NORMAL = "Normal"
+    const val SENSITIVITY_HIGH = "High"
+    const val SENSITIVITY_HELP = "Higher hears the phrases more often and may hear them by mistake."
+
     /** The model and server block: its heading and the rows that hold the values. */
     const val VALUES_HEADING = "Model and server"
     const val SERVER_ROW_LABEL = "Server address"

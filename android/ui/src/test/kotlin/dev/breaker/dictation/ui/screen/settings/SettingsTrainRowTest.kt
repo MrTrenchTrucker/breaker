@@ -42,6 +42,16 @@ class SettingsTrainRowTest {
 
     private fun ids(s: Screen): List<String> = flat(s).map { it.id }
 
+    /** What follows the Voice control switch while Voice control is on and the training row is drawn. */
+    private val TRAIN_TAIL = listOf(
+        VoiceRowIds.HAIRLINE_LISTENS,
+        VoiceRowIds.LISTENS_ROW,
+        VoiceRowIds.HAIRLINE_SENSITIVITY,
+        VoiceRowIds.SENSITIVITY_ROW,
+        SettingsIds.HAIRLINE_TRAIN,
+        SettingsIds.TRAIN_ROW,
+    )
+
     @Test
     fun aHiddenRowLeavesTheTreeExactlyAsItIsWithoutTheArgument() {
         val without = SettingsScreen().render(NONDEFAULT, themeOf(), null)
@@ -93,9 +103,7 @@ class SettingsTrainRowTest {
         val childIds = switches.children.map { it.id }
         val voice = childIds.indexOf(SettingsIds.SWITCH_VOICE)
         assertTrue("no Voice control row in the switches block", voice >= 0)
-        assertEquals(SettingsIds.HAIRLINE_TRAIN, childIds[voice + 1])
-        assertEquals(SettingsIds.TRAIN_ROW, childIds[voice + 2])
-        assertEquals(voice + 3, childIds.size)
+        assertEquals(TRAIN_TAIL, childIds.drop(voice + 1))
     }
 
     @Test
@@ -145,9 +153,7 @@ class SettingsTrainRowTest {
         val childIds = switches.children.map { it.id }
         val voice = childIds.indexOf(SettingsIds.SWITCH_VOICE)
         assertTrue("no Voice control row in the switches block", voice >= 0)
-        assertEquals(SettingsIds.HAIRLINE_TRAIN, childIds[voice + 1])
-        assertEquals(SettingsIds.TRAIN_ROW, childIds[voice + 2])
-        assertEquals(voice + 3, childIds.size)
+        assertEquals(TRAIN_TAIL, childIds.drop(voice + 1))
     }
 
     @Test

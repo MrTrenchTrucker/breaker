@@ -194,7 +194,7 @@ internal fun switchesBlock(held: AppSettings, trainingRow: Int = TrainingControl
             SettingsIds.KEY_VOICE_CONTROL,
             held.wakeListening,
         ),
-    ) + trainRow(trainingRow, held.wakeListening),
+    ) + voiceSettingsRows(held) + trainRow(trainingRow, held.wakeListening),
 )
 
 /** The wake-gesture block: a heading, the three choices as cells with the stored one selected, and one help line. Words are provisional. */
