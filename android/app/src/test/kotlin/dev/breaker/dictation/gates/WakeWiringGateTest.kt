@@ -36,7 +36,7 @@ internal class WakeWiringGateTest {
             count(code, """\bfun\s+onSensitivityChanged\s*\(\s*\)\s*\{\s*wake\s*\.\s*restart\s*\(\s*\)\s*\}""") == 1
         },
         Rule("THE_SETTINGS_SCREEN_TELLS_THE_SWITCH", launcher) { code ->
-            count(code, """\bWakeSwitchSettingsStore\s*\(\s*ProbeRefreshingSettingsStore\s*\([^)]*\{[^}]*\}\s*,?\s*\)\s*,\s*onSensitivityChanged\s*=\s*\{\s*app\s*\.\s*tileHost\s*\.\s*onSensitivityChanged\s*\(\s*\)\s*\}\s*\)\s*\{\s*on\s*->\s*app\s*\.\s*tileHost\s*\.\s*onWakeSwitchChanged\s*\(\s*on\s*\)\s*\}""") == 1
+            count(code, """\bWakeSwitchSettingsStore\s*\(\s*ProbeRefreshingSettingsStore\s*\([^)]*\{[^}]*\}\s*,?\s*\)\s*,\s*onSensitivityChanged\s*=\s*\{\s*app\s*\.\s*tileHost\s*\.\s*onSensitivityChanged\s*\(\s*\)\s*\}\s*,\s*onListenWhenChanged\s*=\s*\{\s*app\s*\.\s*tileHost\s*\.\s*wake\s*\.\s*nudge\s*\(\s*\)\s*\}\s*\)\s*\{\s*on\s*->\s*app\s*\.\s*tileHost\s*\.\s*onWakeSwitchChanged\s*\(\s*on\s*\)\s*\}""") == 1
         },
         Rule("THE_IDLE_MICROPHONE_IS_THE_ROOTS_ONE_SOURCE_AND_FEEDS_ONLY_THE_IDLE_STREAM", wakeHost) { code ->
             count(code, """\bMicCapture\s*\(\s*root\s*\.\s*micSource\s*,""") == 1 &&
@@ -48,6 +48,24 @@ internal class WakeWiringGateTest {
                 count(code, """\btakeIdle\s*=\s*\{\s*root\s*\.\s*dictation\s*\.\s*runner\s*\.\s*sessionState\s*==\s*DictationState\s*\.\s*IDLE\s*\}""") == 1 &&
                 count(code, """\bphrase\s*\.\s*idleGate\s*=\s*wake\b""") == 1 &&
                 count(code, """\bbackground\s*=\s*takeWorker\b""") == 1
+        },
+        Rule("THE_KEYBOARD_READING_CHECKS_IDLE_LISTENING", host) { code ->
+            count(code, """\bKeyboardTileWiring\s*\(\s*\{\s*ime\s*,\s*focus\s*,\s*timeMs\s*->\s*c\s*\.\s*onKeyboardReading\s*\(\s*ime\s*,\s*focus\s*,\s*timeMs\s*\)\s*;\s*wake\s*\.\s*nudge\s*\(\s*\)\s*\}\s*,\s*main\s*\)""") == 1
+        },
+        Rule("THE_KEYBOARD_CONDITION_READS_THE_LISTEN_SETTING_AND_THE_PROBE", wakeHost) { code ->
+            count(code, """\bkeyboardOk\s*=\s*\{\s*keyboardAllowsListening\s*\(\s*root\s*\.\s*settingsStore\s*\.\s*load\s*\(\s*\)\s*\.\s*voiceListenWhen\s*,\s*KeyboardProbeReadings\s*\.\s*current\s*\(\s*\)\s*\?\.\s*imeWindow\s*\?:\s*false\s*\)\s*\}""") == 1
+        },
+        Rule("TAKE_PATH_PHRASE_SEND_HANDLER_NEVER_READS_THE_LISTEN_SETTING", "kotlin/dev/breaker/dictation/wiring/PhraseSendHandler.kt") { code ->
+            count(code, """\bvoiceListenWhen\b""") == 0
+        },
+        Rule("TAKE_PATH_PHRASE_WIRING_NEVER_READS_THE_LISTEN_SETTING", "kotlin/dev/breaker/dictation/wiring/PhraseWiring.kt") { code ->
+            count(code, """\bvoiceListenWhen\b""") == 0
+        },
+        Rule("TAKE_PATH_PHRASE_STREAM_SOURCE_NEVER_READS_THE_LISTEN_SETTING", "kotlin/dev/breaker/dictation/wiring/PhraseStreamSource.kt") { code ->
+            count(code, """\bvoiceListenWhen\b""") == 0
+        },
+        Rule("TAKE_PATH_TILE_SPOKEN_SEND_NEVER_READS_THE_LISTEN_SETTING", "kotlin/dev/breaker/dictation/wiring/TileSpokenSend.kt") { code ->
+            count(code, """\bvoiceListenWhen\b""") == 0
         },
     )
 
@@ -61,7 +79,9 @@ internal class WakeWiringGateTest {
         Sample("THE_SWITCH_CHECKS_AGAIN_AND_FETCHES_THE_MODEL", "wake.nudge(); if (on) keyword.maybeStart()", "wake.nudge()"),
         Sample("THE_SETTINGS_SCREEN_TELLS_THE_SWITCH", "{ on -> app.tileHost.onWakeSwitchChanged(on) }", "{ _ -> }"),
         Sample("THE_SETTINGS_SCREEN_TELLS_THE_SWITCH", "val refreshing = WakeSwitchSettingsStore(ProbeRefreshingSettingsStore(", "val refreshing = (ProbeRefreshingSettingsStore("),
-        Sample("THE_SETTINGS_SCREEN_TELLS_THE_SWITCH", ", onSensitivityChanged = { app.tileHost.onSensitivityChanged() })", ")"),
+        Sample("THE_SETTINGS_SCREEN_TELLS_THE_SWITCH", ", onListenWhenChanged = { app.tileHost.wake.nudge() }", ""),
+        Sample("THE_SETTINGS_SCREEN_TELLS_THE_SWITCH", "onListenWhenChanged = { app.tileHost.wake.nudge() }", "onListenWhenChanged = { app.tileHost.onListenWhenChanged() }"),
+        Sample("THE_SETTINGS_SCREEN_TELLS_THE_SWITCH", "onListenWhenChanged = { app.tileHost.wake.nudge() }", "onListenWhenChanged = { app.tileHost.wake.restart() }"),
         Sample("THE_SETTINGS_SCREEN_TELLS_THE_SWITCH", "{ app.tileHost.onSensitivityChanged() }", "{ }"),
         Sample("THE_SENSITIVITY_RESTARTS_THE_IDLE_RUN", "wake.restart()", "wake.nudge()"),
         Sample("THE_SENSITIVITY_RESTARTS_THE_IDLE_RUN", "wake.restart()", ""),
@@ -70,6 +90,20 @@ internal class WakeWiringGateTest {
         Sample("THE_SWITCH_THE_TAKE_AND_THE_GATE_ARE_READ_FROM_THE_APP", "switchOn = { root.settingsStore.load().wakeListening },", "switchOn = { true },"),
         Sample("THE_SWITCH_THE_TAKE_AND_THE_GATE_ARE_READ_FROM_THE_APP", "    phrase.idleGate = wake\n", ""),
         Sample("THE_SWITCH_THE_TAKE_AND_THE_GATE_ARE_READ_FROM_THE_APP", "sessionState == DictationState.IDLE }", "sessionState != DictationState.RECORDING }"),
+        Sample("THE_KEYBOARD_READING_CHECKS_IDLE_LISTENING", "; wake.nudge() }, main)", " }, main)"),
+        Sample("THE_KEYBOARD_READING_CHECKS_IDLE_LISTENING", "; wake.nudge() }, main)", "; wake.restart() }, main)"),
+        Sample("THE_KEYBOARD_READING_CHECKS_IDLE_LISTENING", "c.onKeyboardReading(ime, focus, timeMs); ", ""),
+        Sample("THE_KEYBOARD_CONDITION_READS_THE_LISTEN_SETTING_AND_THE_PROBE", "load().voiceListenWhen,", "load().wakeListening,"),
+        Sample("THE_KEYBOARD_CONDITION_READS_THE_LISTEN_SETTING_AND_THE_PROBE", "KeyboardProbeReadings.current()?.imeWindow ?: false", "true"),
+        Sample("THE_KEYBOARD_CONDITION_READS_THE_LISTEN_SETTING_AND_THE_PROBE", "keyboardAllowsListening(root", "keyboardAllowsListenings(root"),
+        Sample("TAKE_PATH_PHRASE_SEND_HANDLER_NEVER_READS_THE_LISTEN_SETTING", "package dev.breaker.dictation.wiring\n", "package dev.breaker.dictation.wiring\n\nval listenProbe: Any? = voiceListenWhen\n"),
+        Sample("TAKE_PATH_PHRASE_SEND_HANDLER_NEVER_READS_THE_LISTEN_SETTING", "package dev.breaker.dictation.wiring\n", "package dev.breaker.dictation.wiring\n\nval listenProbe: Any? = AppSettings().voiceListenWhen\n"),
+        Sample("TAKE_PATH_PHRASE_WIRING_NEVER_READS_THE_LISTEN_SETTING", "package dev.breaker.dictation.wiring\n", "package dev.breaker.dictation.wiring\n\nval listenProbe: Any? = voiceListenWhen\n"),
+        Sample("TAKE_PATH_PHRASE_WIRING_NEVER_READS_THE_LISTEN_SETTING", "package dev.breaker.dictation.wiring\n", "package dev.breaker.dictation.wiring\n\nval listenProbe: Any? = AppSettings().voiceListenWhen\n"),
+        Sample("TAKE_PATH_PHRASE_STREAM_SOURCE_NEVER_READS_THE_LISTEN_SETTING", "package dev.breaker.dictation.wiring\n", "package dev.breaker.dictation.wiring\n\nval listenProbe: Any? = voiceListenWhen\n"),
+        Sample("TAKE_PATH_PHRASE_STREAM_SOURCE_NEVER_READS_THE_LISTEN_SETTING", "package dev.breaker.dictation.wiring\n", "package dev.breaker.dictation.wiring\n\nval listenProbe: Any? = AppSettings().voiceListenWhen\n"),
+        Sample("TAKE_PATH_TILE_SPOKEN_SEND_NEVER_READS_THE_LISTEN_SETTING", "package dev.breaker.dictation.wiring\n", "package dev.breaker.dictation.wiring\n\nval listenProbe: Any? = voiceListenWhen\n"),
+        Sample("TAKE_PATH_TILE_SPOKEN_SEND_NEVER_READS_THE_LISTEN_SETTING", "package dev.breaker.dictation.wiring\n", "package dev.breaker.dictation.wiring\n\nval listenProbe: Any? = AppSettings().voiceListenWhen\n"),
     )
 
     private val quiet: List<Sample> = listOf(
@@ -79,6 +113,13 @@ internal class WakeWiringGateTest {
         Sample("THE_SENSITIVITY_RESTARTS_THE_IDLE_RUN", "wake.restart()", "wake.restart() /* level */"),
         Sample("THE_IDLE_MICROPHONE_IS_THE_ROOTS_ONE_SOURCE_AND_FEEDS_ONLY_THE_IDLE_STREAM", "MicCapture(root.micSource,", "MicCapture(root.micSource, // the one source\n       "),
         Sample("THE_SWITCH_THE_TAKE_AND_THE_GATE_ARE_READ_FROM_THE_APP", "    phrase.idleGate = wake\n", "    phrase.idleGate = wake // bound\n"),
+        Sample("THE_KEYBOARD_READING_CHECKS_IDLE_LISTENING", "; wake.nudge() }, main)", "; wake.nudge() /* reading */ }, main)"),
+        Sample("THE_KEYBOARD_CONDITION_READS_THE_LISTEN_SETTING_AND_THE_PROBE", "keyboardOk = { keyboardAllowsListening(", "keyboardOk = { keyboardAllowsListening( /* idle */"),
+        Sample("THE_SETTINGS_SCREEN_TELLS_THE_SWITCH", "onListenWhenChanged = { app.tileHost.wake.nudge() }", "onListenWhenChanged = { app.tileHost.wake.nudge() } /* listen */"),
+        Sample("TAKE_PATH_PHRASE_SEND_HANDLER_NEVER_READS_THE_LISTEN_SETTING", "package dev.breaker.dictation.wiring\n", "package dev.breaker.dictation.wiring\n// voiceListenWhen is read in the idle host only\n"),
+        Sample("TAKE_PATH_PHRASE_WIRING_NEVER_READS_THE_LISTEN_SETTING", "package dev.breaker.dictation.wiring\n", "package dev.breaker.dictation.wiring\n// voiceListenWhen is read in the idle host only\n"),
+        Sample("TAKE_PATH_PHRASE_STREAM_SOURCE_NEVER_READS_THE_LISTEN_SETTING", "package dev.breaker.dictation.wiring\n", "package dev.breaker.dictation.wiring\n// voiceListenWhen is read in the idle host only\n"),
+        Sample("TAKE_PATH_TILE_SPOKEN_SEND_NEVER_READS_THE_LISTEN_SETTING", "package dev.breaker.dictation.wiring\n", "package dev.breaker.dictation.wiring\n// voiceListenWhen is read in the idle host only\n"),
     )
 
     /** The comment-stripped code of [file], with [old] replaced by [new] when given; fails by name when the text is absent. */
