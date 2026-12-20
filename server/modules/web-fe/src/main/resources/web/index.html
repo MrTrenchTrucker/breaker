@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-HPK8PjsOMyWbesw3X+F1a2bj5npiipy1jZDSqNbFv+E='; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Ix4Yji6TABKfPG5305l0qwRBtmloBG779flXc2gV5fs='; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Breaker</title>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/site.css">
@@ -45,11 +45,12 @@
   "/js/download-view.js": "sha256-h0skQVh84KZp0aaFBEFRxDH0AfUh7l3VAerP4z9SxJI=",
   "/js/download.js": "sha256-VA4NaLG9zg8X7Sz8NS+XVvanremh5nPRsVf2+jOflZM=",
   "/js/fetch-timeout.js": "sha256-8W7lWpxUs54EbHKuKc7Hm7oW/0fhuheMzJq9PeszXas=",
+  "/js/home-status.js": "sha256-tqsL0oTqyB/BqMyfa6nmozshTFrQR8OdyQnKBWqlTus=",
   "/js/login-steps.js": "sha256-XTvx4oYBQFarXp5FEZK0So8uyqNn7aAtM6koAuUb+BA=",
   "/js/menu-toggle.js": "sha256-d+/RePfpCrGcX804gco7GA5E3koZAEHANnEfl9OKcPU=",
   "/js/mic-capture.js": "sha256-KY07Do9w60UId4lg8SJb+P6orQ1+mvBmGKDnVrV09+s=",
   "/js/mic-flow.js": "sha256-9fIMtud+zSu+YdK/6OdC1ZxHn5q9+GLDn6ekNRlXImI=",
-  "/js/mic-view.js": "sha256-a9WkGJV8cXkkKodeqaIZtcJdNalqo8e5lFVOGGFLKo0=",
+  "/js/mic-view.js": "sha256-wTpITt98AVOtdUb0oKZOLfPP8d4BbExSizn8+IGsYlQ=",
   "/js/mic-wav.js": "sha256-VzsFgMF7TRT7Q5xv8+JLX0UvBe/D3cEsjANN9ZwYNKA=",
   "/js/mic-worklet.js": "sha256-V2csf4rCD8tr0bN1dK+k8fiEQ1zbPkTfXjSWN8LPZA0=",
   "/js/password-change-backoff.js": "sha256-Xc+uKyfxM8VnVq7ynM77DWxvpk/rdpHWsmjtu9buh9k=",
@@ -80,7 +81,7 @@
   "/js/signin-seal.js": "sha256-IXpBkDeHIOpmELkc4LTRzEIaDOsM+a36QLllri5ISHA=",
   "/js/signin.js": "sha256-WIc8OYvi4OvTWV853P3ffJlZPHHcj7wvUL8yL+ufBsA=",
   "/js/site-copy.js": "sha256-mQ+Aju2mQwusgn1Sd/H8i7VXohRkEFY06XFm9V3nN/s=",
-  "/js/site-page.js": "sha256-oV4LU+0A6tiutr/7G2BlvqA66KvzYpoTLl6oBYG2iP0=",
+  "/js/site-page.js": "sha256-TS3Nlsr4fMk/GRgo6aO4p0C22k+xMrp3G8XIwkQMcP4=",
   "/js/site-text.js": "sha256-sol7STA9fonWObt4akw3o6V3LGYjuhsQvHETLsahNJM=",
   "/js/status-banner.js": "sha256-cy1UIYN6m7OK3Va3RIDE+j3+k6EABPU83sPV17C93rM=",
   "/js/status-net.js": "sha256-osHtbvIdAiopUNWKU367S3k803qk091TsAllxsXtcbY=",
@@ -120,7 +121,7 @@
   "/js/web-session.js": "sha256-1pMhzFq7RoFfxiyFYTL4osAsbpNDgSBUzwiLnpTt17w="
 }}
 </script>
-<script type="module" src="js/site-page.js" integrity="sha256-oV4LU+0A6tiutr/7G2BlvqA66KvzYpoTLl6oBYG2iP0="></script>
+<script type="module" src="js/site-page.js" integrity="sha256-TS3Nlsr4fMk/GRgo6aO4p0C22k+xMrp3G8XIwkQMcP4="></script>
 </head>
 <body>
 <header class="site-header">
@@ -136,7 +137,6 @@
 <a id="nav-devices" href="#devices" hidden>Devices</a>
 <a id="nav-settings" href="#settings" hidden>Settings</a>
 <a id="nav-download" href="#download">Get the App</a>
-<div class="stripes nav-stripes" aria-hidden="true"><span class="stripe stripe-1"></span><span class="stripe stripe-2"></span><span class="stripe stripe-3"></span></div>
 </nav>
 <main class="site-main">
 <p id="site-banner" class="banner" role="status" aria-live="polite" hidden></p>
@@ -148,18 +148,17 @@
 <p>Breaker turns your voice into text on your phone and keeps your transcriptions on your own server, encrypted with a key only you hold. Sign in here to read, search and copy them from any device on your network.</p>
 </div>
 <section class="card status-card" aria-label="Status">
-<div class="status-row"><span class="status-label">Speech model</span><span class="status-dash" aria-hidden="true"></span><span class="status-value">Ready</span></div>
-<div class="status-row"><span class="status-label">Server</span><span class="status-dash" aria-hidden="true"></span><span class="status-value">Not set</span></div>
-<div class="status-row"><span class="status-label">Last dictation</span><span class="status-value"></span></div>
+<div class="status-row"><span class="status-label">Server</span><span class="status-dash" aria-hidden="true"></span><span class="status-value" id="server-value"></span></div>
+<div class="status-row" id="last-dictation-row" hidden><span class="status-label">Last dictation</span><span class="status-value" id="last-dictation-value"></span></div>
 </section>
-<section class="card mic-card">
+<section class="card mic-card" id="mic-card" hidden>
 <img class="mic-art" src="img/breaker-icon.svg" alt="Breaker microphone">
 <div id="mic-root" class="mic-controls"></div>
 <p class="tap-hint">Your words go straight to the clipboard.</p>
 </section>
-<section class="card transcript-card">
+<section class="card transcript-card" id="transcript-card" hidden>
 <h2 class="transcript-title">Last transcript</h2>
-<p class="transcript-text" id="last-transcript">Nothing here. What you dictate will show up here.</p>
+<p class="transcript-text" id="last-transcript"></p>
 </section>
 <div class="paths">
 <section id="login-card" class="card">
@@ -185,6 +184,7 @@
 <a class="button button-primary" href="#download">Get the App</a>
 </section>
 </div>
+<div class="stripes" aria-hidden="true"><span class="stripe stripe-1"></span><span class="stripe stripe-2"></span><span class="stripe stripe-3"></span><span class="stripe stripe-4"></span></div>
 </section>
 <section id="view-reset" class="view" hidden>
 <h1>Complete your reset</h1>
@@ -247,7 +247,6 @@
 <p class="note">Android will ask you to allow installs from your browser the first time. That is normal for an app that does not come from a store.</p>
 <div id="download-root" class="download"></div>
 </section>
-<div class="stripes" aria-hidden="true"><span class="stripe stripe-1"></span><span class="stripe stripe-2"></span><span class="stripe stripe-3"></span><span class="stripe stripe-4"></span></div>
 </main>
 </body>
 </html>

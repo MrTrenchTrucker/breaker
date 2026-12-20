@@ -75,6 +75,7 @@ RUNNER_FILES = sorted([
     "download-look.test.mjs",
     "download.test.mjs",
     "history-look.test.mjs",
+    "home-status-look.test.mjs",
     "login-steps.test.mjs",
     "look-rules.test.mjs",
     "noble-curves-served.test.mjs",

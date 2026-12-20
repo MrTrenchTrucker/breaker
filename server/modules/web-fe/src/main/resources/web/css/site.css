@@ -257,22 +257,15 @@ button.is-busy {
 .transcript-title { font-family: var(--font-display); text-transform: uppercase; letter-spacing: 0.02em; font-size: 0.95rem; color: var(--color-text-muted); margin: 0 0 var(--space-s); }
 .transcript-text { margin: 0; overflow-wrap: anywhere; }
 
-/* The app's green speed lines: slanted bars at the bottom-left of the page and at the foot of the menu
-   panel, in the app's spans. The page band carries four bars, the panel band three. */
-.stripes { position: fixed; left: 0; bottom: 0; pointer-events: none; }
+/* The app's green speed lines: slanted bars in the app's spans, in the page flow at the foot of the
+   Home view, so no text sits under them at any scroll or viewport. The band carries four bars. */
+.stripes { pointer-events: none; }
 .stripes .stripe { display: block; height: 6.67px; margin-bottom: 5.33px; transform: skewX(-12deg); transform-origin: bottom left; }
 .stripes .stripe:last-child { margin-bottom: 0; }
 .stripes .stripe-1 { width: 200px; background: var(--color-accent); }
 .stripes .stripe-2 { width: 260px; margin-left: 26.67px; background: var(--color-primary); }
 .stripes .stripe-3 { width: 146.67px; background: var(--color-accent); }
 .stripes .stripe-4 { width: 173.33px; margin-left: 166.67px; background: var(--color-primary); }
-.nav-stripes { position: static; margin-top: auto; padding: var(--space-l) 0; }
-.nav-stripes .stripe-1 { width: 173.33px; background: var(--color-accent); }
-.nav-stripes .stripe-2 { width: 200px; margin-left: 20px; background: var(--color-primary); }
-.nav-stripes .stripe-3 { width: 126.67px; background: var(--color-accent); }
-
-/* The page keeps breathing room under the last row so the speed lines never cover it. */
-.site-main { padding-bottom: 64px; }
 
 /* Landscape and wide viewports: the status panel and the mic card sit side by side and the rest of the
    home runs full width, so the home lays out for the wide shape and nothing is clipped. */
