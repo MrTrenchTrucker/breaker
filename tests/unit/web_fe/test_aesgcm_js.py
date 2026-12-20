@@ -125,7 +125,9 @@ NODE_MIN_MINOR = 19
 # 2044 = 2037 + 7: own-account admin buttons 7 (the own name disables the three buttons and shows the one line, the other names do not, the name is passed through the admin panel and the site page); measured on the assembled whole set.
 # 2048 = 2044 + 4: agent-token create message 4 (an empty or blank name or owner shows its own one sentence and sends nothing, the name before the owner); measured on the assembled whole set.
 # 2050 = 2048 + 2: transcriptions-upload 2 (an upload answered 200 or 201 with a queued job id answers FAILED); measured on the assembled whole set.
-PASSED_COUNT = 2050
+# 2076 = 2050 + 26: mic-flow 26 (the flow states, the plain-http refusal, the no-token refusal, the upload and poll retries, the five-minute cap, cancel and the frozen answers); measured on the assembled whole set.
+# 2079 = 2076 + 3: mic-flow 3 (a cancel while the permission prompt is open stops the capture that starts afterwards, a second start while it is open starts no second capture, and a take after a cancelled take starts a new capture); measured on the assembled whole set.
+PASSED_COUNT = 2079
 
 
 def _run(args, env=None):
