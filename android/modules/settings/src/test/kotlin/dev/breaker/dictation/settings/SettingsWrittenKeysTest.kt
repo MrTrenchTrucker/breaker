@@ -23,7 +23,7 @@ import java.util.Properties
  * doc claims it is "used by tests to prove nothing extra is written" — which
  * was false until now. The second test is that proof, and it compares three
  * three ways: the keys parsed from the saved file, `writtenKeys()`, and a
- * hand-written list of the fourteen names as string literals. The hand-written
+ * hand-written list of the twenty names as string literals. The hand-written
  * list is the part a two-sided comparison cannot supply: if `writtenKeys()`
  * were derived from the same settings the codec encodes, a codec that dropped a
  * blank `server_url` in both places would satisfy a file-vs-`writtenKeys()`
@@ -32,7 +32,7 @@ import java.util.Properties
 class SettingsWrittenKeysTest : SettingsFileStoreTestBase() {
 
     /**
-     * The fourteen key names, written out by hand.
+     * The twenty key names, written out by hand.
      *
      * Deliberately not `THE_WRITTEN_KEYS` and not `writtenKeys()`: both of those
      * live in the same shape of knowledge as the code under test, so a codec
@@ -58,6 +58,8 @@ class SettingsWrittenKeysTest : SettingsFileStoreTestBase() {
         "server_wait_seconds",
         "account_reset_shown_millis",
         "credentials_changed_shown_millis",
+        "voice_listen_when",
+        "voice_sensitivity",
     )
 
     /**
@@ -126,8 +128,8 @@ class SettingsWrittenKeysTest : SettingsFileStoreTestBase() {
      * Saved with a blank `server_url`, because a blank value is exactly the
      * case a codec can quietly drop: the key is absent-but-harmless, so nothing
      * downstream notices and no other test fails. Every other key is at a
-     * non-default value, so "all fourteen present" is not proven by a file of
-     * fourteen blanks — presence and value are asserted separately.
+     * non-default value, so "all twenty present" is not proven by a file of
+     * twenty blanks — presence and value are asserted separately.
      */
     @Test
     fun `writtenKeys matches the saved file and the hand written names`() {

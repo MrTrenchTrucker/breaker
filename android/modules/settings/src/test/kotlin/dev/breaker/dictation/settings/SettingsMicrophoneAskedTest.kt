@@ -91,7 +91,7 @@ class SettingsMicrophoneAskedTest : SettingsFileStoreTestBase() {
     }
 
     @Test
-    fun `the codec lists the new key among the keys it writes and writes sixteen`() {
+    fun `the codec lists the new key among the keys it writes and writes twenty`() {
         val written = SettingsPropertiesCodec.writtenKeys()
 
         assertTrue("microphone_asked is not among the written keys: $written", written.contains("microphone_asked"))
@@ -103,7 +103,7 @@ class SettingsMicrophoneAskedTest : SettingsFileStoreTestBase() {
             "credentials_changed_shown_millis is not among the written keys: $written",
             written.contains("credentials_changed_shown_millis"),
         )
-        assertEquals("the number of written keys (eighteen)", 18, written.size)
+        assertEquals("the number of written keys (twenty)", 20, written.size)
     }
 
     @Test

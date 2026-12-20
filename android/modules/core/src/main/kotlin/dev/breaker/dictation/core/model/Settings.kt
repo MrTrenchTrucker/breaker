@@ -31,6 +31,22 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 enum class WakeGestureMode { ALWAYS, KEYBOARD_ONLY, OFF }
 
 /**
+ * When the spoken wake and send phrases are heard, as the domain sees it.
+ *
+ * `ALWAYS` hears them whenever wake listening is armed.
+ * `KEYBOARD_ONLY` hears the wake phrase only while the keyboard is up.
+ */
+enum class VoiceListenWhen { ALWAYS, KEYBOARD_ONLY }
+
+/**
+ * How readily the spoken phrases are taken as heard, as the domain sees it.
+ *
+ * `LOW` takes the fewest phrases and is the default. `NORMAL` and `HIGH` take
+ * more of what sounds like a phrase.
+ */
+enum class VoiceSensitivity { LOW, NORMAL, HIGH }
+
+/**
  * Where the floating tile sits, as fractions of the screen (0f..1f on each
  * axis). Fractions rather than pixels so a saved position survives a change of
  * display size or density.
@@ -104,6 +120,10 @@ data class AppSettings(
     val wakeListening: Boolean = false,
     /** Seconds Auto mode waits on the server before the phone takes over; 3..60, default 10. */
     val serverWaitSeconds: Int = DEFAULT_SERVER_WAIT_SECONDS,
+    /** When the spoken phrases are heard: anywhere, or only while the keyboard is up; ALWAYS by default. */
+    val voiceListenWhen: VoiceListenWhen = VoiceListenWhen.ALWAYS,
+    /** How readily the spoken phrases are taken as heard; LOW by default. */
+    val voiceSensitivity: VoiceSensitivity = VoiceSensitivity.LOW,
 ) {
     init {
         require(modelSize.isNotBlank()) { "modelSize cannot be blank" }

@@ -4,6 +4,8 @@ import dev.breaker.dictation.core.model.AppSettings
 import dev.breaker.dictation.core.model.SttMode
 import dev.breaker.dictation.core.model.ThemeMode
 import dev.breaker.dictation.core.model.TilePosition
+import dev.breaker.dictation.core.model.VoiceListenWhen
+import dev.breaker.dictation.core.model.VoiceSensitivity
 import dev.breaker.dictation.core.model.WakeGestureMode
 import dev.breaker.dictation.core.port.SettingsStore
 
@@ -38,6 +40,8 @@ internal val NONDEFAULT: AppSettings = AppSettings(
     serverWaitSeconds = 45,
     accountResetShownMillis = 1_700_000_000_000L,
     keysChangedShownMillis = 1_700_000_100_000L,
+    voiceListenWhen = VoiceListenWhen.KEYBOARD_ONLY,
+    voiceSensitivity = VoiceSensitivity.HIGH,
 )
 
 /**
