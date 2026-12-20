@@ -239,7 +239,9 @@ test('a delete record is never shown and never decrypted', async () => {
 
 test('a malformed live row is present as cannot be read while a good row still decrypts', async () => {
   const good = rowOf({ clientId: CLIENT_A, text: 'good words' });
-  const bad = { client_id: CLIENT_B, change: 9, deleted: false, key_version: 1, encrypted: 'not base64', stored_at: '2026-10-11T12:00:07.000Z' };
+  // The stored time of the unreadable row sits below the take time of the good row,
+  // so the sorted order keeps the good row on top.
+  const bad = { client_id: CLIENT_B, change: 9, deleted: false, key_version: 1, encrypted: 'not base64', stored_at: '2026-10-11T11:00:07.000Z' };
   const net = netOf({ list: { status: 200, body: { items: [good, bad], next: null, more: false } } });
   const { flow, rows } = flowOf({ net });
   await flow.load();
@@ -338,6 +340,96 @@ test('loadOlder 401 signs out', async () => {
   const { flow, signedOut } = flowOf({ net });
   assert.equal(await flow.loadOlder('1700000000000'), 'signed_out');
   assert.equal(signedOut.length, 1);
+});
+
+// --- the order of the list: newest take first ------------------------------------
+
+test('the list sorts newest first by the take time', async () => {
+  const net = netOf({
+    list: { status: 200, body: { items: [
+      rowOf({ clientId: CLIENT_A, text: 'early words', createdAt: '2026-10-11T12:00:00.000Z', change: 3 }),
+      rowOf({ clientId: CLIENT_B, text: 'late words', createdAt: '2026-10-11T12:05:00.000Z', change: 1 }),
+      rowOf({ clientId: CLIENT_A, text: 'middle words', keyVersion: 2, createdAt: '2026-10-11T12:02:00.000Z', change: 9 }),
+    ], next: null, more: false } },
+  });
+  const { flow, rows } = flowOf({ net });
+  await flow.load();
+  assert.deepEqual(rows[0].map((row) => row.text), ['late words', 'middle words', 'early words']);
+});
+
+test('equal take times order by the change number, the higher one first', async () => {
+  const net = netOf({
+    list: { status: 200, body: { items: [
+      rowOf({ clientId: CLIENT_A, text: 'lower change', change: 3 }),
+      rowOf({ clientId: CLIENT_B, text: 'higher change', change: 9 }),
+    ], next: null, more: false } },
+  });
+  const { flow, rows } = flowOf({ net });
+  await flow.load();
+  assert.deepEqual(rows[0].map((row) => row.text), ['higher change', 'lower change']);
+});
+
+test('a row whose body has no take time sorts by its stored time and stays listed', async () => {
+  // A body without the created_at member is not an R1 body: the row cannot be read,
+  // it has no take time, and it sorts by its stored time with the unreadable words.
+  const noStamp = rowSealing('{"v":1,"text":"no stamp","source":"local","model":"test-model","duration_ms":1200}');
+  noStamp.stored_at = '2026-10-11T12:03:00.000Z';
+  const readable = rowOf({ clientId: CLIENT_B, text: 'readable words', createdAt: '2026-10-11T12:00:00.000Z', change: 2 });
+  const net = netOf({
+    list: { status: 200, body: { items: [readable, noStamp], next: null, more: false } },
+  });
+  const { flow, rows } = flowOf({ net });
+  await flow.load();
+  assert.equal(rows[0].length, 2, 'the row without a take time must not vanish');
+  assert.deepEqual(rows[0].map((row) => row.text), ['cannot be read', 'readable words']);
+  assert.equal(rows[0][0].unreadable, true);
+  assert.equal(rows[0][0].stored_at, '2026-10-11T12:03:00.000Z');
+});
+
+test('an unreadable row with a later stored time sorts above the readable rows', async () => {
+  const readable = rowOf({ clientId: CLIENT_A, text: 'readable words', createdAt: '2026-10-11T12:00:00.000Z', change: 5 });
+  const bad = { client_id: CLIENT_B, change: 9, deleted: false, key_version: 1, encrypted: 'not base64', stored_at: '2026-10-11T12:03:00.000Z' };
+  const net = netOf({
+    list: { status: 200, body: { items: [readable, bad], next: null, more: false } },
+  });
+  const { flow, rows } = flowOf({ net });
+  await flow.load();
+  assert.deepEqual(rows[0].map((row) => row.id), [CLIENT_B, CLIENT_A]);
+  assert.equal(rows[0][0].text, 'cannot be read');
+});
+
+test('an earlier page merges into the sorted list and sits below the rows shown', async () => {
+  const first = rowOf({ clientId: CLIENT_A, text: 'shown take', createdAt: '2026-10-11T12:00:00.000Z', change: 4 });
+  const earlierOne = rowOf({ clientId: CLIENT_B, text: 'earlier take', keyVersion: 2, createdAt: '2026-10-10T12:00:00.000Z', storedAt: '2026-10-10T12:00:05.000Z', change: 6 });
+  const net = netOf({ list: { status: 200, body: { items: [first], next: null, more: false } } });
+  net.listOlder = async () => ({ status: 200, body: { items: [earlierOne], next: null, more: false } });
+  const { flow, rows } = flowOf({ net });
+  await flow.load();
+  assert.equal(await flow.loadOlder('1700000000000'), 'ok');
+  assert.deepEqual(textsOf(rows), ['shown take', 'earlier take']);
+});
+
+test('an earlier page holding a take spoken later sorts above the rows shown', async () => {
+  const first = rowOf({ clientId: CLIENT_A, text: 'shown take', createdAt: '2026-10-11T10:00:00.000Z', storedAt: '2026-10-11T10:00:05.000Z', change: 4 });
+  const earlierPage = rowOf({ clientId: CLIENT_B, text: 'spoken later take', keyVersion: 2, createdAt: '2026-10-11T10:05:00.000Z', storedAt: '2026-10-11T09:00:00.000Z', change: 2 });
+  const net = netOf({ list: { status: 200, body: { items: [first], next: null, more: false } } });
+  net.listOlder = async () => ({ status: 200, body: { items: [earlierPage], next: null, more: false } });
+  const { flow, rows } = flowOf({ net });
+  await flow.load();
+  assert.equal(await flow.loadOlder('1700000000000'), 'ok');
+  assert.deepEqual(textsOf(rows), ['spoken later take', 'shown take']);
+});
+
+test('a refreshed list puts a new take on top', async () => {
+  const firstRow = rowOf({ clientId: CLIENT_A, text: 'first take', createdAt: '2026-10-11T12:00:00.000Z', change: 4 });
+  let served = [firstRow];
+  const net = netOf({});
+  net.listTranscriptions = async () => ({ status: 200, body: { items: served, next: null, more: false } });
+  const { flow, rows } = flowOf({ net });
+  await flow.load();
+  served = [firstRow, rowOf({ clientId: CLIENT_B, text: 'new take', createdAt: '2026-10-11T12:30:00.000Z', change: 8 })];
+  await flow.load();
+  assert.deepEqual(textsOf(rows), ['new take', 'first take']);
 });
 
 // --- the AAD oracle --------------------------------------------------------------
@@ -686,7 +778,7 @@ test('decryptRowText returns null for a plaintext that is not a valid R1 body', 
   assert.equal(decryptRowText(row, cipher), null);
 });
 
-test('decryptRowText hands the frame and the row AAD to cipher.open', () => {
+test('decryptRowText hands the frame and the row AAD to cipher.open and answers the words and the take time', () => {
   const seen = [];
   const plaintext = new TextEncoder().encode(plainBody());
   const cipher = {
@@ -696,7 +788,9 @@ test('decryptRowText hands the frame and the row AAD to cipher.open', () => {
     },
   };
   const row = rowSealing(plainBody(), { clientId: CLIENT_A, keyVersion: 3 });
-  assert.equal(decryptRowText(row, cipher), 'the words');
+  const decoded = decryptRowText(row, cipher);
+  assert.equal(decoded.text, 'the words');
+  assert.equal(decoded.createdAtMs, '2026-10-11T12:00:00.000Z');
   assert.equal(seen.length, 1);
   assert.deepEqual(Array.from(seen[0].aad), Array.from(aadFor(CLIENT_A, 3)));
   assert.ok(seen[0].frame.nonce instanceof Uint8Array);
