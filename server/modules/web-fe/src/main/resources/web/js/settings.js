@@ -10,6 +10,7 @@ export const SETTINGS_MESSAGES = Object.freeze({
   dark: 'Dark',
   appearance: 'Appearance',
   help: 'System matches your device\'s light or dark setting. Your choice lasts until you close this page.',
+  session: 'Signing out ends this browser\'s session and removes what the browser stored.',
 });
 
 /**

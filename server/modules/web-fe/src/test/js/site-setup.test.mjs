@@ -21,6 +21,35 @@ function sectionOf(html, id) {
 
 const fields = (html) => [...html.matchAll(/<(input|select|textarea)\b/g)].map((match) => match[1]).sort();
 
+const USERNAME_TAG = '<input id="login-username" name="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" required>';
+const PASSWORD_TAG = '<input id="login-password" name="password" type="password" autocomplete="current-password" required>';
+// The keep box ships unticked, so its tag carries no checked attribute.
+const KEEP_TAG = '<input id="login-keep" name="keep" type="checkbox">';
+const RETYPED_KEEP_TAG = '<input id="login-keep" name="keep" type="text" checked>';
+const EXTRA_TAG = '<input id="login-extra" name="extra" type="text">';
+
+// The input tags of the login card in document order, each as the markup ships it.
+const LOGIN_INPUT_TAGS = [USERNAME_TAG, PASSWORD_TAG, KEEP_TAG];
+
+const inputTags = (html) => html.match(/<input\b[^>]*>/g) || [];
+
+// The attributes of one input tag as a map from name to value; a bare attribute maps to an empty string.
+function attributesOf(tag) {
+  const body = tag.replace(/^<input\b/, '').replace(/\/?>$/, '');
+  return new Map([...body.matchAll(/([a-zA-Z-]+)(?:="([^"]*)")?/g)].map((match) => [match[1], match[2] ?? '']));
+}
+
+// The differences between the input tags of a login section and the pinned tags; an empty list means none.
+function loginInputProblems(login) {
+  const tags = inputTags(login);
+  const problems = [];
+  if (tags.length !== LOGIN_INPUT_TAGS.length) problems.push('login card: the input tag count differs from the pinned list');
+  LOGIN_INPUT_TAGS.forEach((pinned, index) => {
+    if (tags[index] !== pinned) problems.push('login card: input tag differs from its pinned text: ' + pinned);
+  });
+  return problems;
+}
+
 test('index.html: the home sign-in area contains no setup fields', () => {
   const html = read('index.html');
   assert.ok(!html.includes('id="register-card"'), 'index.html: the home contains the register card');
@@ -29,7 +58,30 @@ test('index.html: the home sign-in area contains no setup fields', () => {
   assert.ok(!login.includes('id="register-'), 'index.html: the login card contains a register field');
   assert.ok(!/install code/i.test(login), 'index.html: the login card contains an install code field');
   assert.ok(!login.includes('Create account'), 'index.html: the login card contains the create account button');
-  assert.deepEqual(fields(login), ['input', 'input'], 'index.html: the login card does not contain exactly the two sign-in fields');
+  // Each input tag of the login card is compared with its pinned text, so an attribute change fails as well as a count change.
+  assert.deepEqual(loginInputProblems(login), [], 'index.html: an input tag of the login card differs from its pinned text');
+  assert.notEqual(loginInputProblems(login + EXTRA_TAG).length, 0, 'the input pin passes a login card with an extra input tag');
+  assert.notEqual(loginInputProblems(login.replace(KEEP_TAG, RETYPED_KEEP_TAG)).length, 0, 'the input pin passes a login card with the keep box typed as text');
+});
+
+test('index.html: the keep box in the login card is an unticked checkbox with its own label', () => {
+  // The default is unticked: the box must carry no checked attribute.
+  const login = sectionOf(read('index.html'), 'login-card');
+  assert.ok(login !== null, 'index.html: no login-card section');
+  const attrs = attributesOf(inputTags(login)[2] || '');
+  assert.equal(attrs.get('id'), 'login-keep', 'index.html: the keep box has no login-keep id');
+  assert.equal(attrs.get('type'), 'checkbox', 'index.html: the keep box is not a checkbox');
+  assert.equal(attrs.has('checked'), false, 'index.html: the keep box is ticked by default');
+  assert.ok(login.includes('<label for="login-keep">Keep me signed in</label>'), 'index.html: the keep box has no label reading Keep me signed in');
+});
+
+test('index.html: a stray input in the login card is caught by the field pin', () => {
+  const login = sectionOf(read('index.html'), 'login-card');
+  assert.ok(login !== null, 'index.html: no login-card section');
+  assert.deepEqual(loginInputProblems(login + EXTRA_TAG), ['login card: the input tag count differs from the pinned list'], 'the field pin does not report the extra input tag');
+  const retyped = login.replace(KEEP_TAG, RETYPED_KEEP_TAG);
+  assert.notEqual(retyped, login, 'the keep box tag is not in the login card');
+  assert.deepEqual(loginInputProblems(retyped), ['login card: input tag differs from its pinned text: ' + KEEP_TAG], 'the field pin does not report the keep box typed as text');
 });
 
 test('index.html: the login card contains the first-time setup link', () => {

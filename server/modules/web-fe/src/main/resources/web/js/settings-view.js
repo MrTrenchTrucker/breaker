@@ -69,5 +69,11 @@ export function mountSettings(root, { setTheme, document, initial = null }) {
   help.textContent = SETTINGS_MESSAGES.help;
   fieldset.appendChild(help);
 
+  // The sign-out sentence sits in its own paragraph after the help text.
+  const session = document.createElement('p');
+  session.classList.add('help-text');
+  session.textContent = SETTINGS_MESSAGES.session;
+  fieldset.appendChild(session);
+
   root.appendChild(fieldset);
 }

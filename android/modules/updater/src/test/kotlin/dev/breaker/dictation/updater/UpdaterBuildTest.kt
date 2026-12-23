@@ -215,7 +215,8 @@ class UpdaterBuildTest {
         val updater = buildUpdater(config(transport, times, FakeTimerScheduler()))
         val result = updater.immediate.checkNowThrottled()
         assertEquals("android_updater: the unfinished failure", UpdateCheckResult.Failed(CheckReasons.UNFINISHED), result)
-        assertEquals("android_updater: the throwing check recorded the time", listOf(nowValue), times.checkRecords)
+        // The throttle's own on-open slot holds the call time after a failed check; the shared time is not written.
+        assertEquals("android_updater: the throwing check set the throttle's own record", nowValue, updater.immediate.lastOpenAttemptMs)
         assertNull("android_updater: the next call inside the window runs nothing", updater.immediate.checkNowThrottled())
         assertEquals("android_updater: the throttled call sent nothing more", 1, transport.sent.size)
     }
@@ -332,19 +333,79 @@ class UpdaterBuildTest {
     @Test
     fun `the throttle records the time before the check runs`() {
         val times = RoundTripTimes(lastCheck = nowValue - 600_001L)
+        lateinit var immediate: ImmediateUpdateCheck
         val transport = FakeTransport {
             // The record must be in place before the network call happens. If the
             // throttle recorded after running, this assertion fails and the check would not
-            // report an available answer.
-            assertTrue(
-                "android_updater: the check time is recorded before the request",
-                times.checkRecords.contains(nowValue),
+            // report an available answer. The observed record is the throttle's own on-open slot.
+            assertEquals(
+                "android_updater: the throttle's own record is set before the request",
+                nowValue,
+                immediate.lastOpenAttemptMs,
             )
             BytesReply(200, bytesOf(manifestText()))
         }
         val updater = buildUpdater(config(transport, times, FakeTimerScheduler()))
+        immediate = updater.immediate
         val result = updater.immediate.checkNowThrottled()
         assertTrue("android_updater: the check ran and answered", result is UpdateCheckResult.Available)
-        assertEquals("android_updater: recorded once, before the run", listOf(nowValue), times.checkRecords)
+        assertEquals("android_updater: recorded once, after the answer", listOf(nowValue), times.checkRecords)
+    }
+
+    @Test
+    fun `a failed on-open check leaves the daily check due`() {
+        val transport = FakeTransport { BytesReply(500, bytesOf(manifestText())) }
+        val earlier = nowValue - 86_400_001L
+        val times = RoundTripTimes(lastCheck = earlier)
+        val updater = buildUpdater(config(transport, times, FakeTimerScheduler()))
+        assertEquals(
+            "android_updater: the failed on-open check answers the server failure",
+            UpdateCheckResult.Failed(CheckReasons.SERVER_ERROR),
+            updater.immediate.checkNowThrottled(),
+        )
+        assertEquals("android_updater: the daily check time is unchanged", earlier, times.lastCheck)
+        assertEquals(
+            "android_updater: the daily check runs after the failed on-open check",
+            UpdateCheckResult.Failed(CheckReasons.SERVER_ERROR),
+            updater.checker.check(false),
+        )
+        assertEquals("android_updater: one request on open and one daily", 2, transport.sent.size)
+    }
+
+    @Test
+    fun `a successful on-open check moves the daily check time to the check time`() {
+        val transport = FakeTransport { BytesReply(200, bytesOf(manifestText())) }
+        val times = RoundTripTimes(lastCheck = nowValue - 600_001L)
+        val updater = buildUpdater(config(transport, times, FakeTimerScheduler()))
+        assertTrue(
+            "android_updater: the successful on-open check answers",
+            updater.immediate.checkNowThrottled() is UpdateCheckResult.Available,
+        )
+        assertEquals("android_updater: the daily check time is the check time", nowValue, times.lastCheck)
+    }
+
+    @Test
+    fun `a second on-open check inside the window after a failed one runs nothing`() {
+        val transport = FakeTransport { BytesReply(500, bytesOf(manifestText())) }
+        val times = RoundTripTimes(lastCheck = nowValue - 600_001L)
+        val updater = buildUpdater(config(transport, times, FakeTimerScheduler()))
+        updater.immediate.checkNowThrottled()
+        assertNull(
+            "android_updater: the second on-open call inside the window answers null",
+            updater.immediate.checkNowThrottled(),
+        )
+        assertEquals("android_updater: the second on-open call sent nothing", 1, transport.sent.size)
+    }
+
+    @Test
+    fun `an up-to-date on-open check moves the daily check time to the check time`() {
+        val transport = FakeTransport { BytesReply(200, bytesOf(manifestText(versionCode = "1"))) }
+        val times = RoundTripTimes(lastCheck = nowValue - 600_001L)
+        val updater = buildUpdater(config(transport, times, FakeTimerScheduler()))
+        assertTrue(
+            "android_updater: the up-to-date on-open check answers up to date",
+            updater.immediate.checkNowThrottled() is UpdateCheckResult.UpToDate,
+        )
+        assertEquals("android_updater: the shared last-check time is the check time", nowValue, times.lastCheck)
     }
 }

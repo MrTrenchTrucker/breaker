@@ -1673,5 +1673,85 @@ class InstallTest(unittest.TestCase):
         self.assertFalse((releases / "releases").exists(), r.stdout + r.stderr)
         self.assertFalse((releases / "current").exists(), r.stdout + r.stderr)
 
+    # -- the public address of the app link -------------------------------------
+
+    PUBLIC_URL = "https://breaker.example"
+
+    def _publish_run(self, apk, sig, extra):
+        return self.run_default(args=[
+            "--remote", REMOTE, "--env-file", str(self.env_file),
+            "--staging", str(self.staging)] + self._publish_args(apk, sig) + list(extra))
+
+    def test_public_url_sets_the_scheme_and_host_of_the_app_link(self):
+        apk, sig, releases = self._publish_inputs()
+        r = self._publish_run(apk, sig, ["--public-url", self.PUBLIC_URL])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("install: publish", r.stdout)
+        release_dir = releases / "releases" / ("%s-%s" % (self.APP_VERSION, self.APP_CODE))
+        doc = json.loads((release_dir / "latest.json").read_text(encoding="utf-8"))
+        self.assertEqual(doc["apk_url"],
+                         "%s/releases/%s-%s/breaker.apk"
+                         % (self.PUBLIC_URL, self.APP_VERSION, self.APP_CODE))
+
+    def test_a_single_trailing_slash_on_the_public_url_is_dropped(self):
+        apk, sig, releases = self._publish_inputs()
+        r = self._publish_run(apk, sig, ["--public-url", "https://breaker.example:8443/"])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        release_dir = releases / "releases" / ("%s-%s" % (self.APP_VERSION, self.APP_CODE))
+        doc = json.loads((release_dir / "latest.json").read_text(encoding="utf-8"))
+        self.assertEqual(doc["apk_url"],
+                         "https://breaker.example:8443/releases/%s-%s/breaker.apk"
+                         % (self.APP_VERSION, self.APP_CODE))
+
+    def test_a_bracketed_ipv6_public_url_is_kept_as_written(self):
+        apk, sig, releases = self._publish_inputs()
+        r = self._publish_run(apk, sig, ["--public-url", "https://[2001:db8::1]:8443"])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        release_dir = releases / "releases" / ("%s-%s" % (self.APP_VERSION, self.APP_CODE))
+        doc = json.loads((release_dir / "latest.json").read_text(encoding="utf-8"))
+        self.assertEqual(doc["apk_url"],
+                         "https://[2001:db8::1]:8443/releases/%s-%s/breaker.apk"
+                         % (self.APP_VERSION, self.APP_CODE))
+
+    def test_a_public_url_that_is_not_a_bare_origin_is_refused_with_no_release(self):
+        apk, sig, releases = self._publish_inputs()
+        bad_values = ("https://breaker.example/path",
+                      "https://user@breaker.example",
+                      "ftp://breaker.example",
+                      "https://breaker.example?x=1",
+                      "https://breaker.example#frag",
+                      "https://breaker.example//",
+                      "https://breaker.example:0",
+                      "https://breaker.example:65536")
+        for value in bad_values:
+            with self.subTest(value=value):
+                r = self._publish_run(apk, sig, ["--public-url", value])
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn("--public-url must be an http or https URL", r.stderr)
+                self.assertEqual(r.stdout, "")
+                self.assertNotIn("up -d", self.log_text())
+                self.assertFalse((releases / "releases").exists(), r.stdout + r.stderr)
+
+    def test_an_empty_public_url_is_a_usage_error(self):
+        apk, sig, releases = self._publish_inputs()
+        r = self._publish_run(apk, sig, ["--public-url", ""])
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("--public-url requires a value", r.stderr)
+        self.assertEqual(r.stdout, "")
+        self.assertNotIn("up -d", self.log_text())
+        self.assertFalse((releases / "releases").exists(), r.stdout + r.stderr)
+
+    def test_a_public_url_without_the_publish_options_is_a_usage_error(self):
+        _apk, _sig, releases = self._publish_inputs()
+        r = self.run_default(args=[
+            "--remote", REMOTE, "--env-file", str(self.env_file),
+            "--staging", str(self.staging), "--public-url", self.PUBLIC_URL])
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("--public-url needs --apk, --apk-signature, --version-name and --version-code",
+                      r.stderr)
+        self.assertEqual(r.stdout, "")
+        self.assertNotIn("up -d", self.log_text())
+        self.assertFalse((releases / "releases").exists(), r.stdout + r.stderr)
+
 if __name__ == "__main__":
     unittest.main()

@@ -208,10 +208,10 @@ internal class BuildFileGateTest {
         XmlSample("ui dependency removed", "    implementation(project(\":android:ui\"))\n", "", "dependency missing: implementation :android:ui"),
         XmlSample("overlay dependency removed", "    implementation(project(\":android:modules:overlay\"))\n", "", "dependency missing: implementation :android:modules:overlay"),
         XmlSample("model registry dependency exposed", "implementation(project(\":shared:modules:model-registry\"))", "api(project(\":shared:modules:model-registry\"))", "api( is used", "dependency missing: implementation :shared:modules:model-registry", "dependency not expected: api :shared:modules:model-registry"),
-        XmlSample("version code removed", "        versionCode = 28\n", "", "versionCode is not assigned"),
-        XmlSample("version code zero", "versionCode = 28", "versionCode = 0", "versionCode is not assigned"),
-        XmlSample("version name removed", "        versionName = \"0.1.0-debug-28e\"\n", "", "versionName is not assigned"),
-        XmlSample("version name blank", "versionName = \"0.1.0-debug-28e\"", "versionName = \"\"", "versionName is not assigned"),
+        XmlSample("version code removed", "        versionCode = 100\n", "", "versionCode is not assigned"),
+        XmlSample("version code zero", "versionCode = 100", "versionCode = 0", "versionCode is not assigned"),
+        XmlSample("version name removed", "        versionName = \"1.0.0.0\"\n", "", "versionName is not assigned"),
+        XmlSample("version name blank", "versionName = \"1.0.0.0\"", "versionName = \"\"", "versionName is not assigned"),
         XmlSample("extra project dependency", "implementation(project(\":android:ui\"))", "implementation(project(\":android:ui\"))\n    implementation(project(\":android:modules:updater\"))", "dependency not expected: implementation :android:modules:updater"),
         XmlSample("project dependency exposed", "implementation(project(\":android:ui\"))", "api(project(\":android:ui\"))", "api( is used", "dependency missing: implementation :android:ui", "dependency not expected: api :android:ui"),
         XmlSample("extra test library", "testImplementation(libs.junit)", "testImplementation(libs.junit)\n    testImplementation(libs.kotlinx.coroutines.test)", "dependency not expected: testImplementation libs.kotlinx.coroutines.test"),
@@ -270,5 +270,24 @@ internal class BuildFileGateTest {
         for (rule in rules) {
             assertTrue("app: no firing sample names the rule \"$rule\"", firing.any { sample -> sample.fragments.any { it.contains(rule) } })
         }
+    }
+
+    @Test
+    fun `the release literals are version code 100 and the four part version name`() {
+        val stripped: Stripped = AppSourceFiles.strip(buildFileText())
+        val code: String = stripped.code
+        val codes: List<String> = Regex("\\bversionCode\\s*=\\s*(\\d+)\\s*$", RegexOption.MULTILINE).findAll(code).map { it.groupValues[1] }.toList()
+        assertEquals("app: versionCode is not the literal 100", listOf("100"), codes)
+        val name = Regex("\\bversionName\\s*=\\s*\"\"").find(code)
+        assertTrue("app: versionName is not the plain text literal \"1.0.0.0\"", name != null && stripped.literals[literalIndex(code, name.range.first)] == "1.0.0.0")
+    }
+
+    @Test
+    fun `the commit suffix is set in the debug build type and nowhere else`() {
+        val stripped: Stripped = AppSourceFiles.strip(buildFileText())
+        val code: String = stripped.code
+        assertEquals("app: versionNameSuffix is not assigned exactly once", 1, Regex("\\bversionNameSuffix\\b").findAll(code).count())
+        val debug = Regex("getByName\\(\"\"\\)\\s*\\{\\s*versionNameSuffix\\s*=\\s*debugNameSuffix\\s*\\}").find(code)
+        assertTrue("app: the debug build type does not set versionNameSuffix to debugNameSuffix", debug != null && stripped.literals[literalIndex(code, debug.range.first)] == "debug")
     }
 }

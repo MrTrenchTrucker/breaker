@@ -27,6 +27,26 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
+// The commit a debug build is made from: "+<commit count>-<short hash>", read from git at configuration time.
+// Without git, or without history, the suffix is "+" and the BREAKER_BUILD_ID environment variable, or "+nogit".
+// A release build carries no suffix, and the version literals in defaultConfig stay the release numbers.
+val gitOutput: (List<String>) -> String? = { args ->
+    try {
+        providers.exec {
+            commandLine(listOf("git") + args)
+            isIgnoreExitValue = true
+        }.standardOutput.asText.get().trim().takeIf { it.isNotEmpty() && !it.contains('\n') }
+    } catch (e: Exception) {
+        null
+    }
+}
+val buildIdVariable = "BREAKER_BUILD_ID"
+val commitCount: String? = gitOutput(listOf("rev-list", "--count", "HEAD"))?.takeIf { it.all(Char::isDigit) }
+val commitHash: String? = gitOutput(listOf("rev-parse", "--short=7", "HEAD"))
+val debugNameSuffix: String =
+    if (commitCount != null && commitHash != null) "+$commitCount-$commitHash"
+    else "+" + (providers.environmentVariable(buildIdVariable).orNull?.trim()?.takeIf { it.isNotBlank() } ?: "nogit")
+
 android {
     namespace = "dev.breaker.dictation"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -36,9 +56,9 @@ android {
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
 
-        // Debug placeholders; the release numbers are set when a release is cut.
-        versionCode = 28
-        versionName = "0.1.0-debug-28e"
+        // The release numbers. The version code is the update order and changes only on an app tag (ADR-011).
+        versionCode = 100
+        versionName = "1.0.0.0"
 
         // arm64-v8a is the primary target device architecture.
         ndk { abiFilters += "arm64-v8a" }
@@ -47,6 +67,11 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_25  // read 2026-10-04 from https://docs.gradle.org/9.8.0/userguide/compatibility.html (Gradle 9.8.0 JavaVersion.VERSION_25)
         targetCompatibility = JavaVersion.VERSION_25  // read 2026-10-04 from https://docs.gradle.org/9.8.0/userguide/compatibility.html (Gradle 9.8.0 JavaVersion.VERSION_25)
+    }
+
+    // The debug build type names its commit. The release build type names nothing: its name is the literal above.
+    buildTypes {
+        getByName("debug") { versionNameSuffix = debugNameSuffix }
     }
 
     testOptions {

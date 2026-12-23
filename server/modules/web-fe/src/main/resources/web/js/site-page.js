@@ -12,7 +12,13 @@ import { createRecordEncrypt } from './conversion-encrypt.js';
 import { createRecordUpload } from './conversion-upload.js';
 import { createPendingSealed } from './pending-sealed.js';
 import { createPendingSealedNet } from './pending-sealed-net.js';
+import { createSessionDeps } from './session-deps.js';
 import { createWebSession } from './web-session.js';
+import { createSessionProbe } from './session-probe.js';
+import { createSessionStore } from './session-store.js';
+import { browserStoreDeps } from './session-adapter.js';
+import { createSessionSync } from './session-sync.js';
+import { createSiteRestore } from './site-restore.js';
 import { HOME, ROUTES, hashFor, resolve } from './web-router.js';
 import { createRegister } from './register.js';
 import { createRegisterNet } from './register-net.js';
@@ -49,36 +55,9 @@ function defaultMounts() {
   };
 }
 
-// The session's injected steps, built on the page's fetch and crypto. The pending-sealed conversion runs on every
-// sign-in, exactly as on the app hand-off page, and writes nothing to the page itself.
-function sessionDeps(fetchFn, crypto) {
-  const net = createNet(fetchFn);
-  const bootstrapNet = createBootstrapNet({ baseUrl: '', fetchFn });
-  const pendingNet = createPendingSealedNet({ baseUrl: '', fetchFn });
-  const silentRender = { showMessage() {}, showSignedOut() {} };
-  const convert = async (token, keys) => {
-    const conversion = createPendingSealed({
-      unseal,
-      encrypt: createRecordEncrypt({ cipher: createCipher(keys.dek) }),
-      upload: createRecordUpload({ baseUrl: '', fetchFn, getToken: () => token }),
-      fetch: pendingNet.fetchPendingSealed,
-    });
-    return conversion.run(token, keys.boxKey, keys.keyVersion, silentRender);
-  };
-  return {
-    getSalt: net.getSalt,
-    derive: crypto.derive,
-    login: net.login,
-    logout: net.logout,
-    boxPublicKey: crypto.boxPublicKey,
-    bootstrap: createBootstrapCrypto().bootstrap,
-    postKeys: bootstrapNet.postKeys,
-    convert,
-  };
-}
-
 export function initSitePage({
   document, window, location, history, fetch, crypto, clipboard, now = () => Date.now(), mounts = defaultMounts(),
+  store = null, channelFactory = null,
 }) {
   const $ = (id) => document.getElementById(id);
   const views = {};
@@ -102,7 +81,11 @@ export function initSitePage({
   if ($('nav-menu') !== null && $('site-nav') !== null) mountMenu({ button: $('nav-menu'), nav: $('site-nav'), document, rows: [$('nav-how'), $('nav-about')], onRow: () => showBanner('Not available yet.') });
 
   const fetchFn = (url, init) => fetch(url, init);
-  const session = createWebSession(sessionDeps(fetchFn, crypto));
+  const keepBox = $('login-keep');
+  const keptLine = $('site-kept');
+  const session = createWebSession({ ...createSessionDeps(fetchFn, crypto), store, probe: createSessionProbe({ fetchFn }), wantKeep: () => keepBox !== null && keepBox.checked === true });
+  // A sign-out in one tab signs the other tabs out through the same channel name.
+  const sync = createSessionSync({ factory: channelFactory, name: 'breaker-session', onSignOut: () => { session.drop(); leave(PAGE_MESSAGES.signed_out); } });
   const getToken = () => session.getToken();
   let shown = null;
   let mic = null;
@@ -125,10 +108,18 @@ export function initSitePage({
   // A view's own 401 or 403: the server already ended the session, so the page drops it with no logout call.
   function onSignedOut() {
     session.drop();
+    leave(PAGE_MESSAGES.session_ended);
+  }
+
+  // A committed password change: the server keeps this session, so the page ends it with a logout for its token.
+  function onChanged() { session.end(); leave(PAGE_MESSAGES.session_ended); }
+
+  // Forgets this page's view of the session and shows one sentence on the home view.
+  function leave(text) {
     sessionMark += 1;
     statusMemory = null;
     showBanner('');
-    say(PAGE_MESSAGES.session_ended);
+    say(text);
     go(HOME);
   }
 
@@ -142,7 +133,7 @@ export function initSitePage({
       getToken, onSignedOut, net: createTranscriptionsNet({ baseUrl: '', fetchFn }), dek: session.dek(), copy, format: formatStamp,
     }),
     devices: (root) => mounts.devices(root, {
-      getToken, onSignedOut, net: createDevicesNet({ baseUrl: '', fetchFn }), format: formatStamp,
+      getToken, onSignedOut, net: createDevicesNet({ baseUrl: '', fetchFn }), format: formatStamp, kept: () => session.kept(),
     }),
     settings: (root) => {
       mounts.settings(root, {
@@ -153,7 +144,7 @@ export function initSitePage({
         },
         document,
       });
-      mounts.settingsSections(root, { session, fetchFn, crypto, onSignedOut, document });
+      mounts.settingsSections(root, { session, fetchFn, crypto, onSignedOut, onChanged, document });
       if (session.isAdmin()) {
         const mark = sessionMark;
         // Once that session is gone or replaced, a late answer must not refill the memory of the next session.
@@ -208,6 +199,7 @@ export function initSitePage({
     $('admin-wrapper').hidden = !session.isAdmin();
     loginLink.hidden = signedIn;
     logoutButton.hidden = nav.signOut.hidden = !signedIn;
+    if (keptLine !== null) keptLine.hidden = !session.kept();
     who.textContent = signedIn ? session.username() : '';
     for (const card of signedOutCards) card.hidden = signedIn;
     for (const [name, view] of Object.entries(views)) view.hidden = name !== route;
@@ -229,11 +221,8 @@ export function initSitePage({
 
   function signOut() {
     session.end();
-    sessionMark += 1;
-    statusMemory = null;
-    showBanner('');
-    say(PAGE_MESSAGES.signed_out);
-    go(HOME);
+    sync.announce();
+    leave(PAGE_MESSAGES.signed_out);
   }
 
   form.addEventListener('submit', async (event) => {
@@ -266,12 +255,12 @@ export function initSitePage({
   });
   for (const button of [logoutButton, nav.signOut]) button.addEventListener('click', signOut);
   window.addEventListener('hashchange', render);
-  // A back-forward-cache restore fires pageshow. The page ended its session on pagehide, so the restored
-  // view re-reads the session instead of showing the signed-in view it came back with.
-  window.addEventListener('pageshow', render);
+  // A back-forward-cache restore fires pageshow. The page drops its memory on pagehide, so the restored view
+  // re-reads the session, and a kept sign-in is restored again.
+  window.addEventListener('pageshow', (event) => { render(); if (store !== null && event.persisted === true && !session.signedIn()) restoreThenRender(); });
   window.addEventListener('pagehide', () => {
     password.value = '';
-    session.end(); clearView('home');
+    session.suspend(); clearView('home');
     sessionMark += 1;
   });
 
@@ -281,7 +270,12 @@ export function initSitePage({
     submit.disabled = true;
     say(PAGE_MESSAGES.not_available);
   }
-  hideWithoutRelease(fetchFn, location.origin, [$('nav-download'), $('download-card')]); render();
+  hideWithoutRelease(fetchFn, location.origin, [$('nav-download'), $('download-card')]);
+  // With a store, the first view waits for the restore, so a kept sign-in opens on its own view.
+  const restorer = createSiteRestore({ session, store, say, showBanner, render, words: PAGE_MESSAGES, setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms) });
+  const restoreThenRender = () => restorer.run().then(render);
+  if (store === null) render();
+  else restoreThenRender();
   return { session, render };
 }
 
@@ -295,5 +289,7 @@ if (typeof document === 'object' && document !== null) {
     fetch: (url, init) => fetch(url, init),
     crypto: cryptoModule,
     clipboard: navigator.clipboard,
+    store: createSessionStore(browserStoreDeps(globalThis)),
+    channelFactory: typeof BroadcastChannel === 'function' ? (name) => new BroadcastChannel(name) : null,
   });
 }

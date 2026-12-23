@@ -955,14 +955,27 @@ deploy_verify_web() {
     "$SCRIPT_DIR/verify-web-manifest.sh" "$@"
 }
 
-# deploy_publish_release APK SIG_FILE VERSION_NAME VERSION_CODE BIND PORT ->
+# deploy_public_url_base URL -> prints URL without one trailing slash; exit 1
+# unless URL is http or https, a host and an optional port, and nothing else:
+# no path, user part, query or fragment, and a port from 1 to 65535.
+deploy_public_url_base() {
+    _dpub_base=${1:-}
+    _dpub_base=${_dpub_base%/}
+    if ! python3 -I -c 'import re, sys; m = re.fullmatch(r"https?://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*)(:([0-9]{1,5}))?", sys.argv[1]); sys.exit(0 if m and (m.group(4) is None or 0 < int(m.group(4)) <= 65535) else 1)' "$_dpub_base" 2>/dev/null; then
+        return 1
+    fi
+    printf '%s\n' "$_dpub_base"
+}
+
+# deploy_publish_release APK SIG_FILE VERSION_NAME VERSION_CODE BIND PORT [PUBLIC_URL] ->
 # publish one app release where the stack serves it, after the swap is healthy.
 #
 # The APK and its release-time signature are the operator's; this helper never
 # reads, copies or prints a key. It stages the APK under the name serve-release
 # requires (breaker-A.B.C.D.apk), writes the manifest with write-manifest.sh in
-# signature-file mode (apk_url composed from BIND and PORT through the proxy),
-# and serves the release with serve-release.sh into the release volume. Every
+# signature-file mode, and serves the release with serve-release.sh into the
+# release volume. The apk_url is composed from BIND and PORT through the proxy,
+# or from PUBLIC_URL (see deploy_public_url_base) when it is given. Every
 # failure returns non-zero and names the part that failed; nothing is half
 # served and the temp directory is always removed.
 deploy_publish_release() {
@@ -972,6 +985,7 @@ deploy_publish_release() {
     _dpr_vcode=${4:-}
     _dpr_bind=${5:-}
     _dpr_port=${6:-}
+    _dpr_public=${7:-}
     _dpr_tmp=''
     _dpr_rc=0
 
@@ -979,6 +993,12 @@ deploy_publish_release() {
         || [ -z "$_dpr_vcode" ] || [ -z "$_dpr_bind" ] || [ -z "$_dpr_port" ]; then
         deploy_fail "publish needs the apk, the signature file, the version name, the version code, the bind address and the proxy port"
         return 1
+    fi
+    if [ -n "$_dpr_public" ]; then
+        if ! _dpr_public_base=$(deploy_public_url_base "$_dpr_public"); then
+            deploy_fail "--public-url must be an http or https URL with a host and an optional port, and no path, user part, query or fragment"
+            return 1
+        fi
     fi
     if [ ! -f "$_dpr_apk" ] || [ -L "$_dpr_apk" ]; then
         deploy_fail "the apk is missing or not a regular file"
@@ -1028,7 +1048,11 @@ deploy_publish_release() {
         fi
     fi
     if [ "$_dpr_rc" -eq 0 ]; then
-        _dpr_url="http://$_dpr_host:$_dpr_port/releases/${_dpr_vname}-${_dpr_vcode}/breaker.apk"
+        if [ -n "$_dpr_public" ]; then
+            _dpr_url="$_dpr_public_base/releases/${_dpr_vname}-${_dpr_vcode}/breaker.apk"
+        else
+            _dpr_url="http://$_dpr_host:$_dpr_port/releases/${_dpr_vname}-${_dpr_vcode}/breaker.apk"
+        fi
         if ! sh "$DEPLOY_SCRIPTS_DIR/write-manifest.sh" \
                 --apk "$_dpr_staged" \
                 --version-name "$_dpr_vname" \

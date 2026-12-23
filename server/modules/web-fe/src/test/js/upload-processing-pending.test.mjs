@@ -28,12 +28,14 @@ function netAnswering(body) {
 
 test('a processing job answers QUEUED with queuePosition null', async () => {
   const net = netAnswering({ status: 'processing', result: null });
-  assert.deepEqual(await net.pollJob(JOB_ID), { outcome: 'QUEUED', queuePosition: null });
+  // A processing answer carries the processing flag the flow counts toward its cap.
+  assert.deepEqual(await net.pollJob(JOB_ID), { outcome: 'QUEUED', queuePosition: null, processing: true });
 });
 
 test('a processing job with a queue position answers QUEUED with that position', async () => {
   const net = netAnswering({ status: 'processing', result: null, queue_position: 3 });
-  assert.deepEqual(await net.pollJob(JOB_ID), { outcome: 'QUEUED', queuePosition: 3 });
+  // A processing answer carries the processing flag the flow counts toward its cap.
+  assert.deepEqual(await net.pollJob(JOB_ID), { outcome: 'QUEUED', queuePosition: 3, processing: true });
 });
 
 test('a job status the server does not name answers FAILED', async () => {

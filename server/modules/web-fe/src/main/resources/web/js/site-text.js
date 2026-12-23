@@ -11,6 +11,10 @@ export const PAGE_MESSAGES = Object.freeze({
   reset_done: 'Your password is reset. Sign in with your new password.',
   reset: 'This account was reset on ',
   rekeyed: 'The keys of this account last changed on ',
+  restoring: 'Signing you back in.',
+  kept: 'Signed in on this browser',
+  offline: 'You are offline. Your saved sign-in is kept, and some pages may not load.',
+  keep_label: 'Keep me signed in',
 });
 
 // A stored_at or last_seen stamp as local text; a stamp that does not parse is shown as it came.

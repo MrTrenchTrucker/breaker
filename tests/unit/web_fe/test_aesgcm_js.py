@@ -141,7 +141,16 @@ NODE_MIN_MINOR = 19
 # 2170 = 2168 + 2: menu-toggle 2 (opening focuses the first visible drawer row and not a hidden one, a tap on the sign out row closes an open drawer); measured on the assembled whole set.
 # 2171 = 2170 + 1: menu-toggle 1 (a tap on a bar inside the menu button opens the drawer and leaves it open); measured on the assembled whole set.
 # 2218 = 2171 + 47: signin-open-and-pageshow 4 (the Open Breaker button opens on every press, a press before the timer opens once, a pageshow clears the hidden flag, a restored page shows no interrupted line), register-busy-line 6 (the busy line while a run is held, the refusal and created lines with aria-busy false, a throwing run frees the button, no second run while busy, the busy line goes through textContent), admin-users-own-name 6 (the own name check ignores letter case, non-object user entries are skipped), button-base-look 5 (the base button uses the accent outline and not the disabled look, the reset submit carries the primary classes), app-card-hidden 9 (Get the App stays shown only for a good release and hides for a 404, a 500, a throw, a timeout and a bad body, with one manifest GET and no session header), home-hint-text 2 (the Home hint names the tap and copy steps and not the clipboard), upload-processing-pending 3 (a processing job answers QUEUED), mic-flow-done-text 2 (a done job hands its text to the result), mic-view-tap-again 5 (a tap after a result, an error or a refusal starts a new take, a tap while sending does nothing), mic-leave-home 5 (leaving home, signing out or closing the page ends a running take and sends nothing); measured on the assembled whole set.
-PASSED_COUNT = 2218
+# 2223 = 2218 + 5: mic-flow-processing-cap 5 (a job that stays processing ends failed after exactly the poll cap, not before it, a processing job that ends done gives the result, queued answers do not count toward the cap, the processing answer carries the processing flag and a queued one does not); measured on the assembled whole set.
+# 2376 = 2223 + 153: the stay-signed-in set: session-store 29, session-store-bounds 11, session-store-chain 6,
+# session-keep 10, session-keep-durable 5 (kept only on a durable store write), session-adapter 4, session-probe 8,
+# session-sync 7, session-words 2, site-restore 8, site-restore-cap 2, site-page-keep 7, site-page-keep-note 3,
+# site-page-wipes 4, site-keep-default 2 (the keep box is unticked by default), site-setup 2, web-session-keep 18,
+# web-session-restore 20, web-session-drop-restore 2, password-change-end 2, password-change-logout-rejected 1
+# (a rejected logout after a password change is sent once and not retried); measured on the assembled whole set.
+# 2381 = 2376 + 5: session-keep-forget 5 (a keep the store refuses leaves no memory copy to restore: the store cannot open, the payload write never settles, the write hangs and the read fails; a good store keeps and restores; forgetMemory on a fresh store); measured on the assembled whole set.
+# 2383 = 2381 + 2: download 2 (an https page origin keeps a same-origin https link with no port, and refuses a link on the bind address over http); measured on the assembled whole set.
+PASSED_COUNT = 2383
 
 
 def _run(args, env=None):

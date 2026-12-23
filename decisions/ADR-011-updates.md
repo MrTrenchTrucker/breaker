@@ -103,3 +103,15 @@ Server-side deploy rollback (`rollback.sh`, `git-pull.sh --previous`, the recove
 - **The release steps are written down** in `docs/10-release-checklist.md`, with the Phase 0 smoke test as a table of checks and an evidence row per release.
 
 **What it does not change.** The version rule, the tag form, the manifest, the scripts and the gates. Nothing is tagged or released by this; the bump commit and the tag stay the owner's.
+
+## Amendment 2026-12-23: the first release version code
+
+**Decided 2026-12-23** by the project leader under the owner's delegation. The first release has versionCode 100 and versionName 1.0.0.0. This replaces the sentence of the amendment of 2026-11-05 that gives the first app tag as app-v0.0.0.1 with versionCode 2; the other rules of that amendment stand.
+
+**Why 100.** A phone that holds a debug build with a versionCode of 28 or less sees the release as newer, because 100 is greater than every debug code. The order rule is unchanged: an offered release is newer when its versionCode is strictly greater than the installed one.
+
+**Debug builds.** The debug build type adds its commit to the name: versionNameSuffix is set in the debug build type only, as "+<commit count>-<short hash>", or as "+" and the BREAKER_BUILD_ID environment variable, or "+nogit" when git gives no answer. The release build type has no suffix. The suffix never changes the version code.
+
+**The literals.** Both literals in android/app/build.gradle.kts hold the release numbers and change only on an app tag, as the amendment of 2026-11-05 states. Until the first tag, debug builds carry the same version code as the release, so the equal-code case stays open as that amendment states.
+
+**Tag form.** The first release is tagged app-v1.0.0.0, the four-part form of the amendment of 2026-11-05, and versionName is 1.0.0.0.

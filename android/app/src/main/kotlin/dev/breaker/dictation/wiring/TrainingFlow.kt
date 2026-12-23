@@ -35,6 +35,7 @@ internal class TrainingFlow(
     private var failure: Int = TrainingControl.FAIL_NONE
     private var confirm: Int = TrainingControl.CONFIRM_NONE
     private var serverBusy: Boolean = false
+    private var away: Boolean = false
     private var pending: Boolean = false
     private var cancelMark: Boolean = false
     private var lastCounts: TrainingCounts = TrainingCounts(0, 0, false)
@@ -127,6 +128,12 @@ internal class TrainingFlow(
         mic.setState(TileState.IDLE)
         work.submit { wiring.session()?.guided?.cancel() }
     }
+
+    /** The screens pause: the queued check is taken back, and a server answer that lands meanwhile queues none. */
+    fun paused() { away = true; clock.stop() }
+
+    /** The screens resume: a job that is queued or running is asked once, unless a server call is running. */
+    fun resumed() { away = false; if (training && !serverBusy && (step == TrainingControl.STEP_QUEUED || step == TrainingControl.STEP_RUNNING)) poll() }
 
     /** Whether a training take is recording at this moment. Read on [main], where the flag changes, so a level feed reads it there. */
     fun isRecording(): Boolean = recording
@@ -241,7 +248,7 @@ internal class TrainingFlow(
     private fun settle(newStep: Int, newFailure: Int) {
         serverBusy = false
         showStep(newStep, newFailure)
-        if (training && (newStep == TrainingControl.STEP_QUEUED || newStep == TrainingControl.STEP_RUNNING)) clock.arm() else clock.stop()
+        if (training && !away && (newStep == TrainingControl.STEP_QUEUED || newStep == TrainingControl.STEP_RUNNING)) clock.arm() else clock.stop()
     }
 
     /** A queued check comes due: it asks for the job only while the training page is open, the job waits, and no server call runs. */

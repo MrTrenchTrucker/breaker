@@ -543,6 +543,42 @@ class ApkDownloadTest {
         }
     }
 
+    @Test
+    fun `an https public origin keeps a same-origin https link that has no port`() {
+        val transport = FakeOpenTransport { _ -> streamOf("abc".toByteArray()) }
+        val dest = destFile()
+        val result = download(
+            transport,
+            "https://breaker.example/releases/1.0.0-100/breaker.apk",
+            abcSha256,
+            server = "https://breaker.example",
+            dest = dest,
+        )
+        assertTrue("android_updater: public https link downloaded", result is ApkDownloadResult.Downloaded)
+        assertEquals("android_updater: one open for the public link", 1, transport.opened.size)
+        assertEquals(
+            "android_updater: the public link is the one opened",
+            "https://breaker.example/releases/1.0.0-100/breaker.apk",
+            transport.opened[0].url,
+        )
+    }
+
+    @Test
+    fun `an https public origin refuses a link on the bind address over http`() {
+        val transport = FakeOpenTransport { _ -> streamOf(byteArrayOf()) }
+        val dest = destFile()
+        val result = download(
+            transport,
+            "http://bind-host.example:8080/releases/1.0.0-100/breaker.apk",
+            abcSha256,
+            server = "https://breaker.example",
+            dest = dest,
+        )
+        assertRefused(result, ApkDownloadReasons.NOT_SAME_ORIGIN)
+        assertEquals("android_updater: no open for the bind address", 0, transport.opened.size)
+        assertFalse("android_updater: no destination for the bind address", dest.exists())
+    }
+
     private fun assertRefused(result: ApkDownloadResult, expected: String, label: String = "") {
         assertTrue("android_updater: refused $label", result is ApkDownloadResult.Refused)
         assertEquals("android_updater: fixed reason $label", expected, (result as ApkDownloadResult.Refused).reason)

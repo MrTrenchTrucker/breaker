@@ -1831,5 +1831,29 @@ class UpdateTest(unittest.TestCase):
         self.assertFalse((releases / "releases").exists(), r.stdout + r.stderr)
         self.assertFalse((releases / "current").exists(), r.stdout + r.stderr)
 
+    # -- the public address of the app link -------------------------------------
+
+    def test_public_url_sets_the_scheme_and_host_of_the_app_link(self):
+        apk, sig, releases = self._publish_inputs()
+        r = self.run_ok(extra=self._publish_args(apk, sig) + ["--public-url", "https://breaker.example"],
+                        env_extra={"STUB_RELEASES_MOUNT": str(releases)})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("update: publish", r.stdout)
+        release_dir = releases / "releases" / ("%s-%s" % (self.APP_VERSION, self.APP_CODE))
+        doc = json.loads((release_dir / "latest.json").read_text(encoding="utf-8"))
+        self.assertEqual(doc["apk_url"],
+                         "https://breaker.example/releases/%s-%s/breaker.apk"
+                         % (self.APP_VERSION, self.APP_CODE))
+
+    def test_a_bad_public_url_is_refused_before_the_update_runs(self):
+        apk, sig, releases = self._publish_inputs()
+        r = self.invoke(self.base_args() + self._publish_args(apk, sig)
+                        + ["--public-url", "https://breaker.example/path"])
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("--public-url must be an http or https URL", r.stderr)
+        self.assertEqual(r.stdout, "")
+        self.assertNotIn("up -d", self.log_text())
+        self.assertFalse((releases / "releases").exists(), r.stdout + r.stderr)
+
 if __name__ == "__main__":
     unittest.main()
