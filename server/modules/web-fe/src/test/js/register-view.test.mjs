@@ -235,7 +235,8 @@ test('a refused registration writes its sentence as literal text', async () => {
   view.submit.click();
   await flush();
   assert.equal(view.message.textContent, HOSTILE);
-  assert.deepEqual(view.message.writes, [HOSTILE]);
+  // The busy line is written first, before the run answers.
+  assert.deepEqual(view.message.writes, [VIEW_TEXTS.busy, HOSTILE]);
 });
 
 test('a successful registration writes the created sentence and reports once', async () => {

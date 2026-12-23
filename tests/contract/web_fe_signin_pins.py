@@ -193,6 +193,16 @@ RUNNER_FILES = sorted([
     "web-session-adopt-invalid.test.mjs",
     "register-created.test.mjs",
     "signin-page-confirm-throws.test.mjs",
+    "admin-users-own-name.test.mjs",
+    "app-card-hidden.test.mjs",
+    "button-base-look.test.mjs",
+    "home-hint-text.test.mjs",
+    "mic-flow-done-text.test.mjs",
+    "mic-leave-home.test.mjs",
+    "mic-view-tap-again.test.mjs",
+    "register-busy-line.test.mjs",
+    "signin-open-and-pageshow.test.mjs",
+    "upload-processing-pending.test.mjs",
 ])
 LINE_CAP = 300
 ALLOWED_IMPORTS = {

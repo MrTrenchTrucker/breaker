@@ -59,6 +59,7 @@ export function mountReset(root, { reset, onReset }) {
 
   const submit = document.createElement('button');
   submit.type = 'submit';
+  submit.className = 'button button-primary';
   submit.textContent = VIEW_TEXTS.submit;
 
   const message = document.createElement('div');

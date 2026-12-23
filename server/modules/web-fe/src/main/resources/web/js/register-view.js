@@ -18,6 +18,7 @@ export const VIEW_TEXTS = Object.freeze({
   install_code_hint: 'Required for the first account on a new server. Ask the server owner if you do not have it.',
   submit: 'Create account',
   created: 'Your account is ready, and your keys are stored.',
+  busy: 'Creating your account. This takes a few seconds.',
 });
 
 const FIELD_IDS = Object.freeze({
@@ -92,6 +93,8 @@ export function mountRegister(root, { register, onRegistered, installCodeField =
     busy = true;
     submit.disabled = true;
     try {
+      submit.setAttribute('aria-busy', 'true');
+      message.textContent = VIEW_TEXTS.busy;
       const result = await register.run({
         username: username.value,
         typedText: password.value,
@@ -109,6 +112,7 @@ export function mountRegister(root, { register, onRegistered, installCodeField =
       password.value = '';
       busy = false;
       submit.disabled = false;
+      submit.setAttribute('aria-busy', 'false');
     }
   });
 

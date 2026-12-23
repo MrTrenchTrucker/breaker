@@ -29,7 +29,7 @@ import { mountMic } from './mic-view.js';
 import { createHomeStatus } from './home-status.js';
 import { createDevicesNet } from './devices-net.js';
 import { mountDownload } from './download-view.js';
-import { createDownloadNet } from './download.js';
+import { createDownloadNet, hideWithoutRelease } from './download.js';
 import { mountAdminPanel } from './admin-panel.js';
 import { mountSettings } from './settings-view.js';
 import { mountSettingsSections } from './settings-sections.js';
@@ -84,10 +84,8 @@ export function initSitePage({
   const views = {};
   for (const name of Object.keys(ROUTES)) views[name] = $('view-' + name);
   const nav = { history: $('nav-history'), devices: $('nav-devices'), settings: $('nav-settings'), signOut: $('nav-signout') };
-  const loginLink = $('nav-login');
-  const logoutButton = $('nav-logout');
-  const banner = $('site-banner');
-  const who = $('site-who');
+  const loginLink = $('nav-login'); const logoutButton = $('nav-logout');
+  const banner = $('site-banner'); const who = $('site-who');
   const form = $('login-form');
   const username = $('login-username');
   const password = $('login-password');
@@ -107,6 +105,7 @@ export function initSitePage({
   const session = createWebSession(sessionDeps(fetchFn, crypto));
   const getToken = () => session.getToken();
   let shown = null;
+  let mic = null;
   // When this browser first saw each service down; kept for the session only.
   let statusMemory = null;
   // Bumped whenever the session ends or a new one starts. A status answer carries the mark of
@@ -117,8 +116,9 @@ export function initSitePage({
   function shownTheme() { const v = document.documentElement.getAttribute('data-theme'); return v === 'light' || v === 'dark' ? v : null; }
   function showBanner(text) { banner.textContent = text; banner.hidden = text === ''; }
   function empty(root) { while (root.firstChild !== null) root.removeChild(root.firstChild); }
-  // Empties every root of one view; settings also holds the admin roots.
+  // Empties every root of one view; settings also holds the admin roots, and home ends its microphone take first.
   function clearView(name) {
+    if (name === 'home') { mic?.dispose?.(); mic = null; }
     for (const root of name === 'settings' ? [roots.settings, ...Object.values(adminRoots)] : [roots[name]]) { if (root !== null) empty(root); }
   }
 
@@ -166,7 +166,7 @@ export function initSitePage({
     },
     download: (root) => mounts.download(root, { net: createDownloadNet({ baseUrl: '', fetchFn }), origin: location.origin }).load(),
     reset: (root) => mounts.reset(root, { reset: createReset({ random: randomBytes, derive: crypto.derive, completeReset: createResetNet({ baseUrl: '', fetchFn }).completeReset, bootstrap: createBootstrapCrypto().bootstrap, postKeys: createBootstrapNet({ baseUrl: '', fetchFn }).postKeys }).run, onReset: () => { go(HOME); say(PAGE_MESSAGES.reset_done); username.focus(); } }),
-    home: (root) => { const signedIn = session.signedIn(); home.setSignedIn(signedIn); if (signedIn) mounts.mic(root, { getToken, copy, onResult: home.showDictation, getUserMedia: (constraints) => window.navigator.mediaDevices.getUserMedia(constraints), AudioContext: window.AudioContext, AudioWorkletNode: window.AudioWorkletNode, isSecureContext: () => window.isSecureContext, fetchFn, baseUrl: '' }); },
+    home: (root) => { const signedIn = session.signedIn(); home.setSignedIn(signedIn); if (signedIn) mic = mounts.mic(root, { getToken, copy, onResult: home.showDictation, getUserMedia: (constraints) => window.navigator.mediaDevices.getUserMedia(constraints), AudioContext: window.AudioContext, AudioWorkletNode: window.AudioWorkletNode, isSecureContext: () => window.isSecureContext, fetchFn, baseUrl: '' }); },
     // The setup screen carries the register form: the same form and the same calls the site makes for a
     // first account, mounted fresh each time the screen opens.
     setup: (root) => {
@@ -271,7 +271,7 @@ export function initSitePage({
   window.addEventListener('pageshow', render);
   window.addEventListener('pagehide', () => {
     password.value = '';
-    session.end();
+    session.end(); clearView('home');
     sessionMark += 1;
   });
 
@@ -281,7 +281,7 @@ export function initSitePage({
     submit.disabled = true;
     say(PAGE_MESSAGES.not_available);
   }
-  render();
+  hideWithoutRelease(fetchFn, location.origin, [$('nav-download'), $('download-card')]); render();
   return { session, render };
 }
 
