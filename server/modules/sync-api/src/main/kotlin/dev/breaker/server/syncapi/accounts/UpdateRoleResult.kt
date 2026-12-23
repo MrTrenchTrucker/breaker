@@ -8,6 +8,6 @@ internal sealed class UpdateRoleResult {
     /** No account has this name. */
     object NoSuchAccount : UpdateRoleResult()
 
-    /** The demotion would leave no admin. */
+    /** The demotion would leave no usable admin: an admin that is not waiting for a reset. */
     object LastAdmin : UpdateRoleResult()
 }

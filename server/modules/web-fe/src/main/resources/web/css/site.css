@@ -2,7 +2,7 @@
    color of its own. Sizes come from tokens.css except for the px literals that remain, named here: the border
    widths, the focus outline and its offset, a margin, the menu icon bar sizes, the home card and stripe
    geometry copied from the app's home art, the drawer panel width at 266.667px, the drawer rule at 1.33px,
-   the drawer divider at 0.67px, and the breakpoints at 640px and the landscape shape.
+   the drawer divider as one trim line of 1px, and the breakpoints at 640px and the landscape shape.
    Mobile first: the main links open from a menu button as a drawer over the page at every width, as the app's
    drawer does. */
 
@@ -119,7 +119,7 @@ h3 { font-size: 1.1rem; margin: 0 0 var(--space-s); }
 }
 
 .card {
-  border: 2px solid var(--color-trim);
+  border: var(--stroke) solid var(--color-trim);
   border-radius: var(--radius);
   border-top: 6px solid var(--color-primary);
   background: var(--color-bg);
@@ -144,7 +144,7 @@ h3 { font-size: 1.1rem; margin: 0 0 var(--space-s); }
 .paths .card { margin-bottom: 0; }
 
 .banner {
-  border: 2px solid var(--color-warning);
+  border: var(--stroke) solid var(--color-warning);
   border-radius: var(--radius);
   padding: var(--space-m);
   margin: 0 0 var(--space-l);
@@ -215,14 +215,14 @@ button.is-busy {
 .status-card { background: var(--color-surface); border-left: 4px solid var(--color-accent); }
 .status-row { display: flex; align-items: center; gap: var(--space-s); padding: var(--space-xs) 0; }
 .status-label { flex: 1; color: var(--color-text-muted); }
-.status-dash { width: 8px; height: 8px; background: var(--color-accent); }
+.status-dash { width: var(--space-s); height: var(--space-s); background: var(--color-accent); }
 .status-value { color: var(--color-text); }
 .mic-card { text-align: center; }
 .mic-art { display: block; width: clamp(8rem, 40vw, 11.25rem); height: auto; margin: 0 auto var(--space-m); }
 .mic-controls { display: flex; flex-direction: column; align-items: center; gap: var(--space-s); }
 .mic-controls button[role="switch"] { text-transform: uppercase; }
 .tap-hint { color: var(--color-text-muted); margin: var(--space-m) 0 0; }
-.transcript-card { border: 2px solid var(--color-primary); }
+.transcript-card { border: var(--stroke) solid var(--color-primary); }
 .transcript-title { font-family: var(--font-display); text-transform: uppercase; letter-spacing: 0.02em; font-size: 0.95rem; color: var(--color-text-muted); margin: 0 0 var(--space-s); }
 .transcript-text { margin: 0; overflow-wrap: anywhere; }
 
@@ -247,7 +247,7 @@ button.is-busy {
 
 /* Menu drawer: the panel opens from the left over the page, as the app's drawer does. Every color is a token. */
 .nav-dim { position: absolute; inset: 0; background: var(--color-bg); opacity: 0.55; }
-.site-nav { position: fixed; inset: 0; display: none; background: transparent; }
+.site-nav { position: fixed; inset: 0; z-index: 1; display: none; background: transparent; }
 .site-nav.site-nav-open { display: block; }
 .nav-panel {
   position: absolute; left: 0; top: 0; bottom: 0;
@@ -267,8 +267,33 @@ button.is-busy {
   font-size: 0.95rem; width: 100%; border: 0; background: transparent; text-align: left;
 }
 .nav-items a:hover, .nav-row:hover { color: var(--color-primary); }
-.nav-divider { height: 0.67px; background: var(--color-text-muted); margin: 0 var(--space-l); }
+.nav-divider { height: 0; border-top: 1px solid var(--color-trim); margin: 0 var(--space-l); }
 @media (min-width: 640px) and (orientation: landscape) {
   .nav-head { padding: var(--space-m) var(--space-l); }
   .nav-art { width: 1.5rem; }
+}
+
+/* Home mic */
+.cb-mic-button { position: relative; display: block; min-width: var(--touch-target-min); min-height: var(--touch-target-min); margin: 0 auto; padding: 0; background: none; border: 0; border-radius: var(--radius); cursor: pointer; }
+.cb-mic-button .cb-mic-art { display: block; width: var(--mic-art-size); height: auto; margin: 0 auto; }
+.cb-mic-meter { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-end; justify-content: center; gap: var(--space-xs); pointer-events: none; background: var(--mic-well); }
+.cb-mic-seg { flex: 1 1 0; height: var(--space-l); background: var(--mic-meter-unlit); transition: background-color 80ms linear; }
+.cb-mic-seg[data-lit="true"] { background: var(--mic-meter-lit); }
+.cb-mic-button[aria-pressed="true"] .cb-mic-seg[data-lit="true"] { background: var(--mic-recording); }
+.cb-mic-cancel, .cb-mic-send { min-width: var(--touch-target-min); min-height: var(--touch-target-min); padding: var(--space-s); border-radius: var(--radius); cursor: pointer; }
+.cb-mic-cancel { background: none; border: 0; }
+.cb-mic-send { background: none; border: 0; }
+.cb-mic-cancel[hidden], .cb-mic-send[hidden] { display: none; }
+.cb-mic-mark { display: block; width: var(--space-l); height: var(--space-l); margin: 0 auto; }
+.cb-mic-art .cb-mic-body path { fill: var(--mic-art-body); }
+.cb-mic-art .cb-mic-ring path { stroke: var(--mic-art-ring); }
+.cb-mic-cancel .cb-mic-mark path { fill: var(--mic-cancel); }
+.cb-mic-send .cb-mic-mark path { fill: var(--mic-send); }
+.cb-mic-cancel .cb-mic-mark path { stroke: var(--mic-art-ring); }
+.cb-mic-send .cb-mic-mark path { stroke: var(--mic-art-ring); }
+@media (forced-colors: active) { .cb-mic-art .cb-mic-body path { fill: CanvasText; } .cb-mic-art .cb-mic-ring path { fill: none; stroke: CanvasText; } .cb-mic-cancel .cb-mic-mark path, .cb-mic-send .cb-mic-mark path { fill: ButtonText; stroke: ButtonText; } }
+.cb-mic-status { display: block; text-transform: uppercase; }
+.cb-mic-button:focus-visible, .cb-mic-cancel:focus-visible, .cb-mic-send:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .cb-mic-seg { transition: none; }
 }

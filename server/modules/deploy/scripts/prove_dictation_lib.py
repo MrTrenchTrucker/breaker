@@ -177,7 +177,7 @@ def check_agent_submit(net, ctx):
             return "FAIL", "the account already has keys; run again with --allow-account-reset"
         code, reset = post_json(net, "/v1/admin/reset-account", {"username": user}, token)
         if code != 200 or not isinstance(reset, dict):
-            return "FAIL", "account reset refused (HTTP %s)" % code
+            return "FAIL", "the server refuses to reset its only admin; use an account that has a second admin beside it, or a fresh server" if code == 409 else "account reset refused (HTTP %s)" % code
         try:
             salt_new = lib.new_salt()
             kdf = lib.kdf(ctx["helper"], ctx["password"], salt_new)

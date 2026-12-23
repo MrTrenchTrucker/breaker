@@ -35,8 +35,9 @@ internal class AuthDevicesRouteTest : TempDatabaseTest() {
     }
     private fun account(): Long = TokenFixtures.register(temp, "alice", 1).accountId
     private fun bearer(text: String): String = "Bearer $text"
-    private fun row(id: Long, current: Boolean, seen: String): String =
-        "{\"id\":$id,\"name\":null,\"last_seen\":\"$seen\",\"current\":$current}"
+    private val startText = formatInstantMs(TokenFixtures.START.toEpochMilli())
+    private fun row(id: Long, current: Boolean, seen: String, created: String = startText): String =
+        "{\"id\":$id,\"name\":null,\"last_seen\":\"$seen\",\"created_at\":\"$created\",\"current\":$current}"
 
     private fun insertRow(accountId: Long, createdMs: Long, expiresMs: Long?): Long = runBlocking {
         inTransaction(temp) { connection ->
@@ -212,6 +213,18 @@ internal class AuthDevicesRouteTest : TempDatabaseTest() {
         val (status, body) = rename(session.tokenId, longName, bearer(session.secret.reveal()))
         assertEquals("status", HttpStatusCode.BadRequest, status)
         assertEquals("body", BAD_NAME_BODY, body)
+    }
+
+    @Test
+    fun `rename 400 on a leading unit separator and renames nothing`() {
+        val accountId = account()
+        clock.set(TokenFixtures.START)
+        val session = SyncRouteTestSupport.issuedSession(tokenStore, accountId)
+        val (status, body) = renameRaw(session.tokenId, """{"name":"\u001fPixel"}""", bearer(session.secret.reveal()))
+        assertEquals("status", HttpStatusCode.BadRequest, status)
+        assertEquals("body", BAD_NAME_BODY, body)
+        val stored = runBlocking { tokenStore.deviceSessions(accountId) }.find { it.id == session.tokenId }
+        assertNull("a refused name renamed nothing", stored!!.name)
     }
 
     @Test
@@ -439,7 +452,7 @@ internal class AuthDevicesRouteTest : TempDatabaseTest() {
         val later = SyncRouteTestSupport.issuedSession(tokenStore, bob)
         clock.set(TokenFixtures.START)
         val created = formatInstantMs(TokenFixtures.START.plus(Duration.ofDays(100)).toEpochMilli())
-        expectBody("{\"devices\":[" + row(later.tokenId, true, created) + "]}", bearer(later.secret.reveal()))
+        expectBody("{\"devices\":[" + row(later.tokenId, true, created, created) + "]}", bearer(later.secret.reveal()))
     }
     @Test
     fun `a session with no expiry reads its creation time`() {
@@ -450,7 +463,8 @@ internal class AuthDevicesRouteTest : TempDatabaseTest() {
         val extraId = insertRow(accountId, created, null)
         val seen = formatInstantMs(TokenFixtures.START.toEpochMilli())
         val createdText = formatInstantMs(created)
-        val tail = "{\"id\":$extraId,\"name\":null,\"last_seen\":\"$createdText\",\"current\":false}"
+        val tail = "{\"id\":$extraId,\"name\":null,\"last_seen\":\"$createdText\"," +
+            "\"created_at\":\"$createdText\",\"current\":false}"
         val expected = "{\"devices\":[" + row(first.tokenId, true, seen) + "," +
             tail + "]}"
         expectBody(expected, bearer(first.secret.reveal()))
@@ -465,7 +479,7 @@ internal class AuthDevicesRouteTest : TempDatabaseTest() {
         }
         val seen = formatInstantMs(TokenFixtures.START.toEpochMilli())
         val namedRow = "{\"id\":${named.tokenId},\"name\":\"phone\",\"last_seen\":\"$seen\"," +
-            "\"current\":false}"
+            "\"created_at\":\"$seen\",\"current\":false}"
         val expected = "{\"devices\":[" + row(plain.tokenId, true, seen) + "," +
             namedRow + "]}"
         expectBody(expected, bearer(plain.secret.reveal()))
@@ -482,7 +496,7 @@ internal class AuthDevicesRouteTest : TempDatabaseTest() {
         }
         val seen = formatInstantMs(TokenFixtures.START.toEpochMilli())
         val weirdRow = "{\"id\":${named.tokenId},\"name\":$escaped,\"last_seen\":\"$seen\"," +
-            "\"current\":false}"
+            "\"created_at\":\"$seen\",\"current\":false}"
         val expected = "{\"devices\":[" + row(plain.tokenId, true, seen) + "," +
             weirdRow + "]}"
         expectBody(expected, bearer(plain.secret.reveal()))
@@ -525,7 +539,8 @@ internal class AuthDevicesRouteTest : TempDatabaseTest() {
         assertFalse("the other secret is absent", body.contains(second.secret.reveal()))
     }
     @Test
-    fun `the row has exactly four members and the answer exactly one`() {
+    fun `the row has exactly five members and the answer exactly one`() {
+        // The five members are id, name, last_seen, created_at and current, in that order.
         val accountId = account()
         clock.set(TokenFixtures.START)
         val first = SyncRouteTestSupport.issuedSession(tokenStore, accountId)
@@ -557,9 +572,9 @@ internal class AuthDevicesRouteTest : TempDatabaseTest() {
         }
         val seen = formatInstantMs(TokenFixtures.START.toEpochMilli())
         val middle = "{\"id\":${named.tokenId},\"name\":\"$oneChar\",\"last_seen\":\"$seen\"," +
-            "\"current\":false}"
+            "\"created_at\":\"$seen\",\"current\":false}"
         val last = "{\"id\":${emoticon.tokenId},\"name\":\"$emoji\",\"last_seen\":\"$seen\"," +
-            "\"current\":false}"
+            "\"created_at\":\"$seen\",\"current\":false}"
         val expected = "{\"devices\":[" + row(plain.tokenId, true, seen) + "," +
             middle + "," + last + "]}"
         expectBody(expected, bearer(plain.secret.reveal()))

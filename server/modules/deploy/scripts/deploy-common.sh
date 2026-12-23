@@ -22,6 +22,14 @@
 #                                   /health/web-fe; HOST from deploy_url_host;
 #                                   a fifth, /health/training, only when
 #                                   deploy_training_mode prints on
+#   deploy_staging_parent DIR       print the folder that holds DIR; a trailing
+#                                   "/" or "/." of DIR does not count
+#   deploy_staging_ok DIR           exit 0 iff DIR is absent, or a real directory
+#                                   (no link) of the running uid that group and
+#                                   world cannot write
+#   deploy_staging_make DIR         exit 0 iff DIR passes deploy_staging_ok and
+#                                   exists afterwards: an absent DIR is created
+#                                   with mode 0700
 #   deploy_env_mode_ok PATH         exit 0 iff PATH is a regular file, mode 0600
 #   deploy_compose_version_ok ANSWER exit 0 iff the compose version named by a
 #                                   `docker compose version` ANSWER has a MAJOR
@@ -218,17 +226,206 @@ deploy_service_key_ok() {
     esac
 }
 
-# deploy_dir_writable DIR -> 0 iff DIR is a directory whose owner-write bit
-# is set. Root bypasses `test -w`, so the mode itself is read.
+# deploy_running_uid -> prints the real uid of this shell, read from
+# /proc/self/status with shell builtins only (no `id` binary needed).
+deploy_running_uid() {
+    _dru_uid=""
+    while IFS= read -r _dru_line; do
+        case "$_dru_line" in
+            Uid:*) set -- $_dru_line; _dru_uid=$2 ;;
+        esac
+    done < /proc/self/status
+    [ -n "$_dru_uid" ] || return 1
+    printf '%s\n' "$_dru_uid"
+}
+
+# deploy_mode_unsafe MODE -> 0 iff MODE (an octal mode from stat %a) is group-
+# or world-writable without the sticky bit.
+deploy_mode_unsafe() {
+    _dmu_mode=$1
+    # stat drops leading zeros (77 is 0077), so pad a short mode first.
+    case "$_dmu_mode" in
+        ?|??) _dmu_mode=00$_dmu_mode ;;
+    esac
+    _dmu_perm=${_dmu_mode#"${_dmu_mode%???}"}
+    _dmu_group=${_dmu_perm#?}
+    _dmu_group=${_dmu_group%?}
+    _dmu_other=${_dmu_perm#??}
+    _dmu_sticky=0
+    case "$_dmu_mode" in
+        ????) _dmu_sticky=${_dmu_mode%???} ;;
+    esac
+    case "$_dmu_group$_dmu_other" in
+        *[2367]*)
+            case "$_dmu_sticky" in
+                1|3|5|7) return 1 ;;
+                *) return 0 ;;
+            esac
+            ;;
+    esac
+    return 1
+}
+
+# deploy_ancestors_ok DIR -> 0 iff no directory above DIR (up to /) is group-
+# or world-writable without the sticky bit, and each has root or the running uid
+# as its owner: an owner can rename what lies in the folder, whatever its mode.
+# A folder of any other owner is left in _dao_foreign for the message.
+deploy_ancestors_ok() {
+    _dao_path=$1
+    _dao_foreign=""
+    _dao_me=$(deploy_running_uid) || return 1
+    case "$_dao_path" in
+        /*) ;;
+        *) _dao_path=$(cd "$_dao_path" 2>/dev/null && pwd -P) || return 1 ;;
+    esac
+    while :; do
+        _dao_path=${_dao_path%/*}
+        [ -n "$_dao_path" ] || _dao_path=/
+        _dao_stat=$(stat -c '%a %u' "$_dao_path" 2>/dev/null) || return 1
+        case "$_dao_stat" in
+            [0-7]*' '[0-9]*) ;;
+            *) return 1 ;;
+        esac
+        _dao_uid=${_dao_stat#* }
+        if [ "$_dao_uid" != 0 ] && [ "$_dao_uid" != "$_dao_me" ]; then
+            _dao_foreign=$_dao_path
+            return 1
+        fi
+        if deploy_mode_unsafe "${_dao_stat% *}"; then
+            return 1
+        fi
+        [ "$_dao_path" = / ] && break
+    done
+    return 0
+}
+
+# deploy_staging_above_ok PARENT GIVEN -> 0 iff PARENT has no ".." part and the
+# nearest existing folder at or above it, and every folder above that one, has
+# an owner and a mode that deploy_ancestors_ok accepts; else a line on stderr
+# and 1. GIVEN is the value of --staging, empty for the default folder: it picks
+# the advice. The callers run this before they create the PARENT of a given
+# --staging, so nothing is made inside a folder of another user. The default
+# PARENT is there before this check: deploy_staging_default makes it.
+deploy_staging_above_ok() {
+    _dsa_path=$1
+    # The walk goes up by name, so ".." would lead it past the real folder.
+    case "/$_dsa_path/" in
+        */../*)
+            deploy_fail "--staging must not have a .. part in its path; give the path without it"
+            return 1
+            ;;
+    esac
+    while [ ! -e "$_dsa_path" ]; do
+        case "$_dsa_path" in
+            */*) _dsa_path=${_dsa_path%/*} ;;
+            *) _dsa_path="" ;;
+        esac
+        [ -n "$_dsa_path" ] || _dsa_path=/
+    done
+    # The walk starts above its argument, so a name inside the folder is given.
+    deploy_ancestors_ok "$_dsa_path/x" && return 0
+    if [ -n "$_dao_foreign" ] && [ -z "${2:-}" ]; then
+        deploy_fail "the default staging folder lies in or under a folder owned by another user: $_dao_foreign; give --staging with a folder owned by the running user"
+    elif [ -n "$_dao_foreign" ]; then
+        deploy_fail "--staging lies in or under a folder owned by another user: $_dao_foreign; pick a folder owned by the running user or leave --staging out"
+    else
+        deploy_fail "STAGING_PARENT is not a writable directory"
+    fi
+}
+
+# deploy_dir_writable DIR -> 0 iff DIR is a directory owned by the running uid,
+# with its owner-write bit set, never group- or world-writable without the
+# sticky bit, and with every directory above it passing deploy_ancestors_ok.
 deploy_dir_writable() {
     [ -d "${1:-}" ] || return 1
-    _ddw_mode=$(stat -c '%a' "$1" 2>/dev/null) || return 1
-    [ -n "$_ddw_mode" ] || return 1
-    _ddw_owner=$(printf '%s\n' "$_ddw_mode" | sed 's/.*\(.\)\(..\)$/\1/')
+    _ddw_stat=$(stat -c '%a %u' "$1" 2>/dev/null) || return 1
+    _ddw_mode=${_ddw_stat% *}
+    _ddw_uid=${_ddw_stat#* }
+    [ -n "$_ddw_mode" ] && [ -n "$_ddw_uid" ] || return 1
+    # The owner must be the running user: a directory another uid made is refused.
+    _ddw_me=$(deploy_running_uid) || return 1
+    [ "$_ddw_uid" = "$_ddw_me" ] || return 1
+    _ddw_perm=${_ddw_mode#"${_ddw_mode%???}"}
+    _ddw_owner=${_ddw_perm%??}
     case "$_ddw_owner" in
-        2|3|6|7) return 0 ;;
+        2|3|6|7) ;;
         *) return 1 ;;
     esac
+    deploy_mode_unsafe "$_ddw_mode" && return 1
+    deploy_ancestors_ok "$1" || return 1
+    return 0
+}
+
+# deploy_staging_strip DIR -> sets _dso_path to DIR without its trailing "/" and
+# "/.".
+deploy_staging_strip() {
+    _dso_path=${1:-}
+    while :; do
+        case "$_dso_path" in
+            */.) _dso_path=${_dso_path%.} ;;
+            ?*/) _dso_path=${_dso_path%/} ;;
+            *) break ;;
+        esac
+    done
+}
+
+# deploy_staging_parent DIR -> prints the folder that holds DIR. dirname alone
+# answers DIR itself for "DIR/.", and the caller would then create the staging
+# folder as its own parent. DIR must not start with "-": dirname would read it as
+# an option. The scripts refuse a --staging that does not start with "/".
+deploy_staging_parent() {
+    deploy_staging_strip "${1:-}"
+    dirname "$_dso_path"
+}
+
+# deploy_staging_ok DIR -> 0 iff DIR may be used as the staging folder: nothing
+# at that name, or a real directory owned by the running uid that neither group
+# nor world can write (the sticky bit is no excuse here). A link is refused, a
+# dangling one too. A failing stat refuses. Sets _dso_path (the stripped name)
+# and _dso_absent (1 iff nothing is at that name).
+deploy_staging_ok() {
+    # `[ -L name/ ]` follows the link, so trailing "/" and "/." come off first.
+    deploy_staging_strip "${1:-}"
+    _dso_absent=0
+    case "$_dso_path" in
+        ''|..|*/..) return 1 ;;
+    esac
+    [ -L "$_dso_path" ] && return 1
+    [ -e "$_dso_path" ] || { _dso_absent=1; return 0; }
+    [ -d "$_dso_path" ] || return 1
+    _dso_stat=$(stat -c '%a %u' "$_dso_path" 2>/dev/null) || return 1
+    _dso_mode=${_dso_stat% *}
+    _dso_uid=${_dso_stat#* }
+    [ -n "$_dso_mode" ] && [ -n "$_dso_uid" ] || return 1
+    _dso_me=$(deploy_running_uid) || return 1
+    [ "$_dso_uid" = "$_dso_me" ] || return 1
+    # stat drops leading zeros, so pad before taking the group and world digits.
+    _dso_mode=00$_dso_mode
+    case "${_dso_mode#"${_dso_mode%??}"}" in
+        *[2367]*) return 1 ;;
+    esac
+    return 0
+}
+
+# deploy_staging_make DIR -> 0 iff DIR passes deploy_staging_ok and is there
+# afterwards. An absent DIR is created with mode 0700 whatever the umask. The
+# callers check its parent with deploy_dir_writable first, so no other user but
+# root can plant a link or a folder at that name before the pull. There is no -p
+# and no second look: a name taken since the check makes mkdir fail.
+deploy_staging_make() {
+    deploy_staging_ok "${1:-}" || return 1
+    [ "$_dso_absent" = 1 ] || return 0
+    mkdir -m 0700 -- "$_dso_path"
+}
+
+# deploy_staging_default -> prints a fresh private staging path. The mktemp -d
+# directory is created 0700 under BREAKER_STAGING_BASE (default /var/tmp) and
+# is the staging parent; the staging tree itself is its child `stage`, so the
+# schema record sits in that private directory, not in a shared parent.
+deploy_staging_default() {
+    _dsd_base=${BREAKER_STAGING_BASE:-/var/tmp}
+    _dsd_dir=$(mktemp -d "$_dsd_base/breaker-deploy.XXXXXXXX") || return 1
+    printf '%s/stage\n' "$_dsd_dir"
 }
 
 # deploy_env_value NAME -> the last NAME= value in ENV_FILE. Captured by the

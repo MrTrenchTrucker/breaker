@@ -24,7 +24,7 @@ import yaml_subset
 
 SPEC_PATH = os.path.join(ROOT, "shared", "modules", "api-contracts", "openapi.yaml")
 TRANSCRIPTIONS_PATH = "/v1/audio/transcriptions"
-EXPECTED_STATUSES = {"202", "400", "401", "413", "429", "500", "503"}
+EXPECTED_STATUSES = {"202", "400", "401", "411", "413", "429", "500", "503"}
 _ERROR_SCHEMA = "#/components/schemas/Error"
 
 

@@ -91,6 +91,11 @@ internal object TrainingTexts {
     const val EVERYTHING_ASK = "Delete everything?"
     const val EVERYTHING_NOTE = "Your recordings and your trained phrases are removed from this phone and from the server. Breaker goes back to the standard phrases."
 
+    // Training screen: train again, which removes the trained phrases and recordings, then records them again
+    const val AGAIN_CONTROL = "Train again"
+    const val AGAIN_ASK = "Train again?"
+    const val AGAIN_NOTE = "This deletes your trained phrases and recordings, then you record them again. The standard phrases are used until your new training is done."
+
     /** The count line of one phrase: [stored] recordings against the usual count, and the most allowed. */
     fun progressLine(stored: Int, usual: Int, most: Int): String = when {
         stored >= most -> "$stored recorded. That is the most."

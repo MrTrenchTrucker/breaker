@@ -25,6 +25,9 @@ import kotlin.concurrent.withLock
  * With [keyPorts], a login and a register also set up or open the account keys inside the one key
  * derivation, store the keys before the session, and, when a step fails after the token was
  * issued, log that token out and store nothing. A null [keyPorts] means no key handling.
+ *
+ * [deviceName] gives the name sent with each password sign-in, when the phone's rule accepts it;
+ * the default sends none. The rule and the one retry are in [LoginSender].
  */
 class ServerAuthService(
     private val baseUrl: () -> String,
@@ -35,6 +38,7 @@ class ServerAuthService(
     private val saltSource: () -> ByteArray = AccountRules::secureSalt,
     private val serverAddresses: () -> List<String> = { listOf(baseUrl()) },
     private val guard: AccountChangeGuard? = null,
+    private val deviceName: () -> String? = { null },
 ) : AuthService {
     // the four calls block on the caller's thread and the port methods are not suspend, so a coroutines Mutex would need runBlocking at each site
     private val lock = ReentrantLock()
@@ -52,7 +56,7 @@ class ServerAuthService(
 
     private val ops = ServerAuthServiceOps(
         baseUrl, http, keyDerivation, vault, saltSource, jsonHeaders, registerParams, keyPorts,
-        serverAddresses, guard,
+        serverAddresses, guard, deviceName,
     )
 
     private val signOut = DeviceSignOut(baseUrl, http, serverAddresses, ops::loadOrNull)

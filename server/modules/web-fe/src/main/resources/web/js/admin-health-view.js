@@ -7,6 +7,7 @@ import { createAdminHealth, HEALTH_TEXTS } from './admin-health.js';
 
 export function mountAdminHealth(root, { getToken, net }) {
   const line = document.createElement('div');
+  line.className = 'admin-health-line';
   root.appendChild(line);
 
   function showTag(tag) {

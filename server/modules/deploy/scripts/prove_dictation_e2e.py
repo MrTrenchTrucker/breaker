@@ -43,7 +43,8 @@ def _parse(argv):
     p.add_argument("--interval", type=float, default=2.0)
     p.add_argument("--crypto-helper")
     p.add_argument("--node", default="node")
-    p.add_argument("--allow-account-reset", action="store_true")
+    p.add_argument("--allow-account-reset", action="store_true",
+                   help="reset a keyed account's keys first; the account must not be the only admin")
     p.add_argument("--selftest", action="store_true")
     p.add_argument("--vectors", default=None)
     args = p.parse_args(argv)

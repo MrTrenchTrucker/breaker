@@ -20,6 +20,8 @@ and the purge has run, and nothing piles up in the job store. Audio is erased on
 
 These routes require a caller session or agent token in the `Authorization: Bearer` header. A missing, not-live or foreign-scheme token is refused with one plain 401; an unavailable token check answers 503. Each job is owned by the account the token resolves to. The `model` part is optional and ignored; the fixed downstream model `whisper-1` serves every job today. Per-request model selection is a later schema change.
 
+**Forwarder check.** `GET /health/forwarder` answers `{"forwarder":"reachable"}`, `{"forwarder":"key_refused"}` or `{"forwarder":"not_reachable"}`. It makes one GET of the forwarder's `/health` path, sent with the key this module holds (the production wiring holds none), and sync-api reads it for its admin test route. Like `GET /health` it needs no token and is not a published proxy path. The body never holds the forwarder address or key. It answers 404 when no check is wired.
+
 **Service key.** The key whisper-server shows sync-api comes from exactly one of
 `BREAKER_WHISPER_SYNC_API_SERVICE_KEY` (the key) or `BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE` (the
 path of the key file sync-api makes; it must be owner-only, must not be a symbolic link and must
@@ -44,6 +46,30 @@ the per-agent-token check, so a request refused by T19 uses no account slot. A r
 A session token that polls GET /v1/jobs/{job_id} more than this number inside a fixed 60 second window
 gets 429 with a `Retry-After` header. Agent tokens are not counted by this limiter (they have their
 own limit). One counter per account kept in memory; a restart resets the counters.
+
+**Upload and queue caps (built).** The upload route checks the framing headers after the token and
+rate limit checks and before it reads the body:
+
+- no `Content-Length`, or any `Transfer-Encoding`: `411` `{"error":"length_required"}`;
+- a `Content-Length` that is not exactly one value of plain digits, or does not fit a 64-bit number:
+  `400` `{"error":"bad_content_length"}`;
+- a declared length above `BREAKER_WHISPER_MAX_BODY_BYTES` (default 27262976, which is 26 MiB; 1 to
+  67108864): `413` `{"error":"payload_too_large"}`.
+
+The HTTP engine under the route may refuse a malformed or repeated `Content-Length` itself, before
+these checks, with its own answer and without this JSON body. A reverse proxy in front must pass
+`Content-Length` on and must not re-send the upload as chunked, or the upload is answered `411`.
+
+The job queue is capped, and a refused upload stores nothing:
+
+- queued jobs of all accounts at `BREAKER_WHISPER_MAX_QUEUED_JOBS` (default 200; 1 to 100000): `503`
+  `{"error":"the queue is full"}`;
+- queued jobs of one account at `BREAKER_WHISPER_MAX_QUEUED_JOBS_PER_ACCOUNT` (default 20; 1 to
+  100000): `429` `{"error":"this account has too many queued jobs"}`.
+
+The total cap is checked first, so an upload over both caps is answered `503`.
+The queue answers carry `Retry-After: 30`. Only queued jobs count; a job being processed does not.
+A value of these variables that is not a whole number in its range refuses the start.
 
 **Worker count (built, ADR-052).** One job at a time unless `BREAKER_WHISPER_WORKERS` is
 set to a whole number from 1 to 16. With more than one, up to that many jobs are forwarded at once,

@@ -66,6 +66,9 @@ WHISPER_MAX_AUDIO = 25 * 1024 * 1024
 
 LOCATION_RE = re.compile(r'location[ \t]+(?:(=|\^~|~\*|~)[ \t]+)?(\S+)[ \t]*\{')
 ROUTE_RE = re.compile(r'\b(?:get|post|put|delete|patch|head)\("(/[^"]*)"')
+# Internal health checks that no public location may forward to whisper-server. whisper-server answers
+# /health/forwarder for sync-api only, so it is exempt from the owner check and pinned on its own.
+UNPUBLISHED = ('/health/forwarder',)
 
 
 # -- running the real entrypoint -----------------------------------------------
@@ -243,6 +246,8 @@ def routing_problems(config, training, training_on=True):
         checks.append(('openapi', path))
     for service in ROUTE_SOURCES:
         for path in route_literals(service):
+            if path in UNPUBLISHED:
+                continue
             checks.append((service, path))
     for path in ('/', '/signin.html', '/js/signin-page.js',
                  '/releases/1.2.3.4-5/Breaker.apk', '/releases/current/latest.json'):
@@ -312,6 +317,18 @@ def body_limit_problems(config, training):
 def all_problems(config, training, training_on=True):
     return (routing_problems(config, training, training_on)
             + header_problems(config) + body_limit_problems(config, training))
+
+
+def unpublished_problems(config, training):
+    """Each UNPUBLISHED path must not reach whisper-server through any location."""
+    problems = []
+    locs = locations(config, training)
+    for path in UNPUBLISHED:
+        loc, got = resolve(locs, path)
+        if got == ('forward', 'whisper-server'):
+            problems.append('%s reaches whisper-server through location %r; an internal health '
+                            'check must not be published' % (path, loc))
+    return problems
 
 
 # -- tests ---------------------------------------------------------------------
@@ -505,6 +522,50 @@ class FiringControls(unittest.TestCase):
         forged = 'proxy_pass http://%s;' % TRAINING_UPSTREAM
         problems = routing_problems(config, forged, training_on=False)
         self.assertTrue(any('/v1/training/' in p for p in problems), problems)
+
+
+class UnpublishedHealthForwarder(unittest.TestCase):
+    """spec: /health/forwarder is whisper-server's check for sync-api and is never published. A public request
+    for it must not reach whisper-server. Today it falls to the web-fe catch-all; no location may forward it to
+    whisper-server."""
+
+    def test_a_public_forwarder_health_request_does_not_reach_whisper_server(self):
+        code, err, config, training = render()
+        self.assertEqual(0, code, err)
+        self.assertEqual([], unpublished_problems(config, training))
+
+    def test_today_it_falls_to_the_web_fe_catch_all(self):
+        code, err, config, training = render()
+        self.assertEqual(0, code, err)
+        self.assertEqual(('/', ('forward', 'web-fe')),
+                         resolve(locations(config, training), '/health/forwarder'))
+
+    def test_a_control_forwarding_it_to_whisper_server_by_an_exact_location_fails(self):
+        real = read_template()
+        sample = real.replace(
+            'location / {',
+            'location = /health/forwarder {\n'
+            '            proxy_pass http://${BREAKER_PROXY_WHISPER_UPSTREAM}/health/forwarder;\n'
+            '        }\n\n'
+            '        location / {', 1)
+        self.assertNotEqual(real, sample, 'the one edit must change the template')
+        code, err, config, training = render(template_text=sample)
+        self.assertEqual(0, code, err)
+        problems = unpublished_problems(config, training)
+        self.assertTrue(problems, 'the mutated template must report a problem')
+        self.assertIn('/health/forwarder', '\n'.join(problems))
+
+    def test_a_control_moving_the_catch_all_to_whisper_server_fails(self):
+        real = read_template()
+        sample = real.replace(
+            'location / {\n            proxy_pass http://${BREAKER_PROXY_WEB_FE_UPSTREAM};',
+            'location / {\n            proxy_pass http://${BREAKER_PROXY_WHISPER_UPSTREAM};', 1)
+        self.assertNotEqual(real, sample, 'the one edit must change the template')
+        code, err, config, training = render(template_text=sample)
+        self.assertEqual(0, code, err)
+        problems = unpublished_problems(config, training)
+        self.assertTrue(problems, 'the mutated template must report a problem')
+        self.assertIn('/health/forwarder', '\n'.join(problems))
 
 
 if __name__ == '__main__':

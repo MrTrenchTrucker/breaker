@@ -1,0 +1,44 @@
+/* The caps section title of every admin card, and the status line and rows of the app-updates card. They draw the look of the
+   app's Settings rows. Every colour, face and spacing value is a token from tokens.css. */
+
+.admin-section-title {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  margin: 0 0 var(--space-s);
+  letter-spacing: normal;
+  font-weight: normal;
+}
+
+.admin-status {
+  font-family: var(--font-body);
+  color: var(--color-text-muted);
+}
+
+.admin-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-m);
+  padding: var(--space-s) 0;
+  border-top: thin solid var(--color-trim);
+}
+
+.admin-row-notes {
+  align-items: flex-start;
+}
+
+.admin-row-label {
+  font-family: var(--font-body);
+  color: var(--color-text);
+}
+
+.admin-notes {
+  flex: 1 1 auto;
+  margin: 0;
+  font-family: var(--font-mono);
+  color: var(--color-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

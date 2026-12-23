@@ -1,15 +1,14 @@
-// Audio transcription upload and job poll. The two calls the microphone take
-// makes to the server's routes: POST /v1/audio/transcriptions with a multipart
-// file part carrying the WAV bytes, then GET /v1/jobs/{job_id} to poll the job.
-// Every call carries the bearer token, no cookies and no cache, and passes its
-// init through withTimeout. The answer maps to one fixed outcome per status: a
-// 202 answers a frozen { outcome: 'QUEUED', jobId } object; a 429 answers a
-// frozen { outcome: 'RATE_LIMITED', retryAfter } object whose body is never
-// read; every other upload status answers a frozen { outcome: 'FAILED' }. The
-// poll answers queued and processing as QUEUED (processing with processing true), failed and done as frozen objects, 404 as EXPIRED and
-// 400 as BAD_FORMAT; a done body that is not JSON is the subtitle text of the
-// job. No token answers FAILED and nothing is sent. fetchFn and getToken are
-// injected and called as plain functions. No DOM, no storage, no message text.
+// Audio transcription upload and job poll. The two calls the microphone take makes to the server's routes: POST
+// /v1/audio/transcriptions with a multipart file part carrying the WAV bytes, then GET /v1/jobs/{job_id} to poll the
+// job. Every call carries the bearer token, no cookies and no cache, and passes its init through withTimeout. The
+// answer maps to one set outcome per status: a 202 answers a frozen { outcome: 'QUEUED', jobId } object; a 429, and
+// a 503 that carries Retry-After, answer a frozen { outcome: 'RATE_LIMITED', retryAfter } object whose body is never
+// read; a 401 answers a frozen { outcome: 'SIGNED_OUT' }; every other upload answer, a 503 without Retry-After
+// included, answers a frozen { outcome: 'FAILED' }. The poll answers queued
+// and processing as QUEUED (processing with processing true), failed and done as frozen objects, 404 as EXPIRED, 400
+// as BAD_FORMAT and 401 as SIGNED_OUT; a done body that is not JSON is the subtitle text of the job. No token answers
+// FAILED and nothing is sent. fetchFn and getToken are injected and called as plain functions. No DOM, no storage, no
+// message text.
 
 import { withTimeout } from './fetch-timeout.js';
 
@@ -27,6 +26,15 @@ function retryAfterSeconds(response) {
   if (!/^[0-9]+$/.test(digits)) return null;
   const seconds = Number(digits);
   return seconds >= 1 ? seconds : null;
+}
+
+// True when the response carries a Retry-After header, whatever its value.
+function carriesRetryAfter(response) {
+  try {
+    return typeof response.headers.get('Retry-After') === 'string';
+  } catch {
+    return false;
+  }
 }
 
 // The file part of the upload: the WAV as a blob, so the multipart carries the
@@ -78,10 +86,12 @@ export function createTranscriptionsUpload({ baseUrl, fetchFn, getToken }) {
     }
     if (response === null || typeof response !== 'object') return Object.freeze({ outcome: 'FAILED' });
 
-    // A 429 answers the rate-limited object. Its body is not read.
-    if (response.status === 429) {
+    // A 429, and a 503 that names a time to come back, answer the rate-limited object. The body is not read.
+    if (response.status === 429 || (response.status === 503 && carriesRetryAfter(response))) {
       return Object.freeze({ outcome: 'RATE_LIMITED', retryAfter: retryAfterSeconds(response) });
     }
+    // A 401 answers the signed-out object: the server has ended the session. The body is not read.
+    if (response.status === 401) return Object.freeze({ outcome: 'SIGNED_OUT' });
     if (response.status !== 202) return Object.freeze({ outcome: 'FAILED' });
 
     let text;
@@ -125,6 +135,7 @@ export function createTranscriptionsUpload({ baseUrl, fetchFn, getToken }) {
     if (response === null || typeof response !== 'object') return Object.freeze({ outcome: 'FAILED' });
     if (response.status === 404) return Object.freeze({ outcome: 'EXPIRED' });
     if (response.status === 400) return Object.freeze({ outcome: 'BAD_FORMAT' });
+    if (response.status === 401) return Object.freeze({ outcome: 'SIGNED_OUT' });
     // Only a 200 carries a job body; every other status answers FAILED and the
     // body is not read, so an error body is never mistaken for a job.
     if (response.status !== 200) return Object.freeze({ outcome: 'FAILED' });

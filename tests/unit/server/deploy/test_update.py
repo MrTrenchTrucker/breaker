@@ -203,6 +203,7 @@ exit 0
 # other call, so the owner check runs without chowning anything.
 STUB_STAT = r"""#!/bin/sh
 printf 'stat %s\n' "$*" >> "$STUB_LOG"
+# %u of the key file answers STUB_FAKE_KEY_UID (default 10001); a directory answers its real owner.
 case "$*" in
     *"%u"*"$STUB_KEY_FILE"*)
         printf '%s\n' "${STUB_FAKE_KEY_UID:-10001}"
@@ -561,6 +562,19 @@ class UpdateTest(unittest.TestCase):
             capture_output=True, text=True, env=env, timeout=60)
 
     # -- web update state: refuse-before-swap --------------------------------
+
+    def test_a_planted_staging_link_stops_the_run_before_the_pull(self):
+        target = self.tmp / "planted-target"
+        target.mkdir()
+        os.chmod(str(target), 0o700)
+        link = self.tmp / "planted-link"
+        os.symlink(str(target), str(link))
+        r = self.invoke(self.base_args(staging=link))
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("--staging", r.stderr)
+        self.assertNotIn(" clone ", self.log_text())
+        self.assertEqual(list(target.iterdir()), [])
+        self.assertTrue(link.is_symlink())
 
     def test_update_without_a_state_file_refuses_and_prints_the_incoming_key_sha(self):
         # The trust anchor is what was INSTALLED, never this checkout. With no

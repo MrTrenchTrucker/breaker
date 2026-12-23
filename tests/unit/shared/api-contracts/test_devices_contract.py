@@ -87,7 +87,8 @@ class DevicesContractTest(unittest.TestCase):
         self.assertEqual(devices.get("maxItems"), "50", "devices maxItems")
         self.assertEqual(devices.get("items", {}).get("$ref"), DEVICE_ROW_REF, "devices items ref")
 
-    def test_device_row_has_exactly_four_members(self):
+    def test_device_row_has_exactly_five_members(self):
+        # The five members are id, name, last_seen, created_at and current.
         """Catches a row with a missing, extra or renamed member."""
         schemas = _schemas()
         self.assertIn("DeviceRow", schemas, "DeviceRow schema missing")
@@ -96,11 +97,11 @@ class DevicesContractTest(unittest.TestCase):
         self.assertEqual(device_row.get("additionalProperties"), "false", "DeviceRow additionalProperties")
         # The spec convention is that a nullable member is not listed as required,
         # so name (nullable) sits outside the required list while still being one
-        # of the four properties.
+        # of the five properties.
         required = device_row.get("required")
-        self.assertEqual(required, ["id", "last_seen", "current"], "DeviceRow required")
+        self.assertEqual(required, ["id", "last_seen", "created_at", "current"], "DeviceRow required")
         props = device_row.get("properties", {})
-        self.assertEqual(set(props.keys()), {"id", "name", "last_seen", "current"}, "DeviceRow properties")
+        self.assertEqual(set(props.keys()), {"id", "name", "last_seen", "created_at", "current"}, "DeviceRow properties")
 
     def test_device_row_field_shapes(self):
         """Catches a wrong field type, format, or name bounds on DeviceRow."""

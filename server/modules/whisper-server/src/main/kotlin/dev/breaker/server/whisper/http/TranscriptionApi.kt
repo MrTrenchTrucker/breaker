@@ -1,6 +1,7 @@
 package dev.breaker.server.whisper.http
 
 import dev.breaker.server.whisper.jobs.JobStore
+import dev.breaker.server.whisper.worker.ForwarderHealthState
 import io.ktor.http.content.MultiPartData
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
@@ -26,6 +27,8 @@ class TranscriptionApi internal constructor(
     private val limit: AgentRateLimit? = null,
     private val userLimit: UserRateLimit? = null,
     private val pollLimit: UserRateLimit? = null,
+    private val maxRequestBodyBytes: Long = MAX_REQUEST_BODY_BYTES_DEFAULT,
+    private val forwarderHealth: (suspend () -> ForwarderHealthState)? = null,
 ) {
     fun install(app: Application) {
         app.routing {
@@ -38,6 +41,8 @@ class TranscriptionApi internal constructor(
                 limit,
                 userLimit,
                 pollLimit,
+                maxRequestBodyBytes,
+                forwarderHealth,
             )
         }
     }

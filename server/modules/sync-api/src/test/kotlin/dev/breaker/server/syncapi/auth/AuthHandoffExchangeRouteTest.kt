@@ -212,4 +212,45 @@ class AuthHandoffExchangeRouteTest {
         assertEquals(HttpStatusCode.BadRequest, r.status)
         assertEquals(BAD_REQUEST, r.body)
     }
+
+    /** The device_name of the newest session row of the account; NULL reads as null. */
+    private fun newestSessionName(accountId: Long): String? = runBlocking {
+        temp.db.transaction<String?> { connection ->
+            connection.prepareStatement(
+                "SELECT device_name FROM tokens WHERE account_id = ? AND kind = 'session' ORDER BY id DESC LIMIT 1",
+            ).use { statement ->
+                statement.setLong(1, accountId)
+                statement.executeQuery().use { rows ->
+                    check(rows.next()) { "sync-api test: no session row" }
+                    rows.getString(1)
+                }
+            }
+        }
+    }
+
+    @Test fun `exchange refuses a whitespace-only device_name with 400 and the code stays live`() {
+        val aid = register("alice", 1); val token = sessionToken(tokenStore, aid); val c = code(token)
+        val blank = "   "
+        val refused = exch("""{"code":"$c","secret":"$SECRET","device_name":"$blank"}""")
+        assertEquals(HttpStatusCode.BadRequest, refused.status)
+        assertEquals(BAD_REQUEST, refused.body)
+        assertEquals(HttpStatusCode.OK, exch("""{"code":"$c","secret":"$SECRET","device_name":"Pixel 8"}""").status)
+    }
+
+    @Test fun `exchange stores a 64 code point device_name with edge spaces trimmed`() {
+        val aid = register("alice", 1); val token = sessionToken(tokenStore, aid); val c = code(token)
+        val sent = " " + "a".repeat(62) + " "
+        assertEquals(HttpStatusCode.OK, exch("""{"code":"$c","secret":"$SECRET","device_name":"$sent"}""").status)
+        val stored = newestSessionName(aid)
+        assertEquals("a".repeat(62), stored)
+        assertTrue("the stored name is not the sent name", stored != sent)
+    }
+
+    @Test fun `exchange refuses a leading control character in device_name with 400 and the code stays live`() {
+        val aid = register("alice", 1); val token = sessionToken(tokenStore, aid); val c = code(token)
+        val refused = exch("""{"code":"$c","secret":"$SECRET","device_name":"\u001fPixel 8"}""")
+        assertEquals(HttpStatusCode.BadRequest, refused.status)
+        assertEquals(BAD_REQUEST, refused.body)
+        assertEquals(HttpStatusCode.OK, exch("""{"code":"$c","secret":"$SECRET","device_name":"Pixel 8"}""").status)
+    }
 }

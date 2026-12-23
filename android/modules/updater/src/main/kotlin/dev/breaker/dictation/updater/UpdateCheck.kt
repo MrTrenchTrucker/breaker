@@ -17,12 +17,13 @@ internal class UpdateCheck(
     private val installedVersionCode: () -> Long,
     private val installedVersionName: () -> String,
     private val onOffer: (ReleaseInfo, Long) -> Unit = { _, _ -> },
+    private val onNoOffer: () -> Unit = { },
 ) {
     fun check(): UpdateCheckResult =
         try {
             when (val outcome = fetch.fetch()) {
                 is FetchOutcome.Manifest -> decide(outcome.manifest)
-                FetchOutcome.NoRelease -> UpdateCheckResult.UpToDate(installedVersionName())
+                FetchOutcome.NoRelease -> upToDate()
                 is FetchOutcome.Failed -> UpdateCheckResult.Failed(outcome.reason)
             }
         } catch (_: Exception) {
@@ -35,9 +36,23 @@ internal class UpdateCheck(
                 recordOffer(decision.release, manifest.versionCode)
                 UpdateCheckResult.Available(decision.release)
             }
-            UpdateDecision.NotNewer -> UpdateCheckResult.UpToDate(installedVersionName())
+            UpdateDecision.NotNewer -> upToDate()
             UpdateDecision.Unusable -> UpdateCheckResult.Failed(CheckReasons.UNUSABLE)
         }
+
+    /**
+     * The up-to-date answer. The name is read first, so a check that fails on it does not call the
+     * hook. A hook that throws changes no answer.
+     */
+    private fun upToDate(): UpdateCheckResult {
+        val answer = UpdateCheckResult.UpToDate(installedVersionName())
+        try {
+            onNoOffer()
+        } catch (_: Exception) {
+            // best effort: the answer does not depend on the hook
+        }
+        return answer
+    }
 
     /**
      * Hands the code of this offer to the install side. A recorder that throws changes no answer; an offer

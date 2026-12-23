@@ -15,20 +15,29 @@ export const MESSAGES = Object.freeze({
   rename_bad: 'That name is not allowed. Use 1 to 64 characters and no control characters.',
   rename_gone: 'This device is not signed in any more.',
   session_note: 'Closing a tab keeps you signed in. Use Sign out to end this browser\'s session.',
+  signed_in_on: 'Signed in on ',
 });
 
 function isObject(value) {
   return value !== null && typeof value === 'object';
 }
 
+// created_at is optional: a server that does not send it leaves the row without created_at keys.
+// A stamp that does not parse as a date is left out too, so no raw text is shown as a date.
 function rowOf(device, format) {
-  return {
+  const row = {
     id: device.id,
     name: device.name,
     last_seen: device.last_seen,
     current: device.current === true,
     last_seen_text: format(device.last_seen),
   };
+  const created = device.created_at;
+  if (typeof created === 'string' && created !== '' && !Number.isNaN(Date.parse(created))) {
+    row.created_at = created;
+    row.created_at_text = format(created);
+  }
+  return row;
 }
 
 // Returns true when text holds an unpaired surrogate: a high surrogate not

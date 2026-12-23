@@ -16,7 +16,7 @@ class TrainingEntryShapeTest {
 
     private val entry: String by lazy { mainSourceOf("TrainingEntry.kt") }
 
-    /** The ten public action names, in the order the control declares them. */
+    /** The public action names, in the order the control declares them. */
     private val publicActions = listOf(
         TrainingControl.ACTION_TRY_AGAIN,
         TrainingControl.ACTION_KEEP,
@@ -28,6 +28,8 @@ class TrainingEntryShapeTest {
         TrainingControl.ACTION_STANDARD_YES,
         TrainingControl.ACTION_EVERYTHING,
         TrainingControl.ACTION_EVERYTHING_YES,
+        TrainingControl.ACTION_AGAIN,
+        TrainingControl.ACTION_AGAIN_YES,
     )
 
     /** Each code of one family must be distinct, start at zero, and run without a gap up to the family's size. */
@@ -53,12 +55,12 @@ class TrainingEntryShapeTest {
 
     @Test
     fun `every action name is distinct, starts with the training prefix, and is declared once in the file`() {
-        assertEquals(10, publicActions.size)
+        assertEquals(12, publicActions.size)
         assertEquals("duplicate action names: $publicActions", publicActions.size, publicActions.toSet().size)
         for (name in publicActions) {
             assertTrue("$name lacks the training prefix", name.startsWith("training-"))
         }
-        assertEquals("ACTION_ constants in the file", 10, entry.split("const val ACTION_").size - 1)
+        assertEquals("ACTION_ constants in the file", 12, entry.split("const val ACTION_").size - 1)
     }
 
     @Test
@@ -74,8 +76,10 @@ class TrainingEntryShapeTest {
             TrainingActions.STANDARD_YES to TrainingControl.ACTION_STANDARD_YES,
             TrainingActions.EVERYTHING to TrainingControl.ACTION_EVERYTHING,
             TrainingActions.EVERYTHING_YES to TrainingControl.ACTION_EVERYTHING_YES,
+            TrainingActions.AGAIN to TrainingControl.ACTION_AGAIN,
+            TrainingActions.AGAIN_YES to TrainingControl.ACTION_AGAIN_YES,
         )
-        assertEquals("twins", 10, twins.size)
+        assertEquals("twins", 12, twins.size)
         for ((internalName, publicName) in twins) {
             assertEquals("the twin of $publicName", publicName, internalName)
         }
@@ -118,7 +122,10 @@ class TrainingEntryShapeTest {
         )
         assertFamily(
             "CONFIRM",
-            listOf(TrainingControl.CONFIRM_NONE, TrainingControl.CONFIRM_STANDARD, TrainingControl.CONFIRM_EVERYTHING),
+            listOf(
+                TrainingControl.CONFIRM_NONE, TrainingControl.CONFIRM_STANDARD, TrainingControl.CONFIRM_EVERYTHING,
+                TrainingControl.CONFIRM_AGAIN,
+            ),
         )
         assertFamily(
             "ROW",

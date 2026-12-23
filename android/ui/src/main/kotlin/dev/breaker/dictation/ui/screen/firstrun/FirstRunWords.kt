@@ -64,12 +64,7 @@ internal object FirstRunWords {
     fun extras(page: FirstRunPage, state: SetupState): List<String> = when (page) {
         FirstRunPage.ACCESSIBILITY -> buildList {
             add(SetupTexts.ACCESSIBILITY_LIMITS)
-            if (state.showRestrictedHelp) {
-                add(SetupTexts.RESTRICTED_INTRO)
-                add(SetupTexts.RESTRICTED_STEP_1)
-                add(SetupTexts.RESTRICTED_STEP_2)
-                add(SetupTexts.RESTRICTED_STEP_3)
-            }
+            addAll(restrictedLines(state).filterNot { it == SetupTexts.RESTRICTED_STEP_2_NOTE })
         }
         FirstRunPage.NOTIFICATIONS ->
             if (state.statusOf(SetupStep.NOTIFICATIONS) == StepStatus.NOT_GRANTED) {
@@ -80,6 +75,27 @@ internal object FirstRunWords {
         FirstRunPage.KEYBOARD_TILE -> listOf(SetupTexts.KEYBOARD_TILE_LIMITS)
         FirstRunPage.WELCOME, FirstRunPage.MICROPHONE, FirstRunPage.OVERLAY, FirstRunPage.DOWNLOAD -> emptyList()
     }
+
+    /**
+     * The restricted-setting lines of the accessibility page, in the order they are drawn: the intro,
+     * step one, step two, the note under step two, and step three. Empty unless the help shows.
+     */
+    fun restrictedLines(state: SetupState): List<String> =
+        if (state.showRestrictedHelp) {
+            listOf(
+                SetupTexts.RESTRICTED_INTRO,
+                SetupTexts.RESTRICTED_STEP_1,
+                SetupTexts.RESTRICTED_STEP_2,
+                SetupTexts.RESTRICTED_STEP_2_NOTE,
+                SetupTexts.RESTRICTED_STEP_3,
+            )
+        } else {
+            emptyList()
+        }
+
+    /** Whether the app info button is offered on [page]: only on the accessibility page, and only while the restricted help shows. */
+    fun appInfoOffered(page: FirstRunPage, state: SetupState): Boolean =
+        page == FirstRunPage.ACCESSIBILITY && state.showRestrictedHelp
 
     /** The reason shown on the model page. */
     fun modelWhy(): String = SetupTexts.WHY_MODEL

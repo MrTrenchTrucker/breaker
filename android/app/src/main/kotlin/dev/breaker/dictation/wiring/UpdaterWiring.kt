@@ -3,8 +3,11 @@ package dev.breaker.dictation.wiring
 import dev.breaker.dictation.auth.client.AddressedSession
 import dev.breaker.dictation.http.HttpTransport
 import dev.breaker.dictation.core.model.ReleaseInfo
+import dev.breaker.dictation.core.model.UpdateCheckResult
 import dev.breaker.dictation.updater.ApkInstaller
 import dev.breaker.dictation.updater.ApkVersionCodeReader
+import dev.breaker.dictation.updater.HeldOfferStore
+import dev.breaker.dictation.updater.InMemoryHeldOffers
 import dev.breaker.dictation.updater.InstallResult
 import dev.breaker.dictation.updater.TimerScheduler
 import dev.breaker.dictation.updater.UpdateTimes
@@ -34,6 +37,8 @@ internal fun buildAppUpdater(
     onInstallResult: (InstallResult) -> Unit,
     onUpdateAvailable: (ReleaseInfo) -> Unit,
     apkVersionCode: ApkVersionCodeReader = ApkVersionCodeReader { null },
+    heldOffers: HeldOfferStore = InMemoryHeldOffers(),
+    onOfferDropped: () -> Unit = { },
 ): Updater =
     buildUpdater(
         UpdaterConfig(
@@ -51,6 +56,8 @@ internal fun buildAppUpdater(
             onInstallResult = onInstallResult,
             onUpdateAvailable = onUpdateAvailable,
             apkVersionCode = apkVersionCode,
+            heldOffers = heldOffers,
+            onOfferDropped = onOfferDropped,
         ),
     )
 
@@ -65,3 +72,28 @@ internal fun appIsAdmin(session: () -> AddressedSession?): Boolean =
     } catch (e: Exception) {
         false
     }
+
+/** The app's admin answer and update notice, held together so the daily check and the on-open check share them. */
+internal class UpdateHooks(
+    val isAdmin: () -> Boolean,
+    val onUpdateAvailable: (ReleaseInfo) -> Unit,
+)
+
+/**
+ * The on-open check, run after the updater start on each app start. It is for an admin: for anyone else
+ * it answers null, sends nothing and records no time, and the daily rule of the start covers them. For an
+ * admin it runs the throttled immediate check, and an available answer goes to [onUpdateAvailable], the
+ * callback the daily check uses. Inside the updater's on-open window it answers null and tells nobody, so
+ * a start whose daily check has recorded its time adds nothing. An exception from the callback reaches the
+ * caller.
+ */
+internal fun onOpenCheck(
+    updater: Updater,
+    isAdmin: () -> Boolean,
+    onUpdateAvailable: (ReleaseInfo) -> Unit,
+): UpdateCheckResult? {
+    if (!isAdmin()) return null
+    val result: UpdateCheckResult? = updater.immediate.checkNowThrottled()
+    if (result is UpdateCheckResult.Available) onUpdateAvailable(result.release)
+    return result
+}

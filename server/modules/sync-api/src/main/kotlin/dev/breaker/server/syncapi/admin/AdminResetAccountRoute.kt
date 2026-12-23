@@ -23,6 +23,10 @@ import kotlinx.coroutines.CancellationException
 private const val ACCOUNT_NOT_FOUND_BODY =
     """{"error":"not_found","message":"Account not found"}"""
 
+// The 409 body for an admin who would reset their own account while no other usable admin remains.
+private const val LAST_ADMIN_RESET_BODY =
+    """{"error":"conflict","message":"The last admin cannot reset their own account"}"""
+
 /**
  * Installs `POST /v1/admin/reset-account` on this application.
  *
@@ -32,7 +36,9 @@ private const val ACCOUNT_NOT_FOUND_BODY =
  * this order: the caller (401 for any dead, missing or malformed token), the admin role (403), the
  * body size cap (413), the body shape (exactly one member `username`, a string: 400), the name
  * rules and the account (404 for both), then the reset itself. A store failure answers the fixed 503.
- * An admin who resets their own account revokes their own token. Nothing logs the code.
+ * An admin who resets their own account revokes their own token. The reset refuses the last usable
+ * admin with 409 inside its transaction, after the account lookup, and nothing changes. A usable admin
+ * is an admin that is not waiting for a reset. Nothing logs the code.
  */
 internal fun Application.adminResetAccountRoute(tokenStore: TokenStore, accountStore: AccountStore) {
     val store = ResetStore(accountStore, tokenStore)
@@ -67,8 +73,9 @@ internal fun Application.adminResetAccountRoute(tokenStore: TokenStore, accountS
                 return@post
             }
 
+            val folded = UsernameRules.fold(username)
             val outcome = try {
-                store.resetAccount(UsernameRules.fold(username))
+                store.resetAccount(folded, keepAnAdmin = true)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
@@ -82,6 +89,9 @@ internal fun Application.adminResetAccountRoute(tokenStore: TokenStore, accountS
                         ContentType.Application.Json,
                         HttpStatusCode.OK,
                     )
+                }
+                ResetAccountResult.LastAdmin -> {
+                    call.respondText(LAST_ADMIN_RESET_BODY, ContentType.Application.Json, HttpStatusCode.Conflict)
                 }
                 ResetAccountResult.NoSuchAccount -> {
                     call.respondText(ACCOUNT_NOT_FOUND_BODY, ContentType.Application.Json, HttpStatusCode.NotFound)

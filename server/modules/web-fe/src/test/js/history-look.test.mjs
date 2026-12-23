@@ -66,18 +66,18 @@ test('history: the row Delete button and the row confirm Delete button are dange
   for (const button of deletes) assert.equal(button.className, 'button-danger');
 });
 
-test('history: the row Copy text button is an outline button', () => {
+test('history: the row Copy button is the raised button', () => {
   const { root, view } = mountHistory();
   view.render.showRows(ROWS);
-  const copies = buttonsLabelled(root, 'Copy text');
+  const copies = buttonsLabelled(root, 'Copy');
   assert.equal(copies.length, 1);
-  assert.equal(copies[0].className, 'button-outline');
+  assert.equal(copies[0].className, 'button-primary');
 });
 
 test('history: the row confirm Cancel button is an outline button', () => {
   const { root, view } = mountHistory();
   view.render.showRows(ROWS);
-  const list = root.children[0];
+  const list = root.children[1];
   const cancels = walk(list).filter((element) => element.tag === 'button' && element.text === 'Cancel');
   assert.equal(cancels.length, 1);
   assert.equal(cancels[0].className, 'button-outline');

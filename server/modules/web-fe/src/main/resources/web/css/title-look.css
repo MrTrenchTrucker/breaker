@@ -1,0 +1,28 @@
+/* The page titles drawn the way the app's title bar draws its title: the display face, in capitals, in bold italic,
+   with the accent rule under the title. Colours come from css/tokens.css. */
+
+.view:not(#view-home) > h1,
+h1.signin-title {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  font-style: italic;
+  font-weight: bold;
+  padding-bottom: var(--space-s);
+  margin-bottom: var(--space-l);
+  border-bottom: 1.33px solid var(--color-accent);
+}
+
+/* The back link at the left of a title bar: the app's back arrow, 48 dp square, in the text colour, with the title beside it.
+   flow-root keeps the title's top margin inside the view, so the link and the title start on the same line. */
+#view-settings, #view-history { position: relative; display: flow-root; }
+#view-settings > h1, #view-history > h1 { padding-left: var(--touch-target-min); }
+.title-back {
+  position: absolute;
+  left: 0;
+  top: var(--space-l);
+  width: var(--touch-target-min);
+  height: var(--touch-target-min);
+  color: var(--color-text);
+  text-decoration: none;
+}
+.title-back-mark { display: block; width: 100%; height: 100%; }

@@ -67,14 +67,14 @@ test('the base button label and outline use the accent colour, not the muted one
   const base = declarationsOf(CONTROLS, BASE);
   assert.ok(base, 'controls.css: no rule for button and .button');
   assert.equal(base.color, 'var(--color-accent)', 'controls.css: the base button label is not the accent colour');
-  assert.ok(base['box-shadow'].includes('inset 0 0 0 1px var(--color-accent)'), 'controls.css: the base button outline is not the accent colour');
+  assert.ok(base['box-shadow'].includes('inset 0 0 0 var(--stroke) var(--color-accent)'), 'controls.css: the base button outline is not the accent colour');
   assert.ok(!base['box-shadow'].includes('--color-text-muted'), 'controls.css: the base button lip or outline is the muted colour');
 });
 
 test('the pressed base button keeps the accent outline', () => {
   const pressed = declarationsOf(CONTROLS, PRESSED);
   assert.ok(pressed, 'controls.css: no pressed rule for button and .button');
-  assert.equal(pressed['box-shadow'], 'inset 0 0 0 1px var(--color-accent)', 'controls.css: the pressed base button outline is not the accent colour');
+  assert.equal(pressed['box-shadow'], 'inset 0 0 0 var(--stroke) var(--color-accent)', 'controls.css: the pressed base button outline is not the accent colour');
 });
 
 test('the disabled look stays flat and muted, and differs from the base look', () => {

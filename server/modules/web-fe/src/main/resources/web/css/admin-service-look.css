@@ -1,0 +1,43 @@
+/* The look of the transcription service section: the rows of the app's Settings screen. Each row holds its label at
+   the left and its control at the right, with a 1px trim hairline under it. Colors come from css/tokens.css. */
+
+.service-state {
+  color: var(--color-text-muted);
+  margin: 0 0 var(--space-m);
+}
+
+.service-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-m);
+  padding: var(--space-m) 0;
+  border-bottom: 1px solid var(--color-trim);
+}
+
+.service-row label {
+  margin: 0;
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+.service-row input {
+  flex: 1 1 50%;
+  width: auto;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.service-row .toggle {
+  flex: 0 0 auto;
+}
+
+.service-form .actions {
+  margin-top: var(--space-l);
+}
+
+.field-error {
+  color: var(--color-danger);
+  margin: var(--space-xs) 0 0;
+  font-size: 0.9rem;
+}

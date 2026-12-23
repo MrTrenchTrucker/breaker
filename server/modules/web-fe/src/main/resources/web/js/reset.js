@@ -19,7 +19,7 @@ const USERNAME_RE = /^[A-Za-z0-9._-]{1,64}$/;
 // refused sentence is the server's own fixed text and never holds a password or code character.
 export const MESSAGES = Object.freeze({
   password_too_short: POLICY_MESSAGES.too_short,
-  password_mismatch: 'The two passwords are not the same, so nothing was sent.',
+  password_mismatch: 'The two new passwords are not the same.',
   bad_username: 'That username is not allowed, so nothing was sent.',
   bad_code: 'That reset code is not a code this server accepts, so nothing was sent.',
   refused: 'Invalid username or reset code',

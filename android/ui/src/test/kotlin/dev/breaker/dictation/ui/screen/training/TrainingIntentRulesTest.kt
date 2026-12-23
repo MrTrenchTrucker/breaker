@@ -22,7 +22,8 @@ class TrainingIntentRulesTest {
 
     private val trainActions = listOf(
         TrainingActions.START, TrainingActions.STANDARD, TrainingActions.STANDARD_YES,
-        TrainingActions.EVERYTHING, TrainingActions.EVERYTHING_YES, TrainingActions.CANCEL,
+        TrainingActions.EVERYTHING, TrainingActions.EVERYTHING_YES, TrainingActions.AGAIN, TrainingActions.AGAIN_YES,
+        TrainingActions.CANCEL,
     )
 
     private val unknownActions = listOf("training-bogus", "", TrainingActions.OPEN, "training-start ")
@@ -73,7 +74,7 @@ class TrainingIntentRulesTest {
                     }
                     states++
                 }
-        assertEquals(384, states)
+        assertEquals(512, states)
         assertTrue("no training action was ever accepted", accepted > 0)
     }
 

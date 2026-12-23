@@ -1,6 +1,7 @@
 package dev.breaker.server.syncapi.handoff
 
 import dev.breaker.server.syncapi.accounts.Role
+import dev.breaker.server.syncapi.auth.isValidDeviceName
 import dev.breaker.server.syncapi.db.SqliteDatabase
 import dev.breaker.server.syncapi.tokens.TokenSecret
 import dev.breaker.server.syncapi.tokens.TokenStore
@@ -74,15 +75,6 @@ internal class HandoffStore(
             } else {
                 finishRedeem(connection, codeHash, row, deviceName, nowMs)
             }
-        }
-    }
-
-    // Mirrors TokenStore.isValidLabel: 1 to 64 code points, no ISO controls and no unpaired surrogates.
-    private fun isValidDeviceName(name: String): Boolean {
-        val length = name.codePointCount(0, name.length)
-        if (length < 1 || length > MAX_DEVICE_NAME_CODE_POINTS) return false
-        return name.codePoints().noneMatch { codePoint: Int ->
-            Character.isISOControl(codePoint) || codePoint in DEVICE_NAME_SURROGATES
         }
     }
 
@@ -198,8 +190,6 @@ internal class HandoffStore(
 
     companion object {
         private const val MAX_LIVE_CODES = 5
-        const val MAX_DEVICE_NAME_CODE_POINTS = 64
-        private val DEVICE_NAME_SURROGATES: IntRange = Character.MIN_SURROGATE.code..Character.MAX_SURROGATE.code
         val CODE_LIFETIME: Duration = Duration.ofMinutes(5)
 
         private const val HASH_BYTES = 32

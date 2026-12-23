@@ -335,6 +335,17 @@ internal class AccountStore(
             }
         }
 
+    /**
+     * True when an account other than [accountId] has the admin role and is not waiting for a reset.
+     * It runs on the caller's connection, inside the caller's transaction, and writes nothing. The
+     * admin reset uses it to keep one usable admin. The demotion counts the same rule in DEMOTE_SQL.
+     */
+    internal fun anotherUsableAdminOn(connection: Connection, accountId: Long): Boolean =
+        connection.prepareStatement(SELECT_ANOTHER_USABLE_ADMIN_SQL).use { statement ->
+            statement.setLong(1, accountId)
+            statement.executeQuery().use { rows -> rows.next() && rows.getInt(1) == 1 }
+        }
+
     // The same hashing as register, off the database lane, so a caller can hash before it opens its
     // own transaction.
     suspend fun hashVerifier(verifier: AuthVerifier): StoredVerifier =
@@ -470,10 +481,11 @@ internal class AccountStore(
 
     /**
      * Sets the admin role of the account with this folded name, in ONE transaction. A promotion
-     * always succeeds. A demotion succeeds only while another admin remains: the UPDATE itself
-     * carries the count, so the check and the write are one atomic unit under the write lock the
-     * enclosing transaction holds. An account that already has the asked role is answered as
-     * updated (idempotent) and not written. The stored username (as registered) is returned.
+     * always succeeds. A demotion succeeds only while another usable admin remains, meaning an
+     * admin that is not waiting for a reset: the UPDATE itself carries that count, so the check and
+     * the write are one atomic unit under the write lock the enclosing transaction holds. An account
+     * that has the asked role is answered as updated (idempotent) and not written. The stored
+     * username (as registered) is returned.
      */
     suspend fun setAdminRole(folded: String, admin: Boolean): UpdateRoleResult =
         db.transaction<UpdateRoleResult> { connection ->
@@ -497,7 +509,7 @@ internal class AccountStore(
                     if (changed == 1) {
                         UpdateRoleResult.Updated(current.first, target)
                     } else {
-                        // The role was read in this same transaction, so only the admin count can stop a demotion.
+                        // The role is read in this same transaction, so only the count of other usable admins can stop a demotion.
                         check(!admin) { "sync-api: the role promotion changed no row" }
                         UpdateRoleResult.LastAdmin
                     }
@@ -548,10 +560,15 @@ internal class AccountStore(
 
         const val PROMOTE_SQL = "UPDATE accounts SET role = 'admin' WHERE username_lower = ? AND role = 'user'"
 
-        // The last admin stays: the count is inside the statement, not read in a separate step.
+        // The last usable admin stays: another usable admin is looked for inside the statement, not read in a
+        // separate step. A usable admin is an admin that is not waiting for a reset.
         const val DEMOTE_SQL =
             "UPDATE accounts SET role = 'user' WHERE username_lower = ? AND role = 'admin' " +
-                "AND (SELECT COUNT(*) FROM accounts WHERE role = 'admin') > 1"
+                "AND EXISTS (SELECT 1 FROM accounts other WHERE other.role = 'admin' AND other.reset_pending = 0 " +
+                "AND other.id <> accounts.id)"
+
+        const val SELECT_ANOTHER_USABLE_ADMIN_SQL =
+            "SELECT EXISTS (SELECT 1 FROM accounts WHERE role = 'admin' AND reset_pending = 0 AND id <> ?)"
 
         const val SELECT_ALL_ACCOUNT_IDS_SQL = "SELECT id FROM accounts ORDER BY id"
 

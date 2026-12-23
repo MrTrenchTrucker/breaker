@@ -128,6 +128,25 @@ class DeviceSignOutTest {
     }
 
     @Test
+    fun `signOutOthers signs out every other device when one row has a null created_at`() {
+        val rig = Rig()
+        rig.vault.stored = ADA_RECORD
+        val rows = listOf(
+            rowText(id = "4", current = "false", createdAt = "null"),
+            rowText(id = "5", current = "true"),
+            rowText(id = "9", current = "false"),
+        )
+        rig.http.answer(200, listText(rows))
+        rig.http.answer(204)
+        rig.http.answer(204)
+        assertEquals(2, rig.service().signOutOthers())
+        assertEquals(
+            listOf(devicesPrefix + "4", devicesPrefix + "9"),
+            rig.http.requests.filter { it.method == "DELETE" }.map { it.url },
+        )
+    }
+
+    @Test
     fun `a 404 on one row counts that row as gone and the calls go on`() {
         val rig = Rig()
         rig.vault.stored = ADA_RECORD

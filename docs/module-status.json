@@ -442,7 +442,7 @@
     {
      "item": "the admin health detail",
      "status": "PARTIAL",
-     "evidence": "the server version line is built and tested (server/modules/web-fe/src/test/js/admin-health.test.mjs); the health detail is not built"
+     "evidence": "the server version line is built and tested (server/modules/web-fe/src/test/js/admin-health.test.mjs); the health route sends only the status ok and the git tag, with no further health detail"
     },
     {
      "item": "model downloads on the website",

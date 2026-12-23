@@ -25,6 +25,9 @@ import dev.breaker.dictation.wiring.UpdaterLastNotifiedStore
  *
  * The "already told" state is stored by version string in a file, so the same release does not
  * re-notify after a dismiss or a tap that cancels the install.
+ *
+ * [cancel] takes the notice down when its update is withdrawn or installed. It leaves the told version as it
+ * is, so the same version offered again shows the Install row on About and posts no second notice.
  */
 internal class UpdaterNotifications(private val context: Context) {
 
@@ -51,6 +54,15 @@ internal class UpdaterNotifications(private val context: Context) {
             store.set(release.version)
         } catch (e: RuntimeException) {
             // The platform refused the notification; there is nothing else to show it with.
+        }
+    }
+
+    /** Takes the update notice down. Harmless when it is not up. */
+    fun cancel() {
+        try {
+            context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+        } catch (_: RuntimeException) {
+            // The platform refused the call; the notice stays until the user dismisses it.
         }
     }
 

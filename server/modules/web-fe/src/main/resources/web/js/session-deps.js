@@ -11,9 +11,10 @@ import { createRecordEncrypt } from './conversion-encrypt.js';
 import { createRecordUpload } from './conversion-upload.js';
 import { createPendingSealed } from './pending-sealed.js';
 import { createPendingSealedNet } from './pending-sealed-net.js';
+import { getCoarseBrowserLabel } from './browser-label.js';
 
 export function createSessionDeps(fetchFn, crypto) {
-  const net = createNet(fetchFn);
+  const net = createNet(fetchFn, getCoarseBrowserLabel);
   const bootstrapNet = createBootstrapNet({ baseUrl: '', fetchFn });
   const pendingNet = createPendingSealedNet({ baseUrl: '', fetchFn });
   const silentRender = { showMessage() {}, showSignedOut() {} };

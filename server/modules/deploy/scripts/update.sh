@@ -187,6 +187,8 @@ while [ $# -gt 0 ]; do
             ;;
         --staging)
             [ $# -ge 2 ] || update_usage_error "--staging requires a value"
+            # A relative path would hide a link in its middle from the checks.
+            case "$2" in /*) ;; *) update_usage_error "--staging must be an absolute path (it starts with /)" ;; esac
             STAGING=$2
             shift 2
             ;;
@@ -284,17 +286,29 @@ if [ -n "$PUBLIC_URL" ]; then
 fi
 export TIMEOUT
 
+# Empty when --staging is left out: a refusal then speaks of the default folder.
+STAGING_GIVEN=$STAGING
 if [ -z "$STAGING" ]; then
-    STAGING=/var/tmp/breaker-deploy/$(date -u +%Y%m%dT%H%M%SZ)-$$
+    STAGING=$(deploy_staging_default) || {
+        update_fail "cannot create the default staging directory"
+        exit 1
+    }
 fi
 if [ -z "$COMPOSE_FILE" ]; then
     COMPOSE_FILE="$STAGING/server/modules/deploy/docker-compose.yml"
 fi
-STAGING_PARENT=$(dirname "$STAGING")
+STAGING_PARENT=$(deploy_staging_parent "$STAGING")
 SCHEMA_FILE="$STAGING_PARENT/update-schema-before.$$"
 # The record is a TEMP file in the staging parent: remove it on EVERY exit
 # path, including a failed run, so not one file is left behind per run.
 trap 'rm -f "$SCHEMA_FILE"' EXIT
+# Before a given --staging or its parent is created, and before the pull: whose
+# folders hold the staging folder. The trap comes off first, so that a refused
+# run removes no file there.
+deploy_staging_above_ok "$STAGING_PARENT" "$STAGING_GIVEN" || {
+    trap - EXIT
+    exit 1
+}
 
 # ---- 1b. the tag ---------------------------------------------------------
 if [ "$TAG_GIVEN" -eq 0 ]; then
@@ -326,6 +340,14 @@ if [ ! -d "$STAGING_PARENT" ]; then
 fi
 if ! deploy_dir_writable "$STAGING_PARENT"; then
     update_fail "STAGING_PARENT is not a writable directory"
+    exit 1
+fi
+if ! deploy_staging_ok "$STAGING"; then
+    update_fail "--staging must be absent or a real folder of the running user: no link, not writable by group or others"
+    exit 1
+fi
+if ! deploy_staging_make "$STAGING"; then
+    update_fail "--staging cannot be created as a private folder of the running user"
     exit 1
 fi
 compose_version=$(docker compose version 2>/dev/null) || {
@@ -595,7 +617,7 @@ if ! deploy_check_health $_health_urls; then
             fi
             echo "update: schema unchanged; redeploying the recorded tag $RECORDED_TAG once"
             # NO --staging is forwarded: rollback.sh owns its own staging
-            # default (/var/tmp/breaker-deploy/<stamp>-$$) and its own D6 fix
+            # default (a fresh private folder, deploy_staging_default) and
             # CREATES STAGING_PARENT before it checks it. update.sh's $STAGING
             # is the directory update.sh ALREADY pulled into, so it is
             # NON-EMPTY, and git-pull.sh refuses a non-empty --dest (rc 2

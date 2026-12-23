@@ -13,6 +13,8 @@ internal class JobStore(
     private val resultTtlMs: Long = JobPolicy.RESULT_WINDOW_MS,
     private val maxProcessing: Int = 1,
     private val positionCap: Int = POSITION_CAP,
+    private val maxQueuedJobs: Int = NO_QUEUE_CAP,
+    private val maxQueuedJobsPerAccount: Int = NO_QUEUE_CAP,
 ) : JobStoreOps {
     init {
         require(maxProcessing in 1..MAX_PROCESSING_LIMIT) {
@@ -20,6 +22,10 @@ internal class JobStore(
         }
         require(positionCap in 1..100_000) {
             "whisper-server: positionCap must be 1..100000, was $positionCap"
+        }
+        require(maxQueuedJobs >= 1) { "whisper-server: the total queue cap must be at least 1, got $maxQueuedJobs" }
+        require(maxQueuedJobsPerAccount >= 1) {
+            "whisper-server: the per account queue cap must be at least 1, got $maxQueuedJobsPerAccount"
         }
     }
 
@@ -49,6 +55,14 @@ internal class JobStore(
         }
         val nowMs = clock.millis()
         return db.transaction<Long> { connection ->
+            // The caps are read and the row written in one write-locked transaction, so no number of
+            // enqueues can pass a cap together. A refused enqueue writes nothing.
+            if (countWithStatus(connection, JobStatus.QUEUED) >= maxQueuedJobs) {
+                throw QueueFullException(QueueCap.TOTAL, "whisper-server: the queue is full")
+            }
+            if (countWithStatusForAccount(connection, JobStatus.QUEUED, ownerAccountId) >= maxQueuedJobsPerAccount) {
+                throw QueueFullException(QueueCap.PER_ACCOUNT, "whisper-server: this account has too many queued jobs")
+            }
             connection.prepareStatement(JobSql.INSERT).use { statement ->
                 statement.setLong(1, ownerAccountId)
                 statement.setString(2, JobStatus.QUEUED.dbValue)
@@ -385,6 +399,16 @@ internal class JobStore(
             }
         }
 
+    private fun countWithStatusForAccount(connection: Connection, status: JobStatus, ownerAccountId: Long): Int =
+        connection.prepareStatement(JobSql.COUNT_WITH_STATUS_FOR_ACCOUNT).use { statement ->
+            statement.setString(1, status.dbValue)
+            statement.setLong(2, ownerAccountId)
+            statement.executeQuery().use { rows ->
+                check(rows.next()) { "whisper-server: the count of jobs could not be read" }
+                rows.getInt(1)
+            }
+        }
+
     private fun readOldestClaimableId(connection: Connection): Long? =
         connection.prepareStatement(JobSql.SELECT_OLDEST_CLAIMABLE_ID).use { statement ->
             statement.setString(1, JobStatus.QUEUED.dbValue)
@@ -462,6 +486,15 @@ internal class JobStore(
         /** The cap for queue_position: more than this many ahead means no position (ADR-052). */
         const val POSITION_CAP: Int = 1000
 
+        /** The queue caps' default: no cap. */
+        const val NO_QUEUE_CAP: Int = Int.MAX_VALUE
+
         private const val INTERRUPTED_ERROR = "the service call was interrupted by a restart and no retries are left"
     }
 }
+
+/** Which queue cap refused an enqueue: the server's total or one account's. */
+internal enum class QueueCap { TOTAL, PER_ACCOUNT }
+
+/** An enqueue refused by the queue cap [cap]. Nothing is written. */
+internal class QueueFullException(val cap: QueueCap, message: String) : RuntimeException(message)

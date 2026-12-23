@@ -56,6 +56,7 @@ open class AppLayoutGateRules {
         "wiring/KeywordPhraseSource.kt", "wiring/PrivateKeywordsFileWriter.kt", "wiring/KeywordDownload.kt", "wiring/WakeListening.kt", "wiring/WakeGuard.kt", "wiring/PreviousExit.kt", "wiring/WakeNotice.kt","host/DeleteListenerSlot.kt",
         "wiring/TileSpokenSend.kt", "wiring/UserModelInstall.kt", "wiring/VoiceTuning.kt",
         "wiring/UpdateKeyList.kt", "wiring/UpdateTimesStore.kt",
+        "wiring/HeldOfferFile.kt",
         "wiring/PackageInstallRun.kt", "wiring/InstallStatusRule.kt", "wiring/InstallNonce.kt", "wiring/InstallAnswerRelay.kt",
         "wiring/UpdaterWiring.kt",
         "wiring/AboutControlWiring.kt",

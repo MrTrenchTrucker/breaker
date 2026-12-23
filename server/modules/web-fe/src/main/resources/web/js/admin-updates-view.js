@@ -11,6 +11,7 @@ import { createAdminUpdates } from './admin-updates.js';
 export function mountAdminUpdates(root, { net, onSignedOut }) {
   const heading = document.createElement('h2');
   heading.textContent = UPDATES_TEXTS.heading;
+  heading.className = 'admin-section-title';
   root.appendChild(heading);
 
   const button = document.createElement('button');
@@ -19,6 +20,7 @@ export function mountAdminUpdates(root, { net, onSignedOut }) {
   root.appendChild(button);
 
   const messageEl = document.createElement('div');
+  messageEl.className = 'admin-status';
   root.appendChild(messageEl);
 
   const render = {
@@ -44,10 +46,13 @@ export function mountAdminUpdates(root, { net, onSignedOut }) {
 
       if (notes.length > 0) {
         const notesDiv = document.createElement('div');
+        notesDiv.className = 'admin-row admin-row-notes';
         const notesLabel = document.createElement('span');
+        notesLabel.className = 'admin-row-label';
         notesLabel.textContent = UPDATES_TEXTS.result_notes;
         notesDiv.appendChild(notesLabel);
         const pre = document.createElement('pre');
+        pre.className = 'admin-notes';
         pre.textContent = notes;
         notesDiv.appendChild(pre);
         messageEl.appendChild(notesDiv);

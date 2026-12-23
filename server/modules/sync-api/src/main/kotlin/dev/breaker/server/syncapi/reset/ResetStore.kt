@@ -29,8 +29,13 @@ internal class ResetStore(
      * Resets the account with this folded name. The code text is made and hashed before the
      * transaction and returned once; only its hash is stored. An exception anywhere rolls everything
      * back and goes to the caller.
+     *
+     * With [keepAnAdmin] the answer is [ResetAccountResult.LastAdmin], and nothing is written, when the
+     * account is an admin that is not waiting for a reset and no other usable admin exists. The check
+     * runs in the same transaction as the writes, after the account is read. The default false is the
+     * contract for store callers that reset a lone admin on purpose; the admin route always passes true.
      */
-    suspend fun resetAccount(foldedName: String): ResetAccountResult {
+    suspend fun resetAccount(foldedName: String, keepAnAdmin: Boolean = false): ResetAccountResult {
         val nowMs = accounts.clock.millis()
         val codeText = TokenSecret.generate(random)
         val codeHash = codeText.hash()
@@ -40,6 +45,8 @@ internal class ResetStore(
             val accountId = readAccountId(connection, foldedName)
             if (accountId == null) {
                 ResetAccountResult.NoSuchAccount
+            } else if (keepAnAdmin && isLastUsableAdminOn(connection, accountId)) {
+                ResetAccountResult.LastAdmin
             } else {
                 overwriteAccount(connection, accountId, fresh, nowMs)
                 tokens.revokeAllForAccountOn(connection, accountId)
@@ -63,10 +70,15 @@ internal class ResetStore(
      * wrong-password row and signs the person in. Every refusal is the one [CompleteResetResult.Refused]
      * and writes nothing. A failure after the code is spent rolls the spend back.
      */
-    suspend fun complete(foldedName: String, code: String, request: CompleteResetRequest): CompleteResetResult {
+    suspend fun complete(
+        foldedName: String,
+        code: String,
+        request: CompleteResetRequest,
+        deviceName: String? = null,
+    ): CompleteResetResult {
         val nowMs = accounts.clock.millis()
         return accounts.db.transaction<CompleteResetResult> { connection ->
-            completeOn(connection, foldedName, code, request, nowMs)
+            completeOn(connection, foldedName, code, request, deviceName, nowMs)
         }
     }
 
@@ -86,6 +98,7 @@ internal class ResetStore(
         foldedName: String,
         code: String,
         request: CompleteResetRequest,
+        deviceName: String?,
         nowMs: Long,
     ): CompleteResetResult {
         // (1) The lookup and compare. No match writes nothing.
@@ -97,7 +110,7 @@ internal class ResetStore(
         // (4) The wrong-password row of this name is cleared.
         accounts.attempts.clearOn(connection, foldedName)
         // (5) A new session, made with the same call as the sign-in exchange.
-        val issued = tokens.issueSessionOn(connection, match.accountId, null, nowMs)
+        val issued = tokens.issueSessionOn(connection, match.accountId, deviceName, nowMs)
         // (6) The stored keys, which are all empty after a reset, for the sign-in answer.
         val keys = checkNotNull(accounts.keysOn(connection, match.accountId)) {
             "sync-api: the account of a reset code could not be read"
@@ -160,6 +173,21 @@ internal class ResetStore(
         }
     }
 
+    // True when the account is an admin that is not waiting for a reset and no other usable admin exists.
+    private fun isLastUsableAdminOn(connection: Connection, accountId: Long): Boolean {
+        val (role, pending) = readRoleAndPending(connection, accountId)
+        return role == Role.ADMIN && !pending && !accounts.anotherUsableAdminOn(connection, accountId)
+    }
+
+    private fun readRoleAndPending(connection: Connection, accountId: Long): Pair<Role, Boolean> =
+        connection.prepareStatement(SELECT_ROLE_AND_PENDING_SQL).use { statement ->
+            statement.setLong(1, accountId)
+            statement.executeQuery().use { rows ->
+                check(rows.next()) { "sync-api: the account of a reset could not be read" }
+                Pair(Role.fromDb(rows.getString(1)), rows.getInt(2) == 1)
+            }
+        }
+
     private fun deleteCode(connection: Connection, match: Match): Int =
         connection.prepareStatement(DELETE_CODE_SQL).use { statement ->
             statement.setLong(1, match.accountId)
@@ -213,6 +241,8 @@ internal class ResetStore(
         const val SELECT_CODE_SQL =
             "SELECT a.id, a.role, c.code_hash FROM accounts a JOIN reset_codes c ON c.account_id = a.id " +
                 "WHERE a.username_lower = ? AND a.reset_pending = 1 AND c.expires_at_ms > ?"
+
+        const val SELECT_ROLE_AND_PENDING_SQL = "SELECT role, reset_pending FROM accounts WHERE id = ?"
 
         const val DELETE_CODE_SQL = "DELETE FROM reset_codes WHERE account_id = ? AND code_hash = ?"
 

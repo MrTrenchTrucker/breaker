@@ -9,8 +9,8 @@ internal object ApkVersionCodeReasons {
 
 /**
  * The version code of the last offer, keyed by the version, the digest and the address that offer named.
- * One slot: a new offer replaces the one before it. Nothing is written to disk, so after a restart nothing is
- * held and an install refuses until the next check makes an offer.
+ * One slot, in memory: a new offer replaces the one before it. The slot of a new process is empty, and an
+ * install refuses until a check makes an offer or [OfferKeeper.held] gives the kept offer back.
  */
 internal class OfferedVersionCodes {
     @Volatile

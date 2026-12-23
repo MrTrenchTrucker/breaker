@@ -14,7 +14,8 @@ export const ROUTES = Object.freeze({
 
 export const HOME = 'home';
 // Where a signed-in person lands when the fragment names no view.
-export const SIGNED_IN_HOME = 'history';
+// A signed-in visitor with no view named lands on home.
+export const SIGNED_IN_HOME = 'home';
 // The admin sections live inside the settings view. The fragment '#admin' is an alias for it and opens only
 // for a session whose login said the role is admin.
 const ADMIN_ALIAS = 'admin';

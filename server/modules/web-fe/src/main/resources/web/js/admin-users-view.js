@@ -44,6 +44,7 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net, ownUsername 
   // confirm button is clicked, and the confirm text names the account and the
   // action it will perform.
   const confirm = document.createElement('div');
+  confirm.className = 'actions';
   confirm.hidden = true;
   const confirmWords = document.createElement('span');
   const confirmButton = document.createElement('button');

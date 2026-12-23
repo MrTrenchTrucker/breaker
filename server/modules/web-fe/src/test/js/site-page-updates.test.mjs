@@ -9,7 +9,7 @@ const IDS = [
   'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download',
   'nav-history', 'nav-devices', 'nav-settings', 'nav-login', 'nav-logout', 'nav-signout', 'site-banner', 'site-who',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'view-setup',
-  'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root',
+  'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root', 'mic-root',
   'admin-wrapper', 'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',
 ];
 const ORIGIN = 'http://breaker.lan:8080';
@@ -55,7 +55,7 @@ function mountPage({ loginBody = {}, loginStatus = 200, available = true, hash =
   };
   const mounts = {
     register: record('register'), reset: record('reset'), transcriptions: record('history'), devices: record('devices'), settings: record('settings'), download: record('download'),
-    settingsSections: record('settingsSections'),
+    settingsSections: record('settingsSections'), mic: record('mic'),
     admin: (roots, deps) => {
       rec.mounted.push({ name: 'admin', root: roots, deps, token: deps.getToken() });
       for (const root of Object.values(roots)) root.appendChild(globalThis.document.createElement('div'));

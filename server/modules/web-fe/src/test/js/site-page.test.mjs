@@ -134,9 +134,12 @@ test('signed out, the download view opens and mounts the download view with this
   assert.equal(mount.root, el['download-root']);
 });
 
-test('signing in lands on history with the token and the data key, and shows the signed-in links', async () => {
-  const { el, rec, signIn } = mountPage();
+// A sign-in lands on the home view; history is opened by its link for the checks on the token and the key below.
+test('signing in lands on home, and history gets the token and the data key when it opens, and shows the signed-in links', async () => {
+  const { el, rec, signIn, navigate } = mountPage();
   await signIn();
+  assert.deepEqual(visible(el), ['home']);
+  await navigate('#history');
   assert.deepEqual(visible(el), ['history']);
   const mount = rec.mounted.find((m) => m.name === 'history');
   assert.equal(mount.token, sessionText);
@@ -262,6 +265,8 @@ test('pagehide ends the session and empties the password field', async () => {
 test('a view that reports signed out drops the session with no logout call and shows the ended sentence', async () => {
   const page = mountPage();
   await page.signIn();
+  // A sign-in lands on the home view; history is opened by its link before its mount is read.
+  await page.navigate('#history');
   const mount = page.rec.mounted.find((m) => m.name === 'history');
   const before = page.rec.calls.filter((c) => c.url === '/v1/auth/logout').length;
   mount.deps.onSignedOut();
@@ -274,11 +279,14 @@ test('a view that reports signed out drops the session with no logout call and s
 test('copy goes through the clipboard and answers COPIED, or FAILED when it throws', async () => {
   const page = mountPage();
   await page.signIn();
+  // A sign-in lands on the home view; history is opened by its link before its copy helper is read.
+  await page.navigate('#history');
   const { copy } = page.rec.mounted.find((m) => m.name === 'history').deps;
   assert.equal(await copy('hello'), 'COPIED');
   assert.deepEqual(page.rec.copied, ['hello']);
   const broken = mountPage({ clipboardFails: true });
   await broken.signIn();
+  await broken.navigate('#history');
   assert.equal(await broken.rec.mounted.find((m) => m.name === 'history').deps.copy('hello'), 'FAILED');
 });
 
@@ -365,12 +373,13 @@ test('the sign-in uses only same-site routes, with no cookies', async () => {
   }
 });
 
-test('a user signed in sees no admin link and #admin lands on history', async () => {
+test('a user signed in sees no admin link and #admin lands on home', async () => {
   const page = mountPage();
   await page.signIn();
   assert.equal(page.el['nav-admin'], undefined, 'no admin link in the page');
   await page.navigate('#admin');
-  assert.deepEqual(visible(page.el), ['history']);
+  // A signed-in visitor with no view named lands on home.
+  assert.deepEqual(visible(page.el), ['home']);
   assert.equal(mountedNames(page.rec).includes('admin'), false);
 });
 
@@ -525,7 +534,7 @@ test('the admin cards keep their headings inside the settings view', () => {
   assert.ok(start >= 0 && end > start, 'the settings view is not where the page puts it');
   const settings = PAGE_HTML.slice(start, end);
   for (const heading of ['Services', 'Users', 'Agent tokens', 'Transcription store', 'Settings', 'Transcription service']) {
-    assert.ok(settings.includes('<h2>' + heading + '</h2>'), 'no heading ' + heading + ' in the settings view');
+    assert.ok(settings.includes('<h2 class="admin-section-title">' + heading + '</h2>'), 'no heading ' + heading + ' in the settings view');
   }
   for (const id of ADMIN_ROOT_IDS.concat(['admin-wrapper'])) {
     assert.ok(settings.includes('id="' + id + '"'), id + ' is not inside the settings view');

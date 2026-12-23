@@ -58,6 +58,12 @@ internal class ApkDownload(
         }
     }
 
+    /** True when [apkUrl] passes both address gates of [download]. Throws when the server address cannot be read. */
+    fun isOwnAddress(apkUrl: String): Boolean {
+        val configured = serverUrl()
+        return sameOrigin(apkUrl, configured) && ServerAddressRule.permits(apkUrl, configured)
+    }
+
     private fun doDownload(apkUrl: String, sha256: String): ApkDownloadResult {
         val configured = try {
             serverUrl()
