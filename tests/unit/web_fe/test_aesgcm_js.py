@@ -137,7 +137,10 @@ NODE_MIN_MINOR = 19
 # 2146 = 2144 + 2: devices-look 2 (the devices row rule declares display: flex and flex-wrap: wrap, read from the sheet); measured on the assembled whole set.
 # 2152 = 2146 + 6: transcriptions 2 (decryptRowText answers the body source, the view rows carry the source), history-look 3 (a Phone pill and a Server pill on readable rows, no pill on an unreadable row), look-rules 1 (the site.css source tag pill rule); measured on the assembled whole set.
 # 2154 = 2152 + 2: signin-html 1 (the status paragraph is empty and keeps id/role/aria-live), signin-page 1 (signin-page.js keeps the not_available sentence); measured on the assembled whole set.
-PASSED_COUNT = 2154
+# 2168 = 2154 + 14: menu-toggle 4 (the dim tap closes an open panel, the outside tap closes the panel and returns focus to the button, opening moves focus into the drawer and closing returns it to the button, and the drawer rows that have no page show the notice and close the drawer), menu-drawer-look 3 (no hide rule on the menu button at any width, the drawer panel is 266.667px wide, every drawer color is a token), menu-drawer-html 6 (the drawer markup holds the dim and the panel, the panel holds the header, the rule and the rows, the menu button controls the drawer nav, the drawer rows sit in the app order, the import map pins the menu toggle module, the page wires the drawer rows that have no page to the notice), site-page 1 (the sign out row in the drawer follows the session); measured on the assembled whole set.
+# 2170 = 2168 + 2: menu-toggle 2 (opening focuses the first visible drawer row and not a hidden one, a tap on the sign out row closes an open drawer); measured on the assembled whole set.
+# 2171 = 2170 + 1: menu-toggle 1 (a tap on a bar inside the menu button opens the drawer and leaves it open); measured on the assembled whole set.
+PASSED_COUNT = 2171
 
 
 def _run(args, env=None):

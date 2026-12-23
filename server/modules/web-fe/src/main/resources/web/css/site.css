@@ -1,9 +1,10 @@
 /* The website's own rules. Colors and fonts come from css/tokens.css (shared ui-tokens); nothing here picks a
    color of its own. Sizes come from tokens.css except for the px literals that remain, named here: the border
    widths, the focus outline and its offset, a margin, the menu icon bar sizes, the home card and stripe
-   geometry copied from the app's home art, and the breakpoints at 640px and 1024px.
-   Mobile first: under 640px the main links open from a menu button as a panel under the header; from 1024px they
-   become a sidebar. */
+   geometry copied from the app's home art, the drawer panel width at 266.667px, the drawer rule at 1.33px,
+   the drawer divider at 0.67px, and the breakpoints at 640px and the landscape shape.
+   Mobile first: the main links open from a menu button as a drawer over the page at every width, as the app's
+   drawer does. */
 
 [hidden] { display: none !important; }
 
@@ -111,31 +112,6 @@ h3 { font-size: 1.1rem; margin: 0 0 var(--space-s); }
   border-radius: 0;
 }
 
-/* Main links: a panel under the header on a phone, shown while the menu button reports expanded. */
-.site-nav {
-  display: none;
-  background: var(--color-surface);
-}
-
-.site-nav.site-nav-open {
-  display: flex;
-  flex-direction: column;
-}
-
-.site-nav a {
-  flex: 0 0 auto;
-  min-height: var(--touch-target-min);
-  padding: 0 var(--space-l);
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  color: var(--color-text);
-  text-decoration: none;
-  font-size: 0.95rem;
-}
-
-.site-nav a:hover { color: var(--color-primary); }
-
 .site-main {
   max-width: 64rem;
   margin: 0 auto;
@@ -229,36 +205,10 @@ button.is-busy {
 /* Tablet: the paths sit side by side. The menu button stays at the left at every width, as the app keeps it. */
 @media (min-width: 640px) {
   .brand-logo { height: 2.75rem; }
-  .site-nav {
-    display: flex;
-    position: static;
-    border-top: 0;
-    border-bottom: 2px solid var(--color-trim);
-    justify-content: flex-start;
-    padding: 0 var(--space-l);
-  }
   .site-nav a { flex: 0 0 auto; padding: 0 var(--space-l); }
   .paths { grid-template-columns: repeat(3, 1fr); }
 }
 
-/* Desktop: the main links become a sidebar. */
-@media (min-width: 1024px) {
-  body {
-    display: grid;
-    grid-template-columns: 14rem 1fr;
-    grid-template-rows: auto 1fr;
-  }
-  .site-header { grid-column: 1 / -1; }
-  .site-nav {
-    flex-direction: column;
-    border-bottom: 0;
-    border-right: 3px solid var(--color-primary);
-    padding: var(--space-l) 0;
-    min-height: 100%;
-  }
-  .site-nav a { justify-content: flex-start; }
-  .site-main { margin: 0; width: 100%; }
-}
 
 /* The home cards, copied from the app's home art: the status panel with its accent strip on the left
    edge, the mic card with the tap-to-talk control and the hint under it, and the outlined last-transcript box. */
@@ -293,4 +243,32 @@ button.is-busy {
   #view-home > .card { margin-bottom: 0; }
   #view-home > .hero, #view-home > .transcript-card, #view-home > .paths { grid-column: 1 / -1; }
   .mic-art { width: clamp(6rem, 22vh, 9rem); }
+}
+
+/* Menu drawer: the panel opens from the left over the page, as the app's drawer does. Every color is a token. */
+.nav-dim { position: absolute; inset: 0; background: var(--color-bg); opacity: 0.55; }
+.site-nav { position: fixed; inset: 0; display: none; background: transparent; }
+.site-nav.site-nav-open { display: block; }
+.nav-panel {
+  position: absolute; left: 0; top: 0; bottom: 0;
+  width: min(266.667px, 85vw);
+  display: flex; flex-direction: column;
+  background: var(--color-surface);
+}
+.nav-head { display: flex; align-items: center; gap: var(--space-s); padding: var(--space-l); }
+.nav-art { width: 2rem; height: auto; }
+.nav-word { font-family: var(--font-display); text-transform: uppercase; letter-spacing: 0.02em; color: var(--color-text); }
+.nav-rule { height: 1.33px; background: var(--color-accent); }
+.nav-items { flex: 1; overflow-y: auto; }
+.nav-items a, .nav-row {
+  display: flex; align-items: center; min-height: var(--touch-target-min);
+  padding: 0 var(--space-l); color: var(--color-text); text-decoration: none;
+  font-family: var(--font-display); text-transform: uppercase; letter-spacing: 0.02em;
+  font-size: 0.95rem; width: 100%; border: 0; background: transparent; text-align: left;
+}
+.nav-items a:hover, .nav-row:hover { color: var(--color-primary); }
+.nav-divider { height: 0.67px; background: var(--color-text-muted); margin: 0 var(--space-l); }
+@media (min-width: 640px) and (orientation: landscape) {
+  .nav-head { padding: var(--space-m) var(--space-l); }
+  .nav-art { width: 1.5rem; }
 }

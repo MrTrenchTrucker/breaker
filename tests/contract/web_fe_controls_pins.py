@@ -156,7 +156,8 @@ def served_list_has_controls_css(texts):
 
 MENU_IMPORT = "import { mountMenu } from './menu-toggle.js';\n"
 MENU_LINE = ("  if ($('nav-menu') !== null && $('site-nav') !== null) "
-             "mountMenu({ button: $('nav-menu'), nav: $('site-nav'), document });\n")
+             "mountMenu({ button: $('nav-menu'), nav: $('site-nav'), document, rows: [$('nav-how'), $('nav-about')], "
+             "onRow: () => showBanner('Not available yet.') });\n")
 MENU_IMPORT_RE = re.compile(r"import\s*\{\s*mountMenu\s*\}\s*from\s*['\"]\./menu-toggle\.js['\"]\s*;")
 MENU_CALL_RE = re.compile(r"\bmountMenu\s*\([^\n]*")
 MENU_BUTTON_RE = re.compile(r"\bbutton\s*:\s*\$\('nav-menu'\)")

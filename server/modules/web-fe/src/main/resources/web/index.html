@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-hyXV5v6zvrFk7T5MEBYBoRXRIUstt+8ol5WyMIohbCg='; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-BqfgsTHuJ/85jiMHQzL2hji5sCAw/g/HH+/0MmqEP9E='; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Breaker</title>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/site.css">
@@ -47,7 +47,7 @@
   "/js/fetch-timeout.js": "sha256-8W7lWpxUs54EbHKuKc7Hm7oW/0fhuheMzJq9PeszXas=",
   "/js/home-status.js": "sha256-tqsL0oTqyB/BqMyfa6nmozshTFrQR8OdyQnKBWqlTus=",
   "/js/login-steps.js": "sha256-XTvx4oYBQFarXp5FEZK0So8uyqNn7aAtM6koAuUb+BA=",
-  "/js/menu-toggle.js": "sha256-d+/RePfpCrGcX804gco7GA5E3koZAEHANnEfl9OKcPU=",
+  "/js/menu-toggle.js": "sha256-vHKWt6+CMXSZ/20rMT3vIKGYIGxYk5ZLMdoxOgZNWgc=",
   "/js/mic-capture.js": "sha256-KY07Do9w60UId4lg8SJb+P6orQ1+mvBmGKDnVrV09+s=",
   "/js/mic-flow.js": "sha256-9fIMtud+zSu+YdK/6OdC1ZxHn5q9+GLDn6ekNRlXImI=",
   "/js/mic-view.js": "sha256-wTpITt98AVOtdUb0oKZOLfPP8d4BbExSizn8+IGsYlQ=",
@@ -81,7 +81,7 @@
   "/js/signin-seal.js": "sha256-IXpBkDeHIOpmELkc4LTRzEIaDOsM+a36QLllri5ISHA=",
   "/js/signin.js": "sha256-WIc8OYvi4OvTWV853P3ffJlZPHHcj7wvUL8yL+ufBsA=",
   "/js/site-copy.js": "sha256-mQ+Aju2mQwusgn1Sd/H8i7VXohRkEFY06XFm9V3nN/s=",
-  "/js/site-page.js": "sha256-TS3Nlsr4fMk/GRgo6aO4p0C22k+xMrp3G8XIwkQMcP4=",
+  "/js/site-page.js": "sha256-YjXCw9FPajBdrwnMt5+x53ECZoLuNEcgIZAMP+aphqM=",
   "/js/site-text.js": "sha256-sol7STA9fonWObt4akw3o6V3LGYjuhsQvHETLsahNJM=",
   "/js/status-banner.js": "sha256-cy1UIYN6m7OK3Va3RIDE+j3+k6EABPU83sPV17C93rM=",
   "/js/status-net.js": "sha256-osHtbvIdAiopUNWKU367S3k803qk091TsAllxsXtcbY=",
@@ -121,7 +121,7 @@
   "/js/web-session.js": "sha256-1pMhzFq7RoFfxiyFYTL4osAsbpNDgSBUzwiLnpTt17w="
 }}
 </script>
-<script type="module" src="js/site-page.js" integrity="sha256-TS3Nlsr4fMk/GRgo6aO4p0C22k+xMrp3G8XIwkQMcP4="></script>
+<script type="module" src="js/site-page.js" integrity="sha256-YjXCw9FPajBdrwnMt5+x53ECZoLuNEcgIZAMP+aphqM="></script>
 </head>
 <body>
 <header class="site-header">
@@ -132,11 +132,21 @@
 <button id="nav-logout" class="header-button" type="button" hidden>Log Out</button>
 </header>
 <nav id="site-nav" class="site-nav" aria-label="Main">
-<a id="nav-home" href="#home">Home</a>
+<div class="nav-dim" aria-hidden="true"></div>
+<div class="nav-panel">
+<div class="nav-head"><img class="nav-art" src="img/breaker-icon.svg" alt="Breaker microphone"><span class="nav-word">Breaker</span></div>
+<div class="nav-rule" aria-hidden="true"></div>
+<div class="nav-items">
 <a id="nav-history" href="#history" hidden>History</a>
-<a id="nav-devices" href="#devices" hidden>Devices</a>
 <a id="nav-settings" href="#settings" hidden>Settings</a>
+<button id="nav-how" class="nav-row" type="button">How it works</button>
+<button id="nav-about" class="nav-row" type="button">About</button>
+<button id="nav-signout" class="nav-row" type="button" hidden>Sign out</button>
+<div class="nav-divider" aria-hidden="true"></div>
+<a id="nav-devices" href="#devices" hidden>Devices</a>
 <a id="nav-download" href="#download">Get the App</a>
+</div>
+</div>
 </nav>
 <main class="site-main">
 <p id="site-banner" class="banner" role="status" aria-live="polite" hidden></p>

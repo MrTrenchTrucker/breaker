@@ -83,7 +83,7 @@ export function initSitePage({
   const $ = (id) => document.getElementById(id);
   const views = {};
   for (const name of Object.keys(ROUTES)) views[name] = $('view-' + name);
-  const nav = { history: $('nav-history'), devices: $('nav-devices'), settings: $('nav-settings') };
+  const nav = { history: $('nav-history'), devices: $('nav-devices'), settings: $('nav-settings'), signOut: $('nav-signout') };
   const loginLink = $('nav-login');
   const logoutButton = $('nav-logout');
   const banner = $('site-banner');
@@ -101,7 +101,7 @@ export function initSitePage({
     status: $('admin-status'), users: $('admin-users-root'), tokens: $('admin-tokens-root'),
     store: $('admin-store-root'), settings: $('admin-settings-root'), service: $('admin-service-root'), gitTag: $('admin-git-tag-root'), updates: $('admin-updates-root'),
   };
-  if ($('nav-menu') !== null && $('site-nav') !== null) mountMenu({ button: $('nav-menu'), nav: $('site-nav'), document });
+  if ($('nav-menu') !== null && $('site-nav') !== null) mountMenu({ button: $('nav-menu'), nav: $('site-nav'), document, rows: [$('nav-how'), $('nav-about')], onRow: () => showBanner('Not available yet.') });
 
   const fetchFn = (url, init) => fetch(url, init);
   const session = createWebSession(sessionDeps(fetchFn, crypto));
@@ -207,7 +207,7 @@ export function initSitePage({
     nav.settings.hidden = !signedIn;
     $('admin-wrapper').hidden = !session.isAdmin();
     loginLink.hidden = signedIn;
-    logoutButton.hidden = !signedIn;
+    logoutButton.hidden = nav.signOut.hidden = !signedIn;
     who.textContent = signedIn ? session.username() : '';
     for (const card of signedOutCards) card.hidden = signedIn;
     for (const [name, view] of Object.entries(views)) view.hidden = name !== route;
@@ -264,7 +264,7 @@ export function initSitePage({
   loginLink.addEventListener('click', () => {
     username.focus();
   });
-  logoutButton.addEventListener('click', signOut);
+  for (const button of [logoutButton, nav.signOut]) button.addEventListener('click', signOut);
   window.addEventListener('hashchange', render);
   // A back-forward-cache restore fires pageshow. The page ended its session on pagehide, so the restored
   // view re-reads the session instead of showing the signed-in view it came back with.

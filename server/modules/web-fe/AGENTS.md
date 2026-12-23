@@ -216,9 +216,7 @@ data; do NOT build server-side search without breaking encryption.
 `shared/ui-tokens` — white/black/green, light + dark modes, hard edges (≤ 4 px
 radius), stripe accents, condensed uppercase display type. One-file swap.
 
-**Responsive (F35):** mobile-first breakpoints — mobile (< 640 px, portrait,
-menu button in the header (`js/menu-toggle.js`, `mountMenu`), which opens the main links panel on a phone; Escape and a link click close it) · tablet (640–1024 px) · desktop (> 1024 px, landscape,
-sidebar). A phone logging into the container gets the mobile layout
+**Responsive (F35):** mobile-first, one menu at every width. The menu button sits in the header at the far left and stays visible (`js/menu-toggle.js`, `mountMenu`); it opens the main links as a drawer over the page from the left, a dim layer behind the panel (a tap on any bar inside the button toggles it, it never closes the drawer it just opened). Escape, a click on a link or a button in the drawer (Sign out included), a tap on the dim and a tap outside the panel close it, and focus returns to the menu button. Opening moves focus to the first row that is shown. The How it works and About rows show the app's notice until a page exists for either. The drawer is the one menu at every width, in portrait and landscape alike. A phone logging into the container gets the mobile layout
 automatically; it looks like the Android app.
 
 **Screens:**
