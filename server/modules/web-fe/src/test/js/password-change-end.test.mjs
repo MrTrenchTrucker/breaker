@@ -154,6 +154,10 @@ test('a 401 from the history list sends no logout and empties the store', async 
   const store = mapStore();
   const page = await mountPage({ store, server: serverFor({ listStatus: 401 }) });
   await signIn(page);
+  // A sign-in lands on home; the history list is opened by its link after it.
+  page.location.hash = '#history';
+  for (const l of page.win.listeners) if (l.type === 'hashchange') l.fn();
+  await settle();
   assert.equal(page.page.session.signedIn(), false, 'the 401 from the history list did not drop the session');
   assert.equal(page.server.calls.some((call) => call.path === '/v1/auth/logout'), false, 'the 401 sent a logout');
   assert.equal(store.slot.has('record'), false, 'the 401 left the kept sign-in in the store');

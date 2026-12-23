@@ -46,25 +46,28 @@ async function probeOnce(probe, token) {
 // session generation, which moves on every end and drop, and install(session) puts a restored session in place.
 export function createKeep(deps, host) {
   let owedWipe = false;
+  let owedToken;
   let restoring = null;
 
   function hasStore() {
     return deps.store !== undefined && deps.store !== null;
   }
 
-  // Calls store.wipe at once. Answers true only for a true answer; a throw or a rejection answers false. The owed
-  // flag follows the answer, so a false answer makes the next restore wipe first.
-  function wipe() {
+  // Calls store.wipe at once, or store.wipeIfToken(token) when a token is given (a store without it takes the plain
+  // wipe). Answers true only for a true answer; a throw or a rejection answers false. The owed flag follows the
+  // answer, so a false answer makes the next restore wipe first, with the same token when one is given.
+  function wipe(token) {
     if (!hasStore()) return Promise.resolve(true);
     let outcome;
     try {
-      outcome = Promise.resolve(deps.store.wipe());
+      outcome = Promise.resolve(token !== undefined && typeof deps.store.wipeIfToken === 'function'
+        ? deps.store.wipeIfToken(token) : deps.store.wipe());
     } catch {
       outcome = Promise.resolve(false);
     }
     return outcome
       .then((answer) => answer === true, () => false)
-      .then((done) => { owedWipe = !done; return done; });
+      .then((done) => { owedWipe = !done; owedToken = done ? undefined : token; return done; });
   }
 
   // Hands a copy of the session to the store when the keep box is ticked and the store is available. The copy is
@@ -118,7 +121,12 @@ export function createKeep(deps, host) {
     if (current !== null) return { ok: true, offline: false, info: infoOf(current) };
     if (!hasStore() || typeof deps.probe !== 'function') return NONE();
     const stamp = host.stamp();
-    if (owedWipe) return (await wipe()) ? NONE() : { ok: false, code: 'wipe_failed' };
+    if (owedWipe) {
+      const owed = owedToken;
+      const done = await wipe(owed);
+      if (!done) return owed === undefined ? { ok: false, code: 'wipe_failed' } : NONE();
+      if (owed === undefined) return NONE();
+    }
     const stored = await readStored();
     if (!validSession(stored)) {
       wipeBytes(field(stored, 'dek'));
@@ -131,7 +139,7 @@ export function createKeep(deps, host) {
     }
     if (reply.status === 401 || reply.status === 403) {
       wipeBytes(stored.dek);
-      await wipe();
+      await wipe(stored.token);
       return { ok: false, code: 'ended' };
     }
     // Only a 200 with the list shape is online. Any other answer keeps the stored record and installs offline.

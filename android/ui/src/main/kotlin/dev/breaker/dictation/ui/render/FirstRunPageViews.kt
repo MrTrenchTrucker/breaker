@@ -13,12 +13,14 @@ import dev.breaker.dictation.ui.render.controls.StepMarksView
 import dev.breaker.dictation.ui.screen.KitLook
 import dev.breaker.dictation.ui.screen.firstrun.FirstRunLayout
 import dev.breaker.dictation.ui.screen.firstrun.FirstRunNext
+import dev.breaker.dictation.ui.screen.firstrun.FirstRunPage
 import dev.breaker.dictation.ui.screen.firstrun.FirstRunPages
 import dev.breaker.dictation.ui.screen.firstrun.FirstRunPictures
 import dev.breaker.dictation.ui.screen.firstrun.FirstRunShown
 import dev.breaker.dictation.ui.screen.firstrun.FirstRunTexts
 import dev.breaker.dictation.ui.screen.firstrun.FirstRunWords
 import dev.breaker.dictation.ui.screen.onboarding.OpenAction
+import dev.breaker.dictation.ui.screen.onboarding.SetupTexts
 import dev.breaker.dictation.ui.theme.PaletteSlot
 import dev.breaker.dictation.ui.theme.Theme
 
@@ -107,10 +109,19 @@ internal class PageBuilder(val context: Context, val theme: Theme) {
         }
     }
 
+    /** The app info button of the restricted help: it opens this app's details page. */
+    private fun appInfoButton(onTap: (OpenAction) -> Unit): NeutralButtonView {
+        val button = NeutralButtonView(context, FirstRunWords.buttonFor(OpenAction.APP_INFO), theme)
+        button.setOnClickListener { onTap(OpenAction.APP_INFO) }
+        button.layoutParams = rowParams(true)
+        return button
+    }
+
     /**
      * One permission page, top to bottom: the step marks, the notice, the picture, the heading,
-     * the reason, the extra lines, the status word, the one grant button and Next. The last
-     * permission page also lists what is still missing.
+     * the reason, the extra lines, the restricted help with its app info button while it shows,
+     * the status word, the one grant button and Next. The last permission page also lists what
+     * is missing.
      */
     fun permissionPage(shown: FirstRunShown, dark: Boolean, onTap: (OpenAction) -> Unit, onNext: () -> Unit): LinearLayout {
         val page = column()
@@ -122,7 +133,12 @@ internal class PageBuilder(val context: Context, val theme: Theme) {
         FirstRunPictures.nameFor(shown.page, dark)?.let { page.addView(picture(it)) }
         FirstRunWords.heading(shown.page)?.let { page.addView(headingText(it)) }
         FirstRunWords.why(shown.page)?.let { page.addView(bodyText(it)) }
-        for (extra in FirstRunWords.extras(shown.page, shown.state)) page.addView(mutedText(extra))
+        val restricted = if (shown.page == FirstRunPage.ACCESSIBILITY) FirstRunWords.restrictedLines(shown.state) else emptyList()
+        for (extra in FirstRunWords.extras(shown.page, shown.state)) if (extra !in restricted) page.addView(mutedText(extra))
+        for (line in restricted) {
+            if (line == SetupTexts.RESTRICTED_STEP_3 && FirstRunWords.appInfoOffered(shown.page, shown.state)) page.addView(appInfoButton(onTap))
+            page.addView(bodyText(line))
+        }
         val granted = FirstRunNext.ready(shown)
         page.addView(bodyText(FirstRunWords.status(granted)))
         if (!FirstRunPages.isLastPermission(shown.page)) shown.missing.firstOrNull { it.page == shown.page }?.let { item ->

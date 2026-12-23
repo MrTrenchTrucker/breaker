@@ -21,11 +21,12 @@ internal class DevicesActions(
 )
 
 /**
- * The rows as the list shows them. Each row keeps its id and its name, the last-seen time is given to [dateText] for
- * the phone's own date text, and the current row is the phone's own row. The order of the rows is kept.
+ * The rows as the list shows them. Each row keeps its id and its name, the last-seen time and the created time, when
+ * the row has one, are given to [dateText] for the phone's own date text, and the current row is the phone's own row.
+ * The order of the rows is kept.
  */
 internal fun itemsOf(rows: List<DeviceRow>, dateText: (Long) -> String): List<DeviceItem> =
-    rows.map { row -> DeviceItem(row.id, row.name, dateText(row.lastSeenMs), row.current) }
+    rows.map { row -> DeviceItem(row.id, row.name, dateText(row.lastSeenMs), row.current, row.createdAtMs?.let { millis -> dateText(millis) }) }
 
 /**
  * What one devices call settled to. [Failed] is a call that was sent and failed, with the module's own sentence to

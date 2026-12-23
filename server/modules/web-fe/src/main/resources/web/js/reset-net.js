@@ -58,7 +58,7 @@ function validMembers(members) {
   return true;
 }
 
-export function createResetNet({ baseUrl, fetchFn }) {
+export function createResetNet({ baseUrl, fetchFn, getBrowserLabel = null }) {
   async function readBody(response) {
     try {
       return await response.json();
@@ -70,8 +70,7 @@ export function createResetNet({ baseUrl, fetchFn }) {
   async function completeReset(members) {
     if (!validMembers(members)) return failure('bad_request');
 
-    // The six contract members, each once, snake_case on the wire: username, reset_code, salt,
-    // kdf_params, kdf_version and auth_verifier.
+    // The six contract members plus device_name when a label function is provided, each once, snake_case on the wire.
     const body = {
       username: members.username,
       reset_code: members.resetCode,
@@ -84,6 +83,14 @@ export function createResetNet({ baseUrl, fetchFn }) {
       kdf_version: members.kdfVersion,
       auth_verifier: encodeBase64Padded(members.verifier),
     };
+
+    // Add device_name only when a label function is provided and returns non-empty
+    if (getBrowserLabel !== null) {
+      const label = getBrowserLabel();
+      if (label && label.length > 0) {
+        body.device_name = label;
+      }
+    }
 
     let response;
     try {

@@ -1,0 +1,10 @@
+/* The Home shell, laid out as the app's Home screen lays it out: the status value holds the accent square and the
+   word in one row, and the last-transcript heading sits in a header row whose two ends are apart. Every colour and
+   size is a token from css/tokens.css. */
+
+/* The status value cell: the accent square, then the word, with the small gap of the app's value cell. */
+.status-cell { display: flex; align-items: center; gap: var(--space-xs); }
+
+/* The transcript header row: the heading at the left, and the time at the right when the page shows one. */
+.transcript-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-s); margin-bottom: var(--space-s); }
+.transcript-head .transcript-title { margin: 0; }

@@ -7,7 +7,6 @@ import dev.breaker.dictation.core.model.KdfRefusal
 import dev.breaker.dictation.core.model.KdfRefused
 import dev.breaker.dictation.core.model.KeyEncryptionKey
 import dev.breaker.dictation.core.port.KeyDerivation
-import dev.breaker.shared.api.LoginRequest
 import dev.breaker.shared.api.LoginResponse
 import dev.breaker.shared.api.RegisterRequest
 import dev.breaker.shared.api.SaltRequest
@@ -30,6 +29,7 @@ internal class ServerAuthServiceOps(
     private val keyPorts: AccountKeyPorts? = null,
     private val serverAddresses: () -> List<String> = { listOf(baseUrl()) },
     private val guard: AccountChangeGuard? = null,
+    private val deviceName: () -> String? = { null },
 ) {
 
     /**
@@ -67,6 +67,7 @@ internal class ServerAuthServiceOps(
     internal fun doRegister(username: String, password: CharArray, installCode: String?): AuthSession {
         val base = baseUrl()
         val registerUrl = resolve(base, AccountRules.REGISTER_PATH)
+        val sender = LoginSender(resolve(base, AccountRules.LOGIN_PATH), deviceName, this::jsonPost)
         requireUsername(username)
         if (!AccountRules.isLongEnough(password)) throw AuthFailure(AuthFailureReason.WEAK_PASSWORD)
         val salt = saltSource()
@@ -74,7 +75,7 @@ internal class ServerAuthServiceOps(
         val session = try {
             withDerived(password, salt, registerParams) { verifier, kek ->
                 postRegister(registerUrl, username, salt, verifier, installCode)
-                settleKeys(base, username, verifier, kek, salt, loginReply(base, username, verifier))
+                settleKeys(base, username, verifier, kek, salt, sender.login(username, verifier), sender)
             }
         } catch (settleFailure: Exception) {
             if (guard != null && guard.beforeStoreEntered) {
@@ -110,6 +111,7 @@ internal class ServerAuthServiceOps(
 
     internal fun doLogin(username: String, password: CharArray): AuthSession {
         val base = baseUrl()
+        val sender = LoginSender(resolve(base, AccountRules.LOGIN_PATH), deviceName, this::jsonPost)
         val saltUrl = resolve(base, AccountRules.SALT_PATH)
         requireUsername(username)
         val reply = postSalt(saltUrl, username)
@@ -123,7 +125,7 @@ internal class ServerAuthServiceOps(
         )
         val session = try {
             withDerived(password, salt, params) { verifier, kek ->
-                settleKeys(base, username, verifier, kek, salt, loginReply(base, username, verifier))
+                settleKeys(base, username, verifier, kek, salt, sender.login(username, verifier), sender)
             }
         } catch (settleFailure: Exception) {
             if (guard != null && guard.beforeStoreEntered) {
@@ -259,12 +261,6 @@ internal class ServerAuthServiceOps(
         }
     }
 
-    private fun loginReply(base: String, username: String, verifier: String): LoginResponse {
-        val url = resolve(base, AccountRules.LOGIN_PATH)
-        val body = RequestEncoder.encodeLogin(LoginRequest(username, verifier))
-        return ServerAuthReplies.login(jsonPost(url, body))
-    }
-
     /**
      * Sets up or opens the account keys inside the derivation that made [kek], then returns the
      * session. With no key ports it is only the session check, as before. With them the session is
@@ -278,6 +274,7 @@ internal class ServerAuthServiceOps(
         kek: KeyEncryptionKey,
         salt: ByteArray,
         first: LoginResponse,
+        sender: LoginSender,
     ): AuthSession {
         // The notices are reported from the login reply on every path, including the no-ports
         // early return, so the app always sees the dates the server named for this login.
@@ -291,7 +288,7 @@ internal class ServerAuthServiceOps(
                 salt,
                 first,
                 upload = { bearer, body -> bearerKeysPost(base, bearer, body) },
-                relogin = { loginReply(base, username, verifier).also { current = it.token } },
+                relogin = { sender.login(username, verifier).also { current = it.token } },
                 dropToken = { token -> bestEffortLogout(resolve(base, AccountRules.LOGOUT_PATH), token) },
             )
             // The previous-key state is named and returned, so a broken previous wrap is reported
@@ -589,6 +586,7 @@ internal class ServerAuthServiceOps(
             if (!AccountRules.isLongEnough(newPassword)) throw AuthFailure(AuthFailureReason.WEAK_PASSWORD)
             val base = baseUrl()
             val url = resolve(base, AccountRules.COMPLETE_RESET_PATH)
+            val sender = LoginSender(resolve(base, AccountRules.LOGIN_PATH), deviceName, this::jsonPost)
             val salt = saltSource()
             if (salt.size != AccountRules.SALT_BYTES) throw KdfRefused(KdfRefusal.BAD_SALT_LENGTH)
             // The one conversion of the code array, where it crosses into the request; the text
@@ -603,7 +601,7 @@ internal class ServerAuthServiceOps(
                         registerParams.parallelism, AccountRules.KDF_VERSION, verifier,
                     )
                     val login = ServerAuthReplies.completeReset(jsonPost(url, body))
-                    settleKeys(base, username, verifier, kek, salt, login)
+                    settleKeys(base, username, verifier, kek, salt, login, sender)
                 }
             } catch (settleFailure: Exception) {
                 if (guard != null && guard.beforeStoreEntered) {

@@ -50,6 +50,7 @@ function mountRegistration({ keys = reply(200, { key_version: 1 }) } = {}) {
   const mounts = {
     register: (root, deps) => { rec.view = mountRegister(root, deps); return rec.view; },
     transcriptions: (root) => { rec.history.push(root); },
+    mic: () => ({ load: async () => {} }),
   };
   const clipboard = { writeText: async () => {} };
   const page = initSitePage({ document: doc, window: win, location, history, fetch, crypto, clipboard, mounts });
@@ -73,7 +74,8 @@ test('a registration with keys signs the new account in: the banner names it, hi
   assert.equal(page.session.signedIn(), true, 'site-page: a registration with keys signs the account in');
   assert.equal(el['site-banner'].hidden, false, 'site-page: the banner shows after a signed-in registration');
   assert.equal(el['site-banner'].text, 'Account created. You are signed in as ' + USERNAME + '.', 'site-page: the banner names the new account');
-  assert.equal(location.hash, '#history', 'site-page: the registration opens the history route');
+  // A registration lands on home, not history.
+  assert.equal(location.hash, '#home', 'site-page: the registration opens the home route');
   assert.equal(el['nav-logout'].hidden, false, 'site-page: log out shows while the new account is signed in');
   assert.ok(rec.calls.some((call) => call.url === '/v1/auth/keys'), 'site-page: the keys were uploaded before the sign-in');
 });

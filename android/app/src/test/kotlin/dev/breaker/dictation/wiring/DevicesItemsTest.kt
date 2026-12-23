@@ -44,4 +44,15 @@ class DevicesItemsTest {
     fun `a null name is kept as null`() {
         assertNull(itemsOf(rows, dateText)[1].name)
     }
+
+    @Test
+    fun `a row with a created time gets the date text of that time as its created text`() {
+        val created = listOf(DeviceRow(id = 21L, name = null, lastSeenMs = 1_000L, current = false, createdAtMs = 5_000L))
+        assertEquals("day-5000", itemsOf(created, dateText)[0].createdText)
+    }
+
+    @Test
+    fun `a row without a created time has no created text`() {
+        assertEquals(listOf<String?>(null, null, null), itemsOf(rows, dateText).map { it.createdText })
+    }
 }

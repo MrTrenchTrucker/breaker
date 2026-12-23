@@ -183,10 +183,10 @@ private const val SETTLED_SIGN_IN_CONTROL = "interface SignInStartControl"
 private const val DEVICES_ENTRY_FILE = "DevicesEntry.kt"
 private const val SETTLED_DEVICES_VIEW = "fun createDevicesView(context: android.content.Context, settings: dev.breaker.dictation.core.port.SettingsStore, onSignOut: (id: Long) -> Unit, onSignOutOthers: () -> Unit): android.view.View"
 private const val SETTLED_DEVICES_CONTROL = "interface DevicesControl"
-private const val SETTLED_DEVICE_ITEM = "data class DeviceItem(val id: Long, val name: String?, val lastSeenText: String, val thisPhone: Boolean)"
+/** The device item as written in its file: the created text is its last parameter and defaults to null. */
+private const val SETTLED_DEVICE_ITEM = "data class DeviceItem(val id: Long, val name: String?, val lastSeenText: String, val thisPhone: Boolean, val createdText: String? = null)"
 private const val DEVICES_ROW_FILE = "DevicesRow.kt"
 private const val SETTLED_DEVICES_ROW = "interface DevicesRow"
-
 /** Each offered file with the one shape it offers: nothing more, nothing less, nothing elsewhere. */
 private val SETTLED_SURFACE = setOf(
     ENTRY_FILE to SETTLED_ENTRY, ENTRY_FILE to SETTLED_HISTORY,
@@ -206,9 +206,9 @@ private val SETTLED_SURFACE = setOf(
     DEVICES_ENTRY_FILE to SETTLED_DEVICES_VIEW, DEVICES_ENTRY_FILE to SETTLED_DEVICES_CONTROL, DEVICES_ENTRY_FILE to SETTLED_DEVICE_ITEM, DEVICES_ROW_FILE to SETTLED_DEVICES_ROW,
 )
 
+/** Compares the offered shapes with the settled ones; the device item is pinned at SETTLED_DEVICE_ITEM above. */
 private fun isSettled(offered: List<Pair<String, String>>): Boolean =
     offered.size == SETTLED_SURFACE.size && offered.map { (path, text) -> path to shaped(text) }.toSet() == SETTLED_SURFACE
-
 /** The declarations this module offers to an app. */
 private val OFFERED: List<Pair<String, String>> = MAIN_SOURCES.flatMap { (path, text) ->
     offeredIn(text).map { declaration -> path to declaration }

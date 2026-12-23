@@ -4,10 +4,11 @@ import dev.breaker.shared.api.sync.SyncBodyCodec
 import dev.breaker.shared.api.sync.SyncBodyException
 
 /** Reads the answer of GET /v1/auth/devices into rows: strict, one member devices,
- * at most 50 rows, each row exactly id, name, last_seen and current. */
+ * at most 50 rows, each row id, name, last_seen and current, with an optional created_at and no other member. */
 internal object DeviceListDecoder {
     const val MAX_ROWS = 50
     const val MAX_NAME_CODE_POINTS = 64
+    private val ROW_KEYS = setOf("id", "name", "last_seen", "current", "created_at")
 
     fun decode(body: String): List<DeviceRow> {
         val members = membersOf(body)
@@ -44,9 +45,24 @@ internal object DeviceListDecoder {
         val name = nameOf(map)
         val lastSeenMs = lastSeenOf(map)
         val current = currentOf(map)
-        if (map.size > 4)
+        val createdAtMs = createdAtOf(map)
+        if (map.keys.any { it !in ROW_KEYS })
             throw AuthDecodeException("BAD_VALUE", "extra member in a device row")
-        return DeviceRow(id, name, lastSeenMs, current)
+        return DeviceRow(id, name, lastSeenMs, current, createdAtMs)
+    }
+
+    /**
+     * created_at is optional. A string in the feed time form gives its time. An absent member, a JSON null,
+     * a value that is not a string and a string in another form give null, and the row is kept. A value the
+     * JSON reader itself refuses, such as a number with a fraction, refuses the whole body.
+     */
+    private fun createdAtOf(map: Map<String, JsonValue>): Long? {
+        val v = map["created_at"] as? JsonValue.Str ?: return null
+        return try {
+            SyncBodyCodec.parseCreatedAt(v.s)
+        } catch (e: SyncBodyException) {
+            null
+        }
     }
 
     private fun numberOf(map: Map<String, JsonValue>, key: String): Long {

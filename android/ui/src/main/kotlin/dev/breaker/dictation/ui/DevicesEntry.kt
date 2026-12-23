@@ -20,8 +20,9 @@ import dev.breaker.dictation.ui.theme.storedTheme
  * @property name the device's name, or null when the server gave none; a null name is not drawn.
  * @property lastSeenText the date the device was last seen, already in the phone's date format.
  * @property thisPhone true for the row of this phone; that row has no Sign out button.
+ * @property createdText the date of the device's sign-in, in the phone's date format, or null when there is no date to show.
  */
-data class DeviceItem(val id: Long, val name: String?, val lastSeenText: String, val thisPhone: Boolean)
+data class DeviceItem(val id: Long, val name: String?, val lastSeenText: String, val thisPhone: Boolean, val createdText: String? = null)
 
 /** What the view from [createDevicesView] answers to the app. */
 interface DevicesControl {

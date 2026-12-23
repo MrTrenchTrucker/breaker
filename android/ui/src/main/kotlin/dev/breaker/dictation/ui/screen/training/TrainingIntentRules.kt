@@ -19,11 +19,13 @@ internal object TrainingIntentRules {
     /** True when the training page in [state] offers the control that [action] names. */
     fun acceptsTrain(action: String, state: TrainState): Boolean = when (action) {
         TrainingActions.START -> state.startEnabled
+        TrainingActions.AGAIN -> state.againOffered
+        TrainingActions.AGAIN_YES -> state.againConfirmOpen
         TrainingActions.STANDARD -> state.standardOffered
         TrainingActions.STANDARD_YES -> state.standardConfirmOpen
         TrainingActions.EVERYTHING -> state.deleteEverythingOffered
         TrainingActions.EVERYTHING_YES -> state.everythingConfirmOpen
-        TrainingActions.CANCEL -> state.standardConfirmOpen || state.everythingConfirmOpen
+        TrainingActions.CANCEL -> state.standardConfirmOpen || state.everythingConfirmOpen || state.againConfirmOpen
         else -> false
     }
 }

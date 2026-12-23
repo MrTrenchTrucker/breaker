@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHomeStatus } from '../../main/resources/web/js/home-status.js';
+import { mountMic } from '../../main/resources/web/js/mic-view.js';
 
 const WEB = new URL('../../main/resources/web/', import.meta.url);
 const read = (path) => readFileSync(new URL(path, WEB), 'utf8');
@@ -65,11 +66,54 @@ test('the Last dictation row and the Last transcript card start hidden and take 
   assert.ok(MIC.includes('onResult'), 'mic-view.js: the mic view does not hand its result text to the page');
 });
 
+// The mic root on a fake DOM: the mic view mounts its talk button into the root, as the page does.
+function mountedMicRoot() {
+  const fakeElement = (tag) => {
+    const element = { tag, children: [], attributes: {}, listeners: [], className: '', textContent: '', hidden: false, disabled: false };
+    element.setAttribute = (name, value) => {
+      element.attributes[name] = String(value);
+      if (name === 'class') element.className = String(value);
+    };
+    element.appendChild = (child) => { element.children.push(child); return child; };
+    element.addEventListener = (type, fn) => { element.listeners.push({ type, fn }); };
+    element.focus = () => {};
+    return element;
+  };
+  const previous = { document: globalThis.document, getComputedStyle: globalThis.getComputedStyle };
+  globalThis.document = { documentElement: {}, createElement: fakeElement, createElementNS: (ns, tag) => fakeElement(tag) };
+  globalThis.getComputedStyle = () => ({ getPropertyValue: (name) => (name === '--mic-meter-segments' ? '6' : '') });
+  try {
+    const root = fakeElement('div');
+    mountMic(root, {
+      capture: { start: async () => null, stop: () => Int16Array.of(), level: () => 0 },
+      net: { upload: async () => Object.freeze({ outcome: 'FAILED' }) },
+      getToken: () => 'token',
+      isSecureContext: true,
+      setTimeout: () => 1,
+      clearTimeout: () => {},
+      wait: async () => {},
+      requestAnimationFrame: () => 1,
+      cancelAnimationFrame: () => {},
+    });
+    return root;
+  } finally {
+    globalThis.document = previous.document;
+    globalThis.getComputedStyle = previous.getComputedStyle;
+  }
+}
+
 test('the mic card is hidden until the visitor signs in, so no art shows with no control', () => {
   assert.ok(HTML.includes('<section class="card mic-card" id="mic-card" hidden>'),
     'index.html: the mic card is not hidden while signed out');
   const card = HTML.slice(HTML.indexOf('<section class="card mic-card"'), HTML.indexOf('</section>', HTML.indexOf('<section class="card mic-card"')));
-  assert.ok(card.includes('mic-art'), 'index.html: the mic art is not inside the mic card');
+  // The art is a child of the talk button, and the talk button is a direct child of the mic root.
+  const root = mountedMicRoot();
+  const talk = root.children.find((child) => child.attributes['data-mic'] === 'talk');
+  assert.ok(talk, 'mic-view.js: the talk button is not mounted in the mic root');
+  assert.ok(talk.children.some((child) => child.tag === 'svg' && child.className === 'cb-mic-art'),
+    'mic-view.js: the mic art is not a child of the talk button');
+  assert.equal(root.children.some((child) => child.className === 'cb-mic-art'), false,
+    'mic-view.js: the mic art sits in the mic root, outside the talk button');
   assert.ok(card.includes('mic-root'), 'index.html: the mic root is not inside the mic card');
   assert.ok(HOME.includes('micCard.hidden = !signedIn'), 'home-status.js: the mic card is not toggled with the signed-in state');
   assert.ok(PAGE.includes('home.setSignedIn('), 'site-page.js: the page does not toggle the mic card with the signed-in state');

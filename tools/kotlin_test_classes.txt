@@ -117,6 +117,8 @@ dev.breaker.dictation.auth.client.KeyVersionCrossCheckTest
 dev.breaker.dictation.auth.client.KeyWipeTest
 dev.breaker.dictation.auth.client.KeyWireTest
 dev.breaker.dictation.auth.client.LaneSourceScanTest
+dev.breaker.dictation.auth.client.LoginDeviceNameRetryTest
+dev.breaker.dictation.auth.client.LoginDeviceNameWireTest
 dev.breaker.dictation.auth.client.LoginGuardLifecycleTest
 dev.breaker.dictation.auth.client.PreviousKeyWriteSurfaceTest
 dev.breaker.dictation.auth.client.ReaderExchangeDecoderRulesTest
@@ -344,6 +346,7 @@ dev.breaker.dictation.gates.BreakerAppWakeGuardSourceTest
 dev.breaker.dictation.gates.BuildFileGateTest
 dev.breaker.dictation.gates.BuildFileSherpaGateTest
 dev.breaker.dictation.gates.ChangePasswordJointsSourceGateTest
+dev.breaker.dictation.gates.CrashReportSinkGateTest
 dev.breaker.dictation.gates.DeleteListenerLifecycleGateTest
 dev.breaker.dictation.gates.DeleteListenerSlotTest
 dev.breaker.dictation.gates.DeviceFailureWiringGateTest
@@ -452,6 +455,7 @@ dev.breaker.dictation.gates.UpdaterNotificationsGateTest
 dev.breaker.dictation.gates.UpdaterWiringGateTest
 dev.breaker.dictation.gates.VoiceControlWiringGateTest
 dev.breaker.dictation.gates.WakeHookPinsTest
+dev.breaker.dictation.gates.WakeLogSinkGateTest
 dev.breaker.dictation.gates.WakeWiringGateTest
 dev.breaker.dictation.gates.WindowBackgroundGateTest
 dev.breaker.dictation.gesture.SensorSourceGateTest
@@ -1080,6 +1084,7 @@ dev.breaker.dictation.ui.render.FindTaggedOnceTest
 dev.breaker.dictation.ui.render.FirstRunDownloadPageRulesTest
 dev.breaker.dictation.ui.render.FirstRunEntryReaderSamplesTest
 dev.breaker.dictation.ui.render.FirstRunHostRulesTest
+dev.breaker.dictation.ui.render.FirstRunRestrictedRenderRulesTest
 dev.breaker.dictation.ui.render.FirstRunThemeGateTest
 dev.breaker.dictation.ui.render.FirstRunWiringTest
 dev.breaker.dictation.ui.render.FoundationBleedRulesTest
@@ -1177,6 +1182,7 @@ dev.breaker.dictation.ui.screen.firstrun.FirstRunPagesTest
 dev.breaker.dictation.ui.screen.firstrun.FirstRunPicturesTest
 dev.breaker.dictation.ui.screen.firstrun.FirstRunReadyModelButtonsTest
 dev.breaker.dictation.ui.screen.firstrun.FirstRunResourcesTest
+dev.breaker.dictation.ui.screen.firstrun.FirstRunRestrictedHelpTest
 dev.breaker.dictation.ui.screen.firstrun.FirstRunSwipeTest
 dev.breaker.dictation.ui.screen.firstrun.FirstRunTextsTest
 dev.breaker.dictation.ui.screen.firstrun.FirstRunWelcomeTest
@@ -1281,6 +1287,9 @@ dev.breaker.dictation.ui.screen.settings.ZeroTierWordingScanTest
 dev.breaker.dictation.ui.screen.signin.SignInStartIntentHandlerTest
 dev.breaker.dictation.ui.screen.signin.SignInStartStateTest
 dev.breaker.dictation.ui.screen.signin.SignInStartTextsTest
+dev.breaker.dictation.ui.screen.training.TrainingAgainRulesTest
+dev.breaker.dictation.ui.screen.training.TrainingAgainScreenTest
+dev.breaker.dictation.ui.screen.training.TrainingAgainWordsTest
 dev.breaker.dictation.ui.screen.training.TrainingHostRulesTest
 dev.breaker.dictation.ui.screen.training.TrainingHostSlotsGateTest
 dev.breaker.dictation.ui.screen.training.TrainingIntentRulesTest
@@ -1348,6 +1357,7 @@ dev.breaker.dictation.wiring.AuthFailureLineTest
 dev.breaker.dictation.wiring.AuthHttpAdapterTest
 dev.breaker.dictation.wiring.AuthServiceAddressReadPerCallTest
 dev.breaker.dictation.wiring.AuthServiceAddressedSessionTest
+dev.breaker.dictation.wiring.AuthServiceDeviceNameWiringTest
 dev.breaker.dictation.wiring.AuthServiceNotTouchedAtConstructionTest
 dev.breaker.dictation.wiring.AuthServiceTransportTest
 dev.breaker.dictation.wiring.AuthServiceWiresEachPartTest
@@ -1626,6 +1636,7 @@ dev.breaker.dictation.wiring.TrainingAccountClearTest
 dev.breaker.dictation.wiring.TrainingClearHookTest
 dev.breaker.dictation.wiring.TrainingClearThroughRootTest
 dev.breaker.dictation.wiring.TrainingFactsTest
+dev.breaker.dictation.wiring.TrainingFlowAgainTest
 dev.breaker.dictation.wiring.TrainingFlowBusyTest
 dev.breaker.dictation.wiring.TrainingFlowClearTest
 dev.breaker.dictation.wiring.TrainingFlowDeleteLastTest
@@ -1654,6 +1665,7 @@ dev.breaker.dictation.wiring.UnavailableSlotsTest
 dev.breaker.dictation.wiring.UpdateKeyListEdgeTest
 dev.breaker.dictation.wiring.UpdateKeyListTest
 dev.breaker.dictation.wiring.UpdateTimesStoreTest
+dev.breaker.dictation.wiring.UpdaterOnOpenTest
 dev.breaker.dictation.wiring.UpdaterWiringCodeTest
 dev.breaker.dictation.wiring.UpdaterWiringTest
 dev.breaker.dictation.wiring.UserModelInstallPinsTest
@@ -1771,11 +1783,14 @@ dev.breaker.server.syncapi.auth.AuthChangePasswordRouteAuthTest
 dev.breaker.server.syncapi.auth.AuthChangePasswordRouteBodyTest
 dev.breaker.server.syncapi.auth.AuthChangePasswordRouteSafetyTest
 dev.breaker.server.syncapi.auth.AuthChangePasswordRouteTest
+dev.breaker.server.syncapi.auth.AuthCompleteResetDeviceNameTest
 dev.breaker.server.syncapi.auth.AuthCompleteResetRouteBodyTest
 dev.breaker.server.syncapi.auth.AuthCompleteResetRouteIdentityTest
 dev.breaker.server.syncapi.auth.AuthCompleteResetRouteLimitTest
 dev.breaker.server.syncapi.auth.AuthCompleteResetRouteSafetyTest
 dev.breaker.server.syncapi.auth.AuthCompleteResetRouteTest
+dev.breaker.server.syncapi.auth.AuthDevicesRenameBodyContractTest
+dev.breaker.server.syncapi.auth.AuthDevicesRenameBoundaryTest
 dev.breaker.server.syncapi.auth.AuthDevicesRouteTest
 dev.breaker.server.syncapi.auth.AuthHandoffBodyShapeTest
 dev.breaker.server.syncapi.auth.AuthHandoffExchangeCapTest
@@ -1789,6 +1804,7 @@ dev.breaker.server.syncapi.auth.AuthKeysRouteExpiryTest
 dev.breaker.server.syncapi.auth.AuthKeysRouteSafetyTest
 dev.breaker.server.syncapi.auth.AuthKeysRouteTest
 dev.breaker.server.syncapi.auth.AuthLoginAddressLockTest
+dev.breaker.server.syncapi.auth.AuthLoginDeviceNameTest
 dev.breaker.server.syncapi.auth.AuthLoginParseFixTest
 dev.breaker.server.syncapi.auth.AuthLoginPendingLockTest
 dev.breaker.server.syncapi.auth.AuthLoginPendingTest
@@ -2114,6 +2130,7 @@ dev.breaker.shared.api.JobAcceptedTest
 dev.breaker.shared.api.JobQueuePositionTest
 dev.breaker.shared.api.JobStatusTest
 dev.breaker.shared.api.JobTest
+dev.breaker.shared.api.LoginRequestDeviceNameTest
 dev.breaker.shared.api.LoginResponseAccountIdTest
 dev.breaker.shared.api.SaltLengthTest
 dev.breaker.shared.api.SecretRequestToStringTest

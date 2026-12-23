@@ -993,7 +993,7 @@ paths:
 
         The order of the checks is: the token kind (403), the size (413, cap
         4096 bytes, before the body is parsed), the body (400 for a malformed
-        body: exactly the six members, each once, kdf_params with exactly its
+        body: exactly the six members, each once, and device_name when it is given, kdf_params with exactly its
         three whole-number members, every text member a JSON string; only the
         shape and the types are checked here), then the lookups: the username
         is valid and folds to lower case, the account waits for a reset, a live
@@ -1060,6 +1060,16 @@ paths:
                   type: string
                   pattern: "^[A-Za-z0-9+/]{43}=$"
                   description: "The new auth verifier, base64 padded, 32 bytes after decode"
+                device_name:
+                  type: string
+                  nullable: true
+                  minLength: 1
+                  maxLength: 64
+                  description: >-
+                    Optional name of the device, shown on the device list. It may be left out or sent as null,
+                    and both mean no name. A string is checked as sent: at most 64 characters, no control
+                    character and no unpaired surrogate. Surrounding whitespace is then removed, and a name that
+                    is blank after that is refused.
             example:
               username: "alice"
               reset_code: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
@@ -1472,16 +1482,17 @@ paths:
         A user session renames one device of its own account, by the id the device list
         returns; the id is a decimal integer only (no sign, no leading plus, no spaces, no
         overflow past Long); the body must be a single JSON object with exactly one member
-        "name" whose value is a string; the name is trimmed, must be 1 to 64 Unicode code
-        points, and must not contain ISO control characters or unpaired surrogates (the same
-        rule as the device name given at sign-in); a bad id, an unknown id, another account's
-        id, an agent token id, an already revoked id, an expired id and an id past the 180
-        day cap all answer the same 404 and the answer carries no part of the id; a malformed
-        body or an invalid name answers 400 with a fixed body, and a body over 4096 bytes
-        answers 413; renaming the calling device is allowed and does not affect the token,
-        its expiry or its revocation; a caller that presents an agent token is refused with
-        403, while an id that names an agent token's row answers the same 404 as any other
-        id that is not the caller's live session.
+        "name" whose value is a string; the name is checked as sent: at most 64 Unicode code
+        points, no ISO control character and no unpaired surrogate; surrounding whitespace is
+        removed after that check, the name is stored trimmed, and a name that is blank after
+        that is refused (the same rule as the device name given at sign-in); a bad id, an
+        unknown id, another account's id, an agent token id, an already revoked id, an
+        expired id and an id past the 180 day cap all answer the same 404 and the answer
+        carries no part of the id; a malformed body or an invalid name answers 400 with a
+        fixed body, and a body over 4096 bytes answers 413; renaming the calling device is
+        allowed and does not affect the token, its expiry or its revocation; a caller that
+        presents an agent token is refused with 403, while an id that names an agent token's
+        row answers the same 404 as any other id that is not the caller's live session.
       operationId: renameDevice
       security:
         - bearerAuth: []
@@ -1517,7 +1528,7 @@ paths:
                 $ref: "#/components/schemas/Error"
               example:
                 error: "bad_request"
-                message: "Device name must be 1-64 characters, no control characters"
+                message: "Device name must be 1-64 characters, not blank, no control characters"
         "401":
           description: Refused with no, bad or dead user session token.
           content:
@@ -4336,6 +4347,16 @@ components:
           type: string
           pattern: "^[A-Za-z0-9+/]{43}=$"
           description: The auth verifier, base64 padded, 32 bytes after decode
+        device_name:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 64
+          description: >-
+            Optional name of the device, shown on the device list. It may be left out or sent as null,
+            and both mean no name. A string is checked as sent: at most 64 characters, no control
+            character and no unpaired surrogate. Surrounding whitespace is then removed, and a name that
+            is blank after that is refused.
     LoginResponse:
       type: object
       required:
@@ -4501,7 +4522,7 @@ components:
           description: >-
             Optional name of the device. It may be left out or sent as null,
             and both mean no name. When it is a string it is 1 to 64
-            characters, kept as sent with no trimming
+            characters, checked as sent: no control character and no unpaired surrogate. Surrounding whitespace is removed and the name is stored trimmed; a name that is blank after that is refused
     HandoffExchangeResponse:
       type: object
       required:

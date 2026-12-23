@@ -23,8 +23,8 @@ const fields = (html) => [...html.matchAll(/<(input|select|textarea)\b/g)].map((
 
 const USERNAME_TAG = '<input id="login-username" name="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" required>';
 const PASSWORD_TAG = '<input id="login-password" name="password" type="password" autocomplete="current-password" required>';
-// The keep box ships unticked, so its tag carries no checked attribute.
-const KEEP_TAG = '<input id="login-keep" name="keep" type="checkbox">';
+// The keep box ships unticked (no checked attribute) and with autocomplete off, so the browser does not refill it.
+const KEEP_TAG = '<input id="login-keep" name="keep" type="checkbox" autocomplete="off">';
 const RETYPED_KEEP_TAG = '<input id="login-keep" name="keep" type="text" checked>';
 const EXTRA_TAG = '<input id="login-extra" name="extra" type="text">';
 
@@ -39,9 +39,10 @@ function attributesOf(tag) {
   return new Map([...body.matchAll(/([a-zA-Z-]+)(?:="([^"]*)")?/g)].map((match) => [match[1], match[2] ?? '']));
 }
 
-// The differences between the input tags of a login section and the pinned tags; an empty list means none.
+// The differences between the field tags of a login section and the pinned tags; an empty list means none.
+// Select and textarea tags count as fields too, so an added control fails the pin like an added input.
 function loginInputProblems(login) {
-  const tags = inputTags(login);
+  const tags = login.match(/<(input|select|textarea)\b[^>]*>/g) || [];
   const problems = [];
   if (tags.length !== LOGIN_INPUT_TAGS.length) problems.push('login card: the input tag count differs from the pinned list');
   LOGIN_INPUT_TAGS.forEach((pinned, index) => {
@@ -62,6 +63,8 @@ test('index.html: the home sign-in area contains no setup fields', () => {
   assert.deepEqual(loginInputProblems(login), [], 'index.html: an input tag of the login card differs from its pinned text');
   assert.notEqual(loginInputProblems(login + EXTRA_TAG).length, 0, 'the input pin passes a login card with an extra input tag');
   assert.notEqual(loginInputProblems(login.replace(KEEP_TAG, RETYPED_KEEP_TAG)).length, 0, 'the input pin passes a login card with the keep box typed as text');
+  assert.notEqual(loginInputProblems(login + '<select id="login-role"></select>').length, 0, 'the input pin passes a login card with a select');
+  assert.notEqual(loginInputProblems(login + '<textarea id="login-note"></textarea>').length, 0, 'the input pin passes a login card with a textarea');
 });
 
 test('index.html: the keep box in the login card is an unticked checkbox with its own label', () => {

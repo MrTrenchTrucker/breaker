@@ -113,6 +113,25 @@ class DeviceListRefusalTest {
     }
 
     @Test
+    fun `a row with created_at and one more extra member is refused`() {
+        val row = rowText(createdAt = quoted(GOOD_TIME)).dropLast(1) + ",\"x\":1}"
+        assertFamily("BAD_VALUE", listText(listOf(row)), "created_at plus extra member")
+        assertFullRowDecodes()
+    }
+
+    @Test
+    fun `a created_at number with a fraction refuses the whole list`() {
+        val fraction = "1794052805.25"
+        val body = listText(listOf(rowText(), rowText(id = "2", createdAt = fraction)))
+        val refusal = refusalOf(body)
+        val point = body.indexOf(fraction) + fraction.indexOf('.')
+        assertEquals("TYPE", refusal.family)
+        assertEquals("expected ',' or '}' at " + point, refusal.detail)
+        val whole = listText(listOf(rowText(), rowText(id = "2", createdAt = "1794052805")))
+        assertEquals(2, DeviceListDecoder.decode(whole).size)
+    }
+
+    @Test
     fun `the refusal text carries no part of the body`() {
         val marker = "ZMARKERQ"
         val bodies = listOf(

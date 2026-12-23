@@ -49,14 +49,17 @@ export function mountTranscriptions(root, {
     message.textContent = '';
     for (const row of rows) {
       const rowEl = document.createElement('div');
+      rowEl.className = 'history-row';
 
       const text = document.createElement('span');
+      text.className = 'history-text';
       text.textContent = row.text;
 
       // The row time is the take time. A row without one (a row that cannot be read,
       // or a body without a stamp) draws its stored time, as before.
       const hasTakeTime = typeof row.created_at_text === 'string' && row.created_at_text !== '';
       const time = document.createElement('span');
+      time.className = 'history-time';
       time.textContent = hasTakeTime ? row.created_at_text : row.stored_at_text;
       time.title = hasTakeTime ? row.created_at : row.stored_at;
 
@@ -83,6 +86,7 @@ export function mountTranscriptions(root, {
       deleteButton.className = 'button-danger';
 
       const confirm = document.createElement('div');
+      confirm.className = 'actions';
       confirm.hidden = true;
       const confirmWords = document.createElement('span');
       confirmWords.textContent = 'Delete this transcription?';
@@ -188,6 +192,7 @@ export function mountDeleteAll(box, { getToken, showSignedOut, deleteAll, reappl
   button.className = 'button-danger';
 
   const confirm = document.createElement('div');
+  confirm.className = 'actions';
   confirm.hidden = true;
   const words = document.createElement('span');
   words.textContent = 'This deletes every transcription in your account, not only the rows the search shows. This cannot be undone. Type DELETE ALL to confirm.';

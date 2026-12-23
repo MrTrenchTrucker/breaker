@@ -1,0 +1,44 @@
+/* The History page, drawn as the app's History screen draws it: each saved transcription is one card with an accent
+   outline on the surface fill. The time and the source tag sit on the first line, the time in the mono face, then the
+   text takes the line under them, and the buttons come last. Every colour, size and gap comes from css/tokens.css. */
+
+.history > div > .history-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-s);
+  margin: 0 0 var(--space-m);
+  padding: var(--space-l);
+  border: 2px solid var(--color-accent);
+  background: var(--color-surface);
+  overflow-wrap: anywhere;
+}
+
+.history > div > .history-row > .history-text {
+  order: 2;
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-text);
+}
+
+.history > div > .history-row > .history-time {
+  order: 1;
+  flex: 1 1 auto;
+  margin: 0;
+  font-family: var(--font-mono);
+  color: var(--color-text-muted);
+}
+
+.history > div > .history-row > .source-tag {
+  order: 1;
+}
+
+.history > div > .history-row > button {
+  order: 3;
+  flex: 0 0 auto;
+  padding: var(--space-xs) var(--space-m);
+}
+
+.history > div > .history-row > .actions {
+  order: 3;
+}

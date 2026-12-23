@@ -91,6 +91,7 @@ export function mountPasswordChangeSection(root, { session, fetchFn, crypto, onS
         oldDek: copyOf(session.dek()),
         oldVersion: session.keyVersion(),
       });
+      if (outcome === 'signed_out') onSignedOut();
       return outcome;
     },
     onDone: () => { if (ENDS_SESSION.includes(outcome)) onChanged(); },

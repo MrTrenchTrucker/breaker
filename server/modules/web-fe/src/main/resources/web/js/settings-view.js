@@ -19,11 +19,19 @@ export function mountSettings(root, { setTheme, document, initial = null }) {
   // Clear root
   while (root.firstChild) root.removeChild(root.firstChild);
 
-  // Fieldset with legend
+  // Fieldset with its section title: the legend is drawn in capitals, as the app's section titles are.
   const fieldset = document.createElement('fieldset');
+  fieldset.classList.add('settings-section');
   const legend = document.createElement('legend');
+  legend.classList.add('settings-title');
   legend.textContent = SETTINGS_MESSAGES.appearance;
   fieldset.appendChild(legend);
+
+  // The three choices sit in one outlined track of equal cells, as the app's segmented row does.
+  const actions = document.createElement('div');
+  actions.classList.add('actions');
+  actions.classList.add('theme-segments');
+  fieldset.appendChild(actions);
 
   // Three buttons: System, Light, Dark
   const options = [
@@ -59,19 +67,21 @@ export function mountSettings(root, { setTheme, document, initial = null }) {
       settings.choose(value);
       updatePressed();
     });
-    fieldset.appendChild(btn);
+    actions.appendChild(btn);
     return btn;
   });
 
   // Help text
   const help = document.createElement('p');
   help.classList.add('help-text');
+  help.classList.add('settings-help');
   help.textContent = SETTINGS_MESSAGES.help;
   fieldset.appendChild(help);
 
   // The sign-out sentence sits in its own paragraph after the help text.
   const session = document.createElement('p');
   session.classList.add('help-text');
+  session.classList.add('settings-help');
   session.textContent = SETTINGS_MESSAGES.session;
   fieldset.appendChild(session);
 

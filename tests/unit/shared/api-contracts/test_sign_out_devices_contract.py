@@ -148,7 +148,7 @@ if __name__ == "__main__":
 
 class RenameDeviceContractTest(unittest.TestCase):
     RENAME_PATH = "/v1/auth/devices/{id}"
-    BAD_REQUEST = {"error": "bad_request", "message": "Device name must be 1-64 characters, no control characters"}
+    BAD_REQUEST = {"error": "bad_request", "message": "Device name must be 1-64 characters, not blank, no control characters"}
 
     def test_rename_device_path_exists_and_is_a_put(self):
         """Catches a missing path, a wrong method, or a route that is not a put."""

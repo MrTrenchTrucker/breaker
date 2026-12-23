@@ -111,10 +111,11 @@ internal const val NO_SESSION_KEPT = -1L
 // or expired id and an id past the 180-day cap all answer this same text. No part of the id is echoed.
 internal const val NOT_FOUND_BODY = "{\"error\":\"not_found\",\"message\":\"No such device\"}"
 
-// The one 400 body for a malformed rename request: not a single JSON object with exactly one
-// string member "name", or a name that fails validation (empty after trim, >64 code points,
-// ISO control character, or unpaired surrogate). No part of the input is echoed.
-internal const val BAD_NAME_BODY = "{\"error\":\"bad_request\",\"message\":\"Device name must be 1-64 characters, no control characters\"}"
+// The one 400 body of a refused rename: a name that is blank, more than 64 code points before trimming, holds an ISO
+// control character or an unpaired surrogate, or a body that is not one JSON object with exactly one string member
+// "name". A refused device name at sign-in does not answer this body: it answers the generic bad-request body of the
+// sign-in route, written by respondBadRequest() in AuthHandoffRoutes.kt. No part of the input is echoed.
+internal const val BAD_NAME_BODY = "{\"error\":\"bad_request\",\"message\":\"Device name must be 1-64 characters, not blank, no control characters\"}"
 
 // A device id is decimal digits only: no sign, no leading plus, no spaces, no overflow past Long.
 internal fun parseDeviceId(raw: String): Long? {
@@ -136,12 +137,13 @@ private suspend fun parseRenameBody(call: ApplicationCall): String? {
         return null
     }
 
-    val name = fields["name"]?.trim() ?: ""
-    if (!isValidDeviceName(name)) {
+    // The name is checked as sent, by the one rule; the stored name is the trimmed one.
+    val sent = fields["name"] ?: ""
+    if (!isValidDeviceName(sent)) {
         call.respondText(BAD_NAME_BODY, ContentType.Application.Json, HttpStatusCode.BadRequest)
         return null
     }
-    return name
+    return sent.trim()
 }
 
 private fun renderDeviceList(sessions: List<DeviceSession>, currentTokenId: Long): String {

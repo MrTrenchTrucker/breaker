@@ -40,6 +40,7 @@ function keep(run, value) {
 // them nothing is ever stored.
 export function createWebSession(deps) {
   let session = null;
+  let keepWrite = Promise.resolve(false);
   let gen = 0;
   let running = null;
   const keeper = createKeep(deps, {
@@ -192,15 +193,18 @@ export function createWebSession(deps) {
     logoutQuietly(ended.token);
   }
 
-  // Drops the session without a logout call, for a 401 the server gave: the token is dead there. The
-  // stored record is wiped as well, and a restore in flight answers none.
+  // Drops the session without a logout call, for a 401 the server gave: the token is dead there. The stored
+  // record is wiped only when it holds that token, or at once when no session is held. A kept sign-in that another
+  // tab stored is left in place. A restore in flight answers none.
   function drop() {
     gen += 1;
+    const refused = session === null ? null : session.token;
     if (session !== null) {
       wipeBytes(session.dek);
       session = null;
     }
-    keeper.wipe();
+    if (refused === null) keeper.wipe();
+    else keeper.wipe(refused);
   }
 
   // For pagehide. A signed-out page does nothing. A kept session drops its memory copy only: no logout and no
@@ -238,7 +242,7 @@ export function createWebSession(deps) {
       kept: false,
     };
     wipeBytes(dek);
-    keeper.persist(session);
+    keepWrite = keeper.persist(session);
     return true;
   }
 
@@ -247,6 +251,7 @@ export function createWebSession(deps) {
     end,
     drop,
     adopt,
+    keepSettled: () => keepWrite,
     suspend,
     restore: keeper.restore,
     kept: () => session !== null && session.kept === true,

@@ -40,6 +40,7 @@ function sentenceFor(outcome, messages) {
 
 export function mountPasswordChange(root, { run, onDone, messages = WORDS }) {
   const form = document.createElement('form');
+  form.className = 'settings-form';
   const current = addField(form, 'password-change-current', messages.label_current, 'current-password');
   const next = addField(form, 'password-change-new', messages.label_new, 'new-password');
   const repeat = addField(form, 'password-change-repeat', messages.label_confirm, 'new-password');
@@ -47,10 +48,15 @@ export function mountPasswordChange(root, { run, onDone, messages = WORDS }) {
   button.setAttribute('type', 'submit');
   button.textContent = messages.button;
   button.className = 'button-primary';
+  // The submit sits in one action row, and the status line is a muted help line under it.
+  const actions = document.createElement('div');
+  actions.className = 'actions';
+  actions.appendChild(button);
   const status = document.createElement('p');
+  status.className = 'settings-help';
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
-  form.appendChild(button);
+  form.appendChild(actions);
   form.appendChild(status);
   root.appendChild(form);
 

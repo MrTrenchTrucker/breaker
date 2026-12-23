@@ -89,6 +89,13 @@ internal object RequestEncoder {
             append(jsonStr(req.username))
             append(",\"auth_verifier\":")
             append(jsonStr(req.authVerifier))
+            // The optional device name is appended last, only when present, so a sign-in without one
+            // keeps its bytes. It is read once into a local: the DTO lives in another module.
+            val name = req.deviceName
+            if (name != null) {
+                append(",\"device_name\":")
+                append(jsonStr(name))
+            }
             append("}")
         }
         return body.encodeToByteArray()

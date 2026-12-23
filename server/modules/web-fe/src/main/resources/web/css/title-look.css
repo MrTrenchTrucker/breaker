@@ -1,0 +1,13 @@
+/* The page titles drawn the way the app's title bar draws its title: the display face, in capitals, in bold italic,
+   with the accent rule under the title. Colours come from css/tokens.css. */
+
+.view:not(#view-home) > h1,
+h1.signin-title {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  font-style: italic;
+  font-weight: bold;
+  padding-bottom: var(--space-s);
+  margin-bottom: var(--space-l);
+  border-bottom: 1.33px solid var(--color-accent);
+}

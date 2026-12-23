@@ -1,0 +1,77 @@
+/* The Settings page, drawn as the app's Settings screen draws it: a section title in capitals on the display face and
+   the muted text slot, a trim hairline under each section, help lines in the muted text, and the action row of the
+   choices. Every colour is a token from css/tokens.css, and every space is a token. */
+
+.settings-section {
+  margin: 0 0 var(--space-xl);
+  padding: 0 0 var(--space-l);
+  border: 0;
+  border-bottom: 1px solid var(--color-trim);
+  min-width: 0;
+}
+
+.settings-title {
+  padding: 0;
+  margin: 0 0 var(--space-s);
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--color-text-muted);
+}
+
+/* The section headings of the page, from the views below the title: the same muted slot as the section title. */
+.settings h3 {
+  color: var(--color-text-muted);
+}
+
+.settings-help {
+  margin: var(--space-s) 0 0;
+  color: var(--color-text-muted);
+}
+
+.settings-form label {
+  display: block;
+  margin-bottom: var(--space-xs);
+  font-weight: 700;
+}
+
+.settings-form .actions {
+  margin: var(--space-m) 0 0;
+}
+
+/* The theme choice as the app's segmented row: one outlined track of equal cells. The chosen cell keeps its raised
+   primary face; an unchosen cell is a flat word in capitals, and a trim hairline divides two unchosen neighbours. */
+.theme-segments {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0;
+  align-items: stretch;
+  background: var(--color-surface);
+  border: 1px solid var(--color-text-muted);
+  border-radius: var(--radius);
+}
+
+.theme-segments .theme-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: 0;
+}
+
+.theme-segments .theme-btn[aria-pressed="false"],
+.theme-segments .theme-btn[aria-pressed="false"]:hover:not(:disabled):not([aria-disabled="true"]),
+.theme-segments .theme-btn[aria-pressed="false"]:active:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--color-surface);
+  box-shadow: none;
+  transform: none;
+  border: 0;
+  color: var(--color-text);
+  text-transform: uppercase;
+}
+
+/* The hairline is repeated for hover and press: the flat-cell rule above sets border: 0 in those states and would win on
+   specificity otherwise. */
+.theme-segments .theme-btn[aria-pressed="false"] + .theme-btn[aria-pressed="false"],
+.theme-segments .theme-btn[aria-pressed="false"] + .theme-btn[aria-pressed="false"]:hover:not(:disabled):not([aria-disabled="true"]),
+.theme-segments .theme-btn[aria-pressed="false"] + .theme-btn[aria-pressed="false"]:active:not(:disabled):not([aria-disabled="true"]) {
+  border-left: 1px solid var(--color-trim);
+}

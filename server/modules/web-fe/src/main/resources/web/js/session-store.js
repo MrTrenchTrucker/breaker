@@ -11,32 +11,26 @@
 // not a claim of two useless halves.
 import { wipeBytes } from './signin-link.js';
 import { randomBytes } from './vendor/noble-ciphers/utils.js';
+import { isBytes, parse, serialize } from './session-record.js';
 
 const DB_NAME = 'breaker-session';
 const DB_VERSION = 1;
 const KEY_STORE = 'keys';
 const PAYLOAD_STORE = 'payloads';
 const ROW_ID = 'session';
-const FORMAT_VERSION = 1;
-const DEK_BYTES = 32;
 const NONCE_BYTES = 12;
 // The AAD binds the ciphertext to this record's context: the database and the two store names, in order, joined
 // by one dash at runtime from the parts named below.
 const AAD_PARTS = Object.freeze(['breaker', 'session', 'keys', 'payloads']);
 const AAD = new TextEncoder().encode(AAD_PARTS.join('-'));
-const KEY_VERSION_MAX = 4294967295;
 const OPEN_TIMEOUT_MS = 2000;
 const WIPE_PENDING_KEY = 'breaker-session-wipe-pending';
 
 function isFunction(value) { return typeof value === 'function'; }
-function isBytes(value, length) { return value instanceof Uint8Array && value.length === length; }
 // A database factory is either a function or an object that carries open (the browser IDBFactory shape).
 function hasOpen(value) {
   return isFunction(value) || (value !== null && typeof value === 'object' && isFunction(value.open));
 }
-
-function writeU16(bytes, at, value) { bytes[at] = Math.floor(value / 256) % 256; bytes[at + 1] = value % 256; }
-function readU16(bytes, at) { return (bytes[at] << 8) | bytes[at + 1]; }
 
 // A stored key is used only when it is a non-extractable AES-GCM key of 256 bits; any other key is replaced.
 function isUsableKey(key) {
@@ -46,8 +40,12 @@ function isUsableKey(key) {
 
 // The answer of an attempt that failed: the work rejected, or it did not settle within OPEN_TIMEOUT_MS.
 const FAILED = Object.freeze({ failed: true });
-// Runs work and answers its value, or FAILED. It never rejects. A late settle of timed-out work is ignored, and
-// onTimeout, when given, runs once at the timeout.
+// The answer of an attempt that did not settle within OPEN_TIMEOUT_MS. Kept apart from FAILED so a caller can tell
+// a time-out from a rejection.
+const TIMED_OUT = Object.freeze({ timedOut: true });
+const UNREADABLE = Object.freeze({ unreadable: true });
+// Runs work and answers its value, FAILED, or TIMED_OUT. It never rejects. A late settle of timed-out work is ignored,
+// and onTimeout, when given, runs once at the timeout.
 function attempt(work, onTimeout) {
   return new Promise((resolve) => {
     let settled = false;
@@ -60,7 +58,7 @@ function attempt(work, onTimeout) {
     };
     timer = setTimeout(() => {
       if (settled) return;
-      finish(FAILED);
+      finish(TIMED_OUT);
       if (isFunction(onTimeout)) {
         try { onTimeout(); } catch { /* the abort is best effort */ }
       }
@@ -71,96 +69,8 @@ function attempt(work, onTimeout) {
 // Bounded like attempt. A failure throws, so the caller's catch path handles a timeout as it handles a rejection.
 async function step(work, onTimeout) {
   const value = await attempt(work, onTimeout);
-  if (value === FAILED) throw new Error('storage step failed');
+  if (value === FAILED || value === TIMED_OUT) throw new Error('storage step failed');
   return value;
-}
-
-// The serialized record: one version byte, then the token and each text field as a length prefix and bytes, then
-// the data key as its 32 bytes. The token and the data key are carried as bytes; the rest are carried as text.
-// A malformed record answers null; nothing throws.
-function serialize(record) {
-  if (record === null || typeof record !== 'object') return null;
-  const token = typeof record.token === 'string' ? new TextEncoder().encode(record.token) : null;
-  const dek = isBytes(record.dek, DEK_BYTES) ? record.dek : null;
-  const keyVersion = Number.isInteger(record.keyVersion) && record.keyVersion >= 1 && record.keyVersion <= KEY_VERSION_MAX
-    ? new TextEncoder().encode(String(record.keyVersion)) : null;
-  const role = typeof record.role === 'string' ? new TextEncoder().encode(record.role) : null;
-  const username = typeof record.username === 'string' ? new TextEncoder().encode(record.username) : null;
-  const resetAt = typeof record.resetAt === 'string' ? new TextEncoder().encode(record.resetAt) : null;
-  const rekeyedAt = typeof record.rekeyedAt === 'string' ? new TextEncoder().encode(record.rekeyedAt) : null;
-  if (token === null || token.length === 0 || token.length > 65535) return null;
-  if (dek === null || keyVersion === null || role === null || username === null) return null;
-  if (role.length > 65535 || username.length > 65535) return null;
-  if (resetAt !== null && resetAt.length > 65535) return null;
-  if (rekeyedAt !== null && rekeyedAt.length > 65535) return null;
-  const pieces = [new Uint8Array([FORMAT_VERSION])];
-  const pushText = (bytes) => {
-    const head = new Uint8Array(2 + bytes.length);
-    writeU16(head, 0, bytes.length);
-    head.set(bytes, 2);
-    pieces.push(head);
-  };
-  pushText(token);
-  pieces.push(new Uint8Array(dek));
-  pushText(keyVersion);
-  pushText(role);
-  pushText(username);
-  const pushFlagged = (bytes) => {
-    if (bytes === null) { pieces.push(new Uint8Array([0])); return; }
-    const piece = new Uint8Array(3 + bytes.length);
-    piece[0] = 1;
-    writeU16(piece, 1, bytes.length);
-    piece.set(bytes, 3);
-    pieces.push(piece);
-  };
-  pushFlagged(resetAt);
-  pushFlagged(rekeyedAt);
-  let total = 0;
-  for (const piece of pieces) total += piece.length;
-  const out = new Uint8Array(total);
-  let at = 0;
-  for (const piece of pieces) { out.set(piece, at); at += piece.length; }
-  return out;
-}
-
-// Reads the serialized record back, field by field. Any truncation, a wrong version or a trailing byte answers
-// null; the data key comes back as its own Uint8Array.
-function parse(bytes) {
-  if (!(bytes instanceof Uint8Array) || bytes.length < 1 + 2 + DEK_BYTES) return null;
-  if (bytes[0] !== FORMAT_VERSION) return null;
-  let at = 1;
-  const readText = () => {
-    if (at + 2 > bytes.length) return undefined;
-    const length = readU16(bytes, at);
-    at += 2;
-    if (at + length > bytes.length) return undefined;
-    const text = new TextDecoder().decode(bytes.subarray(at, at + length));
-    at += length;
-    return text;
-  };
-  const tokenLength = readU16(bytes, at);
-  at += 2;
-  if (tokenLength === 0 || at + tokenLength > bytes.length) return null;
-  const token = new TextDecoder().decode(bytes.subarray(at, at + tokenLength));
-  at += tokenLength;
-  const dek = new Uint8Array(bytes.subarray(at, at + DEK_BYTES));
-  at += DEK_BYTES;
-  const keyVersionText = readText();
-  const role = readText();
-  const username = readText();
-  const resetFlag = at < bytes.length ? bytes[at] : undefined;
-  at += 1;
-  const resetAt = resetFlag === 1 ? readText() : null;
-  const rekeyFlag = at < bytes.length ? bytes[at] : undefined;
-  at += 1;
-  const rekeyedAt = rekeyFlag === 1 ? readText() : null;
-  if (keyVersionText === undefined || role === undefined || username === undefined
-    || resetAt === undefined || rekeyedAt === undefined) return null;
-  if (at !== bytes.length) return null;
-  if (!/^[0-9]{1,10}$/.test(keyVersionText)) return null;
-  const keyVersion = Number(keyVersionText);
-  if (!Number.isInteger(keyVersion) || keyVersion < 1 || keyVersion > KEY_VERSION_MAX) return null;
-  return { token, dek, keyVersion, role, username, resetAt, rekeyedAt };
 }
 
 export function createSessionStore(deps) {
@@ -412,11 +322,12 @@ export function createSessionStore(deps) {
   }
 
   // The stored record decrypted under the session key, or the memory slot when the store is not available or
-  // one storage step fails. Null when there is nothing stored. A wipe-pending marker (set when an earlier
-  // wipe could not prove itself) is handled here first: the rows are wiped again and the answer is null. A
-  // stored record that cannot be decrypted or parsed is corrupt: its rows are wiped so the page stops reading
+  // one storage step fails. Null when there is nothing stored, TIMED_OUT when the decrypt does not settle in time,
+  // and UNREADABLE when a storage step throws; the last two keep the rows. A wipe-pending marker (set when an
+  // earlier wipe could not prove itself) is handled here first: the rows are wiped again and the answer is null.
+  // A stored record that cannot be decrypted or parsed is corrupt: its rows are wiped so the page stops reading
   // it, and the answer is null. One attempt per call: a failure is not remembered.
-  async function restoreOp() {
+  async function readRecordOp() {
     if (wipePendingMarker()) {
       await wipeOp();
       return null;
@@ -434,18 +345,19 @@ export function createSessionStore(deps) {
         db.close();
       }
       if (!(frame instanceof Uint8Array) || frame.length <= NONCE_BYTES) return null;
+      // Each restore reads the key row again: a record another tab wrote may sit under a key this instance cached earlier.
+      keyPromise = null;
       // The key fetch stays outside the decrypt guard: a storage failure there is not a corrupt record.
       const key = await sessionKey();
-      let opened;
-      try {
-        opened = await step(() => subtle.decrypt(
-          { name: 'AES-GCM', iv: frame.subarray(0, NONCE_BYTES), additionalData: AAD },
-          key,
-          frame.subarray(NONCE_BYTES),
-        ));
-      } catch {
-        // A record that cannot be decrypted, or whose decrypt does not settle, is corrupt; its rows are wiped so
-        // the page stops reading it.
+      const opened = await attempt(() => subtle.decrypt(
+        { name: 'AES-GCM', iv: frame.subarray(0, NONCE_BYTES), additionalData: AAD },
+        key,
+        frame.subarray(NONCE_BYTES),
+      ));
+      // A decrypt that does not settle in time keeps the rows, so a later restore can read them.
+      if (opened === TIMED_OUT) return TIMED_OUT;
+      // A record that cannot be decrypted is corrupt; its rows are wiped so the page stops reading it.
+      if (opened === FAILED) {
         await wipeOp();
         return null;
       }
@@ -460,8 +372,13 @@ export function createSessionStore(deps) {
       }
       return parsed;
     } catch {
-      return memory === null ? null : parse(memory.bytes);
+      return memory === null ? UNREADABLE : (parse(memory.bytes) || UNREADABLE);
     }
+  }
+
+  async function restoreOp() {
+    const record = await readRecordOp();
+    return record === TIMED_OUT || record === UNREADABLE ? null : record;
   }
 
   // Removes every stored piece: the payload row, the key row, and the memory slot with its record bytes and
@@ -511,12 +428,28 @@ export function createSessionStore(deps) {
     }
   }
 
+  // Wipes the stored copy only when it holds the given token, or when it is missing or corrupt; another token is
+  // left in place and the answer is true. A decrypt that does not settle, or a storage step that throws, keeps the
+  // rows and answers false, so the caller owes the wipe. The data key is read again first, as restore reads it.
+  async function wipeIfTokenOp(token) {
+    keyPromise = null;
+    const record = await readRecordOp();
+    if (record === TIMED_OUT || record === UNREADABLE) return false;
+    if (record !== null) {
+      const held = record.token;
+      wipeBytes(record.dek);
+      if (held !== token) return true;
+    }
+    return wipeOp();
+  }
+
   // The public surface runs through one promise chain per instance: persist, restore and wipe run one at a
   // time, so a wipe cannot interleave with a persist's commits. The internal wipe calls inside restoreOp
   // run directly, because restoreOp runs on the chain.
   function persist(record) { return serialise(() => persistOp(record)); }
   function restore() { return serialise(restoreOp); }
   function wipe() { return serialise(wipeOp); }
+  function wipeIfToken(token) { return serialise(() => wipeIfTokenOp(token)); }
 
   // Clears the memory slot and zero-fills its bytes and data key; the rows are not touched. Synchronous, never throws.
   function forgetMemory() {
@@ -528,7 +461,7 @@ export function createSessionStore(deps) {
     }
   }
 
-  return { available, persist, restore, wipe, forgetMemory };
+  return { available, persist, restore, wipe, wipeIfToken, forgetMemory };
 }
 
 // Test-only seam: the record codec, exported so a test can build a serialized record and feed parse one with

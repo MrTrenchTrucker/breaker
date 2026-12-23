@@ -2,7 +2,7 @@
 // no cookies, no cache, and no stored answer. The fetch function is passed in and is called as a plain function.
 // The first-login keys upload is NOT here: it lives in bootstrap-net.js, the one implementation, and the
 // page builds it from there.
-export function createNet(fetchFn) {
+export function createNet(fetchFn, getBrowserLabel = null) {
   function post(url, body, token) {
     const headers = { 'Content-Type': 'application/json' };
     if (token !== undefined) headers.Authorization = 'Bearer ' + token;
@@ -30,7 +30,14 @@ export function createNet(fetchFn) {
   }
 
   async function login(username, verifierBase64) {
-    const response = await post('/v1/auth/login', { username, auth_verifier: verifierBase64 });
+    const body = { username, auth_verifier: verifierBase64 };
+    if (getBrowserLabel !== null) {
+      const label = getBrowserLabel();
+      if (label && label.length > 0) {
+        body.device_name = label;
+      }
+    }
+    const response = await post('/v1/auth/login', body);
     return { status: response.status, body: await readBody(response) };
   }
 

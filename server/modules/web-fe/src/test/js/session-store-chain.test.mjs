@@ -175,10 +175,14 @@ test('an operation held on a read does not stall the operations queued behind it
   const store = createSessionStore({ indexedDB: idb, subtle: globalThis.crypto.subtle });
   idb.hang.add('payloads.read');
   const first = store.restore();
-  // The held read is reached within a few milliseconds; the hang is lifted so the next operation is not held too.
+  // The held read is reached within a few milliseconds. The hang is lifted after that, but the queued persist does not
+  // start until the held read times out at one store bound (2000 ms), so the persist lands about one bound later.
   await sleep(20);
   idb.hang.delete('payloads.read');
+  const queuedAt = new Date().getTime();
   await bounded(store.persist(record()), 6000, 'the persist queued behind the held read');
+  const waited = new Date().getTime() - queuedAt;
+  assert.ok(waited < 3000, 'the persist queued behind the held read landed after ' + waited + ' ms, past one store bound and a margin of 1000 ms');
   const back = await bounded(store.restore(), 6000, 'the restore after the persist');
   assert.ok(back !== null, 'the persist queued behind the held read did not reach storage');
   assert.equal(back.token, TOKEN);

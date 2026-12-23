@@ -161,6 +161,10 @@ test('a 401 from the history list empties the store, and the next page shows sig
   const store = wipingStore();
   const first = await mountPage({ store, server: serverFor({ listStatus: 401 }) });
   await signIn(first);
+  // A sign-in lands on home; the history list is opened by its link after it.
+  first.location.hash = '#history';
+  for (const l of first.win.listeners) if (l.type === 'hashchange') l.fn();
+  await settle();
   assert.equal(first.page.session.signedIn(), false, 'the 401 from the history list did not end the session');
   assert.equal(store.slot.has('record'), false, 'the 401 left the kept sign-in in the store');
   assert.equal(first.el['login-status'].textContent, PAGE_MESSAGES.session_ended);
@@ -184,6 +188,7 @@ test('a sign-out whose wipe answers false leaves the wipe owed, and the next pag
   assert.equal(next.server.calls.includes('/v1/auth/devices'), false, 'the next page probed the token the failed wipe left behind');
 });
 
+// Wipe answers in call order: the sign-in takes true, Sign out takes false, the restore of the next page takes true.
 test('a later wipe that answers true empties the store, and the pages after it do not restore', async () => {
   // The first wipe answer belongs to the sign-in that clears the slot before it stores; the second to Sign out.
   const store = wipingStore([true, false, true]);

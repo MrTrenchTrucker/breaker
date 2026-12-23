@@ -6,6 +6,8 @@ the card, so it still catches drift in a value the card does not hold. It reads
 them with the CSS and Kotlin readers in tokens_support, the same readers the card
 comparison uses; those readers have their own refusal tests in
 test_tokens_card_conformance.
+HomeMicRoleValuesTest is the exception: it reads tokens.css alone and pins
+which palette role each mic value takes.
 
 Run: python3 -m unittest discover -s tests/unit/shared/ui-tokens -p 'test_*.py'
 """
@@ -141,6 +143,50 @@ class ParityInstrumentTest(unittest.TestCase):
         edited = digits[:-1] + ("1" if digits[-1] != "1" else "0")
         css = ts.parse_css(text[:match.start(2)] + edited + text[match.end(2):])
         self.assertEqual(differences(css, ts.read_kotlin()), [match.group(1)])
+
+
+class HomeMicRoleValuesTest(unittest.TestCase):
+    """The Home mic roles are palette roles. The well and the art body take the text role
+    in :root and the surface role in both dark blocks; the art ring takes the trim role."""
+
+    def setUp(self):
+        self.css = ts.read_css()
+
+    def test_root_mic_well_is_the_text_role(self):
+        self.assertEqual(
+            self.css["root"].get("mic-well"), "var(--color-text)",
+            "ui-tokens: tokens.css :root --mic-well must be var(--color-text), not a literal or another role",
+        )
+
+    def test_root_mic_art_body_is_the_text_role(self):
+        self.assertEqual(
+            self.css["root"].get("mic-art-body"), "var(--color-text)",
+            "ui-tokens: tokens.css :root --mic-art-body must be var(--color-text), not a literal or another role",
+        )
+
+    def test_root_mic_art_ring_is_the_trim_role(self):
+        self.assertEqual(
+            self.css["root"].get("mic-art-ring"), "var(--color-trim)",
+            "ui-tokens: tokens.css :root --mic-art-ring must be var(--color-trim), the trim role of the mark outline",
+        )
+
+    def test_dark_mic_well_is_the_surface_role_in_both_dark_blocks(self):
+        for block in ("dark_media", "dark_attr"):
+            with self.subTest(block=block):
+                self.assertEqual(
+                    self.css[block].get("mic-well"), "var(--color-surface)",
+                    f"ui-tokens: tokens.css {block} --mic-well must be var(--color-surface), "
+                    f"not a literal or another role",
+                )
+
+    def test_dark_mic_art_body_is_the_surface_role_in_both_dark_blocks(self):
+        for block in ("dark_media", "dark_attr"):
+            with self.subTest(block=block):
+                self.assertEqual(
+                    self.css[block].get("mic-art-body"), "var(--color-surface)",
+                    f"ui-tokens: tokens.css {block} --mic-art-body must be var(--color-surface), "
+                    f"not a literal or another role",
+                )
 
 
 class FontOrderTest(unittest.TestCase):

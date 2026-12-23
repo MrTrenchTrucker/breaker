@@ -2,9 +2,10 @@ package dev.breaker.dictation.wiring
 
 import dev.breaker.dictation.core.model.PhraseKind
 import dev.breaker.dictation.training.client.StoreResult
+import dev.breaker.dictation.ui.TrainingControl
 
 /**
- * The two delete calls of the training page, split out of [TrainingFlow] to keep it under the line cap. Each call does
+ * The delete calls of the training page, split out of [TrainingFlow] to keep it under the line cap. Each call does
  * its store or server work on [work] and answers on [main]; [TrainingFlow] holds the page state and changes it there.
  */
 internal class TrainingFlowDeletes(
@@ -29,5 +30,15 @@ internal class TrainingFlowDeletes(
     /** Deletes the phone data, the server data and the installed model in one call. [done] runs on [main]. */
     fun everything(done: (EverythingDeleted) -> Unit) {
         work.submit { wiring.deleteEverything { deleted -> main.post { done(deleted) } } }
+    }
+
+    /** Takes the installed model out so the standard one is used again. [done] runs on [main] with the failure line to show. */
+    fun backToDefault(done: (Int) -> Unit) {
+        work.submit {
+            wiring.backToDefault { removal ->
+                val failed: Int = if (removal == UserModelRemoval.REMOVED) TrainingControl.FAIL_NONE else TrainingControl.FAIL_NOT_TURNED_ON
+                main.post { done(failed) }
+            }
+        }
     }
 }

@@ -49,6 +49,20 @@
   /* LED bar meter segment range */
   --led-segments-min: 12;
   --led-segments-max: 16;
+
+  /* Home mic (CB mic): gain bars inside the mic, cancel and send */
+  --mic-meter-segments: 6;
+  --mic-meter-lit: var(--color-primary);
+  --mic-meter-unlit: var(--color-bg);
+  --mic-recording: var(--color-primary);
+  --mic-cancel: var(--color-danger);
+  --mic-send: var(--color-primary);
+  /* Home mic art width, clamped to the viewport */
+  --mic-art-size: clamp(8rem, 40vw, 11.25rem);
+  /* Home mic well and art: palette roles, dark values in the dark blocks */
+  --mic-well: var(--color-text);
+  --mic-art-body: var(--color-text);
+  --mic-art-ring: var(--color-trim);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -67,6 +81,9 @@
     /* state colors, dark */
     --color-sent: #2E9E5B;
     --color-warning: #F39C12;
+
+    --mic-well: var(--color-surface);
+    --mic-art-body: var(--color-surface);
   }
 }
 
@@ -85,4 +102,7 @@
   /* state colors, dark */
   --color-sent: #2E9E5B;
   --color-warning: #F39C12;
+
+  --mic-well: var(--color-surface);
+  --mic-art-body: var(--color-surface);
 }

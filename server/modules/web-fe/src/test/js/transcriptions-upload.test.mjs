@@ -104,8 +104,9 @@ test('the model and language parts are sent when the caller carries them', async
   assert.deepEqual([...form.keys()], ['file', 'model', 'language']);
 });
 
-test('every upload status other than 202 answers FAILED', async () => {
-  for (const status of [400, 401, 413, 500, 503]) {
+// Renamed from 'every upload status other than 202 answers FAILED'.
+test('every upload status other than 202 and 401 answers FAILED', async () => {
+  for (const status of [400, 413, 500, 503]) {
     const { net } = harness({ response: response({ status, text: '{"error":"no"}' }) });
     assert.deepEqual(await net.upload(new Blob([WAV_BYTES], { type: 'audio/wav' })), { outcome: 'FAILED' }, String(status));
   }
@@ -259,8 +260,9 @@ test('a null token answers FAILED and sends nothing on the poll', async () => {
   assert.equal(calls.length, 0);
 });
 
-test('a poll status other than 200, 404 and 400 answers FAILED', async () => {
-  for (const status of [401, 429, 500, 503]) {
+// Renamed from 'a poll status other than 200, 404 and 400 answers FAILED'.
+test('a poll status other than 200, 404, 400 and 401 answers FAILED', async () => {
+  for (const status of [429, 500, 503]) {
     const { net } = harness({ response: response({ status, text: '{"error":"no"}' }) });
     assert.deepEqual(await net.pollJob(JOB_ID), { outcome: 'FAILED' }, String(status));
   }

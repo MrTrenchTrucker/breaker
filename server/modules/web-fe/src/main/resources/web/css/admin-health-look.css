@@ -1,0 +1,10 @@
+/* The health line of the admin panel, drawn as a row of the app's settings: the text in the text slot, the spacing
+   from the site scale, and a separator under the row. Every colour and size is a token from the shared tokens sheet. */
+.admin-health-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-m);
+  padding: var(--space-s) 0;
+  color: var(--color-text);
+  border-bottom: 1px solid var(--color-text-muted);
+}

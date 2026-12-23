@@ -16,6 +16,7 @@ import dev.breaker.dictation.ui.screen.TypeRole
 import dev.breaker.dictation.ui.screen.devices.DevicesIntentHandler
 import dev.breaker.dictation.ui.screen.devices.DevicesNodeIds
 import dev.breaker.dictation.ui.screen.devices.DevicesTexts
+import dev.breaker.dictation.ui.screen.devices.createdLineOf
 import dev.breaker.dictation.ui.theme.PaletteSlot
 import dev.breaker.dictation.ui.theme.Theme
 
@@ -23,10 +24,10 @@ import dev.breaker.dictation.ui.theme.Theme
  * The view the app puts on the display for the Devices screen.
  *
  * It lists the devices the account is signed in on: per row the name when there is one, the last seen
- * line, and on the row of this phone the words This phone; on every other row the Sign out button. Under
- * the list come the button that signs out every other device (only when another row exists), the empty
- * line (only when no other row exists), the hint, and the state line. Every redraw rebuilds the kit
- * segment from the handler's rows and state and keeps the scroll position.
+ * line, the created line when there is one, and on the row of this phone the words This phone; on every
+ * other row the Sign out button. Under the list come the button that signs out every other device (only
+ * when another row exists), the empty line (only when no other row exists), the hint, and the state line.
+ * Every redraw rebuilds the kit segment from the handler's rows and state and keeps the scroll position.
  *
  * Everything here runs where the app delivers taps, attachment and its answers, all in one place.
  */
@@ -75,7 +76,10 @@ internal class DevicesHostView(
 
     private fun titleLabel(): Label = Label("devices.title", DevicesTexts.TITLE, TypeRole.BODY, PaletteSlot.TEXT)
 
-    /** One device's kit node: the name when there is one, the last seen line, then the phone's mark or the Sign out button. */
+    /**
+     * One device's kit node: the name when there is one, the last seen line, the created line when there is one,
+     * then the phone's mark or the Sign out button.
+     */
     private fun rowBox(item: DeviceItem): Box {
         val row = "devices.row.${item.id}"
         return Box(
@@ -84,6 +88,7 @@ internal class DevicesHostView(
             children = buildList<Node> {
                 item.name?.let { add(Label("$row.name", it, TypeRole.BODY, PaletteSlot.TEXT)) }
                 add(Label("$row.seen", DevicesTexts.LAST_SEEN_PREFIX + item.lastSeenText, TypeRole.BODY, PaletteSlot.TEXT_MUTED))
+                createdLineOf(item)?.let { add(Label("$row.created", it, TypeRole.BODY, PaletteSlot.TEXT_MUTED)) }
                 if (item.thisPhone) {
                     add(Label("$row.this", DevicesTexts.THIS_PHONE, TypeRole.BODY, PaletteSlot.TEXT_MUTED))
                 } else {

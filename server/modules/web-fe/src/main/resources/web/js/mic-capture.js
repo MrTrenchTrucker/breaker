@@ -9,6 +9,7 @@
 // a reason. No DOM, no network and no storage of its own: the flow owns those.
 
 import { SAMPLE_RATE } from './mic-wav.js';
+import { levelOf } from './mic-level.js';
 
 // The worklet module the page loads through audioWorklet.addModule. It is a
 // served file of its own, not a blob, so the page's script-src 'self' covers
@@ -98,6 +99,7 @@ export function createCapture(deps) {
   let node = null;
   let stream = null;
   let sink = null;
+  let analyser = null;
 
   // Stop every track the stream carries, so the microphone is quiet once the
   // take ends or a refusal follows the stream. A stream without getTracks is
@@ -121,6 +123,8 @@ export function createCapture(deps) {
       if (typeof sink.disconnect === 'function') sink.disconnect();
       sink = null;
     }
+    if (analyser && typeof analyser.disconnect === 'function') analyser.disconnect();
+    analyser = null;
     if (source && typeof source.disconnect === 'function') source.disconnect();
     source = null;
     if (context && typeof context.close === 'function') context.close();
@@ -184,6 +188,12 @@ export function createCapture(deps) {
       };
     }
     if (typeof source.connect === 'function') source.connect(node);
+    // The level analyser hangs off the same source node, so the level comes
+    // from the take's own stream and no second microphone request is made.
+    if (typeof context.createAnalyser === 'function') {
+      analyser = context.createAnalyser();
+      if (typeof source.connect === 'function') source.connect(analyser);
+    }
     // The node runs only when it reaches a destination. The sink is silent
     // (gain 0), so nothing plays back into the room. A context without
     // createGain skips the sink; the graph then runs as it did before.
@@ -191,10 +201,17 @@ export function createCapture(deps) {
       sink = context.createGain();
       sink.gain.value = 0;
       if (typeof node.connect === 'function') node.connect(sink);
+      if (analyser && typeof analyser.connect === 'function') analyser.connect(sink);
       if (typeof sink.connect === 'function') sink.connect(context.destination);
     }
     running = true;
     return null;
+  }
+
+  // The take's level, 0..1. Zero when no take is running.
+  function level() {
+    if (!running || !analyser) return 0;
+    return levelOf(analyser);
   }
 
   function stop() {
@@ -212,5 +229,5 @@ export function createCapture(deps) {
     return samples;
   }
 
-  return Object.freeze({ start, stop });
+  return Object.freeze({ start, stop, level });
 }

@@ -63,10 +63,15 @@ internal class ResetStore(
      * wrong-password row and signs the person in. Every refusal is the one [CompleteResetResult.Refused]
      * and writes nothing. A failure after the code is spent rolls the spend back.
      */
-    suspend fun complete(foldedName: String, code: String, request: CompleteResetRequest): CompleteResetResult {
+    suspend fun complete(
+        foldedName: String,
+        code: String,
+        request: CompleteResetRequest,
+        deviceName: String? = null,
+    ): CompleteResetResult {
         val nowMs = accounts.clock.millis()
         return accounts.db.transaction<CompleteResetResult> { connection ->
-            completeOn(connection, foldedName, code, request, nowMs)
+            completeOn(connection, foldedName, code, request, deviceName, nowMs)
         }
     }
 
@@ -86,6 +91,7 @@ internal class ResetStore(
         foldedName: String,
         code: String,
         request: CompleteResetRequest,
+        deviceName: String?,
         nowMs: Long,
     ): CompleteResetResult {
         // (1) The lookup and compare. No match writes nothing.
@@ -97,7 +103,7 @@ internal class ResetStore(
         // (4) The wrong-password row of this name is cleared.
         accounts.attempts.clearOn(connection, foldedName)
         // (5) A new session, made with the same call as the sign-in exchange.
-        val issued = tokens.issueSessionOn(connection, match.accountId, null, nowMs)
+        val issued = tokens.issueSessionOn(connection, match.accountId, deviceName, nowMs)
         // (6) The stored keys, which are all empty after a reset, for the sign-in answer.
         val keys = checkNotNull(accounts.keysOn(connection, match.accountId)) {
             "sync-api: the account of a reset code could not be read"
