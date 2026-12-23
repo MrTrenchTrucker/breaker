@@ -1,18 +1,22 @@
 package dev.breaker.dictation.ui.screen.howitworks
 
+import android.app.Activity
 import android.content.Context
 import android.view.ViewGroup
 import android.widget.ScrollView
 import dev.breaker.dictation.ui.render.ScreenRenderer
+import dev.breaker.dictation.ui.render.openForBleed
+import dev.breaker.dictation.ui.screen.ScreenIntent
 import dev.breaker.dictation.ui.theme.PaletteSlot
 import dev.breaker.dictation.ui.theme.Theme
 
 /**
  * The view the app puts on the display for the How it works screen.
  *
- * A simple scroll view: the screen is static, with no actions, so the view
- * renders it once and holds it. The screen's words come from [HowItWorksScreen],
- * which reuses the first-run headings and whys.
+ * A simple scroll view: the screen is static, so the view renders it once and
+ * holds it. The screen's words come from [HowItWorksScreen], which reuses the
+ * first-run headings and whys. The back arrow asks the activity for its own back
+ * press.
  */
 internal class HowItWorksHostView(
     context: Context,
@@ -22,9 +26,19 @@ internal class HowItWorksHostView(
 ) : ScrollView(context) {
 
     init {
-        isFillViewport = true
-        val rendered = renderer.render(screen.render(), theme, {})
+        openForBleed()
+        draw()
+    }
+
+    /** Renders the screen and adds it as the one child. */
+    private fun draw() {
+        val rendered = renderer.render(screen.render(), theme, ::onIntent)
         addView(rendered, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         setBackgroundColor(theme.color(PaletteSlot.BACKGROUND).argb)
+    }
+
+    /** Back goes to the activity, which closes the screen the way its own Back does. The screen has no other intent. */
+    private fun onIntent(intent: ScreenIntent) {
+        if (intent == ScreenIntent.Back) (context as? Activity)?.onBackPressed()
     }
 }

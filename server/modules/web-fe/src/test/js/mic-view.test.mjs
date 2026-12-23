@@ -1,7 +1,7 @@
 // The microphone card tests. The view is driven on a fake DOM and a fake flow: a
 // fake capture, a fake net, a fake timer and a fake wait, so the whole card runs
 // without a browser and without waiting in real time. The tests pin the five
-// states, the start and stop wiring, the result text with its Copy button, the one
+// states, the start and stop wiring, the result text handed to the page, the one
 // plain sentence on an error and on a refusal, the textContent-only writing, the
 // hidden card when there is no session, the held Record button on a pending start
 // and the Cancel pressed while the prompt is open. Every path is relative to this
@@ -203,10 +203,12 @@ function mount(options = {}) {
   const copied = [];
   const signedOut = [];
   const root = fakeElement('root');
+  root.page = { results: [], sentences: [] };
   mountMic(root, {
     getToken: options.getToken ?? (() => TOKEN),
     onSignedOut: () => { signedOut.push(undefined); },
-    onResult: options.onResult,
+    onResult: options.onResult ?? ((text) => { root.page.results.push(text); }),
+    onSentence: (text) => { root.page.sentences.push(text); },
     copy: options.copy ?? (async (text) => { copied.push(text); }),
     capture,
     net,
@@ -222,13 +224,11 @@ function mount(options = {}) {
 // The card children, in the order the view builds them.
 function micButtonOf(root) { return root.children[0]; }
 // The live status line carries the state words; the button holds the art and the meter.
-function statusLineOf(root) { return root.children[5]; }
+function statusLineOf(root) { return root.children[3]; }
 function cancelButtonOf(root) { return root.children[1]; }
-function resultAreaOf(root) { return root.children[2]; }
-function sentenceAreaOf(root) { return root.children[3]; }
-function resultTextOf(root) { return resultAreaOf(root).children[0]; }
-function copyButtonOf(root) { return resultAreaOf(root).children[1]; }
-function sentenceTextOf(root) { return sentenceAreaOf(root).children[0]; }
+// What the card hands to its page: the texts of finished takes, and the sentence that stands on the page last.
+function resultsOf(root) { return root.page.results; }
+function sentenceOf(root) { return root.page.sentences.at(-1); }
 
 // -- the five states --
 
@@ -242,8 +242,8 @@ test('the card starts in idle with the tap-to-talk button and no result or sente
   // The switch role moved to aria-pressed: the button is a plain button with a pressed state.
   assert.equal(micButton.getAttribute('aria-pressed'), 'false');
   assert.equal(micButton.disabled, false);
-  assert.equal(resultAreaOf(root).hidden, true);
-  assert.equal(sentenceAreaOf(root).hidden, true);
+  assert.deepEqual(resultsOf(root), []);
+  assert.equal(sentenceOf(root), '');
   assert.equal(cancelButtonOf(root).hidden, true);
 });
 
@@ -258,7 +258,7 @@ test('the record button starts the take and the card shows recording', async () 
   assert.equal(cancelButtonOf(root).hidden, false);
 });
 
-test('stopping the take sends it and the card shows the result with the Copy button', async () => {
+test('stopping the take sends it and the card hands the result to the page', async () => {
   const { root, capture, net } = mount();
   micButtonOf(root).click();
   await drain();
@@ -267,10 +267,9 @@ test('stopping the take sends it and the card shows the result with the Copy but
   assert.equal(capture.calls.stop, 1);
   assert.equal(net.calls.filter((call) => call.kind === 'upload').length, 1);
   assert.equal(net.calls.filter((call) => call.kind === 'poll').length, 1);
-  assert.equal(resultAreaOf(root).hidden, false);
-  assert.equal(resultTextOf(root).textContent, RESULT_TEXT);
-  assert.equal(copyButtonOf(root).textContent, 'Copy');
-  assert.equal(sentenceAreaOf(root).hidden, true);
+  assert.equal(resultsOf(root).length, 1);
+  assert.deepEqual(resultsOf(root), [RESULT_TEXT]);
+  assert.equal(sentenceOf(root), '');
 });
 
 test('stopping the take shows sending while the take is sent', async () => {
@@ -285,11 +284,28 @@ test('stopping the take shows sending while the take is sent', async () => {
   // The Sending word is written to the live status line; the button holds the art.
   assert.equal(statusLineOf(root).textContent, 'Sending');
   assert.equal(micButtonOf(root).disabled, true);
-  assert.equal(resultAreaOf(root).hidden, true);
-  assert.equal(sentenceAreaOf(root).hidden, true);
+  assert.deepEqual(resultsOf(root), []);
+  assert.equal(sentenceOf(root), 'Sending', 'no visible word says that the take is on its way');
   net.releaseUpload();
   await drain();
-  assert.equal(resultAreaOf(root).hidden, false);
+  assert.equal(resultsOf(root).length, 1);
+  assert.equal(sentenceOf(root), '', 'the word for sending does not go away when the result comes');
+});
+
+test('a new take clears the line of the page, also when the page wrote the line itself', async () => {
+  const { root } = mount();
+  micButtonOf(root).click();
+  await drain();
+  micButtonOf(root).click();
+  await drain();
+  assert.equal(sentenceOf(root), '');
+  // The Copy button of the page writes its own sentence into the same line.
+  root.page.sentences.push('Copied.');
+  micButtonOf(root).click();
+  assert.equal(sentenceOf(root), '', 'the line stays while the take starts');
+  await drain();
+  assert.equal(statusLineOf(root).textContent, 'Recording');
+  assert.equal(sentenceOf(root), '', 'the line stays while the take records');
 });
 
 test('an error shows its one plain sentence', async () => {
@@ -298,9 +314,9 @@ test('an error shows its one plain sentence', async () => {
   await drain();
   micButtonOf(root).click();
   await drain();
-  assert.equal(sentenceAreaOf(root).hidden, false);
-  assert.equal(sentenceTextOf(root).textContent, SENTENCES.failed);
-  assert.equal(resultAreaOf(root).hidden, true);
+  assert.notEqual(sentenceOf(root), '');
+  assert.equal(sentenceOf(root), SENTENCES.failed);
+  assert.deepEqual(resultsOf(root), []);
 });
 
 test('a refusal shows its plain sentence', async () => {
@@ -309,22 +325,22 @@ test('a refusal shows its plain sentence', async () => {
   await drain();
   micButtonOf(root).click();
   await drain();
-  assert.equal(sentenceAreaOf(root).hidden, false);
-  assert.equal(sentenceTextOf(root).textContent, SENTENCES['no-token']);
-  assert.equal(resultAreaOf(root).hidden, true);
+  assert.notEqual(sentenceOf(root), '');
+  assert.equal(sentenceOf(root), SENTENCES['no-token']);
+  assert.deepEqual(resultsOf(root), []);
 });
 
 // -- the start and stop wiring, the result and the Copy button --
 
-test('the Copy button copies the result text through the session copy', async () => {
+test('the card shows no words and no Copy button of its own and copies nothing by itself', async () => {
   const { root, copied } = mount();
   micButtonOf(root).click();
   await drain();
   micButtonOf(root).click();
   await drain();
-  copyButtonOf(root).click();
-  await drain();
-  assert.deepEqual(copied, [RESULT_TEXT]);
+  assert.deepEqual(root.children.map((child) => child.className), ['cb-mic-button', 'cb-mic-cancel', 'cb-mic-send', 'cb-mic-status']);
+  assert.equal(collectWrites(root).some((part) => part.includes(RESULT_TEXT)), false, 'the words stand on the mic card');
+  assert.deepEqual(copied, []);
 });
 
 test('a finished dictation hands its text to the page through onResult', async () => {
@@ -347,11 +363,7 @@ test('the card writes every sentence with textContent and never markup', async (
   await drain();
   // The markup setters throw, so reaching here proves no markup is written. The
   // result text is the literal string, never an element.
-  assert.equal(resultTextOf(root).textContent, '<img src=x onerror=alert(1)>');
-  assert.equal(resultTextOf(root).children.length, 0);
-  for (const element of [resultAreaOf(root), sentenceAreaOf(root), resultTextOf(root), copyButtonOf(root), sentenceTextOf(root)]) {
-    assert.equal(element.children.filter((child) => child.tag === 'img').length, 0);
-  }
+  assert.deepEqual(resultsOf(root), ['<img src=x onerror=alert(1)>']);
   // The talk button and the cancel control each hold one svg by design: their art and their mark.
   // Each must hold exactly that svg and no img.
   assert.deepEqual(micButtonOf(root).children.filter((child) => child.tag === 'svg').map((child) => child.className), ['cb-mic-art']);
@@ -364,14 +376,14 @@ test('the card writes every sentence with textContent and never markup', async (
 
 test('the card stays hidden when there is no session token', async () => {
   const { root, capture, net } = mount({ getToken: () => null });
-  // The card is built, but with no session the take is never sent and the result
-  // area stays hidden; the refusal sentence is the only answer.
+  // The card is built, but with no session the take is never sent and no
+  // result reaches the page; the refusal sentence is the only answer.
   micButtonOf(root).click();
   await drain();
   micButtonOf(root).click();
   await drain();
-  assert.equal(resultAreaOf(root).hidden, true);
-  assert.equal(sentenceAreaOf(root).hidden, false);
+  assert.deepEqual(resultsOf(root), []);
+  assert.notEqual(sentenceOf(root), '');
   assert.equal(net.calls.length, 0, 'a signed-out card called the net');
   assert.equal(capture.calls.stop, 1);
 });
@@ -482,7 +494,7 @@ test('the token never appears in the card', async () => {
   await drain();
   micButtonOf(root).click();
   await drain();
-  assert.equal(resultTextOf(root).textContent, RESULT_TEXT);
+  assert.deepEqual(resultsOf(root), [RESULT_TEXT]);
   for (const part of collectWrites(root)) {
     assert.equal(part.includes(TOKEN), false, 'the session token reached the card');
   }

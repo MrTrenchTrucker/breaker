@@ -131,9 +131,11 @@ function mount(options = {}) {
   const capture = options.capture ?? fakeCapture();
   const net = options.net ?? fakeNet({ uploads: [queued()], polls: [done()] });
   const root = fakeElement('root');
+  root.page = { results: [], sentences: [] };
   mountMic(root, {
     getToken: options.getToken ?? (() => TOKEN),
-    copy: async () => {},
+    onResult: (text) => { root.page.results.push(text); },
+    onSentence: (text) => { root.page.sentences.push(text); },
     capture,
     net,
     isSecureContext: true,
@@ -145,14 +147,14 @@ function mount(options = {}) {
 }
 
 // The card children, in the order the view builds them: the button, the Cancel control,
-// the result area and the sentence area.
+// the send control and the status line.
 function micButtonOf(root) { return root.children[0]; }
 function cancelButtonOf(root) { return root.children[1]; }
-function resultAreaOf(root) { return root.children[2]; }
-function sentenceAreaOf(root) { return root.children[3]; }
-function sentenceTextOf(root) { return sentenceAreaOf(root).children[0]; }
+// What the card hands to its page: the texts of finished takes, and the sentence that stands on the page last.
+function resultsOf(root) { return root.page.results; }
+function sentenceOf(root) { return root.page.sentences.at(-1); }
 // The live status line carries the state words; the button holds the art and the meter.
-function statusLineOf(root) { return root.children[5]; }
+function statusLineOf(root) { return root.children[3]; }
 
 test('the Cancel control stays in reach while the take is sent, and pressing it returns the card to idle with no poll', async () => {
   const net = fakeNet({ uploads: [queued()], polls: [done()], held: true });
@@ -172,7 +174,7 @@ test('the Cancel control stays in reach while the take is sent, and pressing it 
   net.releaseUpload();
   await drain();
   assert.deepEqual(net.calls, ['upload'], 'a dropped take reached the poll after the upload answered');
-  assert.equal(resultAreaOf(root).hidden, true, 'a dropped take showed its result');
+  assert.deepEqual(resultsOf(root), [], 'a dropped take showed its result');
 });
 
 test('a refused take shows the one refusal sentence with Cancel out of reach, and a tap after it starts a new take', async () => {
@@ -180,15 +182,14 @@ test('a refused take shows the one refusal sentence with Cancel out of reach, an
   const { root } = mount({ capture });
   micButtonOf(root).click();
   await drain();
-  assert.equal(sentenceAreaOf(root).hidden, false, 'the refused take did not show its refusal');
-  assert.equal(sentenceTextOf(root).textContent, SENTENCES.refused, 'the card did not show the refused sentence');
+  assert.equal(sentenceOf(root), SENTENCES.refused, 'the card did not show the refused sentence');
   assert.equal(cancelButtonOf(root).hidden, true, 'the Cancel control is in reach on the refusal look');
   micButtonOf(root).click();
   await drain();
   assert.equal(capture.calls.start, 2, 'a tap after a refusal did not start a new take');
   // The state word is read from the live status line; the button holds the art and the meter.
   assert.equal(statusLineOf(root).textContent, 'Recording');
-  assert.equal(sentenceAreaOf(root).hidden, true, 'the refusal sentence stayed on the card while recording');
+  assert.equal(sentenceOf(root), '', 'the refusal sentence stayed on the page while recording');
 });
 
 test('the Cancel control is out of reach on the result look', async () => {
@@ -197,6 +198,6 @@ test('the Cancel control is out of reach on the result look', async () => {
   await drain();
   micButtonOf(root).click();
   await drain();
-  assert.equal(resultAreaOf(root).hidden, false, 'the take did not show its result');
+  assert.deepEqual(resultsOf(root), [RESULT_TEXT], 'the take did not show its result');
   assert.equal(cancelButtonOf(root).hidden, true, 'the Cancel control is in reach on the result look');
 });

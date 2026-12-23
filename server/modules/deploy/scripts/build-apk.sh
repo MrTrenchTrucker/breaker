@@ -2,7 +2,8 @@
 # build-apk.sh - build the UNSIGNED release APK of a tagged checkout inside
 # the builder container.
 #
-# Usage: build-apk.sh --src DIR --out-dir DIR --update-keys FILE
+# Usage: build-apk.sh --src DIR --out-dir DIR
+#                     (--update-keys FILE | --no-update-keys)
 #                     [--builder-image IMG] [--docker-bin NAME]
 #                     [--rebuild-image RECIPE_DIR]
 #                     [--memory SIZE] [--cpus N] [--pids-limit N]
@@ -21,16 +22,21 @@
 # m or g, for example 6g), --cpus N (a whole number 1-99) and --pids-limit N
 # (a whole number 1-99999). The cpu share and the Gradle flags are fixed.
 #
-# The update-key list. --update-keys FILE is REQUIRED: it is the owner's list
-# of public keys (one base64 raw 32-byte public key per line) that the app
-# build, which fails on a missing or bad list; this script always passes one. FILE must be a regular file (not a symlink) and
+# The update-key list. --update-keys FILE is REQUIRED unless --no-update-keys
+# is given; exactly one of the two. FILE is the owner's list of public keys
+# (one base64 raw 32-byte public key per line) for the app build, which fails
+# on a missing or bad list. FILE must be a regular file (not a symlink) and
 # not empty; it is made absolute, and a path with a colon, a comma or a
 # newline is refused. The list is mounted READ-ONLY in the container at
 # /keys/update-keys and passed to Gradle as
 # -PbreakerUpdateKeysFile=/keys/update-keys. It is never copied into the
 # source tree or the output directory and its content is never read or
-# printed here. When --update-keys is absent it is a usage error (exit 2); a
-# bad FILE is a refusal (exit 1) before any docker call.
+# printed here. When neither or both options are given it is a
+# usage error (exit 2); a bad FILE is a refusal (exit 1) before any docker call.
+#
+# --no-update-keys builds the APK that holds NO update key, the one a public
+# release carries: each server stamps its own key into it before it signs it.
+# No key list is mounted, and Gradle gets -PbreakerServerStampsKey=true.
 #
 # The signing keystore is NEVER mounted into the container and no password is
 # passed on any command line: this step only makes the UNSIGNED APK. Signing
@@ -50,7 +56,7 @@
 #     or more, written once) and `versionName = "X"` (plain text, once), and X
 #     equals the tag text after `app-v`.
 #  4. The build runs in the builder container as the caller's own uid:gid,
-#     with only DIR mounted (at /work) plus the read-only key list. The image defaults to
+#     with only DIR mounted (at /work) plus the read-only key list, if one is given. The image defaults to
 #     breaker-android-builder:jdk25-api36-1; --builder-image overrides it.
 #     --rebuild-image RECIPE_DIR first runs `docker build --no-cache -t IMG
 #     RECIPE_DIR`; there is no default recipe (none is kept in this repo).
@@ -65,7 +71,7 @@
 # --docker-bin (the argument wins); tests put a stub on PATH.
 #
 # Exit: 0 ok (the path is printed), 1 refused or the build failed, 2 usage
-# (a missing --update-keys and a bad --memory, --cpus or --pids-limit value
+# (neither or both of the two key options and a bad --memory, --cpus or --pids-limit value
 # are usage errors).
 #
 # POSIX sh. umask 022 so the build tree and the copy are readable.
@@ -80,6 +86,8 @@ docker_bin="${DEPLOY_DOCKER:-docker}"
 recipe=""
 have_recipe=0
 keys=""
+have_keys=0
+no_keys=0
 memory="8g"
 cpus="4"
 pids="2048"
@@ -94,7 +102,8 @@ while [ $# -gt 0 ]; do
         --builder-image) [ $# -ge 2 ] || usage "--builder-image needs a value"; image="$2"; shift 2 ;;
         --docker-bin) [ $# -ge 2 ] || usage "--docker-bin needs a value"; docker_bin="$2"; shift 2 ;;
         --rebuild-image) [ $# -ge 2 ] || usage "--rebuild-image needs a value"; recipe="$2"; have_recipe=1; shift 2 ;;
-        --update-keys) [ $# -ge 2 ] || usage "--update-keys needs a value"; keys="$2"; shift 2 ;;
+        --update-keys) [ $# -ge 2 ] || usage "--update-keys needs a value"; keys="$2"; have_keys=1; shift 2 ;;
+        --no-update-keys) no_keys=1; shift ;;
         --memory) [ $# -ge 2 ] || usage "--memory needs a value"; memory="$2"; shift 2 ;;
         --cpus) [ $# -ge 2 ] || usage "--cpus needs a value"; cpus="$2"; shift 2 ;;
         --pids-limit) [ $# -ge 2 ] || usage "--pids-limit needs a value"; pids="$2"; shift 2 ;;
@@ -103,7 +112,8 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$src" ] || usage "--src is required"
 [ -n "$out" ] || usage "--out-dir is required"
-[ -n "$keys" ] || usage "--update-keys is required"
+[ $((have_keys + no_keys)) -eq 1 ] || usage "exactly one of --update-keys and --no-update-keys is required"
+if [ "$have_keys" -eq 1 ] && [ -z "$keys" ]; then usage "--update-keys needs a value"; fi
 printf '%s\n' "$memory" | grep -Eq '^[1-9][0-9]*[mg]$' || usage "--memory must be a whole number followed by m or g"
 printf '%s\n' "$cpus" | grep -Eq '^[1-9][0-9]?$' || usage "--cpus must be a whole number of 1 to 99"
 printf '%s\n' "$pids" | grep -Eq '^[1-9][0-9]{0,4}$' || usage "--pids-limit must be a whole number of 1 to 99999"
@@ -112,17 +122,19 @@ printf '%s\n' "$pids" | grep -Eq '^[1-9][0-9]{0,4}$' || usage "--pids-limit must
 if [ "$have_recipe" -eq 1 ] && [ -z "$recipe" ]; then usage "--rebuild-image needs a value"; fi
 
 # the key list: checked before anything else runs; its content is never read
-[ ! -L "$keys" ] || refuse "--update-keys is a symlink"
-[ -f "$keys" ] || refuse "--update-keys is not a regular file"
-[ -s "$keys" ] || refuse "--update-keys is empty"
-case "$keys" in
-    /*) ;;
-    *) keys="$(pwd)/$keys" ;;
-esac
-nl=$(printf '\n_'); nl=${nl%_}
-case "$keys" in
-    *:*|*,*|*"$nl"*) refuse "--update-keys path has a colon, a comma or a newline" ;;
-esac
+if [ "$have_keys" -eq 1 ]; then
+    [ ! -L "$keys" ] || refuse "--update-keys is a symlink"
+    [ -f "$keys" ] || refuse "--update-keys is not a regular file"
+    [ -s "$keys" ] || refuse "--update-keys is empty"
+    case "$keys" in
+        /*) ;;
+        *) keys="$(pwd)/$keys" ;;
+    esac
+    nl=$(printf '\n_'); nl=${nl%_}
+    case "$keys" in
+        *:*|*,*|*"$nl"*) refuse "--update-keys path has a colon, a comma or a newline" ;;
+    esac
+fi
 
 [ -d "$src" ] || refuse "--src is not a directory"
 src=$(cd "$src" && pwd) || refuse "--src is not a directory"
@@ -158,11 +170,18 @@ target="$out/breaker-$name-unsigned.apk"
 if [ "$have_recipe" -eq 1 ]; then
     "$docker_bin" build --no-cache -t "$image" "$recipe" >&2 || refuse "the image rebuild failed"
 fi
+if [ "$no_keys" -eq 1 ]; then
+    key_property="-PbreakerServerStampsKey=true"
+    set -- -v "$src:/work"
+else
+    key_property="-PbreakerUpdateKeysFile=/keys/update-keys"
+    set -- -v "$src:/work" -v "$keys:/keys/update-keys:ro"
+fi
 "$docker_bin" run --rm --user "$(id -u):$(id -g)" \
     --memory "$memory" --memory-swap "$memory" --cpus "$cpus" --cpu-shares 2 --pids-limit "$pids" \
-    -v "$src:/work" -v "$keys:/keys/update-keys:ro" -w /work "$image" \
+    "$@" -w /work "$image" \
     nice -n 19 ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g \
-    -Pkotlin.daemon.jvmargs=-Xmx2g -PbreakerUpdateKeysFile=/keys/update-keys \
+    -Pkotlin.daemon.jvmargs=-Xmx2g "$key_property" \
     :android:app:assembleRelease >&2 || refuse "the build failed"
 
 # 5. find and copy the unsigned APK

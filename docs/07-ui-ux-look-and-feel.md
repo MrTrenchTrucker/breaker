@@ -30,7 +30,7 @@ The full style guide, with the approved logo and lettering rules, is `docs/09-st
 The CB mic glyph is used in three places:
 1. **Favicon** (browser tab) and app icon.
 2. **Floating tile** (Android) — the tile IS the mic. Tap to talk.
-3. **Hero element** on the web FE's hero card (see the web FE section below).
+3. **The microphone on Home** of the web FE (see the web FE section below).
    Android has no dictation screen: the floating tile (above) is where
    dictation happens (ADR-022).
 
@@ -72,20 +72,18 @@ The mic glyph + **level meter** show transmission state:
 
 ## 6. Docker FE screens
 
-> Planned, not built: the web FE on main is the sign-in page only; the screens below are the target design.
+> Home and Auth describe the built website. The other screens below are the target design; what is built of them is in `server/modules/web-fe/AGENTS.md`.
 
-### Landing — the fleet gate (NOT logged in)
-- **Header:** black band, CB mic badge, **BREAKER** wordmark (white condensed
-  caps), green underline stripe. **Log In button top-right** (black outline,
-  green on hover) — **the login path is always visible, no scrolling**.
-- **Hero card:** "Your words, your rig." On first visit, the **registration
-  card** sits beside it (first account = admin).
-- **Download badges** (rectangular, hard-edged): **Get the App** (primary
-  green) · **Get the Model** (white outline).
-- Every visitor sees three clear paths: **Log In · Register · Get the App**.
+### Home
+- **Header:** the menu button, the **BREAKER** logo and a thin accent rule under the bar.
+- **Signed out:** the Log In card, with links to the reset form and to the setup of the
+  first account. **The login path is visible without scrolling.**
+- **Signed in:** the status card, the microphone, the Last transcript card with Copy, and one
+  line for the microphone's sentences, laid out as the app's Home.
+- **Get the App**, **How it works** and **About** are rows of the menu, open to everyone.
 
 ### Auth
-- Login form + registration card (stacked on mobile). First registration = admin.
+- The Log In card on Home. Registration is a view of its own; the first registration = admin.
 
 ### Dashboard — the dispatch board
 - **Sidebar (desktop):** black panel, wordmark, nav (Dashboard / History /
@@ -140,7 +138,7 @@ The mic glyph + **level meter** show transmission state:
 
 ## 8. Navigation
 
-> Today the Android Home screen opens a menu drawer; the sidebar, hamburger and bottom tab bar below are the target layout, and the web FE (sign-in page only) has no navigation yet.
+> Today the Android Home screen opens a menu drawer; the sidebar, hamburger and bottom tab bar below are the target layout. The web FE opens a menu drawer too, at every width.
 
 - **Desktop (> 1024 px):** persistent sidebar — the cab is always visible.
 - **Tablet (640–1024 px):** sidebar collapses to a **hamburger**.
@@ -155,8 +153,7 @@ The mic glyph + **level meter** show transmission state:
 
 ## 10. Acceptance
 
-- Login path visible on the landing page without scrolling; download badges
-  adjacent (F35).
+- Login path visible on Home without scrolling; Get the App in the menu (F35).
 - State colors correct: sent = green, server-fail→local fallback = orange,
   complete failure = red (F36).
 - The level meter lights the floating mic's grille while recording on Android (F36).

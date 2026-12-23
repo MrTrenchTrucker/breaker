@@ -5,12 +5,15 @@
 #
 # Usage: make-manifest-key.sh --out PATH
 #
-# Owner's machine only. Never run it on a build host or in CI, and never inside a
-# source checkout: the private key must not sit in a tree that gets committed.
+# Owner's machine only. The owner's own Breaker server is such a machine:
+# server-keys.sh runs this script there. Never run it on a build host or in CI, and
+# never inside a source checkout: the private key must not sit in a tree that gets
+# committed.
 #
 # stdout: ONLY the 44-character canonical base64 of the 32 raw public-key bytes,
 # and a newline. stderr: one fixed line naming PATH. The private key is never
-# printed, and a refusal writes nothing.
+# printed, and a refusal writes nothing; only when stdout cannot take the public key
+# does the private key stay at PATH.
 #
 # The key is made in a private 0700 temp directory that is not inside PATH's
 # directory, and is checked as an Ed25519 PKCS#8 PEM key. PATH is created empty
@@ -83,7 +86,7 @@ d="$phys_parent"
 while :; do
     if [ -e "$d/.git" ] || [ -L "$d/.git" ]; then refuse "the key must be made outside a source checkout"; fi
     [ "$d" = "/" ] && break
-    d=$(dirname -- "$d")
+    d=$(dirname -- "$d") && [ -n "$d" ] || refuse "the output directory cannot be read"
 done
 
 # the checkout this script sits in (the nearest .git above it); with none, two
@@ -94,7 +97,7 @@ d="$script_dir"
 while :; do
     if [ -e "$d/.git" ] || [ -L "$d/.git" ]; then checkout_root="$d"; break; fi
     [ "$d" = "/" ] && break
-    d=$(dirname -- "$d")
+    d=$(dirname -- "$d") && [ -n "$d" ] || refuse "cannot find the script directory"
 done
 if [ -z "$checkout_root" ]; then
     checkout_root=$(cd -P -- "$script_dir/../.." && pwd -P) || refuse "cannot find the script checkout root"
@@ -139,6 +142,6 @@ mode=$(stat -c %a -- "$target" 2>/dev/null)
 [ "$mode" = 600 ] || refuse "the private key file is not mode 600"
 cat "$tmpd/key.pem" > "$target" || refuse "cannot write the private key file"
 
-printf '%s\n' "$pub"
+printf '%s\n' "$pub" || refuse "cannot write the public key"
 echo "$me: the private key is at $target with mode 600; keep it on the owner's machine and never commit it" >&2
 exit 0

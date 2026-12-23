@@ -109,6 +109,11 @@ internal class JdbcSyncQueueDatabase(private val sqlite: DesktopSqlite) : SyncQu
     override fun parkRow(clientId: String, reason: String): Boolean =
         sqlite.exec(SyncQueueSql.PARK_ROW, reason, clientId) > 0
 
+    override fun saveRows(): List<SaveRow> =
+        sqlite.query(SyncQueueSql.SELECT_SAVE_ROWS).map { SaveRow(it[0] as String, it[1] as? String) }
+
+    override fun unparkRow(clientId: String): Boolean = sqlite.exec(SyncQueueSql.UNPARK_ROW, clientId) > 0
+
     override fun resaveRow(clientId: String, text: String, source: String, model: String, durationMs: Long, createdAtMs: Long): Boolean =
         sqlite.exec(SyncQueueSql.RESAVE_ROW, text, source, model, durationMs, createdAtMs, clientId) > 0
 

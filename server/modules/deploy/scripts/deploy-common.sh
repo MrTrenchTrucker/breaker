@@ -35,6 +35,9 @@
 #                                   `docker compose version` ANSWER has a MAJOR
 #                                   component that is numerically >= 2; 1.x,
 #                                   an empty answer and unparsable text fail
+#   deploy_java_ok                  exit 0 iff the Java that gradlew takes
+#                                   (JAVA_HOME, else java on PATH) runs and says
+#                                   version 25 or newer
 #   deploy_preflight                check ENV_FILE, COMPOSE_FILE, STAGING_PARENT,
 #                                   the training switch, and that ENV_FILE has
 #                                   no COMPOSE_PROFILES line
@@ -83,6 +86,23 @@
 #                                   (temp file plus mv), mode 0600. Called only
 #                                   after a VERIFIED swap, so the anchor is never
 #                                   written for a release that did not verify
+#   deploy_web_keyless KEYS SHA HAVE_STATE
+#                                   exit 0 iff the web key list KEYS holds no key
+#                                   and the installed state names none
+#   deploy_web_no_manifest MANIFEST SIGNATURE
+#                                   exit 0 iff neither web file is there
+#   deploy_web_version_ok MANIFEST  exit 0 iff line 1 is four numeric parts
+#   deploy_web_keys_sha KEYS        print the sha256 to record for KEYS
+#   deploy_public_url_keep URL      write URL to ENV_FILE's BREAKER_PUBLIC_URL
+#   deploy_phone_base BIND PORT     print the address the phones use: ENV_FILE's
+#                                   BREAKER_PUBLIC_URL, else http://BIND:PORT
+#   deploy_app_release_base REMOTE  print the address of the app releases, from
+#                                   ENV_FILE's BREAKER_APP_RELEASE_BASE or a
+#                                   GitHub REMOTE; nothing when there is neither
+#   deploy_app_version CHECKOUT     print the app's version name and code
+#   deploy_publish_own REMOTE CHECKOUT KEY_HOST BIND PORT
+#                                   fetch, sign with this server's own keys and
+#                                   serve the app release of CHECKOUT
 #
 # POSIX sh, no bashisms. It never prints an environment VALUE, only a NAME or
 # a verdict word. The address ranges are the ones in scripts/vpn-bind.sh; the
@@ -657,6 +677,25 @@ deploy_compose_version_ok() {
     [ "$_dcv_major" -ge 2 ]
 }
 
+# deploy_java_ok -> 0 when the Java the host build runs on is 25 or newer. It is
+# found as gradlew finds it: JAVA_HOME when that is set, else java on PATH. The
+# version is the first number of the quoted version text (1.8 counts as 1).
+# Prints nothing.
+deploy_java_ok() {
+    if [ -n "${JAVA_HOME:-}" ]; then
+        _djo_java=$JAVA_HOME/bin/java
+    else
+        _djo_java=java
+    fi
+    _djo_text=$("$_djo_java" -version 2>&1 </dev/null) || return 1
+    _djo_major=$(printf '%s\n' "$_djo_text" |
+        sed -n '/ version "[0-9]/{s/^.* version "\([0-9]*\).*$/\1/p;q;}')
+    case "$_djo_major" in
+        ''|*[!0-9]*|??????????*) return 1 ;;
+    esac
+    [ "$_djo_major" -ge 25 ]
+}
+
 # deploy_preflight reads the caller's globals ENV_FILE, COMPOSE_FILE and
 # STAGING_PARENT. Each check prints one line and returns 1 on failure. The
 # bind check runs before the required-NAME loop so an empty BREAKER_BIND_ADDR
@@ -1164,6 +1203,96 @@ deploy_public_url_base() {
     printf '%s\n' "$_dpub_base"
 }
 
+# A web key list that holds no key, in this release and in the installed state,
+# leaves nothing to check a website signature against. install.sh, update.sh and
+# rollback.sh then go on without one and log DEPLOY_WEB_KEYLESS_LINE. A key on
+# either side keeps the whole check, and so does an emptied list: that is a key
+# change. A list of blank lines holds no key and is recorded as an empty one.
+DEPLOY_WEB_KEYLESS_LINE='this release and the installed one name no key for the website, so the website files are used without a signature check'
+
+# deploy_web_list_blank KEYS -> 0 iff KEYS is a readable regular file of blanks.
+deploy_web_list_blank() {
+    [ -f "$1" ] && [ -r "$1" ] && [ ! -L "$1" ] &&
+        [ "$(LC_ALL=C tr -d ' \t\r\n' < "$1" | wc -c)" -eq 0 ]
+}
+
+# deploy_web_keys_sha KEYS -> print the sha256 the state file records for KEYS:
+# that of an empty list for a list without a key, else that of the file.
+deploy_web_keys_sha() {
+    if deploy_web_list_blank "$1"; then
+        printf '' | sha256sum | cut -d' ' -f1
+    else
+        sha256sum "$1" | cut -d' ' -f1
+    fi
+}
+
+# deploy_web_keyless KEYS SHA HAVE_STATE -> 0 iff KEYS holds no key and none is
+# installed: HAVE_STATE is 0 (a first install), or SHA, the recorded one, is that
+# of an empty list or of the same bytes as KEYS.
+deploy_web_keyless() {
+    deploy_web_list_blank "$1" || return 1
+    [ "$3" != 0 ] || return 0
+    [ "$2" = "$(deploy_web_keys_sha "$1")" ] || [ "$2" = "$(sha256sum "$1" | cut -d' ' -f1)" ]
+}
+
+# deploy_web_no_manifest MANIFEST SIGNATURE -> 0 iff neither of the two is there.
+# With one of them there the verifier runs and has its say.
+deploy_web_no_manifest() {
+    [ ! -e "$1" ] && [ ! -L "$1" ] && [ ! -e "$2" ] && [ ! -L "$2" ]
+}
+
+# deploy_web_version_ok MANIFEST -> 0 iff line 1, which becomes the version on
+# record, is four numeric parts: the state file takes nothing else.
+deploy_web_version_ok() {
+    case "$(sed -n '1p' "$1")" in
+        *[!0-9.]*|.*|*.|*..*|*.*.*.*.*) return 1 ;;
+        *.*.*.*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# deploy_public_url_keep URL -> make BREAKER_PUBLIC_URL=URL the one line of that
+# name in ENV_FILE, so that later runs use it too. URL comes from
+# deploy_public_url_base. Every other line stays as it is, the mode is 0600, and
+# the file is replaced by one rename. The same value again writes nothing. After
+# a failure ENV_FILE keeps its content and the temp file beside it is left empty.
+deploy_public_url_keep() {
+    [ "$(deploy_env_value BREAKER_PUBLIC_URL)" != "$1" ] || return 0
+    _dpk_tmp="${ENV_FILE}.tmp.$$"
+    if ! (umask 077; awk -v line="BREAKER_PUBLIC_URL=$1" '
+            /^BREAKER_PUBLIC_URL=/ { if (!done) print line; done = 1; next }
+            { print }
+            END { if (!done) print line }
+        ' "$ENV_FILE" > "$_dpk_tmp" && chmod 600 "$_dpk_tmp" && mv "$_dpk_tmp" "$ENV_FILE"); then
+        (umask 077; : > "$_dpk_tmp") 2>/dev/null || true
+        deploy_fail "BREAKER_PUBLIC_URL cannot be kept in the env file"
+        return 1
+    fi
+    printf 'deploy: BREAKER_PUBLIC_URL is set in the env file\n'
+}
+
+# deploy_phone_base BIND PORT -> print the address the phones and the browser
+# use, without a trailing slash: ENV_FILE's BREAKER_PUBLIC_URL when it is set,
+# else http://BIND:PORT. Returns 1 when that line is not a bare origin
+# (deploy_public_url_base), or when BIND and PORT make no address.
+deploy_phone_base() {
+    _dpb_public=$(deploy_env_value BREAKER_PUBLIC_URL)
+    if [ -n "$_dpb_public" ]; then
+        deploy_public_url_base "$_dpb_public" && return 0
+        deploy_fail "BREAKER_PUBLIC_URL must be an http or https URL with a host and an optional port, and no path, user part, query or fragment"
+        return 1
+    fi
+    _dpb_host=$(deploy_url_host "$1")
+    case "$2" in
+        ''|*[!0-9]*) _dpb_host='' ;;
+    esac
+    if [ -z "$_dpb_host" ]; then
+        deploy_fail "the bind address and the proxy port could not be used in the app address"
+        return 1
+    fi
+    printf 'http://%s:%s\n' "$_dpb_host" "$2"
+}
+
 # deploy_publish_release APK SIG_FILE VERSION_NAME VERSION_CODE BIND PORT [PUBLIC_URL] ->
 # publish one app release where the stack serves it, after the swap is healthy.
 #
@@ -1275,4 +1404,367 @@ deploy_publish_release() {
         rm -rf -- "$_dpr_tmp" 2>/dev/null || true
     fi
     return "$_dpr_rc"
+}
+
+# deploy_app_release_base REMOTE -> print the address the app releases are
+# under, without a trailing slash: ENV_FILE's BREAKER_APP_RELEASE_BASE when it
+# is set, else the release downloads of the GitHub repository REMOTE names.
+# Prints nothing and returns 0 when there is neither. Returns 1 when the env
+# file line is not an http or https address with a host, or has a user part, a
+# query or a fragment. A user part of REMOTE never reaches the output. Both
+# values can hold a password, so they go to python3 on stdin, the env file line
+# first: every local user can read an argument list.
+deploy_app_release_base() {
+    _dab_set=$(deploy_env_value BREAKER_APP_RELEASE_BASE)
+    printf '%s\n%s' "$_dab_set" "${1:-}" | python3 -I -c 'import re, sys
+base, _, remote = sys.stdin.read().partition("\n")
+if base:
+    base = base.rstrip("/")
+    if not re.fullmatch(r"https?://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(:[0-9]{1,5})?(/[A-Za-z0-9._~%/-]*)?", base):
+        sys.exit(1)
+    print(base)
+    sys.exit(0)
+part = r"([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?"
+found = re.fullmatch(r"(?:https://(?:[^@/\s]+@)?github\.com/|(?:ssh://)?git@github\.com[:/])" + part, remote)
+if found:
+    print("https://github.com/%s/%s/releases/download" % found.groups())' 2>/dev/null
+}
+
+# deploy_app_version CHECKOUT -> print `NAME CODE`, the two version literals of
+# the app in CHECKOUT, read by the rules of build-apk.sh: each is assigned
+# exactly once, the name is four numeric parts and the code a whole number of 1
+# or more. Prints nothing and returns 1 for anything else.
+deploy_app_version() {
+    python3 -I -c 'import re, sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        text = handle.read()
+except (OSError, ValueError):
+    sys.exit(1)
+names = re.findall(r"(?m)^[ \t]*versionName[ \t]*=(.*)$", text)
+codes = re.findall(r"(?m)^[ \t]*versionCode[ \t]*=(.*)$", text)
+if len(names) != 1 or len(codes) != 1:
+    sys.exit(1)
+name = re.fullmatch(r"\"([0-9]{1,9}(?:\.[0-9]{1,9}){3})\"", names[0].strip())
+code = re.fullmatch(r"[1-9][0-9]{0,17}", codes[0].strip())
+if not name or not code:
+    sys.exit(1)
+print(name.group(1), code.group(0))' "$1/android/app/build.gradle.kts" 2>/dev/null
+}
+
+# deploy_served_own MANIFEST KEYS -> 0 when the served MANIFEST is signed with
+# KEYS/manifest.key. Ed25519 gives the same signature each time, so the version and
+# the sha256 of MANIFEST are signed once more and the two signatures compared.
+deploy_served_own() {
+    [ -f "$2/manifest.key" ] || return 1
+    _dso_said=$(python3 -I -c 'import json, re, sys
+with open(sys.argv[1], encoding="utf-8") as handle:
+    doc = json.load(handle)
+for name, form in (("version", r"[0-9.]{7,39}"), ("sha256", r"[0-9a-f]{64}"), ("signature", r"[A-Za-z0-9+/]{86}==")):
+    if not re.fullmatch(form, doc[name]):
+        sys.exit(1)
+    print(doc[name])' "$1" 2>/dev/null) || return 1
+    _dso_made=$(sh "$DEPLOY_SCRIPTS_DIR/sign-manifest.sh" --key-file "$2/manifest.key" \
+        --version "$(printf '%s\n' "$_dso_said" | sed -n 1p)" \
+        --sha256 "$(printf '%s\n' "$_dso_said" | sed -n 2p)" 2>/dev/null) || return 1
+    [ "$_dso_made" = "$(printf '%s\n' "$_dso_said" | sed -n 3p)" ]
+}
+
+# deploy_apk_signer IMAGE APK -> print the SHA-256 of each certificate that signed
+# APK, sorted, as apksigner in IMAGE reads them. Returns 1 when there is none.
+deploy_apk_signer() {
+    _das_dir=$(cd -P -- "$(dirname "$2")" && pwd -P) || return 1
+    _das_said=$(docker run --rm --pull never --network none \
+        --memory 512m --memory-swap 512m --pids-limit 256 --user "$(id -u):$(id -g)" \
+        -v "$_das_dir:/work:ro" "$1" /usr/bin/apksigner verify --print-certs \
+        "/work/$(basename "$2")" 2>/dev/null </dev/null) || return 1
+    printf '%s\n' "$_das_said" | sed -n 's/^.*certificate SHA-256 digest: \([0-9a-f]\{64\}\)$/\1/p' |
+        sort -u | grep .
+}
+
+# deploy_not_published SERVED PHONE KEYS WHY -> the end of a run that publishes no
+# app and has no failure: one line with WHY on stderr. SERVED is the manifest that is
+# served, or empty: the line then says that this app stays, and a changed
+# address of the phones is written into it. NEW_APP_KEYS=1 gets one more line, because
+# no keys are made. Always returns 0.
+deploy_not_published() {
+    if [ -n "$1" ]; then
+        printf 'deploy: no new app is published: %s; the app that is served stays\n' "$4" >&2
+        deploy_served_address "$1" "$2" "$3" || true
+    else
+        printf 'deploy: no app is published: %s\n' "$4" >&2
+    fi
+    deploy_no_new_keys
+}
+
+# deploy_no_new_keys -> with NEW_APP_KEYS=1, the line that no keys are made.
+deploy_no_new_keys() {
+    if [ "${NEW_APP_KEYS:-0}" = 1 ]; then
+        printf 'deploy: --new-app-keys changed nothing: the release keys are changed together with a newer app version; do not ask anybody to install the app again before that\n' >&2
+    fi
+}
+
+# deploy_served_address MANIFEST BASE KEYS -> make the served MANIFEST name an app
+# address under BASE, and say so in one line. Only apk_url changes: the signature
+# covers the version name and the sha256 (write-manifest.sh). The file is replaced
+# by one rename. The same address writes and says nothing. An app that is not signed
+# with the keys in KEYS comes from elsewhere, so its address stays, with one line.
+deploy_served_address() {
+    _dsa_rc=0
+    _dsa_own=0
+    ! deploy_served_own "$1" "$3" || _dsa_own=1
+    python3 -I -c 'import json, os, sys, tempfile
+path, base, write = sys.argv[1:]
+with open(path, encoding="utf-8") as handle:
+    doc = json.load(handle)
+head, mark, tail = doc["apk_url"].rpartition("/releases/")
+if not mark:
+    sys.exit(1)
+if head == base:
+    sys.exit(3)
+if write != "1":
+    sys.exit(4)
+doc["apk_url"] = base + mark + tail
+fd, new = tempfile.mkstemp(prefix=".latest.json.", dir=os.path.dirname(path))
+with os.fdopen(fd, "wb") as out:
+    out.write((json.dumps(doc, ensure_ascii=True, separators=(",", ":")) + "\n").encode("ascii"))
+    out.flush()
+    os.fchmod(out.fileno(), 0o644)
+    os.fsync(out.fileno())
+os.replace(new, path)' "$1" "$2" "$_dsa_own" 2>/dev/null || _dsa_rc=$?
+    case "$_dsa_rc" in
+        0) printf 'deploy: the app that is served has a new address: %s\n' "$2" ;;
+        3) ;;
+        4) printf 'deploy: the app that is served names another address than the phones are to use; it is not signed with the release keys of this server, so it stays\n' ;;
+        *)
+            deploy_fail "the address of the app that is served could not be changed"
+            return 1
+            ;;
+    esac
+}
+
+# deploy_publish_own REMOTE CHECKOUT KEY_HOST BIND PORT -> publish the app
+# release of the pulled tree, signed with the keys of THIS server, after the
+# swap is healthy. install.sh and update.sh call it when no --apk is given.
+#
+# The release is app-v<versionName> of CHECKOUT under deploy_app_release_base.
+# Steps, in order: the signer image (built from CHECKOUT's recipe when it is
+# missing), server-keys.sh (the keys are in release-keys beside KEY_HOST),
+# fetch-release-apk.sh (checks the unsigned APK and stamps this server's update
+# key into it), sign-apk.sh, write-manifest.sh and serve-release.sh. The apk
+# url is under deploy_phone_base: the public address in ENV_FILE, else BIND and
+# PORT. The app takes an update only from the address that is set on the phone.
+#
+# Returns 0 with one line, and publishes nothing, when there is no release address, when
+# the tag has no app release (asked first, with --probe), and when the app that is served
+# has the same version code or a higher one. The app that is served then gets the address
+# of deploy_phone_base in its latest.json, when it is signed with the keys of this server.
+#
+# A phone takes an update only from the keys it knows. So when an app is served, the
+# release-keys folder must be there and belong to that app: manifest.key must give the
+# signature that is served, and the certificate of the new APK must be the one of the
+# served APK. If not, it returns 1 and serves nothing, unless the caller sets
+# NEW_APP_KEYS=1 (its --new-app-keys option): then the keys that are there are used, or
+# made when there are none. Every other failure returns 1 and names the part that failed;
+# the release that is served stays as it is.
+#
+# A lock on the release volume keeps two runs apart. A release folder of this version that
+# is not served is moved aside to releases/.unfinished-<version>-<code>.<n>, right before
+# the new one takes its place.
+#
+# The work folder (mode 0700, beside CHECKOUT) holds the two APKs, the notes
+# and the manifest, never a key. It stays there, as the checkout does.
+deploy_publish_own() {
+    _dpo_checkout=$2
+    _dpo_keys=$(dirname "$3")/release-keys
+    _dpo_image=breaker-apk-signer:1
+
+    _dpo_phone=$(deploy_phone_base "$4" "$5") || return 1
+
+    # The release that is served: the volume serve-release.sh writes to.
+    _dpo_served=''
+    _dpo_root=$(docker volume inspect -f '{{.Mountpoint}}' breaker_breaker_releases 2>/dev/null) || _dpo_root=''
+    if [ -n "$_dpo_root" ] && { [ -e "$_dpo_root/current" ] || [ -L "$_dpo_root/current" ]; }; then
+        _dpo_served=$_dpo_root/current/latest.json
+    fi
+
+    if [ "$(deploy_env_value BREAKER_APP_RELEASE_BASE)" = none ]; then
+        deploy_not_published "$_dpo_served" "$_dpo_phone" "$_dpo_keys" "BREAKER_APP_RELEASE_BASE is none"
+        return 0
+    fi
+    if ! _dpo_base=$(deploy_app_release_base "$1"); then
+        deploy_fail "BREAKER_APP_RELEASE_BASE must be an http or https address with a host, and no user part, query or fragment"
+        return 1
+    fi
+    if [ -z "$_dpo_base" ]; then
+        deploy_not_published "$_dpo_served" "$_dpo_phone" "$_dpo_keys" \
+            "BREAKER_APP_RELEASE_BASE is not set and --remote is not a GitHub repository"
+        return 0
+    fi
+    if ! _dpo_version=$(deploy_app_version "$_dpo_checkout"); then
+        deploy_fail "the app version cannot be read from the checkout"
+        return 1
+    fi
+    _dpo_vname=${_dpo_version% *}
+    _dpo_vcode=${_dpo_version#* }
+    if [ -z "$_dpo_root" ] || [ ! -d "$_dpo_root" ] || [ ! -r "$_dpo_root" ]; then
+        deploy_fail "the release volume could not be read"
+        return 1
+    fi
+    if ! command -v flock >/dev/null 2>&1; then
+        deploy_fail "flock is not available"
+        return 1
+    fi
+    # The lock is on the open volume folder and ends with this block.
+    { deploy_publish_locked; } 8<"$_dpo_root"
+}
+
+# deploy_publish_locked -> the part of deploy_publish_own that runs under its lock
+# (descriptor 8), with the _dpo_ values set there.
+deploy_publish_locked() {
+    if ! flock -n 8; then
+        deploy_fail "another run is publishing the app; run this again when it has ended"
+        return 1
+    fi
+    if [ -n "$_dpo_served" ]; then
+        if ! _dpo_served_code=$(python3 -I -c 'import json, sys
+with open(sys.argv[1], encoding="utf-8") as handle:
+    code = json.load(handle)["version_code"]
+if type(code) is not int:
+    sys.exit(1)
+print(code)' "$_dpo_served" 2>/dev/null); then
+            deploy_fail "the manifest that is served cannot be read: $_dpo_served; make the link $_dpo_root/current name a whole folder below $_dpo_root/releases, or, when there is none, move the link aside, and run this again"
+            return 1
+        fi
+        if [ "$_dpo_served_code" = "$_dpo_vcode" ]; then
+            printf 'deploy: app %s (%s) is the release that is served; nothing to publish\n' "$_dpo_vname" "$_dpo_vcode"
+            deploy_no_new_keys
+            _dpo_rc=0
+            deploy_served_address "$_dpo_served" "$_dpo_phone" "$_dpo_keys" || _dpo_rc=$?
+            return "$_dpo_rc"
+        fi
+        if [ "$_dpo_served_code" -gt "$_dpo_vcode" ]; then
+            deploy_not_published "$_dpo_served" "$_dpo_phone" "$_dpo_keys" "the app that is served is newer than the one of this tag"
+            return 0
+        fi
+    fi
+
+    # Asked before the image and the keys: without an app release nothing is made.
+    _dpo_rc=0
+    sh "$DEPLOY_SCRIPTS_DIR/fetch-release-apk.sh" --tag "app-v$_dpo_vname" \
+        --release-base "$_dpo_base" --probe >/dev/null || _dpo_rc=$?
+    if [ "$_dpo_rc" -eq 4 ]; then
+        deploy_not_published "$_dpo_served" "$_dpo_phone" "$_dpo_keys" \
+            "the app release app-v$_dpo_vname, or one of its two files, is not at the release address"
+        return 0
+    fi
+    if [ "$_dpo_rc" -ne 0 ]; then
+        deploy_fail "the app release could not be fetched and checked"
+        return 1
+    fi
+    if [ -n "$_dpo_served" ] && [ ! -e "$_dpo_keys" ] && [ ! -L "$_dpo_keys" ] && [ "${NEW_APP_KEYS:-0}" != 1 ]; then
+        deploy_fail "an app is served, but this server has no release keys at $_dpo_keys; put your backup copy back. With new keys every phone must install the app again; to make them, run this again with --new-app-keys"
+        return 1
+    fi
+
+    if ! docker image inspect "$_dpo_image" >/dev/null 2>&1; then
+        if ! docker build --pull=false \
+                -f "$_dpo_checkout/server/modules/deploy/images/apk-signer/Dockerfile" \
+                -t "$_dpo_image" "$_dpo_checkout"; then
+            deploy_fail "the signer image could not be built"
+            return 1
+        fi
+    fi
+    # The backup note of new keys is on stderr and reaches the owner.
+    if ! sh "$DEPLOY_SCRIPTS_DIR/server-keys.sh" --dir "$_dpo_keys" \
+            --signer-image "$_dpo_image" >/dev/null; then
+        deploy_fail "the release keys of this server could not be used"
+        return 1
+    fi
+    _dpo_other="With other keys every phone must install the app again; to go on with the keys that are there, run this again with --new-app-keys"
+    if [ -n "$_dpo_served" ] && [ "${NEW_APP_KEYS:-0}" != 1 ] && ! deploy_served_own "$_dpo_served" "$_dpo_keys"; then
+        deploy_fail "the app that is served is not signed with the release keys at $_dpo_keys; put the keys of that app back. $_dpo_other"
+        return 1
+    fi
+    if ! _dpo_work=$(mktemp -d "$(deploy_staging_parent "$_dpo_checkout")/breaker-publish.XXXXXX"); then
+        deploy_fail "the publish work folder could not be created"
+        return 1
+    fi
+
+    _dpo_rc=0
+    _dpo_apk=$(sh "$DEPLOY_SCRIPTS_DIR/fetch-release-apk.sh" --tag "app-v$_dpo_vname" \
+        --release-base "$_dpo_base" --keys "$_dpo_keys/update_keys.txt" \
+        --out-dir "$_dpo_work/unsigned" --signer-image "$_dpo_image") || _dpo_rc=$?
+    if [ "$_dpo_rc" -eq 4 ]; then
+        deploy_not_published "$_dpo_served" "$_dpo_phone" "$_dpo_keys" \
+            "the app release app-v$_dpo_vname, or one of its two files, is not at the release address"
+        return 0
+    fi
+    if [ "$_dpo_rc" -ne 0 ]; then
+        deploy_fail "the app release could not be fetched and checked"
+        return 1
+    fi
+    if ! _dpo_apk=$(sh "$DEPLOY_SCRIPTS_DIR/sign-apk.sh" --in "$_dpo_apk" \
+            --keystore "$_dpo_keys/keystore.p12" --alias breaker \
+            --pass-file "$_dpo_keys/keystore.pass" --out-dir "$_dpo_work/signed" \
+            --builder-image "$_dpo_image" --apksigner /usr/bin/apksigner); then
+        deploy_fail "the app could not be signed"
+        return 1
+    fi
+    # Stamping, padding and signing add bytes to what fetch-release-apk.sh measured.
+    if [ "$(wc -c < "$_dpo_apk")" -gt 268435456 ]; then
+        deploy_fail "the signed app is larger than a phone downloads (268435456 bytes)"
+        return 1
+    fi
+
+    # manifest.key belongs to the served app; the keystore must as well.
+    if [ -n "$_dpo_served" ] && [ "${NEW_APP_KEYS:-0}" != 1 ]; then
+        if ! _dpo_signer=$(deploy_apk_signer "$_dpo_image" "$_dpo_root/current/breaker.apk") \
+            || ! _dpo_signer_new=$(deploy_apk_signer "$_dpo_image" "$_dpo_apk"); then
+            deploy_fail "the signer of the app that is served and of the new one could not be compared"
+            return 1
+        fi
+        if [ "$_dpo_signer" != "$_dpo_signer_new" ]; then
+            deploy_fail "the app that is served is not signed with keystore.p12 at $_dpo_keys; put the keys of that app back. $_dpo_other"
+            return 1
+        fi
+    fi
+
+    if ! printf 'breaker app release\n' > "$_dpo_work/notes.txt"; then
+        deploy_fail "the notes file could not be written"
+        return 1
+    fi
+    set -- --apk "$_dpo_apk" --version-name "$_dpo_vname" --version-code "$_dpo_vcode" \
+        --apk-url "$_dpo_phone/releases/${_dpo_vname}-${_dpo_vcode}/breaker.apk" \
+        --notes-file "$_dpo_work/notes.txt" --key-file "$_dpo_keys/manifest.key" \
+        --out "$_dpo_work/latest.json"
+    if [ -n "$_dpo_served" ]; then
+        set -- "$@" --current-manifest "$_dpo_served"
+    fi
+    if ! sh "$DEPLOY_SCRIPTS_DIR/write-manifest.sh" "$@" >/dev/null; then
+        deploy_fail "the update manifest could not be written"
+        return 1
+    fi
+    # There, but not served: a run cut short left it, or an older release is served again.
+    # Moved at this point, with the new release ready to take its place.
+    _dpo_left=$_dpo_root/releases/$_dpo_vname-$_dpo_vcode
+    if [ -e "$_dpo_left" ] || [ -L "$_dpo_left" ]; then
+        _dpo_n=1
+        while [ -e "$_dpo_root/releases/.unfinished-$_dpo_vname-$_dpo_vcode.$_dpo_n" ] ||
+                [ -L "$_dpo_root/releases/.unfinished-$_dpo_vname-$_dpo_vcode.$_dpo_n" ]; do
+            _dpo_n=$((_dpo_n + 1))
+        done
+        if ! mv -T "$_dpo_left" "$_dpo_root/releases/.unfinished-$_dpo_vname-$_dpo_vcode.$_dpo_n"; then
+            deploy_fail "the release folder that is not served could not be moved aside"
+            return 1
+        fi
+        printf 'deploy: a release folder of this version is there and not served; it is kept as releases/.unfinished-%s-%s.%s\n' \
+            "$_dpo_vname" "$_dpo_vcode" "$_dpo_n" >&2
+    fi
+    if ! sh "$DEPLOY_SCRIPTS_DIR/serve-release.sh" --apk "$_dpo_apk" \
+            --manifest "$_dpo_work/latest.json" >/dev/null; then
+        deploy_fail "the release could not be served"
+        return 1
+    fi
+    printf 'deploy: app %s (%s) is published\n' "$_dpo_vname" "$_dpo_vcode"
 }

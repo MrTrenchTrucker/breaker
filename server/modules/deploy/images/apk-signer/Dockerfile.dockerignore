@@ -1,0 +1,2 @@
+# The apk-signer recipe copies nothing, so its build context is empty.
+*

@@ -46,9 +46,9 @@ internal class FileSessionVault(
     }
 
     override fun clear() {
-        if (!file.delete() && file.exists()) {
-            throw IOException("could not delete " + file.name)
-        }
+        // A save cut short leaves the record in the temporary file too.
+        val kept = listOf(file, File(file.path + TEMP_SUFFIX)).filter { !it.delete() && it.exists() }
+        if (kept.isNotEmpty()) throw IOException("could not delete " + kept.first().name)
     }
 
     /** Drops a leftover temporary file; safe to call when it was never created. */

@@ -43,6 +43,16 @@ class ChangePasswordOutcomeTest {
     }
 
     @Test
+    fun `a change that may have gone through shows the sentence for it`() {
+        assertEquals(
+            ChangeOutcome.Failed(
+                "The change may have gone through. Sign out, then sign in with the new password. If that is refused, use the old one.",
+            ),
+            outcomeOf { throw AuthFailure(AuthFailureReason.SERVER_UNREACHABLE, changeMayBeDone = true) },
+        )
+    }
+
+    @Test
     fun `any other exception is a failure with no line`() {
         assertEquals(
             ChangeOutcome.Failed(null),

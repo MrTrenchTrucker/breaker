@@ -311,7 +311,7 @@ OpenAPI spec (openapi.yaml); Kotlin request and response types
   `android/modules/crypto`) and by `tests/unit/shared/api-contracts/test_crypto_vectors.py`;
   the website's tests read the same file. The `wrap` section includes `previous-dek-under-new-dek-*`
   rows whose `aad_hex` is `breaker-prev-dek-v2` + 0x0A + slot version (ASCII digits) per ADR-006.
-- Sealed copy vector: `examples/sealed_copy_vector.json` holds one fixed row for the sealed copy the whisper-server writes (a recipient key pair, a fixed ephemeral key, a plaintext, the box and its base64 text), read by path by Kotlin tests in whisper-server and in the seal module and by a node test.
+- Sealed copy vector: `examples/sealed_copy_vector.json` holds one fixed row for the sealed copy the whisper-server writes (a recipient key pair, a fixed ephemeral key, a plaintext, the box and its base64 text, the service answer, the agent result and the queueing time), read by path by Kotlin tests in whisper-server, in the seal module and in the phone's crypto module, by node tests and by the dictation proof.
 - Sealed body vectors: `examples/sealed_body_vectors.json` holds the bodies for
   `SyncBodyCodec.decodeStrictServerBody`, which accepts only an R1 body with the six keys in the
   exact order v, text, source, model, duration_ms, created_at, v 1 and source exactly server

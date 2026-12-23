@@ -166,6 +166,29 @@ class FileSessionVaultTest {
     }
 
     @Test
+    fun `clear removes what an interrupted save left behind`() {
+        val f = tempFile()
+        val v = vault(f)
+        v.save(sample.take(24))
+        val temp = File(f.parentFile, f.name + ".tmp")
+        temp.writeBytes(byteArrayOf(1))
+        v.clear()
+        assertFalse("app: the record stays", f.exists())
+        assertFalse("app: the temporary file stays", temp.exists())
+    }
+
+    @Test
+    fun `a temporary file that cannot be deleted fails the clear and the record goes all the same`() {
+        val dir = File.createTempFile("FileSessionVault", "").apply { delete(); mkdir() }
+        val f = File(dir, "session")
+        vault(f).save(sample.take(24))
+        assertTrue(File(dir, "session.tmp/child").mkdirs())
+        assertThrows(IOException::class.java) { vault(f).clear() }
+        assertFalse("app: the record stays beside a temporary file that cannot be deleted", f.exists())
+        dir.deleteRecursively()
+    }
+
+    @Test
     fun `saving over an existing value replaces it`() {
         val f = tempFile()
         val v = vault(f)

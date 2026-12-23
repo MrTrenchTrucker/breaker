@@ -91,12 +91,13 @@ def required_members(yaml_text, schema):
 
 
 class RecordKeysPinsTest(unittest.TestCase):
-    # Permitted re-point (the manager confirmed the widening): the port gains its fifth member,
-    # convertSealed. The port is now complete for this phase; a sixth member needs a new ruling.
-    def test_the_port_has_exactly_the_five_members(self):
+    # Permitted re-point (the manager confirmed the widening): the port gains its sixth member,
+    # sealedConvertible, a yes or no answer to one question: can convertSealed save this box. No key
+    # and no text leaves the port. A seventh member needs a new ruling.
+    def test_the_port_has_exactly_the_six_members(self):
         code = code_of(read_text(PORT_PATH))
         self.assertEqual(
-            ["currentKeyVersion", "seal", "open", "reseal", "convertSealed"],
+            ["currentKeyVersion", "seal", "open", "reseal", "convertSealed", "sealedConvertible"],
             re.findall(r"^\s+fun (\w+)\(", code, re.M),
         )
         self.assertIn("fun currentKeyVersion(): Int", code)
@@ -106,6 +107,7 @@ class RecordKeysPinsTest(unittest.TestCase):
             "fun reseal(clientId: String, keyVersion: Int, encrypted: String): SealedRecord?", code,
         )
         self.assertIn("fun convertSealed(clientId: String, sealedBox: ByteArray): SealedRecord?", code)
+        self.assertIn("fun sealedConvertible(sealedBox: ByteArray): Boolean? = null", code)
         self.assertEqual(1, len(re.findall(r"^interface RecordKeys\b", code, re.M)))
 
     def test_the_two_stop_functions_are_defined_once_each_and_called_from_the_service(self):
@@ -268,7 +270,7 @@ class RecordKeysPinsTest(unittest.TestCase):
         self.assertEqual(1, code_of(read_text(DECODER_PATH)).count("MAX_BODY_CHARS = 8 * 1024 * 1024"))
         self.assertEqual(1, len(re.findall(r"\bMAX_BODY_CHARS =", code_of(read_text(DECODER_PATH)))))
 
-    def test_the_pending_conversion_class_is_defined_once_and_called_once_from_the_service(self):
+    def test_the_pending_conversion_class_is_defined_once_and_built_for_the_drain_and_the_password_change(self):
         files = sync_main_files()
         pattern = re.compile(r"\bclass PendingConversion\b")
         sample = "// class PendingConversion in a comment\nclass PendingConversion(\n"
@@ -278,12 +280,16 @@ class RecordKeysPinsTest(unittest.TestCase):
         service = code_of(files["QueuedSyncService.kt"])
         self.assertEqual(1, service.count("pendingConversion?.pass()"))
         self.assertEqual(1, service.count("PendingConversion("))
+        change = code_of(files["WaitingCopies.kt"])
+        self.assertEqual(1, change.count("PendingConversion(transport, database, uploader, keys).convertAll()"))
+        self.assertEqual(1, change.count("PendingConversion("))
 
-    def test_the_pending_pass_is_one_guard_over_passonce(self):
+    def test_each_pending_walk_is_one_guard_over_its_own_body(self):
         sample = "// catch (t: Throwable) in a comment\nfun passOnce() {}\n"
         self.assertEqual(0, code_of(sample).count("catch (t: Throwable)"), "control: comments")
         text = code_of(read_text(CONVERSION_PATH))
-        self.assertEqual(1, text.count("catch (t: Throwable)"))
+        self.assertEqual(2, text.count("catch (t: Throwable)"))
+        self.assertEqual(1, len(re.findall(r"\bfun convertAll\(\): Int\? = try \{\s+convertEvery\(\)\s+\} catch \(t: Throwable\) \{\s+null", text)))
         self.assertEqual(1, len(re.findall(r"\bfun passOnce\b", text)))
         self.assertEqual(1, len(re.findall(r"\bfun pass\(\)", text)))
 

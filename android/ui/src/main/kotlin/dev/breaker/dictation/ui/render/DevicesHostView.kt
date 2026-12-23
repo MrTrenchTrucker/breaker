@@ -1,28 +1,33 @@
 package dev.breaker.dictation.ui.render
 
+import android.app.Activity
 import android.content.Context
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ScrollView
 import dev.breaker.dictation.ui.DeviceItem
 import dev.breaker.dictation.ui.DevicesControl
-import dev.breaker.dictation.ui.screen.Action
 import dev.breaker.dictation.ui.screen.Box
 import dev.breaker.dictation.ui.screen.Label
 import dev.breaker.dictation.ui.screen.Node
 import dev.breaker.dictation.ui.screen.Screen
 import dev.breaker.dictation.ui.screen.ScreenIntent
+import dev.breaker.dictation.ui.screen.Space
+import dev.breaker.dictation.ui.screen.Spacer
 import dev.breaker.dictation.ui.screen.TypeRole
 import dev.breaker.dictation.ui.screen.devices.DevicesIntentHandler
 import dev.breaker.dictation.ui.screen.devices.DevicesNodeIds
 import dev.breaker.dictation.ui.screen.devices.DevicesTexts
 import dev.breaker.dictation.ui.screen.devices.createdLineOf
+import dev.breaker.dictation.ui.screen.devices.devicesHead
+import dev.breaker.dictation.ui.screen.devices.signOutButton
 import dev.breaker.dictation.ui.theme.PaletteSlot
 import dev.breaker.dictation.ui.theme.Theme
 
 /*
  * The view the app puts on the display for the Devices screen.
  *
+ * It begins with the shared title bar, whose back arrow asks the activity for its own back press.
  * It lists the devices the account is signed in on: per row the name when there is one, the last seen
  * line, the created line when there is one, and on the row of this phone the words This phone; on every
  * other row the Sign out button. Under the list come the button that signs out every other device (only
@@ -43,6 +48,7 @@ internal class DevicesHostView(
 
     init {
         addView(holder, FrameLayout.LayoutParams(MATCH, WRAP))
+        openForBleed()
         setBackgroundColor(theme.color(PaletteSlot.BACKGROUND).argb)
         show()
     }
@@ -52,7 +58,7 @@ internal class DevicesHostView(
         val held = scrollY
         holder.removeAllViews()
         holder.addView(
-            renderer.render(Screen("devices", DevicesTexts.TITLE, screenNodes()), theme, ::onIntent),
+            renderer.render(Screen(DevicesNodeIds.SCREEN, DevicesTexts.TITLE, screenNodes()), theme, ::onIntent),
             FrameLayout.LayoutParams(MATCH, WRAP),
         )
         scrollTo(0, held)
@@ -62,10 +68,14 @@ internal class DevicesHostView(
     private fun screenNodes(): List<Node> {
         val items = handler.items()
         return buildList<Node> {
-            add(Box(id = "devices.top", background = PaletteSlot.BACKGROUND, children = listOf(titleLabel())))
-            items.forEach { add(rowBox(it)) }
+            addAll(devicesHead())
+            items.forEach {
+                add(rowBox(it))
+                add(Spacer("devices.row.${it.id}.end", Space.L))
+            }
             if (items.any { !it.thisPhone }) {
-                add(Action(DevicesNodeIds.OTHERS, DevicesTexts.SIGN_OUT_OTHERS, intent = ScreenIntent.Setup(DevicesNodeIds.OTHERS)))
+                add(signOutButton(DevicesNodeIds.OTHERS, DevicesTexts.SIGN_OUT_OTHERS))
+                add(Spacer(DevicesNodeIds.GAP_HINT, Space.L))
             } else {
                 add(Label("devices.empty", DevicesTexts.EMPTY, TypeRole.BODY, PaletteSlot.TEXT_MUTED))
             }
@@ -73,8 +83,6 @@ internal class DevicesHostView(
             handler.current().line()?.let { add(Label("devices.line", it, TypeRole.BODY, PaletteSlot.TEXT_MUTED)) }
         }
     }
-
-    private fun titleLabel(): Label = Label("devices.title", DevicesTexts.TITLE, TypeRole.BODY, PaletteSlot.TEXT)
 
     /**
      * One device's kit node: the name when there is one, the last seen line, the created line when there is one,
@@ -92,15 +100,23 @@ internal class DevicesHostView(
                 if (item.thisPhone) {
                     add(Label("$row.this", DevicesTexts.THIS_PHONE, TypeRole.BODY, PaletteSlot.TEXT_MUTED))
                 } else {
-                    val action = DevicesNodeIds.rowAction(item.id)
-                    add(Action(action, DevicesTexts.SIGN_OUT, intent = ScreenIntent.Setup(action)))
+                    add(Spacer("$row.gap", Space.S))
+                    add(signOutButton(DevicesNodeIds.rowAction(item.id), DevicesTexts.SIGN_OUT))
                 }
             },
         )
     }
 
-    /** A tap on a Sign out or the sign-out-all button goes to the handler; any other tap only redraws. */
+    /**
+     * Back goes to the activity, which closes the screen the way its own Back does, also while a sign-out
+     * is in flight. A tap on a Sign out or the sign-out-all button goes to the handler; any other tap only
+     * redraws.
+     */
     private fun onIntent(intent: ScreenIntent) {
+        if (intent == ScreenIntent.Back) {
+            (context as? Activity)?.onBackPressed()
+            return
+        }
         if (intent is ScreenIntent.Setup) handler.tap(intent.action)
         show()
     }

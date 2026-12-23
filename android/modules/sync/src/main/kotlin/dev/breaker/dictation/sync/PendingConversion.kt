@@ -20,6 +20,9 @@ internal class PendingCounts(
 /** The list positions of the rows skipped in the last pass that decoded a list. No text, no id. */
 internal class PendingSkips(val count: Int, val indices: List<Int>)
 
+/** How one tried row ended. Only [STOP] ends the drain's pass. */
+private enum class RowEnd { SAVED, NOT_CONVERTED, REFUSED_FOR_GOOD, CONFLICT, STOP }
+
 /**
  * Converts the owner's still-sealed agent results, one bounded pass after each drain. The list comes
  * from the [PendingSealedTransport]; each row goes through [RecordKeys.convertSealed], so the box
@@ -36,7 +39,8 @@ internal class PendingSkips(val count: Int, val indices: List<Int>)
  * cannot starve the rows behind them. Each remembered set holds at most [MAX_MARKED] entries: a bad
  * row met when a set is full is still skipped and counted in that pass, but not remembered, so it is
  * counted again on every later pass; this stops the memory from growing without bound. A pass runs
- * only inside the drain lock.
+ * only inside the drain lock. [convertAll] is the other walk, for the moment before a password
+ * change.
  */
 internal class PendingConversion(
     private val transport: PendingSealedTransport,
@@ -75,6 +79,43 @@ internal class PendingConversion(
         }
     }
 
+    /**
+     * Converts every waiting copy, for the moment right before a password change, which deletes
+     * them all on the server. Every row of one list is tried, with no limit, rows remembered as bad
+     * included. Answers how many copies can never be saved, so are lost by the change: a box the
+     * port cannot convert (it does not open with the key, its body has the wrong form, it is too
+     * large), an upload refused for good (400, 413) and a malformed entry of a good list. Answers
+     * null when the change must not go ahead, for a fault that can pass: the phone holds no keys,
+     * the list cannot be read, the port cannot tell, or an upload does not go through (no network,
+     * 401, 403, 409, 429, a server failure). A row whose id waits in the queue needs nothing and is
+     * not counted: the phone holds that take itself. It never throws.
+     */
+    fun convertAll(): Int? = try {
+        convertEvery()
+    } catch (t: Throwable) {
+        null
+    }
+
+    private fun convertEvery(): Int? {
+        if (keys.currentKeyVersion() < 1) return null
+        val answer = transport.fetch()
+        if (answer !is PullTransportResult.Answered || answer.status != OK_200) return null
+        val list = PendingSealedDecoder.decode(answer.body)
+        var lost = list.skipped.count { bad -> bad.id == null || !queue.isQueued(bad.id) }
+        for (row in list.rows) {
+            if (queue.isQueued(row.id)) continue
+            var convertible: Boolean? = null
+            when (attempt(row) { box -> convertible = keys.sealedConvertible(box) }) {
+                RowEnd.SAVED -> Unit
+                RowEnd.REFUSED_FOR_GOOD -> lost++
+                // Only a plain no is a loss; a yes, or no answer at all, is a fault that can pass.
+                RowEnd.NOT_CONVERTED -> if (convertible == false) lost++ else return null
+                RowEnd.CONFLICT, RowEnd.STOP -> return null
+            }
+        }
+        return lost
+    }
+
     private fun passOnce() {
         val version = keys.currentKeyVersion()
         if (version < 1) return
@@ -102,7 +143,7 @@ internal class PendingConversion(
             if (row.id in badIds || queue.isQueued(row.id)) continue
             if (attempts == MAX_ATTEMPTS) return
             attempts++
-            if (!attempt(row)) return
+            if (attempt(row) == RowEnd.STOP) return
         }
     }
 
@@ -111,54 +152,58 @@ internal class PendingConversion(
         if (set.size < MAX_MARKED) set.add(value)
     }
 
-    /** Converts and uploads one row. False means the pass stops at this row. */
-    private fun attempt(row: PendingRow): Boolean {
+    /**
+     * Converts and uploads one row and says how it ended. [onRefused] sees the box bytes, before
+     * they are wiped, when the port cannot convert them.
+     */
+    private fun attempt(row: PendingRow, onRefused: (ByteArray) -> Unit = {}): RowEnd {
         val bytes = row.sealedBox
         val sealed = try {
-            keys.convertSealed(row.id, bytes)
+            keys.convertSealed(row.id, bytes).also { if (it == null) onRefused(bytes) }
         } finally {
             bytes.fill(0)
         }
         if (sealed == null) {
             unconvertible++
             remember(badIds, row.id)
-            return true
+            return RowEnd.NOT_CONVERTED
         }
         val outcome = try {
             uploader.upload(SyncPush(row.id, sealed.keyVersion, sealed.encrypted, null))
         } catch (e: PermanentRefusalException) {
-            return refusal(e, row.id, sealed.keyVersion)
+            return refusal(e, row.id)
         } catch (e: Exception) {
             UploadOutcome.FAILED
         }
         return when (outcome) {
             UploadOutcome.CONFIRMED -> {
                 converted++
-                true
+                RowEnd.SAVED
             }
-            UploadOutcome.UNREACHABLE -> false
+            UploadOutcome.UNREACHABLE -> RowEnd.STOP
             UploadOutcome.FAILED -> stopFailed()
         }
     }
 
-    /** What a refusal does, as in the drain. False means the pass stops. */
-    private fun refusal(e: PermanentRefusalException, id: String, sentVersion: Int): Boolean {
-        if (PermanentRefusalException.isPermanentRefusal(e.status) || e.status == 409) {
+    /** What a refusal does: the drain's pass stops only at [RowEnd.STOP]. */
+    private fun refusal(e: PermanentRefusalException, id: String): RowEnd {
+        val forGood = PermanentRefusalException.isPermanentRefusal(e.status)
+        if (forGood || e.status == PermanentRefusalException.CONFLICT_409) {
             // Permanent refusal (400, 413) or 409 conflict: count, remember id, and continue the pass.
             failed++
             remember(badIds, id)
-            return true
+            return if (forGood) RowEnd.REFUSED_FOR_GOOD else RowEnd.CONFLICT
         }
         if (e.status == PermanentRefusalException.RATE_LIMITED_429) {
             retryAfterSeconds = e.retryAfterSeconds
-            return false
+            return RowEnd.STOP
         }
         return stopFailed()
     }
 
-    private fun stopFailed(): Boolean {
+    private fun stopFailed(): RowEnd {
         failed++
-        return false
+        return RowEnd.STOP
     }
 
     private companion object {

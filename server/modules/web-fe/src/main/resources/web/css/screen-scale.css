@@ -1,0 +1,58 @@
+/* The size of the whole site. One unit, --u, stands for one dp of the app on a screen 400 dp wide. It is one pixel, and on
+   an upright screen with a touch pointer it grows with the width of the page: a phone that lays the page out about 980
+   pixels wide and shrinks it to its screen shows every part at the size the app gives it. The shared metrics of
+   css/tokens.css are given again here as counts of the unit, and the root type size grows by the same measure, so every
+   rem follows it too. This sheet is linked after css/tokens.css and after the sheets whose sizes it sets. */
+
+:root { --u: 1px; }
+
+@media (orientation: portrait) and (pointer: coarse) {
+  /* The type size a person sets in the browser stays in: the unit adds to it. */
+  :root {
+    --u: max(1px, calc(100vw / 400));
+    --radius: calc(4 * var(--u));
+    --touch-target-min: calc(48 * var(--u));
+    --stroke: calc(1.33 * var(--u));
+    --space-xs: calc(4 * var(--u));
+    --space-s: calc(8 * var(--u));
+    --space-m: calc(12 * var(--u));
+    --space-l: calc(16 * var(--u));
+    --space-xl: calc(32 * var(--u));
+    font-size: calc(100% + 16 * (var(--u) - 1px));
+  }
+
+  /* Line widths the other sheets give in pixels: the top edge of a card and the rule under a page title. */
+  .card { border-top-width: calc(6 * var(--u)); }
+  .view:not(#view-home) > h1, h1.signin-title { border-bottom-width: var(--stroke); }
+
+  /* The lip and the lit line of the buttons, with the shades css/controls.css gives them. */
+  .toggle-on:where(:not(:disabled):not([aria-disabled="true"])),
+  .button-primary:where(:not(:disabled):not([aria-disabled="true"])) {
+    box-shadow: inset 0 calc(2 * var(--u)) 0 0 color-mix(in srgb, var(--color-primary) 70%, white),
+      0 calc(4 * var(--u)) 0 0 color-mix(in srgb, var(--color-primary) 65%, black);
+  }
+  .button-danger:where(:not(:disabled):not([aria-disabled="true"])) {
+    box-shadow: inset 0 calc(2 * var(--u)) 0 0 color-mix(in srgb, var(--color-danger) 70%, white),
+      0 calc(4 * var(--u)) 0 0 color-mix(in srgb, var(--color-danger) 65%, black);
+  }
+  .button-outline:where(:not(:disabled):not([aria-disabled="true"])),
+  .toggle-off:where(:not(:disabled):not([aria-disabled="true"])) {
+    box-shadow: inset 0 0 0 var(--stroke) var(--color-accent),
+      0 calc(4 * var(--u)) 0 0 color-mix(in srgb, var(--color-accent) 65%, black);
+  }
+
+  /* The focus ring. The rules it scales differ in weight, so it is marked as the last word; in a menu row it lies inside. */
+  :focus-visible { outline-width: calc(3 * var(--u)) !important; outline-offset: calc(2 * var(--u)) !important; }
+  .nav-items a:focus-visible, .nav-row:focus-visible { outline-offset: calc(-3 * var(--u)) !important; }
+
+  /* The History buttons and the bar of its notice, and the top and bottom lines of the sign-in page. */
+  .history > div > .history-row > button { min-width: calc(93.33 * var(--u)); }
+  .history > div.history-notice { border-left-width: calc(4 * var(--u)); }
+  .signin { border-top-width: calc(6 * var(--u)); border-bottom-width: calc(2 * var(--u)); }
+}
+
+/* On a wide layout shown on a small screen a phone browser blows up long paragraphs by itself. The unit has done that
+   here for all text, so it is turned off. On a narrow layout it stays on: it carries the text size set on the phone. */
+@media (min-width: 640px) and (orientation: portrait) and (pointer: coarse) {
+  :root { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+}

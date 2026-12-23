@@ -1,6 +1,6 @@
 // Tests for the rows-pending sentence of the password change. The sentence says that the password
-// changed, that some transcriptions are not yet re-encrypted, that the person signs in on the phone with
-// the new password so the app can finish them, and then to come back. The tests read the real table and
+// changed, that some transcriptions are not moved to the new password, and that the person signs in with the new
+// password to finish. The tests read the real table and
 // the real script files of the web js folder, so a copy of the sentence anywhere else is found.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,18 +12,22 @@ const WORDS_FILE = 'password-change-words.js';
 const PRINTABLE_ASCII = /^[\x20-\x7e]+$/;
 const DIGIT = /[0-9]/;
 const REQUIRED_FRAGMENTS = [
-  'password has been changed', 'not yet re-encrypted', 'phone', 'sign in', 'new password', 'finish', 'come back',
+  'password was changed', 'not moved to it', 'sign in again', 'new password', 'finish',
 ];
 const FORBIDDEN_FRAGMENTS = ['open the app'];
-const SHARED_FRAGMENT = 'not yet re-encrypted';
-const HELD_TEXT = 'A password change on this account is not finished. Sign in on the app to finish it, then come back.';
-const CHANGED_TEXT = 'Your password was changed. Sign in again with the new password. Your other devices will sign in again too. Agent results that were waiting to be read were lost.';
+const SHARED_FRAGMENT = 'not moved to it';
+const ROWS_TEXT = 'Your password was changed, but some transcriptions are not moved to it. Sign in again with the new '
+  + 'password to finish.';
+const HELD_TEXT = 'An earlier password change is not finished. Sign out and sign in again to finish it. If this message '
+  + 'comes back, a transcription in History holds it up: one that could not be moved to the new password, which is a good '
+  + 'one, or one that shows "cannot be read" right after a new sign-in, which you can delete there.';
+const CHANGED_TEXT = 'Your password was changed. Sign in again with the new password. Your other devices will sign in again too.';
 
 function countOf(text, fragment) {
   return text.split(fragment).length - 1;
 }
 
-test('the rows-pending sentence says the password changed, that transcriptions are not yet re-encrypted, to sign in on the phone with the new password so the app can finish them, and to come back', () => {
+test('the rows-pending sentence says the password changed, that transcriptions are not moved to it, and to sign in with the new password to finish', () => {
   const lower = MESSAGES.changed_rows_pending.toLowerCase();
   for (const fragment of REQUIRED_FRAGMENTS) {
     assert.ok(lower.includes(fragment), `changed_rows_pending does not contain "${fragment}"`);
@@ -49,7 +53,8 @@ test('the rows-pending fragment occurs once, in the words table, and in no other
   assert.deepEqual(hits, [`${WORDS_FILE}:1`], 'the fragment must occur exactly once, in the words table');
 });
 
-test('the held and changed sentences are byte for byte the literals copied into this test', () => {
+test('the held, rows-pending and changed sentences are byte for byte the literals copied into this test', () => {
   assert.equal(MESSAGES.held, HELD_TEXT);
+  assert.equal(MESSAGES.changed_rows_pending, ROWS_TEXT);
   assert.equal(MESSAGES.changed, CHANGED_TEXT);
 });

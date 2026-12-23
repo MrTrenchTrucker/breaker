@@ -51,15 +51,23 @@ internal class PushRow(
         if (push == null) {
             return PushRowResult.Skipped
         }
-        // The resave mark rides this first push attempt and is consumed here whatever the outcome.
+        // The resave mark rides this first push attempt and is consumed here; only a 409 puts it back.
         val marked = database.takeResave(entry.clientId)
         return try {
             PushRowResult.Done(uploader.upload(if (marked) push.copy(resave = true) else push), null)
         } catch (e: PermanentRefusalException) {
-            if (PermanentRefusalException.isPermanentRefusal(e.status) || e.status == PermanentRefusalException.CONFLICT_409) {
+            val conflict = e.status == PermanentRefusalException.CONFLICT_409
+            if (conflict || PermanentRefusalException.isPermanentRefusal(e.status)) {
                 // A permanent refusal about this row (400, 413) or a 409 conflict: park it and keep its reason.
+                val reason = if (conflict) keyConflictReason(e.reason, push.keyVersion) else e.reason
                 database.transaction {
-                    database.parkRow(entry.clientId, PermanentRefusalException.capReason(e.reason))
+                    val parked = database.parkRow(entry.clientId, PermanentRefusalException.capReason(reason))
+                    // A 409 row can be sent again at a newer key version. For an id the server holds as
+                    // deleted, a push without the mark is answered as done and not stored, so the mark
+                    // stays. A delete queued during this push wins and gets no mark.
+                    if (conflict && marked && parked && !database.isDeleteQueued(entry.clientId)) {
+                        database.markResave(entry.clientId)
+                    }
                 }
                 PushRowResult.Parked
             } else {

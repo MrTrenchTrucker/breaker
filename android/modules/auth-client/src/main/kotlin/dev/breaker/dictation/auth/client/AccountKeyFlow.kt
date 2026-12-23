@@ -102,10 +102,14 @@ internal class AccountKeyFlow(
     }
 
     /**
-     * Finishes a previous key that the last login left held. Converts through [converter] and
-     * drops the held slot only when the converter reports done. Passes no guard: a finish is not a sign-in.
+     * Finishes a held previous key. Converts through [converter] and calls [drop] only when the
+     * converter reports done. Passes no guard: a finish is not a sign-in.
      */
-    fun finishHeld(held: StoredAccountKeys, converter: PendingRecordConverter?): RekeyFinish {
+    fun finishHeld(
+        held: StoredAccountKeys,
+        converter: PendingRecordConverter?,
+        drop: () -> RekeyFinish = { dropHeld(held) },
+    ): RekeyFinish {
         val previousKey = held.previousDek ?: return RekeyFinish.NOT_HELD
         val port = converter ?: return RekeyFinish.WAITING
         val done = try {
@@ -114,13 +118,30 @@ internal class AccountKeyFlow(
             return RekeyFinish.FAILED
         }
         if (!done) return RekeyFinish.WAITING
+        return drop()
+    }
+
+    /** Reads the store again and drops its held slot only when it holds what [before] holds. */
+    fun dropIfUnchanged(before: StoredAccountKeys): RekeyFinish {
+        val after = ports.credentials.readKeys() ?: return RekeyFinish.WAITING
+        return try {
+            val same = after.keyVersion == before.keyVersion &&
+                after.previousKeyVersion == before.previousKeyVersion &&
+                after.keys.dek.bytes.contentEquals(before.keys.dek.bytes) &&
+                after.previousDek?.bytes.contentEquals(before.previousDek?.bytes)
+            if (same) dropHeld(after) else RekeyFinish.WAITING
+        } finally {
+            after.wipe()
+        }
+    }
+
+    private fun dropHeld(held: StoredAccountKeys): RekeyFinish =
         try {
             store(held.keys, held.keyVersion, PreviousKeySlot.Drop, guarded = false)
+            RekeyFinish.DROPPED
         } catch (refused: AuthFailure) {
-            return RekeyFinish.FAILED
+            RekeyFinish.FAILED
         }
-        return RekeyFinish.DROPPED
-    }
 
     /**
      * The reply a session is made from, and what the previous data key did. The state is named and
@@ -310,13 +331,17 @@ internal class AccountKeyFlow(
     /**
      * Stores the keys under the previous slot the reply named. The slot is passed, never omitted:
      * the port's default is the safe one, but this is the one writer that decides it, so it says so.
+     * A kept slot is dropped when the stored session is not the one of this account ([slotForAccount]).
      */
     private fun store(keys: AccountKeys, keyVersion: Int, previous: PreviousKeySlot, guarded: Boolean = true) {
         try {
+            var slot = previous
             if (guarded && guard != null) {
-                guard.beforeStore(newAccountId, previousOf())
+                val identity = previousOf()
+                guard.beforeStore(newAccountId, identity)
+                slot = slotForAccount(previous, identity, newAccountId)
             }
-            ports.credentials.saveKeys(keys, keyVersion, previous)
+            ports.credentials.saveKeys(keys, keyVersion, slot)
         } catch (storeFailure: Exception) {
             throw AuthFailure(AuthFailureReason.KEY_STORE_FAILED)
         }

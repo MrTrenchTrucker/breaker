@@ -19,7 +19,7 @@ const REAPPLY_AFTER = Object.freeze(['ok', 'partial', 'maybe_deleted']);
 const KEEP_MESSAGE_AFTER = Object.freeze(['partial', 'maybe_deleted']);
 
 export function mountTranscriptions(root, {
-  getToken, onSignedOut, net, dek, copy, format, createFlow = createTranscriptions,
+  getToken, onSignedOut, net, dek, copy, format, createFlow = createTranscriptions, ...held
 }) {
   const list = document.createElement('div');
   const message = document.createElement('div');
@@ -107,7 +107,7 @@ export function mountTranscriptions(root, {
       confirm.className = 'actions';
       confirm.hidden = true;
       const confirmWords = document.createElement('span');
-      confirmWords.textContent = 'Delete this transcription?';
+      confirmWords.textContent = 'Delete this transcription?' + (row.warning === undefined ? '' : ' ' + row.warning);
       const confirmButton = document.createElement('button');
       confirmButton.type = 'button';
       confirmButton.textContent = 'Delete';
@@ -195,7 +195,7 @@ export function mountTranscriptions(root, {
   }
 
   const render = { showRows, showMessage, showSignedOut };
-  const transcriptions = createFlow({ getToken, net, dek, copy, format, render });
+  const transcriptions = createFlow({ getToken, net, dek, copy, format, render, ...held });
 
   search.addEventListener('input', () => {
     transcriptions.search(search.value);

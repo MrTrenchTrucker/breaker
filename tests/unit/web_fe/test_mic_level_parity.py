@@ -4,9 +4,12 @@ import unittest
 
 # The level bar's dBFS bounds are the app's own. This test reads FLOOR_DBFS and CEILING_DBFS
 # from the app's level map and from the web level module, as text, and fails, naming the
-# constant, when a web value differs from the app's.
+# constant, when a web value differs from the app's. It does the same for the numbers of the
+# noise floor and of the pace of the shown value.
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 APP_MAP_REL = "android/app/src/main/kotlin/dev/breaker/dictation/wiring/LevelMap.kt"
+APP_METER_REL = "android/app/src/main/kotlin/dev/breaker/dictation/wiring/LevelMeter.kt"
+APP_FLOOR_REL = "android/app/src/main/kotlin/dev/breaker/dictation/wiring/NoiseFloor.kt"
 WEB_LEVEL_REL = "server/modules/web-fe/src/main/resources/web/js/mic-level.js"
 
 
@@ -50,6 +53,21 @@ class MicLevelParityTest(unittest.TestCase):
         self.assertEqual(web, app,
                          "mic-level.js: CEILING_DBFS (%r) differs from the app constant LevelMap.CEILING_DBFS (%r)"
                          % (web, app))
+
+    def test_the_room_is_followed_with_the_numbers_of_the_app(self):
+        source = read_text(APP_FLOOR_REL)
+        for name in ("SEED_SAMPLES", "FALL_DB_PER_SECOND", "RISE_DB_PER_SECOND", "MARGIN_DB", "MIN_SPAN_DB",
+                     "SAMPLE_RATE_HZ", "STEP_SAMPLES"):
+            found = re.findall(r"^\s*const val %s: (?:Float|Int) = ([0-9_.]+)f?\s*$" % name, source, re.M)
+            self.assertEqual(len(found), 1, "%s: %s must be declared exactly once" % (APP_FLOOR_REL, name))
+            self.assertEqual(web_bound(WEB_LEVEL, name, WEB_LEVEL_REL), float(found[0].replace("_", "")),
+                             "mic-level.js: %s differs from the app constant FloorTuning.%s" % (name, name))
+
+    def test_the_shown_value_falls_by_the_step_of_the_app(self):
+        found = re.findall(r"^\s*private const val FALL_PER_UPDATE: Float = 1f / ([0-9]+)f\s*$", read_text(APP_METER_REL), re.M)
+        self.assertEqual(len(found), 1, "%s: FALL_PER_UPDATE must be declared exactly once" % APP_METER_REL)
+        self.assertEqual(web_bound(WEB_LEVEL, "FALL_STEPS", WEB_LEVEL_REL), float(found[0]),
+                         "mic-level.js: the fall of the shown value differs from LevelMeter.FALL_PER_UPDATE")
 
 
 if __name__ == "__main__":

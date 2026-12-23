@@ -118,6 +118,17 @@ internal class SqliteSyncQueueDatabase(context: Context) : SyncQueueDatabase {
             statement.executeUpdateDelete() > 0
         }
 
+    override fun saveRows(): List<SaveRow> =
+        helper.readableDatabase.rawQuery(SyncQueueSql.SELECT_SAVE_ROWS, emptyArray()).use { cursor ->
+            buildList { while (cursor.moveToNext()) add(SaveRow(cursor.getString(0), cursor.getString(1))) }
+        }
+
+    override fun unparkRow(clientId: String): Boolean =
+        helper.writableDatabase.compileStatement(SyncQueueSql.UNPARK_ROW).use { statement ->
+            statement.bindString(1, clientId)
+            statement.executeUpdateDelete() > 0
+        }
+
     override fun resaveRow(
         clientId: String,
         text: String,

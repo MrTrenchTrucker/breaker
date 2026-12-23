@@ -12,6 +12,10 @@ package dev.breaker.dictation.ui.screen.home
  *
  * [serverAddress] is the server address the Server row shows, as the app holds it. A blank address
  * shows the not-set word.
+ *
+ * [waitingTakes] counts the takes that are not on the server and can be sent, [refusedTakes] the ones
+ * the server refused because the account keys changed. [recordingKept] says a recording waits for
+ * another try.
  */
 internal data class HomeState(
     val switchOn: Boolean = false,
@@ -28,4 +32,7 @@ internal data class HomeState(
     val recording: Boolean = false,
     val sessionLive: Boolean = true,
     val confirmSignOut: Boolean = false,
+    val waitingTakes: Int = 0,
+    val refusedTakes: Int = 0,
+    val recordingKept: Boolean = false,
 )

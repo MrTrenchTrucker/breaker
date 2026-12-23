@@ -20,15 +20,18 @@ class SignInStartWiring(private val holder: SignInHolder, private val receiver: 
      * Start one sign-in for [serverUrl]. A blank address gives [SignInStartOutcome.NoServer]; a
      * link that can be made keeps the attempt and gives [SignInStartOutcome.Open]; any other refused
      * address drops the attempt and gives [SignInStartOutcome.BadAddress]. Every path that does not
-     * open a link leaves the holder empty.
+     * open a link leaves the holder empty. A start while a sign-in waits for the same address gives the
+     * same link again, so either page can finish the sign-in, once. A start while an answer is being
+     * exchanged gives [SignInStartOutcome.Finishing] and changes nothing.
      */
     fun start(serverUrl: String): SignInStartOutcome {
-        if (serverUrl.trim().isEmpty()) {
+        val server = serverUrl.trim()
+        if (server.isEmpty()) {
             holder.abandon()
             return SignInStartOutcome.NoServer
         }
-        val attempt = holder.begin()
-        return when (val built = buildSignInLink(serverUrl, attempt)) {
+        return when (val built = holder.startFor(server) { attempt -> buildSignInLink(server, attempt) }) {
+            null -> SignInStartOutcome.Finishing
             is SignInLinkResult.Link -> SignInStartOutcome.Open(built.url)
             is SignInLinkResult.Refused -> {
                 holder.abandon()
@@ -52,10 +55,11 @@ class SignInStartWiring(private val holder: SignInHolder, private val receiver: 
         }
     }
 
-    /** Drop the waiting attempt, for example when the browser could not be opened. */
-    fun cancel() {
-        holder.abandon()
-    }
+    /**
+     * Drop the waiting attempt: the person cancelled, the browser could not be opened, or another sign-in
+     * is finished. False, with nothing dropped, while an answer is being exchanged.
+     */
+    fun cancel(): Boolean = holder.cancel()
 }
 
 /** What a start gave: the link to open, or the one reason no link was made. */
@@ -70,6 +74,9 @@ sealed interface SignInStartOutcome {
 
     /** The server address cannot carry a sign-in link. */
     data object BadAddress : SignInStartOutcome
+
+    /** The answer to the sign-in that waited is being exchanged, so no other one starts. */
+    data object Finishing : SignInStartOutcome
 }
 
 /** What a return did with the waiting sign-in, as the start screen needs it. */

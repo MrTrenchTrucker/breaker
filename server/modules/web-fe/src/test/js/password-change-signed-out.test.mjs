@@ -32,6 +32,7 @@ function refusingServer() {
     if (u.pathname === '/v1/auth/salt') {
       return reply(200, { salt: encodeBase64Padded(SALT), kdf_version: 1, kdf_params: KDF_WIRE });
     }
+    if (u.pathname === '/v1/sync/pending-sealed') return reply(200, []);
     if (u.pathname === '/v1/transcriptions') {
       return reply(200, { items: [], more: false, next: null });
     }

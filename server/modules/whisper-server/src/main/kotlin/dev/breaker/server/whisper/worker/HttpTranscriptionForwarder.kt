@@ -170,7 +170,7 @@ class HttpTranscriptionForwarder(
             append(escapeJsonString(parsed.language ?: ""))
             append("}")
         }
-        return ForwardOutcome.Success(resultJson)
+        return ForwardOutcome.Success(resultJson, parsed.text, sealedCopyDurationMs(parsed.durationSeconds, parsed.segments))
     }
 
     private suspend fun sendAsync(request: HttpRequest): HttpResponse<ByteArray?> =

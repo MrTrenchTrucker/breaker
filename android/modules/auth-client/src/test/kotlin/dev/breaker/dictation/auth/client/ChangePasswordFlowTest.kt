@@ -8,7 +8,6 @@ import java.io.IOException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -129,13 +128,16 @@ class ChangePasswordFlowTest {
     }
 
     @Test
-    fun `the new keys are stored under the new version and the previous slot is carried over`() {
+    fun `the new keys are stored under the new version and the previous data key is held`() {
         val rig = signedIn()
+        val oldDek = rig.credentials.readKeys()!!.keys.dek.bytes.copyOf()
         rig.answerSaltOk()
         rig.http.answer(200, keysReplyBody(2))
         change(rig)
         assertKeysStored(rig, 2)
-        assertSame(PreviousKeySlot.Keep, rig.credentials.previousSlots.last())
+        assertTrue(rig.credentials.previousSlots.last() is PreviousKeySlot.Set)
+        assertEquals(1, rig.credentials.previousVersionHeld)
+        assertArrayEquals(oldDek, rig.credentials.previousDekCopy())
     }
 
     @Test

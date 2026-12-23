@@ -34,6 +34,36 @@ internal object ChangePasswordTexts {
     /** The line shown when the change is done. */
     const val DONE = "Your password is changed. Your other devices are signed out."
 
+    /** The words after the done line when a single agent result could not be saved. */
+    const val LOST_SINGLE = "1 agent result could not be saved and was lost."
+
+    /** The words after the number when more than a single agent result could not be saved. */
+    const val LOST_SEVERAL = "agent results could not be saved and were lost."
+
+    /** The sentence that tells how many agent results are lost; [count] is above zero. */
+    fun lostResults(count: Int): String = if (count == 1) LOST_SINGLE else "$count $LOST_SEVERAL"
+
+    /** The question's sentence when a single agent result cannot be saved. */
+    const val ASK_SINGLE = "1 agent result cannot be saved and would be lost."
+
+    /** The words after the number when more than a single agent result cannot be saved. */
+    const val ASK_SEVERAL = "agent results cannot be saved and would be lost."
+
+    /** The sentence that asks, before a change, about [count] agent results; [count] is above zero. */
+    fun lostQuestion(count: Int): String = if (count == 1) ASK_SINGLE else "$count $ASK_SEVERAL"
+
+    /** The text of the control that changes the password although results would be lost. */
+    const val ANYWAY = "Change the password anyway"
+
+    /** The text of the control that keeps the password and the results. */
+    const val LEAVE = "Leave it"
+
+    /** The line shown after the person leaves the question. */
+    const val NOT_CHANGED = "Your password was not changed."
+
+    /** The line shown for a change that is not sent because an earlier one has no answer. */
+    const val ANOTHER_RUNNING = "Another password change is still running. Wait a moment, then try again."
+
     /** The line shown when the server did not accept the current password. */
     const val WRONG_CURRENT = "The current password was not accepted."
 

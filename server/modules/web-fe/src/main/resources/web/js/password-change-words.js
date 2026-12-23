@@ -16,7 +16,7 @@ export const MESSAGES = Object.freeze({
   keys_failed: 'The new account keys could not be prepared, so nothing was changed.',
   wrong_password: 'The current password was not accepted.',
   reset_pending: 'This account is waiting for a reset to be completed, so finish that first.',
-  held: 'A password change on this account is not finished. Sign in on the app to finish it, then come back.',
+  held: 'An earlier password change is not finished. Sign out and sign in again to finish it. If this message comes back, a transcription in History holds it up: one that could not be moved to the new password, which is a good one, or one that shows "cannot be read" right after a new sign-in, which you can delete there.',
   refused: 'The password could not be changed, so nothing was changed.',
   too_many_rows: 'This account is too large to change on the website, but the app can do it. Nothing was changed.',
   locked: 'The account is locked after too many wrong tries, so try again later.',
@@ -24,10 +24,28 @@ export const MESSAGES = Object.freeze({
   unavailable: 'The service is unavailable, try again later.',
   server_error: 'The server could not complete the change. The password may or may not have gone through, so sign in again to check.',
   network: 'The connection failed. The password may or may not have gone through, so sign in again to check.',
-  changed: 'Your password was changed. Sign in again with the new password. Your other devices will sign in again too. Agent results that were waiting to be read were lost.',
-  changed_rows_pending: 'Your password has been changed, but some transcriptions are not yet re-encrypted. Sign in on your phone with the new password so the app can finish them, then come back.',
+  changed: 'Your password was changed. Sign in again with the new password. Your other devices will sign in again too.',
+  waiting_unsaved: 'Some agent results could not be saved first, so your password was not changed. Try again later.',
+  changed_rows_pending: 'Your password was changed, but some transcriptions are not moved to it. Sign in again with the new password to finish.',
 });
 
 // The sentence shown in the status line while a retry waits. It sits outside the table above, which holds only
 // outcome keys and label keys.
 export const WAITING_SENTENCE = 'Waiting a moment before trying again.';
+
+// The sentence for a submit while another change of the same account runs on this page. It sits outside the table
+// for the same reason.
+export const RUNNING_SENTENCE = 'Another password change is still running. Wait a moment, then try again.';
+
+// The question asked before a change that would lose agent results, its two buttons, and the sentence after the
+// person leaves it. They sit outside the table above, and the question is built here because it carries a number.
+export const LOSS_WORDS = Object.freeze({
+  anyway: 'Change the password anyway',
+  leave: 'Leave it',
+  left: 'Your password was not changed.',
+});
+
+export function lossQuestion(lost) {
+  return lost === 1 ? '1 agent result cannot be saved and would be lost.'
+    : String(lost) + ' agent results cannot be saved and would be lost.';
+}

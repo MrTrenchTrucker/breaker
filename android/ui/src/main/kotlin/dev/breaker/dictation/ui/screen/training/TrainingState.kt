@@ -9,7 +9,7 @@ internal enum class RecordNote {
 }
 
 /** Where the training job is. */
-internal enum class TrainStep { IDLE, CHECKING_EARLIER, UPLOADING, QUEUED, RUNNING, DONE, INSTALLING, INSTALLED }
+internal enum class TrainStep { IDLE, CHECKING_EARLIER, UPLOADING, QUEUED, RUNNING, DONE, INSTALLING, INSTALLED, DELETING, TO_STANDARD }
 
 /** The failure the training page shows, one per failure line. */
 internal enum class TrainFailure {
@@ -87,25 +87,41 @@ internal data class TrainState(
     /** The green check is drawn once the job is done, and while its model is installed. */
     val markOffered: Boolean get() = step == TrainStep.DONE || step == TrainStep.INSTALLED
 
-    /** The use-standard control is drawn while a trained model is installed and the job is idle. */
-    val standardOffered: Boolean get() = usingTrained && step == TrainStep.IDLE
+    private val standardPossible: Boolean get() = usingTrained && step == TrainStep.IDLE
+
+    /** The use-standard control is drawn while a trained model is installed and the job is idle, until its confirmation opens. */
+    val standardOffered: Boolean get() = standardPossible && confirm != Confirm.STANDARD
 
     /** The use-standard confirmation is open. */
-    val standardConfirmOpen: Boolean get() = standardOffered && confirm == Confirm.STANDARD
+    val standardConfirmOpen: Boolean get() = standardPossible && confirm == Confirm.STANDARD
 
-    /** The delete-everything control is drawn while something can be deleted and the job is idle. */
-    val deleteEverythingOffered: Boolean get() = anythingToDelete && step == TrainStep.IDLE
+    private val everythingPossible: Boolean get() = anythingToDelete && step == TrainStep.IDLE
+
+    /** The delete-everything control is drawn while something can be deleted and the job is idle, until its confirmation opens. */
+    val deleteEverythingOffered: Boolean get() = everythingPossible && confirm != Confirm.EVERYTHING
 
     /** The delete-everything confirmation is open. */
-    val everythingConfirmOpen: Boolean get() = deleteEverythingOffered && confirm == Confirm.EVERYTHING
+    val everythingConfirmOpen: Boolean get() = everythingPossible && confirm == Confirm.EVERYTHING
 
-    /** The train-again control is drawn once the job is done or installed, and while it is idle with a trained model. */
-    val againOffered: Boolean
+    private val againPossible: Boolean
         get() = step == TrainStep.DONE || step == TrainStep.INSTALLED || (step == TrainStep.IDLE && usingTrained)
 
+    /**
+     * The train-again control is drawn once the job is done or installed, and while it is idle with a trained model,
+     * until its confirmation opens.
+     */
+    val againOffered: Boolean get() = againPossible && confirm != Confirm.AGAIN
+
     /** The train-again confirmation is open. */
-    val againConfirmOpen: Boolean get() = againOffered && confirm == Confirm.AGAIN
+    val againConfirmOpen: Boolean get() = againPossible && confirm == Confirm.AGAIN
+
+    /** One of the three confirmations is open. */
+    val questionOpen: Boolean get() = standardConfirmOpen || everythingConfirmOpen || againConfirmOpen
 }
+
+/** Whether [shown] opens a question that [before], the page drawn before it, does not show. A redraw of the same question opens none. */
+internal fun opensQuestion(before: TrainState?, shown: TrainState): Boolean =
+    shown.questionOpen && (before == null || !before.questionOpen || before.confirm != shown.confirm)
 
 /** The recording facts as the page state; a phrase number of 1 or less is the wake phrase, a larger one is the send phrase. */
 internal fun TrainingControl.RecordFacts.toState(): RecordState = RecordState(
@@ -160,6 +176,8 @@ private fun stepOf(code: Int): TrainStep = when (code) {
     TrainingControl.STEP_DONE -> TrainStep.DONE
     TrainingControl.STEP_INSTALLING -> TrainStep.INSTALLING
     TrainingControl.STEP_INSTALLED -> TrainStep.INSTALLED
+    TrainingControl.STEP_DELETING -> TrainStep.DELETING
+    TrainingControl.STEP_TO_STANDARD -> TrainStep.TO_STANDARD
     else -> TrainStep.IDLE
 }
 

@@ -114,7 +114,7 @@ class SettingsLauncherActivity : android.app.Activity(), ModelDownloadNotice {
         val devices = mountDevicesHost(this, app.compositionRoot, ::openSettings, ::closeSettings)
         settingsRebuilt = buildSettingsRebuilt(this, app, modelReady, downloadLine = { downloadSentence }, onSignIn = { openSignIn() }, onOpenTraining = { training.open() }, onChangePassword = changePassword?.let { host -> { host.open() } }, onDevices = devices?.let { host -> { host.open() } }, onAddressSaved = { if (this::signInStart.isInitialized) (signInStart.view as dev.breaker.dictation.ui.SignInStartControl).refresh() }, onAddressProbed = { if (settingsShown && !isFinishing) downloadControlOf(false, firstRunView, settingsView)?.refresh() })
         settingsView = settingsRebuilt.current
-        val parts = buildSettingsColumn(this, app, settingsView)
+        val parts = buildSettingsColumn(this, app, settingsView) { downloadControlOf(false, firstRunView, settingsView)?.refresh() }
         settingsColumn = parts.column
         settingsScroll = parts.scroll
         signInStart = parts.signInStart
@@ -181,7 +181,7 @@ class SettingsLauncherActivity : android.app.Activity(), ModelDownloadNotice {
             pendingRefusal = null
             (homeView as? dev.breaker.dictation.ui.HomeControl)?.showLine(refusal)
         }
-        if (this::signInStart.isInitialized) signInStart.screen.onResume(app.compositionRoot.signInReturnStore.take())
+        if (this::signInStart.isInitialized) { (signInStart.view as dev.breaker.dictation.ui.SignInStartControl).refresh(); signInStart.screen.onResume(app.compositionRoot.signInReturnStore.take()) }
         if (settingsShown) redrawSettingsAfterProbe(app, { !isFinishing && settingsShown }) { downloadControlOf(false, firstRunView, settingsView)?.refresh() }
     }
     override fun onPause() {

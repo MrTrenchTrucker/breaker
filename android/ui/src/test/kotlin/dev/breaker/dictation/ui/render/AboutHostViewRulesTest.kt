@@ -74,6 +74,12 @@ class AboutHostViewRulesTest {
                 val asks = code.indexOf("AboutIntentHandler.accepts(intent.action, state)")
                 asks >= 0 && asks < code.indexOf("-> onCheck()")
             },
+            "the host does not hand the back arrow to the activity before it drops other intents".takeUnless {
+                val back = code.indexOf("if (intent == ScreenIntent.Back) { (context as? Activity)?.onBackPressed() return }")
+                back >= 0 && back < code.indexOf("if (intent !is ScreenIntent.About) return")
+            },
+            "the host does not open its padding for the full-width rule"
+                .takeUnless { code.contains("init { openForBleed() draw() }") },
         )
     }
 
@@ -134,6 +140,20 @@ class AboutHostViewRulesTest {
     fun `a host that calls a row callback without asking AboutIntentHandler is reported`() {
         val blind = replaceOnce(host, "if (!AboutIntentHandler.accepts(intent.action, state)) return\n", "")
         assertFires("a host that skips the guard", hostProblemsIn(blind), "does not ask AboutIntentHandler")
+    }
+
+    @Test
+    fun `a host that drops the back arrow is reported`() {
+        val dropped = replaceOnce(host, "(context as? Activity)?.onBackPressed()", "")
+        assertFires("a host that ignores Back", hostProblemsIn(dropped), "does not hand the back arrow")
+        val commented = replaceOnce(host, "(context as? Activity)?.onBackPressed()", "// (context as? Activity)?.onBackPressed()")
+        assertFires("a commented Back", hostProblemsIn(commented), "does not hand the back arrow")
+    }
+
+    @Test
+    fun `a host that keeps its padding closed is reported`() {
+        val closed = replaceOnce(host, "        openForBleed()\n", "        isFillViewport = true\n")
+        assertFires("a host that clips the rule", hostProblemsIn(closed), "does not open its padding")
     }
 
     @Test

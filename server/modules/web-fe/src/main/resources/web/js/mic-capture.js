@@ -9,7 +9,7 @@
 // a reason. No DOM, no network and no storage of its own: the flow owns those.
 
 import { SAMPLE_RATE } from './mic-wav.js';
-import { levelOf } from './mic-level.js';
+import { createRoomMeter } from './mic-level.js';
 
 // The worklet module the page loads through audioWorklet.addModule. It is a
 // served file of its own, not a blob, so the page's script-src 'self' covers
@@ -92,6 +92,7 @@ export function createCapture(deps) {
   const factory = deps && deps.AudioContext;
   const nodeFactory = deps && deps.AudioWorkletNode;
   const path = (deps && deps.workletPath) || WORKLET_PATH;
+  const now = deps && typeof deps.now === 'function' ? deps.now : () => performance.now();
   const collected = [];
   let running = false;
   let context = null;
@@ -100,6 +101,7 @@ export function createCapture(deps) {
   let stream = null;
   let sink = null;
   let analyser = null;
+  let meter = null;
 
   // Stop every track the stream carries, so the microphone is quiet once the
   // take ends or a refusal follows the stream. A stream without getTracks is
@@ -125,6 +127,7 @@ export function createCapture(deps) {
     }
     if (analyser && typeof analyser.disconnect === 'function') analyser.disconnect();
     analyser = null;
+    meter = null;
     if (source && typeof source.disconnect === 'function') source.disconnect();
     source = null;
     if (context && typeof context.close === 'function') context.close();
@@ -192,6 +195,7 @@ export function createCapture(deps) {
     // from the take's own stream and no second microphone request is made.
     if (typeof context.createAnalyser === 'function') {
       analyser = context.createAnalyser();
+      meter = createRoomMeter(now);
       if (typeof source.connect === 'function') source.connect(analyser);
     }
     // The node runs only when it reaches a destination. The sink is silent
@@ -208,10 +212,10 @@ export function createCapture(deps) {
     return null;
   }
 
-  // The take's level, 0..1. Zero when no take is running.
+  // The take's level above its room, 0..1. Zero when no take is running.
   function level() {
     if (!running || !analyser) return 0;
-    return levelOf(analyser);
+    return meter.read(analyser);
   }
 
   function stop() {

@@ -25,7 +25,7 @@ internal object TrainingIntentRules {
         TrainingActions.STANDARD_YES -> state.standardConfirmOpen
         TrainingActions.EVERYTHING -> state.deleteEverythingOffered
         TrainingActions.EVERYTHING_YES -> state.everythingConfirmOpen
-        TrainingActions.CANCEL -> state.standardConfirmOpen || state.everythingConfirmOpen || state.againConfirmOpen
+        TrainingActions.CANCEL -> state.questionOpen
         else -> false
     }
 }

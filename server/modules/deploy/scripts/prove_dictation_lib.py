@@ -1,28 +1,28 @@
 """Helper library for the dictation proof script (prove_dictation_e2e.py).
 
 Standard library plus prove_account_lib (as lib). Crypto runs in the Node helper. Net is the real
-seam, SelfNet the --selftest model; checks return (status, reason) and emit() prints. No secrets.
+seam (the script holds the --selftest model); checks return (status, reason), emit() prints. No secrets.
 """
 
 import datetime
 import http.client
 import json
+import re
 import secrets
 import struct
 import time
 import urllib.error
 import urllib.request
-import uuid
 
 import prove_account_lib as lib
 
 CHECKS = ["agent-submit", "job-poll", "result-text", "sealed-copy-opened", "wrong-token-refused"]
 UNREACHABLE = "whisper-server: the transcription service is unreachable"
-POLL_PREFIX = b'{"status":"done","result":'
+BODY_KEYS = ["v", "text", "source", "model", "duration_ms", "created_at"]
+CREATED_AT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z")
+MAX_DURATION_MS = 9007199254740991  # the largest duration the History readers take
 STAMP = "%Y-%m-%dT%H:%M:%SZ"
 MULTIPART = "multipart/form-data; boundary=dictation-proof-boundary"
-WRAP = lib.to_b64("00" * 60)
-PUB = lib.to_b64("00" * 32)
 
 
 class RequestFailed(Exception): pass  # a connection, read or protocol error: its check reads request failed
@@ -31,10 +31,6 @@ class RequestFailed(Exception): pass  # a connection, read or protocol error: it
 def emit(name, status, reason=""):
     """The one printer for check lines: PASS name, FAIL name: reason, SKIP name: reason."""
     print("%s %s: %s" % (status, name, reason) if reason else "%s %s" % (status, name))
-
-
-def _j(obj):
-    return json.dumps(obj).encode()
 
 
 def _parse(raw):
@@ -63,52 +59,6 @@ class Net:
             return e.code, e.read()
         except (OSError, http.client.HTTPException):
             raise RequestFailed() from None
-
-
-class SelfNet:
-    """The in-process model for --selftest: the same routes, no socket. Serves one vector row."""
-
-    def __init__(self, helper, password, sealed_b64, plain_utf8):
-        self.sealed_b64, self.plain = sealed_b64, plain_utf8.encode()
-        self.salt = secrets.token_bytes(16)
-        self.verifier = lib.to_b64(lib.kdf(helper, password, self.salt.hex())["verifier_hex"])
-        self.user, self.agent = secrets.token_urlsafe(32), None
-        self.rows, self.copies = [], []
-
-    def request(self, method, path, token=None, body=None, content_type=None):
-        body = body if isinstance(body, dict) else {}
-        if method == "POST" and path == "/v1/auth/salt":
-            return 200, _j({"salt": lib.to_b64(self.salt.hex()), "kdf_params": lib.KDF_PARAMS,
-                            "kdf_version": lib.KDF_VERSION})
-        if method == "POST" and path == "/v1/auth/login":
-            if body.get("auth_verifier") != self.verifier:
-                return 401, _j({"error": "unauthorized"})
-            return 200, _j({"token": self.user, "role": "admin", "wrapped_dek": WRAP,
-                            "wrapped_box_privkey": WRAP, "box_pubkey": PUB, "key_version": 1})
-        if method == "POST" and path == "/v1/admin/agent-tokens" and token == self.user:
-            self.agent = secrets.token_urlsafe(32)
-            row = {"id": len(self.rows) + 1, **{k: body.get(k) for k in ("name", "owner_username", "scope", "expires_at")}}
-            self.rows.append(row)
-            return 201, _j(dict(row, token=self.agent))
-        if method == "GET" and path == "/v1/admin/agent-tokens" and token == self.user:
-            return 200, _j(self.rows)
-        if method == "DELETE" and path.startswith("/v1/admin/agent-tokens/") and token == self.user:
-            self.rows = [r for r in self.rows if path != "/v1/admin/agent-tokens/%s" % r["id"]]
-            return 204, b""
-        if method == "GET" and path == "/v1/sync/pending-sealed" and token == self.user:
-            return 200, _j(self.copies)
-        if method == "POST" and path == "/v1/audio/transcriptions":
-            if self.agent is None or token != self.agent:
-                return 401, _j({"error": "unauthorized"})
-            return 202, _j({"job_id": "1", "status": "queued"})
-        if method == "GET" and path == "/v1/jobs/1":
-            if self.agent is None or token != self.agent:
-                return 401, _j({"error": "unauthorized"})
-            if not self.copies:
-                self.copies.append({"id": str(uuid.uuid4()), "sealed_box": self.sealed_b64,
-                                    "created_at": datetime.datetime.now(datetime.timezone.utc).strftime(STAMP)})
-            return 200, POLL_PREFIX + self.plain + b"}"
-        return 404, _j({"error": "not_found"})
 
 
 def get_json(net, path, token):
@@ -256,8 +206,49 @@ def check_result_text(net, ctx):
     return "PASS", ""
 
 
+def _members(plain):
+    """The members of a JSON object in UTF-8 as (name, value) pairs, a repeated name kept, or None."""
+    if not plain.startswith(b"{"):
+        return None
+    try:
+        return json.loads(plain.decode("utf-8"), object_pairs_hook=tuple)
+    except ValueError:
+        return None
+
+
+def _is_created_at(value):
+    """Whether value is a real time from 1970 on, written with milliseconds."""
+    if not isinstance(value, str) or not CREATED_AT.fullmatch(value):
+        return False
+    try:
+        return datetime.datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%fZ").year >= 1970
+    except ValueError:
+        return False
+
+
+def body_fault(plain, text):
+    """What is wrong with an opened copy as the History body of text, or "". No reason holds any text."""
+    members = _members(plain)
+    if members is None:
+        return "the opened copy is not a JSON object"
+    if [name for name, _ in members] != BODY_KEYS:
+        return "the opened copy does not hold the six body members in order"
+    version, words, source, model, duration, created = [value for _, value in members]
+    for good, reason in (
+            (type(version) is int and version == 1, "the version of the opened copy is not 1"),
+            (source == "server", "the source of the opened copy is not server"),
+            (isinstance(model, str), "the model of the opened copy is not a string"),
+            (type(duration) is int and duration >= 0, "duration_ms is not a whole number of at least 0"),
+            (type(duration) is int and duration <= MAX_DURATION_MS, "duration_ms is above the largest one the clients read"),
+            (_is_created_at(created), "created_at is not in the millisecond form"),
+            (words == text, "the opened text differs from the polled result")):
+        if not good:
+            return reason
+    return ""
+
+
 def check_sealed_copy_opened(net, ctx):
-    """One new sealed copy appears, the owner opens it, and the opened bytes equal the polled result."""
+    """One new sealed copy appears, the owner opens it: the History body with the polled text."""
     if ctx.get("unreachable"):
         return "SKIP", UNREACHABLE
     deadline = time.monotonic() + ctx["timeout"]
@@ -280,11 +271,8 @@ def check_sealed_copy_opened(net, ctx):
         plain = bytes.fromhex(opened["plain_hex"])
     except Exception:
         return "FAIL", "the owner could not open the sealed copy"
-    raw = ctx["poll_raw"]
-    start = raw.find(POLL_PREFIX)
-    if start < 0 or not raw.endswith(b"}") or plain != raw[start + len(POLL_PREFIX):-1]:
-        return "FAIL", "the opened text differs from the polled result"
-    return "PASS", ""
+    fault = body_fault(plain, _parse(ctx["poll_raw"])["result"]["text"])
+    return ("FAIL", fault) if fault else ("PASS", "")
 
 
 def check_wrong_token_refused(net, ctx):

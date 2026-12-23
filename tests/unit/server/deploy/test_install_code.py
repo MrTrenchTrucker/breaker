@@ -223,6 +223,10 @@ printf '%s\\n' "$0 $*" >> "$STUB_LOG"
 exit 0
 """
 
+STUB_JAVA = """#!/bin/sh
+echo 'openjdk version "25.0.1"' >&2
+"""
+
 STUB_GRADLEW = """#!/bin/sh
 printf 'gradlew %s\\n' "$*" >> "$STUB_LOG"
 exit "${STUB_GRADLEW_RC:-0}"
@@ -323,6 +327,7 @@ class InstallCodeTest(unittest.TestCase):
         self._write(self.bin / "curl", STUB_CURL)
         self._write(self.bin / "ss", STUB_SS)
         self._write(self.bin / "chown", STUB_CHOWN)
+        self._write(self.bin / "java", STUB_JAVA)
         self._write(self.bin / "python3",
                     STUB_PYTHON3.replace("@REAL_PYTHON3@", str(shutil.which("python3"))))
         self._write(self.bin / "sqlite3", STUB_TOOL)
@@ -372,6 +377,7 @@ class InstallCodeTest(unittest.TestCase):
         self.env = dict(os.environ)
         self.env.update({
             "PATH": str(self.bin),
+            "JAVA_HOME": "",
             "STUB_LOG": str(self.log),
             "STUB_CLONE_SRC": str(self.fixture),
             "STUB_TAGS_FILE": str(self.tags),
@@ -795,8 +801,11 @@ class InstallCodeTest(unittest.TestCase):
         r = self.run_pipe()
         self.assertEqual(r.returncode, 0, r.stderr)
         log = self.log_lines()
-        inspects = [i for i, line in enumerate(log) if "volume inspect" in line]
+        release = [i for i, line in enumerate(log) if "volume inspect" in line and "breaker_releases" in line]
+        inspects = [i for i, line in enumerate(log) if "volume inspect" in line and i not in release]
         up = [i for i, line in enumerate(log) if " up -d" in line]
+        self.assertEqual(len(release), 1, log)  # the app that is served, asked once
+        self.assertGreater(release[0], up[0])
         self.assertEqual(len(inspects), 4, log)  # two volumes, called twice
         self.assertEqual(len(up), 1)
         self.assertEqual(len([i for i in inspects if i > up[0]]), 2, log)

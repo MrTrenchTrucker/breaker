@@ -3,6 +3,15 @@ package dev.breaker.dictation.ui.screen.devices
 /** The ids and action names of the Devices screen's controls, as the screen renders them. */
 internal object DevicesNodeIds {
 
+    /** The screen's id, and the start of the ids in its title bar. */
+    const val SCREEN = "devices"
+
+    /** The gap under the title bar. */
+    const val GAP_HEAD = "devices.gap.head"
+
+    /** The gap between the button under the list and the hint. */
+    const val GAP_HINT = "devices.gap.hint"
+
     /** The action of the one button under the list that signs out every other device. */
     const val OTHERS = "devices.signout.others"
 

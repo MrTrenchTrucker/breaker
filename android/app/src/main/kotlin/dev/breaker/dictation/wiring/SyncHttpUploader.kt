@@ -31,12 +31,19 @@ import java.io.IOException
  * exactly the keys client_id, key_version and encrypted (3 keys) when SyncPush.resave is null,
  * or those plus `"resave":true`/`"resave":false` as a bare literal when non-null. The server
  * parser (SyncPushBody.kt:23-44) refuses a 4th key holding null with MESSAGE_BODY_SHAPE.
+ *
+ * [onRefused] is called once with the session of a call the server answers with 401, and for no other
+ * status. It never changes the outcome of the call. The constructor without it tells nobody.
  */
 internal class SyncHttpUploader(
     private val transport: HttpTransport,
     private val limits: CallLimits,
     private val addressedSession: () -> AddressedSession?,
+    private val onRefused: (AddressedSession) -> Unit,
 ) : SyncUploader {
+
+    constructor(transport: HttpTransport, limits: CallLimits, addressedSession: () -> AddressedSession?) :
+        this(transport, limits, addressedSession, {})
 
     // Limits chosen by the caller that wires this uploader (this class takes them as a parameter;
     // CallLimits has no defaults, CallLimits.kt:10-13). Suggested numbers for a sync push:
@@ -70,6 +77,7 @@ internal class SyncHttpUploader(
         )
         return try {
             val reply: BytesReply = transport.send(call)
+            tellRefused(reply.status, session, onRefused)
             if (reply.status == 409) {
                 // ADR-039 update (proposed): the push reports the 409 as a refusal about this row, so
                 // the sync queue parks the row and the drain goes on, instead of stopping at the head
@@ -148,6 +156,7 @@ internal class SyncHttpUploader(
         )
         return try {
             val reply: BytesReply = transport.send(call)
+            tellRefused(reply.status, session, onRefused)
             mapReply(reply.status, reply.headers)
         } catch (e: HttpRefusal) {
             // A refusal is not evidence that the server was unreachable, and the row itself was

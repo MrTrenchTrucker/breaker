@@ -1,10 +1,12 @@
 package dev.breaker.dictation.ui.screen.about
 
+import android.app.Activity
 import android.content.Context
 import android.view.ViewGroup
 import android.widget.ScrollView
 import dev.breaker.dictation.ui.AboutControl
 import dev.breaker.dictation.ui.render.ScreenRenderer
+import dev.breaker.dictation.ui.render.openForBleed
 import dev.breaker.dictation.ui.screen.ScreenIntent
 import dev.breaker.dictation.ui.theme.PaletteSlot
 import dev.breaker.dictation.ui.theme.Theme
@@ -16,7 +18,7 @@ import dev.breaker.dictation.ui.theme.Theme
  * the two callbacks [bind] stored, and every drawing renders the screen from the held state. A
  * redraw removes the child it drew before adding the new one, so the rows and the sentence follow
  * the app's facts. A tap on a row goes to the callback the app bound; before [bind] there is none,
- * so a tap does nothing.
+ * so a tap does nothing. The back arrow asks the activity for its own back press.
  *
  * Everything here runs on the main thread: taps and drawings. There is no thread, no posted work
  * and no lock.
@@ -36,7 +38,7 @@ internal class AboutHostView(
     private var onInstall: () -> Unit = {}
 
     init {
-        isFillViewport = true
+        openForBleed()
         draw()
     }
 
@@ -70,8 +72,15 @@ internal class AboutHostView(
         setBackgroundColor(theme.color(PaletteSlot.BACKGROUND).argb)
     }
 
-    /** Hands a row tap to the callback the app bound for the action it reports. */
+    /**
+     * Back goes to the activity, which closes the screen the way its own Back does. A row tap goes to
+     * the callback the app bound for the action it reports.
+     */
     private fun onIntent(intent: ScreenIntent) {
+        if (intent == ScreenIntent.Back) {
+            (context as? Activity)?.onBackPressed()
+            return
+        }
         if (intent !is ScreenIntent.About) return
         if (!AboutIntentHandler.accepts(intent.action, state)) return
         when (intent.action) {

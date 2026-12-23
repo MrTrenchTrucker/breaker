@@ -147,6 +147,8 @@ class TrainingTextsApprovedWordsTest {
         assertEquals(w("M1", "NOTHING_YET"), TrainingTexts.NOTHING_YET)
         assertEquals(w("M2", "MIC_TAKEN_MID_TAKE"), TrainingTexts.MIC_TAKEN_MID_TAKE)
         assertEquals(w("M3", "CHECKING_EARLIER"), TrainingTexts.CHECKING_EARLIER)
+        assertEquals(w("M8", "DELETING"), TrainingTexts.DELETING)
+        assertEquals(w("M9", "TO_STANDARD"), TrainingTexts.TO_STANDARD)
         assertEquals(w("M4", "MIC_FAILED"), TrainingTexts.MIC_FAILED)
         assertEquals(w("M5", "VOICE_OFF"), TrainingTexts.VOICE_OFF)
         assertEquals(w("M6", "RECORD_HEADING"), TrainingTexts.RECORD_HEADING)

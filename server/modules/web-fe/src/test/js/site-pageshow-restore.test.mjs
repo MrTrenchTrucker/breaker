@@ -6,7 +6,7 @@ import { fakeDocument } from './site-dom-fixtures.mjs';
 
 const IDS = [
   'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download',
-  'nav-history', 'nav-devices', 'nav-settings', 'nav-login', 'nav-logout', 'nav-signout', 'site-banner', 'site-who', 'site-kept',
+  'nav-history', 'nav-devices', 'nav-settings', 'nav-signout', 'site-banner', 'site-who', 'site-kept',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'login-keep', 'view-setup',
   'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root', 'mic-root',
   'admin-wrapper', 'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',
@@ -108,7 +108,7 @@ test('a back-forward-cache return restores the kept sign-in on the view it had o
   page.back();
   await settle();
   assert.equal(page.location.hash, '#history', 'the restored page keeps the history fragment');
-  assert.equal(page.el['nav-logout'].hidden, false, 'the kept sign-in is back');
+  assert.equal(page.el['nav-signout'].hidden, false, 'the kept sign-in is back');
   assert.equal(page.el['view-history'].hidden, false, 'the history view is shown');
   assert.equal(page.el['view-home'].hidden, true, 'the home view is not shown');
 });
@@ -121,7 +121,7 @@ test('a back-forward-cache return with nothing stored shows the signed-out home 
   await settle();
   assert.equal(page.location.hash, '#home', 'the signed-out visitor is sent to home');
   assert.equal(page.el['login-card'].hidden, false, 'the sign-in card is shown');
-  assert.equal(page.el['nav-logout'].hidden, true, 'no sign-out link is shown');
+  assert.equal(page.el['nav-signout'].hidden, true, 'no sign-out link is shown');
 });
 
 test('a back-forward-cache return empties the history view until the restore answers', async () => {
@@ -153,7 +153,7 @@ test('an unkept sign-in shows the signed-out chrome at once while a back-forward
   page.back();
   assert.equal(page.location.hash, '#history', 'the fragment is kept while the restore is held');
   assert.equal(page.el['login-card'].hidden, false, 'the sign-in card is shown at once');
-  assert.equal(page.el['nav-logout'].hidden, true, 'the sign-out link is hidden at once');
+  assert.equal(page.el['nav-signout'].hidden, true, 'the sign-out link is hidden at once');
   assert.equal(page.el['site-who'].textContent, '', 'the username is empty at once');
 });
 
@@ -167,12 +167,12 @@ test('a kept sign-in shows the signed-out chrome during a back-forward-cache hol
   page.back();
   assert.equal(page.location.hash, '#history', 'the fragment is kept while the restore is held');
   assert.equal(page.el['login-card'].hidden, false, 'the sign-in card is shown at once');
-  assert.equal(page.el['nav-logout'].hidden, true, 'the sign-out link is hidden at once');
+  assert.equal(page.el['nav-signout'].hidden, true, 'the sign-out link is hidden at once');
   assert.equal(page.el['site-who'].textContent, '', 'the username is empty at once');
   store.gate.open();
   await settle();
   assert.equal(page.location.hash, '#history', 'the restored page keeps the history fragment');
   assert.equal(page.el['login-card'].hidden, true, 'the sign-in card is hidden once the kept sign-in is back');
-  assert.equal(page.el['nav-logout'].hidden, false, 'the sign-out link is back');
+  assert.equal(page.el['nav-signout'].hidden, false, 'the sign-out link is back');
   assert.equal(page.el['view-history'].hidden, false, 'the history view shows again once the restore answers');
 });

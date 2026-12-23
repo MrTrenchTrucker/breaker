@@ -13,9 +13,11 @@ package dev.breaker.dictation.wiring
  * never left waiting with nothing recorded. Any failure to schedule, an Error included (a thread
  * that cannot start fails with one), wipes the attempt and records NOT_FINISHED.
  *
- * A taken return sets the session-live flag through [main]. The flag is main-thread only, so
+ * A taken return sets the session-live flag through [main] and is recorded in the same block, after
+ * the flag, so whoever reads TAKEN also reads a live session. A start made just before that block is
+ * dropped in it, so no second sign-in waits beside the finished one. The flag is main-thread only, so
  * [sessionLive] is read on the background and the flag is set only in a block that [main] runs.
- * With no [sessionLive] given, a taken return sets nothing.
+ * With no [sessionLive] given, a taken return sets no flag.
  */
 class HandoffReturnFlow(
     private val wiring: SignInStartWiring,
@@ -45,17 +47,20 @@ class HandoffReturnFlow(
     private fun finishReturn(link: String) {
         try {
             val state = wiring.returned(link)
-            if (state == SignInReturnState.TAKEN) setSessionLive()
-            store.record(state)
+            if (state == SignInReturnState.TAKEN) recordTaken() else store.record(state)
         } catch (ignored: Exception) {
             return
         }
     }
 
-    /** Sets the flag live in a block that [main] runs. The flag is read here, on the background, never on the main thread. */
-    private fun setSessionLive() {
-        val live = sessionLive?.invoke() ?: return
-        main.post { live.setLive(true) }
+    /** Drops a start made beside the finished sign-in, sets the flag live and then records TAKEN, in one block that [main] runs. The flag is read here, on the background. */
+    private fun recordTaken() {
+        val live = sessionLive?.invoke()
+        main.post {
+            wiring.cancel()
+            live?.setLive(true)
+            store.record(SignInReturnState.TAKEN)
+        }
     }
 }
 

@@ -8,7 +8,7 @@ import { fakeDocument } from './site-dom-fixtures.mjs';
 
 const IDS = [
   'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download',
-  'nav-history', 'nav-devices', 'nav-settings', 'nav-login', 'nav-logout', 'nav-signout', 'site-banner', 'site-who',
+  'nav-history', 'nav-devices', 'nav-settings', 'nav-signout', 'site-banner', 'site-who',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'view-setup',
   'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root', 'mic-root',
   'admin-wrapper', 'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',
@@ -90,8 +90,7 @@ test('signed out, the page shows home with the login card only and hides the sig
   assert.equal(el['nav-history'].hidden, true);
   assert.equal(el['nav-devices'].hidden, true);
   assert.equal(el['nav-settings'].hidden, true);
-  assert.equal(el['nav-logout'].hidden, true);
-  assert.equal(el['nav-login'].hidden, false);
+  assert.equal(el['nav-signout'].hidden, true);
   assert.equal(el['login-card'].hidden, false);
   assert.deepEqual(mountedNames(rec), []);
 });
@@ -148,8 +147,7 @@ test('signing in lands on home, and history gets the token and the data key when
   assert.equal(el['nav-history'].hidden, false);
   assert.equal(el['nav-devices'].hidden, false);
   assert.equal(el['nav-settings'].hidden, false);
-  assert.equal(el['nav-logout'].hidden, false);
-  assert.equal(el['nav-login'].hidden, true);
+  assert.equal(el['nav-signout'].hidden, false);
   assert.equal(el['login-card'].hidden, true);
   assert.equal(el['site-who'].text, 'account one');
   assert.equal(el['login-password'].value, '');
@@ -236,7 +234,7 @@ test('stored keys that do not open show the keys sentence', async () => {
 test('an unfinished re-key shows its own sentence and no history', async () => {
   const page = mountPage({ loginBody: { prev_wrapped_dek: 'x' } });
   await page.signIn();
-  assert.equal(page.el['login-status'].text, SESSION_MESSAGES.rekey_pending);
+  assert.equal(page.el['login-status'].text, SESSION_MESSAGES.rekey_unfinished);
   assert.equal(mountedNames(page.rec).includes('history'), false);
 });
 
@@ -244,7 +242,7 @@ test('log out ends the session, zero-fills the data key, calls logout and return
   const page = mountPage();
   await page.signIn();
   const kept = page.page.session.dek();
-  await page.el['nav-logout'].fire('click');
+  await page.el['nav-signout'].fire('click');
   assert.ok(isZero(kept));
   assert.ok(page.rec.calls.some((c) => c.url === '/v1/auth/logout'));
   assert.deepEqual(visible(page.el), ['home']);
@@ -295,11 +293,8 @@ test('without the crypto facade the form is disabled with one sentence and no si
   assert.equal(page.el['login-submit'].disabled, true);
   assert.equal(page.el['login-status'].text, PAGE_MESSAGES.not_available);
   await page.signIn();
-  // The only call at load is the public release check; no sign-in call runs.
-  assert.deepEqual(page.rec.calls.map((call) => call.url), ['/v1/updates/latest.json']);
-  assert.equal(page.rec.calls[0].init.method, 'GET');
-  assert.equal(page.rec.calls[0].init.headers, undefined);
-  assert.equal(page.rec.calls.some((call) => call.url.startsWith('/v1/auth/')), false);
+  // No call runs at load, and no sign-in call runs.
+  assert.deepEqual(page.rec.calls.map((call) => call.url), []);
 });
 
 test('a finished reset returns to home and asks to sign in with the new password', () => {
@@ -339,19 +334,19 @@ test('a register run through the page wiring draws a fresh salt and sends it', a
   assert.equal(JSON.parse(sent.init.body).salt, Buffer.from(page.rec.derived[0]).toString('base64'));
 });
 
-test('the banner shows the reset date and the conversion counts after a sign-in', async () => {
+test('the banner shows the reset date after a sign-in', async () => {
   const page = mountPage({ loginBody: { reset_at: 'not a date' } });
   await page.signIn();
   assert.equal(page.el['site-banner'].hidden, false);
   assert.match(page.el['site-banner'].text, /This account was reset on not a date\./);
 });
 
-test('bannerText is empty for a plain sign-in and names each signal on its own', () => {
+test('bannerText is empty for a plain sign-in, a key change and converted rows, and names a reset', () => {
   const none = { resetAt: null, rekeyedAt: null, conversion: { converted: 0, skipped: 0, failed: 0 } };
   assert.equal(bannerText(none), '');
-  assert.equal(bannerText({ ...none, rekeyedAt: 'K' }, (x) => x), PAGE_MESSAGES.rekeyed + 'K.');
-  assert.equal(bannerText({ ...none, resetAt: 'R' }, (x) => x), PAGE_MESSAGES.reset + 'R.');
-  assert.match(bannerText({ ...none, conversion: { converted: 1, skipped: 0, failed: 0 } }), /1 converted/);
+  assert.equal(bannerText({ ...none, rekeyedAt: 'K' }, (x) => x), '');
+  assert.equal(bannerText({ ...none, resetAt: 'R' }, (x) => x), PAGE_MESSAGES.reset + 'R.' + PAGE_MESSAGES.reset_history);
+  assert.equal(bannerText({ ...none, conversion: { converted: 1, skipped: 0, failed: 0 } }), '');
 });
 
 test('formatStamp shows a bad stamp as it came and an empty one as nothing', () => {
@@ -422,7 +417,7 @@ test('the status memory is handed back to the next admin mount and forgotten at 
   await page.navigate('#admin');
   const second = page.rec.mounted.filter((m) => m.name === 'admin')[1];
   assert.equal(second.deps.memory, memory);
-  await page.el['nav-logout'].fire('click');
+  await page.el['nav-signout'].fire('click');
   await page.signIn();
   await page.navigate('#admin');
   const third = page.rec.mounted.filter((m) => m.name === 'admin')[2];
@@ -460,7 +455,7 @@ test('a late status answer from the previous session does not refill the status 
   await page.navigate('#admin');
   const first = page.rec.mounted.find((m) => m.name === 'admin');
   // Sign out, sign in again, then let the first mount's answer land late.
-  await page.el['nav-logout'].fire('click');
+  await page.el['nav-signout'].fire('click');
   await page.signIn();
   first.deps.onMemory(new Map([['sync-api', 1]]));
   await page.navigate('#admin');

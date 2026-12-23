@@ -325,3 +325,5 @@ What is built and what is not is listed in Built so far, and what is not, above.
 Rules in: the server as the source of truth for an account's transcriptions; devices push, then pull; deletes propagate through the server; the sealed key hand-off to a new device as ADR-036 describes.
 
 Rules out: a device as the source of truth; peer-to-peer device sync; the server ever holding a key that opens transcriptions.
+
+Update 2026-12-23: the re-key finish on the phone reads the account's list with the pull request, when a previous key is held, in every build, release builds included; it applies nothing to the history store and moves no pull cursor.

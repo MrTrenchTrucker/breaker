@@ -10,11 +10,18 @@ export const ROUTES = Object.freeze({
   history: 'signed_in',
   devices: 'signed_in',
   settings: 'signed_in',
+  how: 'any',
+  about: 'any',
+});
+
+// The title of the window on each view.
+export const TITLES = Object.freeze({
+  home: 'Breaker', reset: 'Complete your reset', setup: 'Set up the admin account', history: 'History', devices: 'Devices', settings: 'Settings', download: 'Get the App',
+  how: 'How it works', about: 'About',
 });
 
 export const HOME = 'home';
 // Where a signed-in person lands when the fragment names no view.
-// A signed-in visitor with no view named lands on home.
 export const SIGNED_IN_HOME = 'home';
 // The admin sections live inside the settings view. The fragment '#admin' is an alias for it and opens only
 // for a session whose login said the role is admin.
@@ -30,8 +37,8 @@ export function parseHash(hash) {
 }
 
 // The view to show for a fragment and a visitor. An empty or unknown fragment, or a view the visitor may not open,
-// goes to home, or to the history view once signed in. For an admin, '#admin' shows settings; for anyone else it
-// falls back like any view the visitor may not open.
+// goes to home, signed in or not. For an admin, '#admin' shows settings; for anyone else it falls back like any view
+// the visitor may not open.
 export function resolve(hash, { signedIn, isAdmin }) {
   const fallback = signedIn === true ? SIGNED_IN_HOME : HOME;
   const named = parseHash(hash);

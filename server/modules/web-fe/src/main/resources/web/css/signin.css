@@ -30,6 +30,7 @@ body {
 .signin-logo {
   display: block;
   width: clamp(11rem, 55vw, 16rem);
+  max-width: 100%;
   height: auto;
 }
 
@@ -85,7 +86,9 @@ body {
   outline-offset: 2px;
 }
 
-@media (min-width: 640px) {
+/* The wide look, for a screen that lies and for an upright window with a mouse. A phone that lays the page out wide keeps
+   the narrow look, which css/screen-scale.css sizes. */
+@media (min-width: 640px) and (orientation: landscape), (min-width: 640px) and (pointer: fine) {
   body {
     padding: var(--space-xl);
   }

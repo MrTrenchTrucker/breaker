@@ -2,8 +2,6 @@
 // no cache, no body), and the strict read of its answer. No DOM. The APK link is offered only when the manifest's
 // apk_url resolves to this same site under /releases/; the SHA-256 is shown so a person can check the file.
 
-import { withTimeout } from './fetch-timeout.js';
-
 export const MESSAGES = Object.freeze({
   loading: 'Checking for the latest app release.',
   none: 'The app is not published on this server yet. Ask the server\'s owner.',
@@ -76,13 +74,4 @@ export async function loadRelease(net, origin) {
   } catch {
     return { kind: 'failed' };
   }
-}
-
-// The page's one load-time check: a GET of the manifest with the timeout and no session header. Any answer but a
-// good release (404, other status, a bad body, a throw, a timeout) hides the given elements; null entries are skipped.
-export async function hideWithoutRelease(fetchFn, origin, elements) {
-  const net = createDownloadNet({ baseUrl: '', fetchFn: (url, init) => fetchFn(url, withTimeout(init)) });
-  const release = await loadRelease(net, origin);
-  if (release.kind === 'release') return;
-  for (const element of elements) if (element !== null) element.hidden = true;
 }

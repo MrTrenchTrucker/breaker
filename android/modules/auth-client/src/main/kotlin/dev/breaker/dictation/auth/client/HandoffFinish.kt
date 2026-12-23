@@ -1,5 +1,6 @@
 package dev.breaker.dictation.auth.client
 
+import dev.breaker.dictation.core.model.AccountKeys
 import dev.breaker.dictation.core.model.PreviousKeySlot
 import dev.breaker.dictation.core.model.SealedSignInPackage
 import dev.breaker.dictation.core.model.SignInAttempt
@@ -14,6 +15,9 @@ private const val MAX_NAME_POINTS = 64
 /** The one status the exchange answers with when it gives a session. */
 private const val OK_STATUS = 200
 
+/** How the store section ended: stored, refused with nothing written, or failed and cleaned up. */
+private enum class StoreOutcome { TAKEN, REFUSED, FAILED }
+
 /**
  * Finishes a sign-in that the website handed over. It trades the returned code and the secret of
  * the attempt for a session and a sealed key package, opens the package with the private key of
@@ -24,6 +28,11 @@ private const val OK_STATUS = 200
  * retried. A session the phone already holds is not revoked by the finish. Only a failed store
  * clears both stores, each in its own try, so one failure spares the other; an unreadable answer
  * or a package that will not open leaves the stores as they were and at most logs out.
+ *
+ * The key store and the session are written inside [exclusively]: from the read of the stored keys
+ * to the commit of the guard, and the cleanup of a failed store. The app passes the lock of its
+ * auth service there, so no other call of that service sees one account's keys beside another's
+ * session. The exchange, the opening of the package and every logout run outside it.
  * The exchange goes through [exchangeHttp], which carries no Authorization header.
  *
  * It blocks on the network, so the caller runs it off the main thread. A Kotlin String cannot be
@@ -39,6 +48,7 @@ class HandoffFinish(
     private val sessions: SessionVault,
     private val deviceName: () -> String? = { null },
     private val guard: AccountChangeGuard? = null,
+    private val exclusively: (() -> Unit) -> Unit = { it() },
 ) : HandoffReceiver {
 
     override fun onHandoff(code: String, attempt: SignInAttempt): HandoffReceipt =
@@ -85,6 +95,21 @@ class HandoffFinish(
         } finally {
             answer.sealedBytes.fill(0)
         }
+        try {
+            var outcome = StoreOutcome.FAILED
+            exclusively { outcome = store(base, answer, keys) }
+            if (outcome == StoreOutcome.TAKEN) return HandoffReceipt.TAKEN
+            logout(base, answer.session.token)
+            // The guard is told after the logout, under the lock again.
+            if (outcome == StoreOutcome.FAILED && guard != null) exclusively { abandon(guard) }
+            return HandoffReceipt.NOT_FINISHED
+        } finally {
+            keys.wipe()
+        }
+    }
+
+    /** Writes the keys and then the session. The caller runs it inside [exclusively]; it sends nothing. */
+    private fun store(base: String, answer: ExchangeAnswer, keys: AccountKeys): StoreOutcome {
         // The second writer carries the same bound as the login path. A record already on
         // disk at a version above the answer means the server went backwards: the exchange is
         // refused, the session the server issued is logged out best effort, nothing is stored and
@@ -98,10 +123,7 @@ class HandoffFinish(
         }
         if (stored != null) {
             try {
-                if (stored.keyVersion > answer.keyVersion) {
-                    logout(base, answer.session.token)
-                    return HandoffReceipt.NOT_FINISHED
-                }
+                if (stored.keyVersion > answer.keyVersion) return StoreOutcome.REFUSED
                 if (stored.keyVersion < answer.keyVersion) {
                     try {
                         credentials.wipeAll()
@@ -115,14 +137,17 @@ class HandoffFinish(
         }
         try {
             val record = SessionRecord.encode(answer.session, base)
-            if (guard != null) {
-                guard.beforeStore(answer.session.accountId, readPreviousIdentity(sessions))
-            }
             // The second writer passes its previous slot explicitly. The exchange answer names
             // no previous wrap - it is not the place the field is read - so there is no completion
             // signal to justify a drop, and the slot is kept. Nothing is dropped on the strength of
-            // an absence.
-            credentials.saveKeys(keys, answer.keyVersion, PreviousKeySlot.Keep)
+            // an absence. A held key of another account is the one exception (slotForAccount).
+            var slot: PreviousKeySlot = PreviousKeySlot.Keep
+            if (guard != null) {
+                val identity = readPreviousIdentity(sessions)
+                guard.beforeStore(answer.session.accountId, identity)
+                slot = slotForAccount(slot, identity, answer.session.accountId)
+            }
+            credentials.saveKeys(keys, answer.keyVersion, slot)
             sessions.save(record)
             try {
                 guard?.commit()
@@ -130,21 +155,21 @@ class HandoffFinish(
                 // A failed commit must not undo a stored sign-in: the marker stays set and the
                 // start-up finish heals it (owner := the stored Known session id).
             }
-            return HandoffReceipt.TAKEN
+            return StoreOutcome.TAKEN
         } catch (e: Exception) {
             clean()
-            logout(base, answer.session.token)
-            if (guard != null && guard.beforeStoreEntered) {
-                try {
-                    guard.abandon()
-                } catch (abandonFailure: Exception) {
-                    // abandon must never skip the cleanup or the logout above, and never mask
-                    // the failure that reached this catch.
-                }
+            return StoreOutcome.FAILED
+        }
+    }
+
+    /** Ends a failed attempt at [guard], when its hook ran. */
+    private fun abandon(guard: AccountChangeGuard) {
+        if (guard.beforeStoreEntered) {
+            try {
+                guard.abandon()
+            } catch (abandonFailure: Exception) {
+                // abandon must never mask the failure that led here.
             }
-            return HandoffReceipt.NOT_FINISHED
-        } finally {
-            keys.wipe()
         }
     }
 

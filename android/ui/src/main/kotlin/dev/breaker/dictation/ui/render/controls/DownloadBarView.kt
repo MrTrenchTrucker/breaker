@@ -24,6 +24,10 @@ import dev.breaker.dictation.ui.theme.Theme
  * each redraw reads the stripe offset from the time since the view was attached. Detaching cancels
  * the animator.
  *
+ * In the working state the track is empty but for one short piece that moves left to right. Its
+ * place is read from the time since [setWorking] began the state, not since the attach, so taking the
+ * view out of a page and putting it back does not restart the movement.
+ *
  * What this class cannot prove: nothing here runs without a device, so how the stripes look at the
  * phone's density and how smoothly they move are not checked by any test.
  */
@@ -42,6 +46,9 @@ internal class DownloadBarView(
     private var totalMb: Int = 0
     private var checking: Boolean = false
     private var attachedAt: Long = 0L
+
+    /** When the working state began, in uptime milliseconds, or null outside that state. */
+    private var workingSince: Long? = null
     private var animator: ValueAnimator? = null
 
     /** Stores the megabytes read from the download progress and ends the checking state. */
@@ -49,12 +56,20 @@ internal class DownloadBarView(
         this.doneMb = doneMb
         this.totalMb = totalMb
         checking = false
+        workingSince = null
         invalidate()
     }
 
     /** Shows the full bar of the checking state. */
     fun setChecking() {
         checking = true
+        workingSince = null
+        invalidate()
+    }
+
+    /** Shows work with no known amount done. A call while the state is on keeps the movement going. */
+    fun setWorking() {
+        if (workingSince == null) workingSince = SystemClock.uptimeMillis()
         invalidate()
     }
 
@@ -108,7 +123,10 @@ internal class DownloadBarView(
         paint.color = theme.color(PaletteSlot.SURFACE).argb
         rect.set(edge, edge, w - edge, h - edge)
         canvas.drawRoundRect(rect, corner, corner, paint)
-        if (fillWidth > 0f) {
+        val since = workingSince
+        if (since != null) {
+            drawWorkingPiece(canvas, w, h, since)
+        } else if (fillWidth > 0f) {
             rect.set(0f, 0f, fillWidth, h)
             paint.color = theme.color(PaletteSlot.PRIMARY).argb
             canvas.drawRoundRect(rect, corner, corner, paint)
@@ -125,6 +143,16 @@ internal class DownloadBarView(
         rect.set(edge, edge, w - edge, h - edge)
         canvas.drawRoundRect(rect, corner, corner, paint)
         canvas.restore()
+    }
+
+    private fun drawWorkingPiece(canvas: Canvas, w: Float, h: Float, since: Long) {
+        val elapsed = SystemClock.uptimeMillis() - since
+        val piece = DownloadBarMath.workingPiece(w, elapsed, ValueAnimator.areAnimatorsEnabled())
+        if (piece.rightDp <= piece.leftDp) return
+        val corner = DownloadBarMath.CORNER_DP
+        rect.set(piece.leftDp, 0f, piece.rightDp, h)
+        paint.color = theme.color(PaletteSlot.PRIMARY).argb
+        canvas.drawRoundRect(rect, corner, corner, paint)
     }
 
     private fun drawStripes(canvas: Canvas, fillWidth: Float, offset: Float) {

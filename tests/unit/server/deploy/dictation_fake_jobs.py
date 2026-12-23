@@ -26,6 +26,22 @@ PS_401 = {"error": "unauthorized", "message": "Invalid or missing user session t
 PS_403 = {"error": "forbidden", "message": "User session token required; an agent token is refused"}  # SyncResponses.kt:36
 
 
+def _copy_plain(stored, breaks):
+    """The plaintext of the sealed copy: the History body of the stored answer, or a broken form of it."""
+    if "sealed_raw" in breaks:
+        return stored.encode()
+    text = json.loads(stored).get("text", "")
+    if "sealed_other_text" in breaks:
+        text += " changed"
+    body = {"v": 1, "text": text, "source": "server", "model": "server", "duration_ms": 0,
+            "created_at": "2026-12-17T00:00:00.000Z"}
+    if "sealed_swapped" in breaks:
+        body = {key: body[key] for key in ("v", "text", "model", "source", "duration_ms", "created_at")}
+    if "sealed_missing" in breaks:
+        del body["duration_ms"]
+    return json.dumps(body, separators=(",", ":")).encode()
+
+
 def _b64(data):
     return base64.b64encode(data).decode()
 
@@ -94,10 +110,8 @@ class JobRoutes:
         return _raw(200, '{"status":"done","result":' + stored + "}")  # JobFormat.kt:34 doneResultBody
 
     def _seal_copy(self, seal_to, stored):
-        plain = stored.encode()
-        if "sealed_other_text" in self.breaks:
-            plain = plain[:-1] + bytes([plain[-1] ^ 1])
-        box = seal(base64.b64decode(seal_to), plain)  # ResultSealer.kt:40-57: seal to the job's key
+        plain = _copy_plain(stored, self.breaks)
+        box = seal(base64.b64decode(seal_to), plain)  # ResultSealer.kt: seal to the job's key
         if "sealed_flipped" in self.breaks:
             box = box[:-1] + bytes([box[-1] ^ 1])
         for _ in range(2 if self.extra_sealed else 1):

@@ -186,6 +186,13 @@ class MakeManifestKeyTest(unittest.TestCase):
         self.make_ok(self.path('k8.pem'))
         self.assertEqual(os.listdir(self.tmpdir), [])
 
+    def test_a_public_key_that_cannot_be_printed_is_a_refusal(self):
+        with open('/dev/full', 'w') as full:
+            p = subprocess.run(['sh', SCRIPT, '--out', self.path('k8.pem')], env=self.env(), stdin=subprocess.DEVNULL,
+                               stdout=full, stderr=subprocess.PIPE, timeout=60)
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertTrue(p.stderr.endswith((ME + ': refused: cannot write the public key\n').encode()), p.stderr)
+
     # ---- refusals: a fixed reason, one line, nothing written ----
     def test_an_existing_file_is_refused_and_left_as_it_is(self):
         out = self.write('exists.pem', b'keep me\n')

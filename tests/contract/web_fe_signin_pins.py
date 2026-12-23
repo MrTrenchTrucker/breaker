@@ -36,6 +36,8 @@ TEST_SIDE = [
     CONVERSION_FIXTURES,
 ]
 RUNNER_FILES = sorted([
+    "rekey-at-signin-cut.test.mjs", "rekey-at-signin-page.test.mjs", "rekey-at-signin-refused.test.mjs",
+    "rekey-at-signin.test.mjs",
     "admin-panel-updates.test.mjs",
     "admin-panel.test.mjs",
     "admin-health-net.test.mjs",
@@ -90,6 +92,7 @@ RUNNER_FILES = sorted([
     "reset-view.test.mjs",
     "reset.test.mjs",
     "sealed-copy-vector.test.mjs",
+    "sealed-copy-convert.test.mjs",
     "session-keep.test.mjs",
     "session-store-bounds.test.mjs",
     "session-store-chain.test.mjs",
@@ -116,6 +119,7 @@ RUNNER_FILES = sorted([
     "signin-seal.test.mjs",
     "signin-wire.test.mjs",
     "signin.test.mjs",
+    "site-frame.test.mjs",
     "site-page-copy.test.mjs",
     "site-page.test.mjs",
     "site-page-updates.test.mjs",
@@ -196,6 +200,7 @@ RUNNER_FILES = sorted([
     "admin-service-panel.test.mjs",
     "menu-drawer-html.test.mjs",
     "menu-drawer-look.test.mjs",
+    "menu-home-row.test.mjs",
     "menu-toggle.test.mjs",
     "mic-capture.test.mjs",
     "mic-flow.test.mjs",
@@ -217,6 +222,8 @@ RUNNER_FILES = sorted([
     "signin-open-and-pageshow.test.mjs",
     "upload-processing-pending.test.mjs",
     "password-change-end.test.mjs",
+    "password-change-one-run.test.mjs",
+    "password-change-gone-session.test.mjs",
     "site-page-keep-note.test.mjs",
     "session-probe.test.mjs",
     "site-restore-cap.test.mjs",
@@ -241,6 +248,9 @@ RUNNER_FILES = sorted([
     "session-store-two-tabs.test.mjs",
     "late-callback-identity.test.mjs",
     "password-change-signed-out.test.mjs",
+    "password-change-waiting.test.mjs",
+    "password-change-waiting-mount.test.mjs",
+    "password-change-waiting-question.test.mjs",
     "cross-tab-signout-logout.test.mjs",
     "site-pageshow-restore.test.mjs",
     "session-store-token-wipe.test.mjs",
@@ -287,6 +297,10 @@ RUNNER_FILES = sorted([
     "outline-stroke-token.test.mjs", "reset-mismatch-words.test.mjs", "reset-view-state-line.test.mjs",
     "site-drawer-divider-look.test.mjs", "title-back-look.test.mjs", "title-back-markup.test.mjs",
     "transcript-fold-decision.test.mjs", "transcriptions-upload-503.test.mjs",
+    "home-a11y.test.mjs", "home-cards-look.test.mjs", "home-holds.test.mjs", "home-keeps.test.mjs",
+    "home-reading.test.mjs", "home-says-and-copies.test.mjs",
+    "home-status.test.mjs", "mic-look.test.mjs", "mic-room.test.mjs", "page-size-look.test.mjs", "screen-scale.test.mjs",
+    "about-page.test.mjs", "how-page.test.mjs", "info-routes.test.mjs",
 ])
 LINE_CAP = 300
 ALLOWED_IMPORTS = {

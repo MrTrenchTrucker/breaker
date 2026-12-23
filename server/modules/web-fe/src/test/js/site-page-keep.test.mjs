@@ -7,7 +7,7 @@ import { fakeDocument } from './site-dom-fixtures.mjs';
 
 const IDS = [
   'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download',
-  'nav-history', 'nav-devices', 'nav-settings', 'nav-login', 'nav-logout', 'nav-signout', 'site-banner', 'site-who', 'site-kept',
+  'nav-history', 'nav-devices', 'nav-settings', 'nav-signout', 'site-banner', 'site-who', 'site-kept',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'login-keep', 'view-setup',
   'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root', 'mic-root',
   'admin-wrapper', 'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',
@@ -120,7 +120,7 @@ test('a kept sign-in is restored on the next page with no login request and the 
   assert.equal(store.slot.has('record'), true, 'the kept sign-in stays in the store');
   const second = await mountSite({ store, box: true, hash: '#history' });
   assert.equal(second.el['login-card'].hidden, true);
-  assert.equal(second.el['nav-logout'].hidden, false);
+  assert.equal(second.el['nav-signout'].hidden, false);
   assert.deepEqual(second.mounted, ['history']);
   assert.equal(second.calls.some((url) => url === '/v1/auth/login' || url === '/v1/auth/salt'), false);
 });
@@ -135,7 +135,7 @@ test('an unticked keep box ends the sign-in at pagehide, so the next page shows 
   assert.equal(store.slot.has('record'), false, 'the unkept sign-in left nothing in the store');
   const second = await mountSite({ store, box: false, hash: '#history' });
   assert.equal(second.el['login-card'].hidden, false);
-  assert.equal(second.el['nav-logout'].hidden, true);
+  assert.equal(second.el['nav-signout'].hidden, true);
   assert.deepEqual(second.mounted, []);
 });
 
@@ -145,8 +145,8 @@ test('sign out on one page empties the store and signs the other page out throug
   const first = await mountSite({ store, channelFactory: bus.factory, box: true });
   await first.signIn();
   const second = await mountSite({ store, channelFactory: bus.factory, box: true, hash: '#history' });
-  assert.equal(second.el['nav-logout'].hidden, false, 'the second page restored the kept sign-in');
-  await first.el['nav-logout'].fire('click');
+  assert.equal(second.el['nav-signout'].hidden, false, 'the second page restored the kept sign-in');
+  await first.el['nav-signout'].fire('click');
   await settle();
   assert.equal(store.slot.has('record'), false, 'the sign-out emptied the store');
   assert.equal(second.el['login-card'].hidden, false, 'the second page shows the signed-out view');

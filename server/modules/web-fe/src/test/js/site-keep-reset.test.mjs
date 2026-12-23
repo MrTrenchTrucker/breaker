@@ -6,7 +6,7 @@ import { fakeDocument } from './site-dom-fixtures.mjs';
 
 const IDS = [
   'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download',
-  'nav-history', 'nav-devices', 'nav-settings', 'nav-login', 'nav-logout', 'nav-signout', 'site-banner', 'site-who', 'site-kept',
+  'nav-history', 'nav-devices', 'nav-settings', 'nav-signout', 'site-banner', 'site-who', 'site-kept',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'login-keep', 'view-setup',
   'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root', 'mic-root',
   'admin-wrapper', 'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',
@@ -78,7 +78,7 @@ async function mountSite({ store, box = false, hash = '#home' } = {}) {
     await el['login-form'].fire('submit');
   }
   async function signOut() {
-    await el['nav-logout'].fire('click');
+    await el['nav-signout'].fire('click');
     await settle();
   }
   return { el, mounted, signIn, signOut };

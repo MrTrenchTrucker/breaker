@@ -12,6 +12,16 @@ internal fun interface ResetCompleter {
 }
 
 /**
+ * The reset call with [after] behind it: [after] runs once, on the thread of the call, when [inner] has returned.
+ * A reset that fails throws out of [inner] and runs nothing.
+ */
+internal fun finishingReset(inner: ResetCompleter, after: () -> Unit): ResetCompleter =
+    ResetCompleter { username, resetCode, replacement ->
+        inner.complete(username, resetCode, replacement)
+        after()
+    }
+
+/**
  * What a reset submit settled to. [Done] is a reset the server accepted. [Failed] carries the module's own sentence
  * to show, or null for no line.
  */

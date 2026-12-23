@@ -45,6 +45,14 @@ internal interface FieldNode {
      */
     val text: String?
 
+    /**
+     * The hint the field shows while it is empty, or null when the platform gives none.
+     *
+     * Read only when [text] could be that hint although [isShowingHint] is false. It is screen
+     * content: never log it, store it, copy it or put it in a message.
+     */
+    val hintText: String?
+
     /** Where the selection starts, or -1 when there is none. Never log or store it. */
     val selectionStart: Int
 

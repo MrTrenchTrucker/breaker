@@ -10,6 +10,7 @@ import dev.breaker.dictation.ui.createSettingsView
 import dev.breaker.dictation.wiring.BreakerSwitchAdapter
 import dev.breaker.dictation.wiring.HomeScreenMic
 import dev.breaker.dictation.wiring.HomeTakeWiring
+import dev.breaker.dictation.wiring.KeptState
 import dev.breaker.dictation.wiring.ProbeRefreshingSettingsStore
 import dev.breaker.dictation.wiring.WakeSwitchSettingsStore
 import dev.breaker.dictation.wiring.Rebuilt
@@ -73,9 +74,13 @@ internal fun buildHomeEntry(
                 clearAll = { app.compositionRoot.dictation.runner.clearKept(); app.clearQueueAndTombstones() },
                 refresh = { (homeView() as? dev.breaker.dictation.ui.HomeControl)?.refresh() ?: Unit },
                 pushForSignout = { app.signOutPush() },
+                beforeLogout = { app.sessionSync.signOutStep.recordOwner() },
             ),
             serverAddress = { app.compositionRoot.serverUrl() },
-        )
+            waitingTakes = { app.sessionSync.waitingTakes() },
+            refusedTakes = { app.sessionSync.refusedTakes() },
+            recordingKept = { app.compositionRoot.dictation.runner.keptState() == KeptState.KEPT },
+        ).also { home -> app.sessionSync.showHome(home) { shown -> (shown as? dev.breaker.dictation.ui.HomeControl)?.refresh() } }
     }
 }
 
@@ -120,6 +125,7 @@ internal fun buildSettingsRebuilt(
             onOpenTraining = onOpenTraining,
         ).also { (it as? dev.breaker.dictation.ui.ChangePasswordRow)?.onChangePassword = onChangePassword }
         .also { (it as? dev.breaker.dictation.ui.DevicesRow)?.onDevices = onDevices }
+        .also { view -> app.sessionSync.showSettings(view) { shown -> (shown as? dev.breaker.dictation.ui.DownloadControl)?.refresh() } }
     }
 }
 
@@ -128,16 +134,19 @@ internal fun firstRunDownloadById(app: BreakerApp): (String) -> Unit = { id ->
     app.tileHost.requestDownload(id, selectOnDone(modelSelectWriterFor(app.settingsStore, app.compositionRoot.modelStore)))
 }
 
+/** The settings column over [settingsView]. [redrawSettings] draws the settings view on show again after a finished sign-in. */
 internal fun buildSettingsColumn(
     activity: Activity,
     app: BreakerApp,
     settingsView: android.view.View,
+    redrawSettings: () -> Unit,
 ): SettingsColumnParts {
     val column = LinearLayout(activity)
     column.orientation = LinearLayout.VERTICAL
     column.addView(settingsView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-    val signInStart = mountSignInStart(activity, app)
+    val signInStart = mountSignInStart(activity, app, redrawSettings)
     val signInView = signInStart.view
+    app.sessionSync.showSignIn(signInView) { shown -> (shown as? dev.breaker.dictation.ui.SignInStartControl)?.refresh() }
     column.addView(signInView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     val scroll = ScrollView(activity)
     scroll.addView(column, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))

@@ -6,7 +6,8 @@
 // a frozen { outcome: 'RATE_LIMITED', retryAfter } object, where retryAfter is the
 // Retry-After header as whole seconds of at least one, or null when it is absent
 // or unusable; every other status, a body that is present but not JSON, or a
-// thrown fetch answers FAILED.
+// thrown fetch answers FAILED. With tellRefusals on (off by default), a 5xx answers
+// SERVER_ERROR and every other status but 204, 401, 403 and 429 answers REFUSED.
 // No token answers FAILED and nothing is sent. fetchFn and getToken are injected
 // and called as plain functions. No DOM, no storage, no message text.
 
@@ -28,7 +29,16 @@ function retryAfterSeconds(response) {
   return seconds >= 1 ? seconds : null;
 }
 
-export function createRecordUpload({ baseUrl, fetchFn, getToken }) {
+// The statuses that say nothing against the record: it is stored, or the session has ended. A 429 is read first.
+const NO_REFUSALS = Object.freeze([204, 401, 403]);
+
+// What a status says about the record: SERVER_ERROR, REFUSED, or null when it is no refusal or no status at all.
+function refusalOf(status) {
+  if (!Number.isInteger(status) || status < 100 || NO_REFUSALS.includes(status)) return null;
+  return status >= 500 && status <= 599 ? 'SERVER_ERROR' : 'REFUSED';
+}
+
+export function createRecordUpload({ baseUrl, fetchFn, getToken, tellRefusals = false }) {
   return async function uploadRecord(clientId, keyVersion, encrypted) {
     let token;
     try {
@@ -63,6 +73,9 @@ export function createRecordUpload({ baseUrl, fetchFn, getToken }) {
     if (response.status === 429) {
       return Object.freeze({ outcome: 'RATE_LIMITED', retryAfter: retryAfterSeconds(response) });
     }
+
+    const refusal = tellRefusals ? refusalOf(response.status) : null;
+    if (refusal !== null) return refusal;
 
     // A 204 carries no body (sync-api answers 204 No Content). Read it as text:
     // an empty body is the no-content form, and a body that is present but is

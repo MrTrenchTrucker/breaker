@@ -108,7 +108,7 @@ fun boundedPush(push: () -> Unit, timeoutMillis: Long = 5_000) {
     runBoundedOnOwnThread("breaker-signout-push", timeoutMillis, push)
 }
 
-/** Finish an interrupted sign-out clear: when the clear marker is set, clear the sync queue, the
+/** Finish an interrupted sign-out clear: when the clear marker is set, run the queue step, clear the
  * history tombstones and the pull cursor, take out the installed user model (the recordings stay), then remove the marker. Returns true when it did the
  * clear — the caller must then skip the backfill, so no delete is re-queued over a tombstone
  * being cleared. When the marker is not set it does nothing and returns false.
@@ -133,7 +133,8 @@ fun finishClearIfNeeded(
 }
 
 /**
- * The sign-out clear: set the sign-out marker, clear the sync queue, the history tombstones and the pull cursor, take
+ * The sign-out clear: set the sign-out marker, run the queue step ([SignOutQueue.clearWhenUnowned] in the app, which
+ * keeps the queue of a named owner), clear the history tombstones and the pull cursor, take
  * out the installed user model (the recordings stay: only an account change clears them), then remove the marker.
  * Every step is named by the caller, so none can be left out. A step that throws leaves the marker set and the
  * next start finishes the clear ([finishClearIfNeeded] runs the same steps in the same order).
@@ -162,6 +163,9 @@ fun signOutClear(
  * written from the stored session's account id; a session that is absent or of unknown identity
  * clears the owner file so it reads as absent. A record that cannot be read throws: the marker
  * stays set, the owner is not guessed, and the next start tries again (fail-closed).
+ *
+ * [endSession] ends the stored session and the account keys on this phone, after the owner is written: the
+ * keys of the new person can stand beside the session of the first. When it throws, the marker stays set.
  */
 fun finishSignInClearIfNeeded(
     signInMarkerIsSet: () -> Boolean,
@@ -174,6 +178,7 @@ fun finishSignInClearIfNeeded(
     clearOwner: () -> Unit,
     clearMarker: () -> Unit,
     clearTraining: () -> Unit,
+    endSession: () -> Unit,
 ): Boolean {
     if (!signInMarkerIsSet()) return false
     clearQueue()
@@ -191,6 +196,7 @@ fun finishSignInClearIfNeeded(
     } else {
         clearOwner()
     }
+    endSession()
     clearMarker()
     return true
 }
@@ -206,8 +212,14 @@ internal fun runBackfillWhenAllowed(syncOn: Boolean, backfill: () -> Unit): Bool
  * The start-up finishes in one call: the interrupted sign-in clear first, then the interrupted
  * sign-out clear. The sign-in finish is fail-closed: a stored record that cannot be read leaves its
  * marker set, the owner is not guessed and the backfill is skipped, and the next start tries again.
+ * The sign-in finish always clears the queue; the sign-out finish clears it only when no owner is on file.
  * Returns true when the backfill must be skipped: a clear finished, or a marker is still set. The
- * owner file is the one beside the markers, built from [filesDir].
+ * owner file is the one beside the markers, built from [filesDir]. Only the sign-in finish runs [endSession];
+ * the application class names it, held by a source gate, and the default leaves the session as it is.
+ *
+ * [endSessionWithoutKeys] runs last and ends a stored session that has no account keys beside it. It is left out while
+ * the sign-in marker stands, because the sign-in finish ends the session then. It clears no store, so it does not
+ * change the answer. When it throws, the start goes on and the next start tries again.
  */
 fun finishStartUpClears(
     markers: ClearMarkers,
@@ -219,12 +231,15 @@ fun finishStartUpClears(
     clearTombstones: () -> Unit,
     clearTraining: () -> Unit,
     clearInstalledModel: () -> Unit,
+    endSession: () -> Unit = {},
+    endSessionWithoutKeys: () -> Unit = {},
 ): Boolean {
     val ownerFile = LocalOwnerFile(File(filesDir, LocalOwnerFile.FILE_NAME))
+    val emptyQueue = { clearQueueAndName(filesDir, clearQueue) }
     val signInFinished = try {
         finishSignInClearIfNeeded(
             signInMarkerIsSet = { markers.signInClearMarkerIsSet() },
-            clearQueue = clearQueue,
+            clearQueue = emptyQueue,
             clearCursor = clearCursor,
             clearRows = clearRows,
             clearTombstones = clearTombstones,
@@ -236,17 +251,26 @@ fun finishStartUpClears(
             clearOwner = { ownerFile.clear() },
             clearMarker = { markers.clearSignInClearMarker() },
             clearTraining = clearTraining,
+            endSession = endSession,
         )
     } catch (failure: Exception) {
         false
     }
     val signOutFinished = finishClearIfNeeded(
         clearMarkerIsSet = { markers.signOutClearMarkerIsSet() },
-        clearQueue = clearQueue,
+        clearQueue = { clearQueueWhenUnowned(ownerFile, emptyQueue) },
         clearTombstones = clearTombstones,
         clearPullCursor = clearCursor,
         clearInstalledModel = clearInstalledModel,
         clearMarker = { markers.clearSignOutClearMarker() },
     )
-    return signOutFinished || signInFinished || markers.signInClearMarkerIsSet()
+    val signInUnfinished = markers.signInClearMarkerIsSet()
+    if (!signInUnfinished) {
+        try {
+            endSessionWithoutKeys()
+        } catch (failure: Exception) {
+            // The session stays, and the next start tries again.
+        }
+    }
+    return signOutFinished || signInFinished || signInUnfinished
 }

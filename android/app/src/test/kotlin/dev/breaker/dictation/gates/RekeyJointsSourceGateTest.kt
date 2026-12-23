@@ -16,7 +16,8 @@ internal class RekeyJointsSourceGateTest {
     private val hostCode: String =
         AppSourceFiles.strip(AppSourceFiles.mainFile("kotlin/dev/breaker/dictation/wiring/SignInHostWiring.kt")).code
 
-    private val passPin: String = "it.rekey.pass = { syncService.finishRekeyPass() }"
+    private val passPin: String =
+        "it.rekey.newPass = { dev.breaker.dictation.wiring.resealPass(it) { id -> syncService.isQueued(id) } }"
     private val wrapPin: String = "RekeyFinishingAuthService(root.authService, root.rekey.finish)"
 
     private fun occurrences(code: String, pin: String): Int = code.split(pin).size - 1

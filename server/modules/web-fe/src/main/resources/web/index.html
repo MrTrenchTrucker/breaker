@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-BgY6/AkavbJe7QZiGBWOQUSD5FnVWUDtK5VtrAenD60='; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-BdwVPm6opcdStb/+fhxMtR1Jlpaz4JUvzIeqoPpaxas='; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Breaker</title>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/site.css">
@@ -24,9 +24,14 @@
 <link rel="stylesheet" href="css/reset-look.css">
 <link rel="stylesheet" href="css/history-look.css">
 <link rel="stylesheet" href="css/setup-look.css">
+<link rel="stylesheet" href="css/how-look.css">
+<link rel="stylesheet" href="css/about-look.css">
+<link rel="stylesheet" href="css/mic-look.css">
+<link rel="stylesheet" href="css/screen-scale.css">
 <link rel="icon" type="image/svg+xml" href="img/breaker-icon.svg">
 <script type="importmap">
 {"integrity": {
+  "/js/about-page.js": "sha256-Ch2Pmz2l/+tCAISqCscpq6h5LwDI0MR3xqXSMVKzCsI=",
   "/js/admin-health-net.js": "sha256-dDMq6CVInUkraHEZvmr/SCKAkyhogrXW/rmNN3ZPKh0=",
   "/js/admin-health-view.js": "sha256-rIxtodetUgx6AjHh8mGAdpZ+JpkBOx1Eb8Cwg+4vnEw=",
   "/js/admin-health.js": "sha256-9g8CdMjXf3Ml2TvL4z8j0Xmr1qE07zpa4bnq12KYtEM=",
@@ -54,35 +59,37 @@
   "/js/browser-label.js": "sha256-1+cggMGQk3xxD/SkaJWauhdw25a7FxUuxqXxk7AP/lI=",
   "/js/clear-transcriptions-mount.js": "sha256-moAtqtyA6BFIYOUpoB3QKNdACSVNlkwAI+XtpDvJPbQ=",
   "/js/connect-panel.js": "sha256-m5i/1Yos0fJmjfFdcObBtDuiQwa9a3xk/vo1T+d3iiE=",
-  "/js/conversion-encrypt.js": "sha256-9hKwdUhqYE3K3oKy2IeZ4L3Ib/SmdXBrzTWSr8yyDls=",
-  "/js/conversion-upload.js": "sha256-90HhKZRl9y89wjgCHpGZBgnWlvMGba6DNOdvdmTQbaw=",
+  "/js/conversion-encrypt.js": "sha256-l+K1gWQ3dXrIs6vVPvMinPhFf5VAhwg84euvMtqVgQE=",
+  "/js/conversion-upload.js": "sha256-2Wnw1o+17Ni2rG8zGBcqxtnmYJCHFrWklpJ+HYo+EKk=",
   "/js/devices-net.js": "sha256-jGkTKP7Dgvt9hdyPSwSw+0wmGRniIpub1zJJiVuwSSU=",
   "/js/devices-view.js": "sha256-bxfGIbpieRAa2vh+/6BSm54gfXb299FHYVjBr7IJeuI=",
   "/js/devices.js": "sha256-nTUj8ee8s6Me4Dn/aqv7xYf/+PfrSxf9I6BUVbm6dl8=",
   "/js/download-view.js": "sha256-h0skQVh84KZp0aaFBEFRxDH0AfUh7l3VAerP4z9SxJI=",
-  "/js/download.js": "sha256-HtF5rflLog4H0D4nxNPBckOzvpxyhYwU8ROMsB7IfX8=",
+  "/js/download.js": "sha256-VA4NaLG9zg8X7Sz8NS+XVvanremh5nPRsVf2+jOflZM=",
   "/js/fetch-timeout.js": "sha256-8W7lWpxUs54EbHKuKc7Hm7oW/0fhuheMzJq9PeszXas=",
-  "/js/home-status.js": "sha256-tqsL0oTqyB/BqMyfa6nmozshTFrQR8OdyQnKBWqlTus=",
-  "/js/login-steps.js": "sha256-XTvx4oYBQFarXp5FEZK0So8uyqNn7aAtM6koAuUb+BA=",
+  "/js/home-status.js": "sha256-Pzk/kxSlRqQUwNTN5/E2Pft+dCYCqWi/1riLpwAH17k=",
+  "/js/how-page.js": "sha256-dxAF4rdZqX11OaHxTNwgnMgMfQtIUW5OLaUMBQhL3h4=",
+  "/js/login-steps.js": "sha256-SfUT8to+tlw4mEHhe9uj+95MEugUTEd22kr0ydcow2g=",
   "/js/menu-toggle.js": "sha256-vHKWt6+CMXSZ/20rMT3vIKGYIGxYk5ZLMdoxOgZNWgc=",
   "/js/mic-cancel.js": "sha256-wHhPL9It52FN4DToG0rO5sPXhBLvqIBpx5g0iMbmKJw=",
-  "/js/mic-capture.js": "sha256-fWYcOe2yvWztmRZ5QOTTEGe+sONtPAG2iAHTEPiZU+M=",
+  "/js/mic-capture.js": "sha256-/np6fcvv9Fwwpf/lN4SLfplISW49BmEB1AK9cFICQ5o=",
   "/js/mic-flow.js": "sha256-GaEfgVI+yx++5oWMRW5zq1hbbCGevw/1Myj+ykBa11A=",
-  "/js/mic-level.js": "sha256-IPerBfLycs11KbcmS4iL7/rUY6kXMwuldHO0IQHfHtM=",
+  "/js/mic-level.js": "sha256-lNQLMG73xxcGhUxgdsFjwHs08FSXfZdDDgFt0bTMlD8=",
   "/js/mic-send.js": "sha256-8u02JLENADbtUZMctXLXb2H75I81ueG63bzfr1mTStY=",
-  "/js/mic-shapes.js": "sha256-h1PZ6IAy9qbEciYZsJfjvp8+4GF4DSf0p+nDeZ1Nzm4=",
-  "/js/mic-texts.js": "sha256-aeWhSaKuAtieOg/eiXhQAzXtVksGC8wGP5XPI54DWkw=",
-  "/js/mic-view.js": "sha256-Bl6qXVqNjYW2OViBsfWWIQ6YjDWDUdNwKvX45xehckI=",
+  "/js/mic-shapes.js": "sha256-eW2yKYrDtavD41HIQrAlWhY1gb9bZrAJDTOgWOBJTdg=",
+  "/js/mic-texts.js": "sha256-Aj+INZZ8cgqohbH6Xqnxc8lQEA64duxsAMQkiAp/jtE=",
+  "/js/mic-view.js": "sha256-2lg4UaRQ9DdJ0SW04dkd2aiCznxU6Agv8HuZgNgQEn8=",
   "/js/mic-wav.js": "sha256-VzsFgMF7TRT7Q5xv8+JLX0UvBe/D3cEsjANN9ZwYNKA=",
   "/js/mic-worklet.js": "sha256-V2csf4rCD8tr0bN1dK+k8fiEQ1zbPkTfXjSWN8LPZA0=",
   "/js/password-change-backoff.js": "sha256-Xc+uKyfxM8VnVq7ynM77DWxvpk/rdpHWsmjtu9buh9k=",
-  "/js/password-change-mount.js": "sha256-ICLsoRTyRhNCJiD0pg4fW8mdyQtkkFyEN5xqMgAR0zY=",
+  "/js/password-change-mount.js": "sha256-AiMheUuOEOgGLtwHVAi4zxzB5OpZsmsCeOrexuP93Hs=",
   "/js/password-change-net.js": "sha256-QKww5WqbpGrjn5WMyl280LREYYJqgQ3F4aP2X6nQ/q0=",
-  "/js/password-change-rows.js": "sha256-qRGF2JUzwxJ3CW2qfkJNgHfiKuzJ2BFQQ+RXxpVVKSw=",
-  "/js/password-change-view.js": "sha256-hT2QhIYEBPLnnlSGnJ+I3m1GZgocFd7qN7sLLeODago=",
-  "/js/password-change-words.js": "sha256-vKXcUI+1m9rqhb9SlaoueKnPa7PgF5dEm+pmgq757Sw=",
-  "/js/password-change-wrap.js": "sha256-QwsgDyMoGRj0IcCb7V81kncewx7CzLaVVJJDA7b0VNE=",
-  "/js/password-change.js": "sha256-fAMuLoHr6670pcd6PvetHbzCUd58TSYHTS2QsWWSZ0o=",
+  "/js/password-change-rows.js": "sha256-RK5E5gEBfP8Rtne2Us7oO6EEH4mmKYCM/9djuiA8Xsk=",
+  "/js/password-change-view.js": "sha256-9DbSFBPESpvnGJoDWesqQ0e9lIihu4UGnRTorl/Tcgo=",
+  "/js/password-change-waiting.js": "sha256-oG1na8AoNvkcxSLXRNMELfKnovQv/9Z5gnJLGtAV8cI=",
+  "/js/password-change-words.js": "sha256-m8jp4iZcxCpwDRI9C5aq237gd9gE2pmL+h5O9e91QfQ=",
+  "/js/password-change-wrap.js": "sha256-FOJpI2feR8BNX57f8E47q5k3dJxP1EE6r6l0OgVZPBc=",
+  "/js/password-change.js": "sha256-KTVzprtWPU7TT3iGscZMt7nln2kbjkQueJeb1AO2A7E=",
   "/js/pending-sealed-net.js": "sha256-K9i9c5U45dIRI6EQbjVgMeGFQw/skINSmi+YqqTSLbU=",
   "/js/pending-sealed.js": "sha256-YJ1wHPtMiK5kOa/YRa1Q64MZNkja2RJDl2G14ngfdV0=",
   "/js/register-net.js": "sha256-P24tLNehc7ONBVj88SvQ2rgGs9LUQPRLoC6s2qRMpD8=",
@@ -92,14 +99,15 @@
   "/js/reset-net.js": "sha256-oqCeCAKoBzVmyKh6LucaNS8dntuSlmX2+lnOVs6hXSE=",
   "/js/reset-view.js": "sha256-lY0vwHeft9f2oqR+bJ0Cr2Mmoxtq9W4pCPDCD3KdklY=",
   "/js/reset.js": "sha256-jAAKJbqDJeazS0GBDOO34aRLqWSCR4y0qqEa8YEytg8=",
+  "/js/seen-dates.js": "sha256-S3cqK8CYO1+Mg2OuXN/lsNDq942tXlaq7lS+qcGdza4=",
   "/js/session-adapter.js": "sha256-gULTL6Ex6Gw7Pl9SgjITLYeDjmD846U1BewUa0YTQus=",
-  "/js/session-deps.js": "sha256-MXYHDmQaUkYrjR1QXSVORQOHVFi8DMh6I/GoZNfBPM8=",
-  "/js/session-keep.js": "sha256-pD4o8OkSyql6iUTY9GAO5Kq5SJxZZbqRg7iLRh49HEo=",
+  "/js/session-deps.js": "sha256-6PTgXR1Td4dhbyzT/NlA6pK+SGojzFXaNuGqdpulV7g=",
+  "/js/session-keep.js": "sha256-HXNTm4VvMovCoehr2DFQXB4mJujW7w9wC6F5HDxeSYk=",
   "/js/session-probe.js": "sha256-A56RpW6WXFuds41Fn2KdfScFQw1DHf4cRE65dZNbDBY=",
   "/js/session-record.js": "sha256-YTrhtUUtvlG+EmdrCVGShwPwM8mSDsJriCi1lPbnmUU=",
   "/js/session-store.js": "sha256-tn3c3vRTiI8cg7DV0n36IwZcmpfEkG4NBIySgoRVUUk=",
   "/js/session-sync.js": "sha256-2bNz/w8Ze0V1+eVK7tlFDkHw8O4sqFd2ifpuTv90slk=",
-  "/js/settings-sections.js": "sha256-ip8XXvVbEMzUbgtsrN8AvkkFgEhcS4onUrSlfWIldhc=",
+  "/js/settings-sections.js": "sha256-uoWT/yKGTrh4Dkaq8DHwijCqRL8MPbp832Ol9znf008=",
   "/js/settings-view.js": "sha256-GqROz1lJMw0Nf8hg+hlXx3ALIZCZMa8U8Vqe1dnO3As=",
   "/js/settings.js": "sha256-HrA5yRTZsWb0URad54MMh9MGy8EDhe4ww2k1MpQvc/4=",
   "/js/signin-crypto.js": "sha256-MdPV6sKYojqpRwR/OLiIBRVLVT3HFwLttdvwPczP+Ck=",
@@ -110,9 +118,9 @@
   "/js/signin-seal.js": "sha256-IXpBkDeHIOpmELkc4LTRzEIaDOsM+a36QLllri5ISHA=",
   "/js/signin.js": "sha256-WIc8OYvi4OvTWV853P3ffJlZPHHcj7wvUL8yL+ufBsA=",
   "/js/site-copy.js": "sha256-mQ+Aju2mQwusgn1Sd/H8i7VXohRkEFY06XFm9V3nN/s=",
-  "/js/site-page.js": "sha256-1aEjmoLQLoijvEaEbVI2z4L3ZA3F4BxQFEpMPXbOad4=",
+  "/js/site-page.js": "sha256-kNqqwO5yysWd1QJVJDDp8nRV6poH7WGkJRv7dvfhOro=",
   "/js/site-restore.js": "sha256-D1qpswXbxvaB+Q9ngBY2T2T5Ce9SWAqUTMFHEfTIfeE=",
-  "/js/site-text.js": "sha256-bz4F38jlXpcMG/Di58JqsPbLIPFTu/TePpEvN+L03BM=",
+  "/js/site-text.js": "sha256-GtH3hYLjS56gQ5MCm1t6Dpbv5s6031MicMmZHwHGrC8=",
   "/js/status-banner.js": "sha256-cy1UIYN6m7OK3Va3RIDE+j3+k6EABPU83sPV17C93rM=",
   "/js/status-net.js": "sha256-osHtbvIdAiopUNWKU367S3k803qk091TsAllxsXtcbY=",
   "/js/toggle-button.js": "sha256-yGxsKLMFUXPC6ZObu2KXrPA1ZEuqjQcFRgfp6O8s2Fo=",
@@ -120,8 +128,8 @@
   "/js/transcriptions-delete.js": "sha256-kxK5/KXC3FxxcAb3uts3/2VhybnNU28aufSjiwdvky0=",
   "/js/transcriptions-net.js": "sha256-3C4E09QEmL01ofRAaxVGljZEDy1s6ZDmFZ4qVRr38KE=",
   "/js/transcriptions-upload.js": "sha256-Lh3cnCfrAEcEizKPLDx0onU1Xq9WvzrjBNCz7L30VQ8=",
-  "/js/transcriptions-view.js": "sha256-+MZ7wiodHI9twmEhdS3Tl473NWcECVU76f01qbOG+/s=",
-  "/js/transcriptions.js": "sha256-4Ns/Ncv2ICcU4/CzxSXcp+D0wABwooO0ztY1YsiJnXU=",
+  "/js/transcriptions-view.js": "sha256-a3jhVPol9ItIofPe+st5vgoBCRzvbgAC78JUpYBae8Y=",
+  "/js/transcriptions.js": "sha256-8yKjyBXkfPE+ceEw9n4Pxx8RhXzOofUYsLYKrzZWElA=",
   "/js/unseal.js": "sha256-gmOdHDEPXv20VQo76wlwtV/Q7h/3pEoSf50KtJt/mnw=",
   "/js/vendor/noble-ciphers/_arx.js": "sha256-6tFCukEEBMBpi7gODW93eAeZu3ep47CYzw+fyhxIbjc=",
   "/js/vendor/noble-ciphers/_poly1305.js": "sha256-XSr9c7QNuvt7Z0DG5jiOcSPHmk5XMGhhsoxXNJJfqE0=",
@@ -148,62 +156,61 @@
   "/js/vendor/noble-hashes/hmac.js": "sha256-/sn4867aeF6i3pHMTAWdVO+YGWJhwCbEP0g0EAeuUsk=",
   "/js/vendor/noble-hashes/sha2.js": "sha256-RxdGu6bsTGI4ykE1jR07QLb/Mc8zY/C01VDGScGo6Ds=",
   "/js/vendor/noble-hashes/utils.js": "sha256-A3rUmtt4FotraZWY/TP4X3h3RWsdKLTQMuKhoWgHlHw=",
-  "/js/web-router.js": "sha256-ShZ/gcfpl4b9rjHKOaL7fyb9JJ5ATp19jmFO2TB+JA4=",
-  "/js/web-session.js": "sha256-Y1+OrLZBMuebkvRv7R43+OsJPk5XPdjTftmIGqfDT2M="
+  "/js/web-router.js": "sha256-b/yV+CsZX3o4E5lJtgjKgYNTdHe4BEwRxjF8TJCRkB4=",
+  "/js/web-session.js": "sha256-2GjWgaFfnmzBgdC2imqaGx08mq9xGlsoIx3jBS3FM0E="
 }}
 </script>
-<script type="module" src="js/site-page.js" integrity="sha256-1aEjmoLQLoijvEaEbVI2z4L3ZA3F4BxQFEpMPXbOad4="></script>
+<script type="module" src="js/site-page.js" integrity="sha256-kNqqwO5yysWd1QJVJDDp8nRV6poH7WGkJRv7dvfhOro="></script>
 </head>
 <body>
 <header class="site-header">
 <button id="nav-menu" class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav"><span class="menu-bar" aria-hidden="true"></span><span class="menu-bar" aria-hidden="true"></span><span class="menu-bar" aria-hidden="true"></span></button>
 <a class="brand" href="#home"><img class="brand-logo brand-logo-light" src="img/breaker-logo-light.svg" alt="Breaker"><img class="brand-logo brand-logo-dark" src="img/breaker-logo-dark.svg" alt="Breaker"></a>
-<span id="site-who" class="site-who"></span>
-<a id="nav-login" class="button header-button" href="#home">Log In</a>
-<span id="site-kept" class="site-who" hidden>Signed in on this browser</span>
-<button id="nav-logout" class="header-button" type="button" hidden>Log Out</button>
 </header>
 <nav id="site-nav" class="site-nav" aria-label="Main">
 <div class="nav-dim" aria-hidden="true"></div>
 <div class="nav-panel">
-<div class="nav-head"><img class="nav-art" src="img/breaker-icon.svg" alt="Breaker microphone"><span class="nav-word">Breaker</span></div>
+<div class="nav-head"><img class="nav-art" src="img/breaker-icon.svg" alt="Breaker microphone"><span class="nav-word">Breaker</span><div class="nav-person"><span id="site-who" class="site-who"></span><span id="site-kept" class="site-kept" hidden>Signed in on this browser</span></div></div>
 <div class="nav-rule" aria-hidden="true"></div>
 <div class="nav-items">
+<a id="nav-home" href="#home">Home</a>
 <a id="nav-history" href="#history" hidden>History</a>
 <a id="nav-settings" href="#settings" hidden>Settings</a>
-<button id="nav-how" class="nav-row" type="button">How it works</button>
-<button id="nav-about" class="nav-row" type="button">About</button>
+<a id="nav-how" href="#how">How it works</a>
+<a id="nav-about" href="#about">About</a>
 <button id="nav-signout" class="nav-row" type="button" hidden>Sign out</button>
 <div class="nav-divider" aria-hidden="true"></div>
 <a id="nav-devices" href="#devices" hidden>Devices</a>
 <a id="nav-download" href="#download">Get the App</a>
-</div>
-</div>
-</nav>
+</div></div></nav>
 <main class="site-main">
 <p id="site-banner" class="banner" role="status" aria-live="polite" hidden></p>
 <section id="view-home" class="view">
-<div class="hero card">
-<img class="hero-logo hero-logo-light" src="img/breaker-logo-light.svg" alt="Breaker">
-<img class="hero-logo hero-logo-dark" src="img/breaker-logo-dark.svg" alt="Breaker">
-<h1>Your words, your rig</h1>
-<p>Breaker turns your voice into text on your phone and keeps your transcriptions on your own server, encrypted with a key only you hold. Sign in here to read, search and copy them from any device on your network.</p>
-</div>
-<section class="card status-card" aria-label="Status">
+<div id="home-app" class="home-app" hidden>
+<section class="status-card" aria-label="Status">
+<h1 class="status-title" id="status-title">Breaker is on</h1>
+<div class="status-row" id="speech-row" hidden><span class="status-label">Speech model</span><span class="status-cell"><span class="status-dash" id="speech-dash" aria-hidden="true"></span><span class="status-value" id="speech-value"></span></span></div>
 <div class="status-row"><span class="status-label">Server</span><span class="status-cell"><span class="status-dash" aria-hidden="true"></span><span class="status-value" id="server-value"></span></span></div>
-<div class="status-row" id="last-dictation-row" hidden><span class="status-label">Last dictation</span><span class="status-value" id="last-dictation-value"></span></div>
+<div class="status-row" id="last-dictation-row" hidden><span class="status-label">Last dictation</span><span class="status-cell"><span class="status-value" id="last-dictation-value"></span></span></div>
 </section>
-<section class="card mic-card" id="mic-card" hidden>
+<section class="mic-card" id="mic-card">
 <div id="mic-root" class="mic-controls"></div>
-<p class="tap-hint">Tap to talk, tap again to send. Copy the words when they show up.</p>
 </section>
-<section class="card transcript-card" id="transcript-card" hidden>
-<div class="transcript-head"><h2 class="transcript-title">Last transcript</h2></div>
+<div class="talk">
+<h2 class="talk-title">Tap to talk</h2>
+<p class="talk-line" id="talk-line">Your words show up below, ready to copy.</p>
+</div>
+<section class="transcript-card" id="transcript-card" hidden>
+<div class="transcript-head"><h2 class="transcript-title">Last transcript</h2><span class="transcript-time" id="last-transcript-time"></span></div>
 <p class="transcript-text" id="last-transcript"></p>
+<button id="transcript-copy" class="button button-primary" type="button">Copy</button>
 </section>
+<p id="home-notice" class="home-notice" role="status" aria-live="polite" hidden></p>
+<div class="stripes" aria-hidden="true"><span class="stripe stripe-1"></span><span class="stripe stripe-2"></span><span class="stripe stripe-3"></span></div>
+</div>
 <div class="paths">
 <section id="login-card" class="card">
-<h2>Log In</h2>
+<h1 class="login-title">Log In</h1>
 <form id="login-form">
 <div class="field">
 <label for="login-username">Username</label>
@@ -213,7 +220,7 @@
 <label for="login-password">Password</label>
 <input id="login-password" name="password" type="password" autocomplete="current-password" required>
 </div>
-<div class="field">
+<div class="field keep-row">
 <input id="login-keep" name="keep" type="checkbox" autocomplete="off">
 <label for="login-keep">Keep me signed in</label>
 </div>
@@ -223,13 +230,7 @@
 <p class="note"><a href="#reset">Have a reset code?</a></p>
 <p class="note"><a href="#setup">First time on this server? Set up the admin account</a></p>
 </section>
-<section class="card" id="download-card">
-<h2>Get the App</h2>
-<p>Install Breaker on your Android phone from this server.</p>
-<a class="button button-primary" href="#download">Get the App</a>
-</section>
 </div>
-<div class="stripes" aria-hidden="true"><span class="stripe stripe-1"></span><span class="stripe stripe-2"></span><span class="stripe stripe-3"></span><span class="stripe stripe-4"></span></div>
 </section>
 <section id="view-reset" class="view" hidden>
 <h1>Complete your reset</h1>
@@ -286,14 +287,13 @@
 </section>
 <section class="card">
 <div id="admin-updates-root" class="admin-updates"></div>
-</section>
-</section>
-</section>
+</section></section></section>
 <section id="view-download" class="view" hidden>
 <h1>Get the App</h1>
 <p class="note">Android will ask you to allow installs from your browser the first time. That is normal for an app that does not come from a store.</p>
 <div id="download-root" class="download"></div>
 </section>
+<section id="view-how" class="view" hidden><div id="how-root"></div></section>
+<section id="view-about" class="view" hidden><div id="about-root"></div></section>
 </main>
-</body>
-</html>
+</body></html>

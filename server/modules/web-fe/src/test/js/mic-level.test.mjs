@@ -5,7 +5,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { litCount, levelOf, meterSegments } from '../../main/resources/web/js/mic-level.js';
+import { glowStrength, litCount, levelOf, meterSegments, smoothLevel } from '../../main/resources/web/js/mic-level.js';
 
 // A fake document with a root element. The module reads the tokens from the root
 // through getComputedStyle, which tests install as a global for the call.
@@ -142,3 +142,24 @@ function fakeAnalyser(samples) {
     },
   };
 }
+
+test('smoothLevel: one step of a fifteenth of a second is the app step, up 0.35 and down 0.08 of the gap', () => {
+  assert.ok(Math.abs(smoothLevel(0, 1, 1 / 15) - 0.35) < 1e-9);
+  assert.ok(Math.abs(smoothLevel(1, 0, 1 / 15) - 0.92) < 1e-9);
+  assert.ok(Math.abs(smoothLevel(smoothLevel(0, 1, 1 / 30), 1, 1 / 30) - 0.35) < 1e-9, 'two half steps are not one step');
+});
+
+test('smoothLevel: no time or a time that is no number leaves the level, a level that is no number reads as silence', () => {
+  assert.equal(smoothLevel(0.4, 1, 0), 0.4);
+  assert.equal(smoothLevel(0.4, 1, NaN), 0.4);
+  assert.equal(smoothLevel(0.4, 1, -1), 0.4);
+  assert.ok(smoothLevel(0.4, NaN, 1 / 15) < 0.4);
+});
+
+test('glowStrength: 0.6 at silence, 1 at the top, a straight line between and never outside', () => {
+  assert.equal(glowStrength(0), 0.6);
+  assert.equal(glowStrength(1), 1);
+  assert.equal(glowStrength(0.5), 0.8);
+  assert.equal(glowStrength(-3), 0.6);
+  assert.equal(glowStrength(9), 1);
+});

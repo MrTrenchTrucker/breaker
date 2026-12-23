@@ -1,14 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initSitePage } from '../../main/resources/web/js/site-page.js';
-import { hideWithoutRelease } from '../../main/resources/web/js/download.js';
 import { BOX_PUB, KEK, VERIFIER, poisoned } from './signin-fixtures.mjs';
 import { fakeDocument } from './site-dom-fixtures.mjs';
 
 const IDS = [
   'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download',
-  'nav-history', 'nav-devices', 'nav-settings', 'nav-download', 'nav-login', 'nav-logout', 'nav-signout', 'site-banner', 'site-who',
-  'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'view-setup', 'download-card',
+  'nav-history', 'nav-devices', 'nav-settings', 'nav-download', 'nav-signout', 'site-banner', 'site-who',
+  'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'view-setup',
   'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root', 'mic-root',
   'admin-wrapper', 'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',
 ];
@@ -20,7 +19,7 @@ function reply(status, body) {
   return { status, json: async () => body };
 }
 
-// Lets the page's one load-time call settle before the test looks at the elements.
+// Lets every load-time call settle before the test looks at the elements.
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 // A page on fakes. The manifest answer is chosen by mode: ok, none, error, throw, timeout or bad. Browser storage is
@@ -66,101 +65,16 @@ function mountPage({ mode = 'ok' } = {}) {
   return { el: doc.elements, rec };
 }
 
-test('a good manifest answer leaves Get the App shown', async () => {
-  const { el } = mountPage({ mode: 'ok' });
-  await settle();
-  assert.equal(el['nav-download'].hidden, false);
-  assert.equal(el['download-card'].hidden, false);
-});
-
-test('a 404 from the manifest hides the nav link and the home card', async () => {
-  const { el } = mountPage({ mode: 'none' });
-  await settle();
-  assert.equal(el['nav-download'].hidden, true);
-  assert.equal(el['download-card'].hidden, true);
-});
-
-test('a 500 from the manifest hides Get the App', async () => {
-  const { el } = mountPage({ mode: 'error' });
-  await settle();
-  assert.equal(el['nav-download'].hidden, true);
-  assert.equal(el['download-card'].hidden, true);
-});
-
-test('a thrown fetch hides Get the App', async () => {
-  const { el } = mountPage({ mode: 'throw' });
-  await settle();
-  assert.equal(el['nav-download'].hidden, true);
-  assert.equal(el['download-card'].hidden, true);
-});
-
-test('a call that the timeout ends hides Get the App', async () => {
-  const realTimeout = AbortSignal.timeout;
-  AbortSignal.timeout = () => {
-    const controller = new AbortController();
-    controller.abort(new Error('timeout'));
-    return controller.signal;
-  };
-  try {
-    const { el, rec } = mountPage({ mode: 'timeout' });
+test('Get the App stays in the menu whatever the manifest answers', async () => {
+  for (const mode of ['ok', 'none', 'error', 'throw', 'timeout', 'bad']) {
+    const { el } = mountPage({ mode });
     await settle();
-    assert.equal(rec.calls[0].init.signal.aborted, true);
-    assert.equal(el['nav-download'].hidden, true);
-    assert.equal(el['download-card'].hidden, true);
-  } finally {
-    AbortSignal.timeout = realTimeout;
+    assert.equal(el['nav-download'].hidden, false, 'Get the App is hidden for the manifest answer ' + mode);
   }
 });
 
-test('a 200 body that does not read as a release hides Get the App', async () => {
-  const { el } = mountPage({ mode: 'bad' });
-  await settle();
-  assert.equal(el['nav-download'].hidden, true);
-  assert.equal(el['download-card'].hidden, true);
-});
-
-test('the page makes one manifest GET at load with no Authorization header and no sign-in call', async () => {
+test('the page asks for no manifest and signs nobody in at load', async () => {
   const { rec } = mountPage({ mode: 'ok' });
   await settle();
-  assert.deepEqual(rec.calls.map((call) => call.url), [MANIFEST]);
-  assert.equal(rec.calls[0].init.method, 'GET');
-  assert.equal(rec.calls[0].init.headers, undefined);
-  assert.equal(rec.calls.some((call) => call.url.startsWith('/v1/auth/')), false);
-});
-
-// The exported check on its own, with a fake fetch that answers each call with the given answer.
-function directFetch(answer) {
-  const calls = [];
-  const fetchFn = async (url, init) => {
-    calls.push({ url, init });
-    return answer();
-  };
-  return { fetchFn, calls };
-}
-
-test('hideWithoutRelease keeps the elements shown for a good release, with one GET and no headers', async () => {
-  const { fetchFn, calls } = directFetch(() => reply(200, GOOD_BODY));
-  const element = { hidden: false };
-  await hideWithoutRelease(fetchFn, ORIGIN, [element]);
-  assert.equal(element.hidden, false);
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, MANIFEST);
-  assert.equal(calls[0].init.method, 'GET');
-  assert.equal(calls[0].init.credentials, 'omit');
-  assert.equal(calls[0].init.headers, undefined);
-});
-
-test('hideWithoutRelease hides the elements for a 404, a 500, a throw and a bad body, and skips a null entry', async () => {
-  const answers = [
-    () => reply(404, null),
-    () => reply(500, null),
-    () => { throw new Error('network down'); },
-    () => reply(200, { ...GOOD_BODY, sha256: 'not-a-hash' }),
-  ];
-  for (const answer of answers) {
-    const { fetchFn } = directFetch(answer);
-    const element = { hidden: false };
-    await hideWithoutRelease(fetchFn, ORIGIN, [element, null]);
-    assert.equal(element.hidden, true);
-  }
+  assert.deepEqual(rec.calls.map((call) => call.url), []);
 });

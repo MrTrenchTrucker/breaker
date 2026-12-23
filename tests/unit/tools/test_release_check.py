@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -69,10 +70,12 @@ def badging(package="dev.breaker.dictation", code="2", name="0.0.0.1",
     return "\n".join(lines) + "\n"
 
 
-def make_apk(path, entries=None, keys=KEY + "\n", misalign=None, sig_block=False):
-    """A synthetic APK: stored entries 4-byte aligned (as zipalign leaves
-    them) unless named in `misalign`; optionally an APK Signing Block before
-    the central directory."""
+def make_apk(path, entries=None, keys=KEY + "\n", misalign=None, sig_block=False,
+             off_page=None, twice=None):
+    """A synthetic APK: stored entries 4-byte aligned and stored .so files on a
+    page (as zipalign -p leaves them) unless named in `misalign`, or in
+    `off_page` for 4 bytes alone; the entry named in `twice` is written a second
+    time; optionally an APK Signing Block before the central directory."""
     if entries is None:
         entries = {
             "AndroidManifest.xml": b"manifest",
@@ -83,19 +86,22 @@ def make_apk(path, entries=None, keys=KEY + "\n", misalign=None, sig_block=False
     entries = dict(entries)
     if keys is not None:
         entries["assets/update_keys.txt"] = keys.encode("ascii")
-    misalign = set(misalign or ())
+    misalign, off_page = set(misalign or ()), set(off_page or ())
+    listed = list(entries.items()) + ([(twice, entries[twice])] if twice else [])
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as zf:
-        for name, data in entries.items():
+    with zipfile.ZipFile(buf, "w") as zf, warnings.catch_warnings():
+        warnings.simplefilter("ignore")   # zipfile warns about a name that is there twice
+        for name, data in listed:
             info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_STORED
             header = 30 + len(name.encode("utf-8"))
-            # bytes needed after the name so the data starts on a 4-byte boundary
-            need = (-(buf.tell() + header)) % 4
+            # bytes needed after the name so the data starts on its boundary
+            boundary = 4096 if name.endswith(".so") and name not in off_page else 4
+            need = (-(buf.tell() + header)) % boundary
             if name in misalign:
                 length = 4 + (need + 1) % 4   # never a multiple that lands on the boundary
             else:
-                length = 0 if need == 0 else 4 + need % 4
+                length = need if need == 0 or need >= 4 else need + boundary
             if length:
                 # one extra field: 2-byte id, 2-byte size, then padding bytes
                 info.extra = struct.pack("<HH", 0xD935, length - 4) + b"\0" * (length - 4)
@@ -237,6 +243,16 @@ class ApkCheckTest(unittest.TestCase):
         self.assertNamed(self.problems(expect_keys=False),
                          "assets/update_keys.txt is present, but no key file was given")
 
+    def test_a_key_asset_fails_the_no_key_check(self):
+        make_apk(self.apk)
+        self.assertNamed(release_check.apk_problems(self.apk, badging(), build_file(), False, expect_no_keys=True),
+                         "assets/update_keys.txt is present, but the release APK holds no update key")
+
+    def test_control_no_key_asset_passes_the_no_key_check(self):
+        make_apk(self.apk, keys=None)
+        self.assertEqual(release_check.apk_problems(
+            self.apk, badging(), build_file(), False, expect_no_keys=True), [])
+
     def test_a_bad_key_line_fails(self):
         self.assertNamed(self.problems(keys=KEY + "\nnot-a-key\n"),
                          "assets/update_keys.txt has a line that is not a base64 key of 32 bytes")
@@ -254,6 +270,13 @@ class ApkCheckTest(unittest.TestCase):
     def test_a_misaligned_stored_entry_fails(self):
         self.assertNamed(self.problems(misalign={"resources.arsc"}),
                          "stored entry resources.arsc is not 4-byte aligned")
+
+    def test_a_stored_library_off_its_page_fails(self):
+        name = "lib/arm64-v8a/libsherpa.so"
+        self.assertEqual(self.problems(off_page={name}), ["stored library %s is not on a 4096-byte page" % name])
+
+    def test_a_name_that_is_there_twice_fails(self):
+        self.assertEqual(self.problems(twice="classes.dex"), ["the APK holds the name classes.dex twice"])
 
     def test_a_file_that_is_not_a_zip_fails(self):
         with open(self.apk, "wb") as fh:
@@ -302,6 +325,23 @@ class CommandLineTest(unittest.TestCase):
                              "--build-file", self.build, "--expect-keys")
         self.assertEqual(r.returncode, 1)
         self.assertIn("the APK is debuggable", r.stderr)
+
+    def test_the_no_key_option_passes_without_and_fails_with_the_key_asset(self):
+        apk = os.path.join(self.tmp.name, "a.apk")
+        badge = os.path.join(self.tmp.name, "badging.txt")
+        with open(badge, "w", encoding="utf-8") as fh:
+            fh.write(badging())
+        args = ("apk", "--apk", apk, "--badging", badge, "--build-file", self.build, "--expect-no-keys")
+        make_apk(apk, keys=None)
+        r = self.run_checker(*args)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(", no update key", r.stdout)
+        make_apk(apk)
+        r = self.run_checker(*args)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("the release APK holds no update key", r.stderr)
+        r = self.run_checker(*args, "--expect-keys")
+        self.assertEqual(r.returncode, 2)
 
     def test_a_missing_argument_is_a_usage_error(self):
         r = self.run_checker("version", "--tag", "app-v0.0.0.1")

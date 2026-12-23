@@ -74,7 +74,7 @@ class TrainingIntentRulesTest {
                     }
                     states++
                 }
-        assertEquals(512, states)
+        assertEquals(640, states)
         assertTrue("no training action was ever accepted", accepted > 0)
     }
 

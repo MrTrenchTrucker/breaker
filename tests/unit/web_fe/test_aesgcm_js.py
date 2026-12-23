@@ -192,7 +192,17 @@ NODE_MIN_MINOR = 19
 # 2563 = 2562 + 1: the new look tests of this page; measured on the assembled whole set.
 # 2565 = 2563 + 2: the new look tests of this page; measured on the assembled whole set.
 # 2729 = 2725 + 4: the look tests of the menu rows; measured on the assembled whole set.
-PASSED_COUNT = 2729
+# 2735 = 2729 + 6: sealed-copy-convert.test.mjs, the sealed copy through the real converter; measured on the assembled whole set.
+# 2797 = 2735 + 62: the tests of the waiting agent results before a password change; measured on the assembled whole set.
+# 2839 = 2797 + 42: the tests of the re-seal at sign-in; measured on the assembled whole set.
+# 2864 = 2839 + 25: one password change at a time on a page and the line after it, a sign-out in the middle of a change, and at sign-in a list over the page cap and a previous key that does not open; measured on the assembled whole set.
+# 3018 = 2864 + 154: the Home row of the menu, the Home look, the microphone, the screen unit and the page lines; measured on the assembled whole set.
+# 3020 = 3018 + 2: the line after a sign-in that finished a password change; measured on the assembled whole set.
+# 3030 = 3020 + 10: home-holds 8, the reset that is new to a browser 2; measured on the assembled whole set.
+# 3037 = 3030 + 7: what Home says and copies, and what a sign-out leaves; measured on the assembled whole set.
+# 3087 = 3037 + 50: the tests of the pages How it works and About and of the way to them; measured on the assembled whole set.
+# 3085 = 3087 - 2: app-card-hidden without the tests of a check that no page makes; measured on the assembled whole set.
+PASSED_COUNT = 3085
 
 
 def _run(args, env=None):

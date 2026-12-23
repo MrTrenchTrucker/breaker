@@ -37,7 +37,10 @@ internal object TranscriptionResponse {
             parseWords(json, wordsIdx)
         } else emptyList()
 
-        return ParsedTranscription(text = text, segments = segments, language = language, words = words)
+        // A "duration" that is not a number reads as none.
+        val duration = root["duration"]?.let { readNumber(json, it) }
+
+        return ParsedTranscription(text, segments, language, words, duration)
     }
 
     private fun parseWords(json: String, startIdx: Int): List<TranscriptionWord> {
@@ -235,5 +238,6 @@ data class ParsedTranscription(
     val text: String,
     val segments: List<TranscriptionSegment> = emptyList(),
     val language: String? = null,
-    val words: List<TranscriptionWord> = emptyList()
+    val words: List<TranscriptionWord> = emptyList(),
+    val durationSeconds: Double? = null,
 )

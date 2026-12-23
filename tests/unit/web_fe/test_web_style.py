@@ -4,6 +4,7 @@ import unittest
 
 # The repository root, derived from this file's own location (tests/unit/web_fe/).
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+TOKENS = os.path.join(ROOT, "shared", "modules", "ui-tokens", "src", "main", "resources", "tokens.css")
 WEB_ROOT = os.path.join(ROOT, "server", "modules", "web-fe", "src", "main", "resources", "web")
 CSS_ROOT = os.path.join(WEB_ROOT, "css")
 JS_ROOT = os.path.join(WEB_ROOT, "js")
@@ -36,6 +37,18 @@ def selector_items(text):
     for block in re.findall(r"([^{}]+)\{", bare):
         items.extend(part.strip() for part in block.split(","))
     return items
+
+
+def luminance(colour):
+    """The relative luminance of a #RRGGBB colour, by the WCAG formula."""
+    parts = [int(colour[at:at + 2], 16) / 255 for at in (1, 3, 5)]
+    red, green, blue = [part / 12.92 if part <= 0.04045 else ((part + 0.055) / 1.055) ** 2.4 for part in parts]
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def contrast(one, two):
+    low, high = sorted((luminance(one), luminance(two)))
+    return (high + 0.05) / (low + 0.05)
 
 
 class WebStyleTest(unittest.TestCase):
@@ -99,6 +112,16 @@ class WebStyleTest(unittest.TestCase):
         self.assertIn('button.toggle[role="switch"]', items, "css/controls.css: no rule for button.toggle[role=\"switch\"]")
         for state in TOGGLE_STATES:
             self.assertIn(state, items, "css/controls.css: the toggle has no rule for %s" % state)
+
+    def test_a_link_in_a_note_line_can_be_read_in_both_colour_schemes(self):
+        rule = re.search(r"^\.note a \{[^}]*(?<![-\w])color: var\((--color-[a-z-]+)\);", self.css("site.css"), re.M)
+        self.assertIsNotNone(rule, "css/site.css: a link in a note line has no colour from the tokens, so the browser paints its own blue")
+        blocks = re.findall(r"\{([^{}]*--color-bg:[^{}]*)\}", read_text(TOKENS))
+        schemes = [dict(re.findall(r"(--color-[a-z-]+): (#[0-9A-F]{6});", block)) for block in blocks]
+        self.assertGreater(len({scheme["--color-bg"] for scheme in schemes}), 1, "tokens.css: the scan does not find a light and a dark page")
+        for scheme in schemes:
+            ratio = contrast(scheme[rule.group(1)], scheme["--color-bg"])
+            self.assertGreaterEqual(ratio, 4.5, "a link in a note line reaches %.2f to 1 on %s" % (ratio, scheme["--color-bg"]))
 
     def test_no_checkbox_input_in_served_scripts_or_pages(self):
         paths = [os.path.join(JS_ROOT, name) for name in sorted(os.listdir(JS_ROOT)) if name.endswith(".js")]

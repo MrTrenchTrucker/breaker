@@ -10,7 +10,6 @@ import dev.breaker.dictation.core.port.RecordKeys
 import dev.breaker.dictation.core.port.SyncService
 import dev.breaker.shared.api.sync.SyncBodyCodec
 import dev.breaker.shared.api.sync.SyncSource
-import kotlinx.coroutines.sync.Mutex
 
 /**
  * The offline-first queue behind [SyncService] (F13, N12).
@@ -51,6 +50,7 @@ class QueuedSyncService internal constructor(
     private val probe: ConnectivityProbe,
     private val pullTransport: PullTransport? = null,
     private val pullSink: PullSink? = null,
+    runScope: SyncRunScope? = null,
     private val recordKeys: RecordKeys? = null,
     private val pendingTransport: PendingSealedTransport? = null,
 ) : SyncService {
@@ -67,7 +67,8 @@ class QueuedSyncService internal constructor(
             PullTrigger { try { cycle.run() } catch (t: Throwable) {} }
         } else null
 
-    private val drain = Mutex()
+    /** The drain lock. [SyncRunScope] hears of every run, from right after the lock is taken to right before it is released. */
+    private val drain = DrainLock(runScope)
 
     /** The push side of the drain: builds and sends one push row and says how the drain goes on. */
     private val pushRow = PushRow(database, uploader, recordKeys)
@@ -127,8 +128,8 @@ class QueuedSyncService internal constructor(
      * the codec refuses its body): it is never removed and never ends the drain, and each drain
      * that reaches it counts it again.
      *
-     * A permanent refusal about the row itself (400, 413, or 409) parks the row: it stays, is never
-     * retried, and the drain moves on. Its reason is stored, capped at
+     * A permanent refusal about the row itself (400, 413, or 409) parks the row: it stays, no drain
+     * retries it, and the drain moves on. Its reason is stored, capped at
      * [PermanentRefusalException.REASON_MAX_LENGTH], and never contains row text;
      * [SyncReport.parked] counts the rows parked IN THIS DRAIN, the total is [parkedCount]. A
      * non-permanent refusal (401, 403, 429, 503, ...) stops the drain with FAILED, nothing
@@ -150,6 +151,7 @@ class QueuedSyncService internal constructor(
         if (!drain.tryLock()) return SyncReport(0, 0)
         try {
             if (!probe.isServerReachable()) return SyncReport(0, 0)
+            requeueAtDrain()
             val bound = database.tailSeq()
             var pushed = 0
             var skipped = 0
@@ -237,6 +239,9 @@ class QueuedSyncService internal constructor(
     /** Remove every row from the queue, parked or not. */
     fun clearAll() = database.transaction { database.clearAll() }
 
+    /** The key version the port seals at, or 0 with no port. */
+    internal fun currentKeyVersion(): Int = recordKeys?.currentKeyVersion() ?: 0
+
     /** The migration's numbers so far, or null when no migration is built. */
     internal fun migrationCounts(): MigrationCounts? = migration?.counts
 
@@ -278,6 +283,7 @@ class QueuedSyncService internal constructor(
             probe: ConnectivityProbe,
             pullTransport: PullTransport? = null,
             pullSink: PullSink? = null,
+            runScope: SyncRunScope? = null,
             recordKeys: RecordKeys? = null,
             pendingTransport: PendingSealedTransport? = null,
         ): QueuedSyncService = QueuedSyncService(
@@ -286,6 +292,7 @@ class QueuedSyncService internal constructor(
             probe = probe,
             pullTransport = pullTransport,
             pullSink = pullSink,
+            runScope = runScope,
             recordKeys = recordKeys,
             pendingTransport = pendingTransport,
         )

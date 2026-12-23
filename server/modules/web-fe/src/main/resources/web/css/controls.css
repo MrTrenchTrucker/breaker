@@ -56,8 +56,7 @@ button:focus-visible,
 
 .button-primary:focus-visible,
 .button-outline:focus-visible,
-.button-danger:focus-visible,
-.header-button:focus-visible {
+.button-danger:focus-visible {
   outline: 3px solid var(--color-accent);
   outline-offset: 2px;
 }
@@ -71,7 +70,6 @@ button:active:not(:disabled):not([aria-disabled="true"]),
 
 /* The raised main look: a filled face, a lit line along its top and a lip under it. */
 .button-primary,
-.header-button,
 .toggle-on {
   background: var(--color-primary);
   color: var(--color-bg);
@@ -80,13 +78,11 @@ button:active:not(:disabled):not([aria-disabled="true"]),
 }
 
 .button-primary:hover:not(:disabled):not([aria-disabled="true"]),
-.header-button:hover:not(:disabled):not([aria-disabled="true"]),
 .toggle-on:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--color-primary-hover);
 }
 
 .button-primary:active:not(:disabled):not([aria-disabled="true"]),
-.header-button:active:not(:disabled):not([aria-disabled="true"]),
 .toggle-on:active:not(:disabled):not([aria-disabled="true"]) {
   background: var(--color-primary-hover);
   box-shadow: inset 0 2px 0 0 color-mix(in srgb, var(--color-primary-hover) 65%, black);

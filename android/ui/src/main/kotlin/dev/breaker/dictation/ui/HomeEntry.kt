@@ -69,6 +69,9 @@ import java.time.ZoneId
  *   paint the mic it placed here with the same mode the page drew with instead of reading the
  *   phone's own mode again.
  * @param serverAddress answers the server address the app uses for sync and the status ask, or blank when none is set.
+ * @param waitingTakes answers how many takes are not on the server and can be sent; the sign-out note names them, and so does a line on the page while the session is not live.
+ * @param refusedTakes answers how many takes the server refused because the account keys changed.
+ * @param recordingKept answers whether a recording waits for another try, which a sign-out deletes.
  * @return a view that shows the home screen and can be put in a layout as it
  *   stands.
  */
@@ -94,6 +97,9 @@ fun createHomeView(
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
     serverAddress: () -> String,
+    waitingTakes: () -> Int,
+    refusedTakes: () -> Int,
+    recordingKept: () -> Boolean,
 ): android.view.View {
     val theme = storedTheme(settings, isNightMode(context.resources.configuration.uiMode))
     onShownMode(theme.mode)
@@ -118,6 +124,9 @@ fun createHomeView(
         micView,
         usableHeightDp,
         serverAddress,
+        waitingTakes,
+        refusedTakes,
+        recordingKept,
         ScreenRenderer(context),
         sessionLive,
         onSignIn,

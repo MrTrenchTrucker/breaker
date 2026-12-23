@@ -10,7 +10,7 @@ and unseals agent-token results sealed to it — all locally. Nothing here ever
 sends the password, the KEK, or a plaintext DEK off the device.
 Generating and wrapping the data key and the box keypair, and unsealing results sealed to the account (`unsealAndReencrypt`), are built here (`AccountKeyServiceImpl`). The app's use of these operations is built: the phone login settles the account keys at rest (see the Build phase line below).
 
-**Build phase:** Phase 11 builds key derivation (`deriveKeys`). BUILT for the sign-in work: unwrapping the data key with a key-encryption key, AES-256-GCM encrypt and decrypt with associated data, nonces from a secure random source, and opening a sign-in package (a sealed box) with the one-time private key, and making the one-time sign-in secret and key pair in memory (SignInStarterImpl). BUILT in the account key service (`AccountKeyServiceImpl`): generating the data key and the box keypair, wrapping a new data key, wrapping and unwrapping the box private key, wrapping and unwrapping the previous data key, the box public key check, and unsealing a sealed agent result and encrypting it again (`unsealAndReencrypt`), re-encrypting a record under a new data key (`reencrypt`), and sealing and opening opaque record bytes (`encryptBytes`, `decryptBytes`). BUILT: the sync records' key port (`RecordKeysImpl`, the `core.RecordKeys` implementation): it seals, opens, reseals and converts sync records at key_version 1 or higher over the keys at rest, so the sync module can stop pushing key_version 0; the app does not hand it to sync yet (that switch is the sync wiring's work). Built: the app's use of the account key operations (the phone login settles the keys at rest). The sealed-box open itself now lives in `shared/modules/seal` (`SealedBox.open`); this module holds the thin `SealedBoxOpener` wrapper that maps its `SealRefused` to `CryptoRefused`. Not this module's work, and built in the app: the phone's stored keys. After a website sign-in or a password login the app keeps the plain data key and box private key in memory only while in use and, at rest, only as a blob sealed under an Android Keystore key (a file of its own, behind the core `CredentialVault` port); it never stores the server-wrapped forms. This module holds no Keystore code. Needs first: `core` (on main).
+**Build phase:** Phase 11 builds key derivation (`deriveKeys`). BUILT for the sign-in work: unwrapping the data key with a key-encryption key, AES-256-GCM encrypt and decrypt with associated data, nonces from a secure random source, and opening a sign-in package (a sealed box) with the one-time private key, and making the one-time sign-in secret and key pair in memory (SignInStarterImpl). BUILT in the account key service (`AccountKeyServiceImpl`): generating the data key and the box keypair, wrapping a new data key, wrapping and unwrapping the box private key, wrapping and unwrapping the previous data key, the box public key check, and unsealing a sealed agent result and encrypting it again (`unsealAndReencrypt`), telling whether a sealed result can be converted (`sealedConvertible`), re-encrypting a record under a new data key (`reencrypt`), and sealing and opening opaque record bytes (`encryptBytes`, `decryptBytes`). BUILT: the sync records' key port (`RecordKeysImpl`, the `core.RecordKeys` implementation): it seals, opens, reseals and converts sync records at key_version 1 or higher over the keys at rest and tells whether a waiting result can be converted, so the sync module can stop pushing key_version 0; the app does not hand it to sync yet (that switch is the sync wiring's work). Built: the app's use of the account key operations (the phone login settles the keys at rest). The sealed-box open itself now lives in `shared/modules/seal` (`SealedBox.open`); this module holds the thin `SealedBoxOpener` wrapper that maps its `SealRefused` to `CryptoRefused`. Not this module's work, and built in the app: the phone's stored keys. After a website sign-in or a password login the app keeps the plain data key and box private key in memory only while in use and, at rest, only as a blob sealed under an Android Keystore key (a file of its own, behind the core `CredentialVault` port); it never stores the server-wrapped forms. This module holds no Keystore code. Needs first: `core` (on main).
 
 ## Owns
 Client-side key derivation (Argon2id + HKDF), DEK generation/wrap/unwrap,
@@ -71,8 +71,10 @@ this module only maps its `SealRefused` to `CryptoRefused`.
    lighter re-wrap path:** if login returned `prev_wrapped_dek`, first finish
    that earlier, unfinished re-key (the server refuses a new change with 409
    until it is done); then convert any pending sealed record still
-   under the current keys (step 5, so nothing is left sealed to a box key
-   about to be replaced); then generate a **new** DEK and a **new** box
+   under the current keys (step 5, right before the change request; a list
+   that cannot be read, or any fault that can pass, stops the change; a
+   record that can never be saved is counted, and the person is told the
+   number and asked before the change request is sent); then generate a **new** DEK and a **new** box
    keypair, wrap the new DEK with the new KEK and the new box private key with
    the new DEK, wrap the OLD DEK with the new DEK (`prev_wrapped_dek`), and
    send all of it with `new_key_version` = current + 1 through
@@ -139,6 +141,11 @@ this module only maps its `SealRefused` to `CryptoRefused`.
   SAME validated bytes under `dek` with `aad`. The plaintext is zeroed on every path, the nonce
   source is never asked on a refusal, and every failure is the one plain `CryptoRefused`. This
   module never seals (that happens server-side in `whisper-server`, ADR-018); it only opens.
+- `sealedConvertible(sealed, boxPrivateKey) -> Boolean` (built, `core.AccountKeyService`): true when the box
+  opens with that key and its body is a valid server body of at most 524288 bytes. False when it can never be
+  converted: a box over 524336 bytes, a box that does not open, a body of the wrong form or over the limit;
+  before it answers false for a box that does not open it checks the opener on a known box. The opened bytes are
+  zeroed. A crypto failure is the one plain `CryptoRefused`.
 - `reencrypt(cipherText, oldDek, oldAad, newDek, newAad) -> CipherText` (built,
   `core.AccountKeyService`). Opens a record under the old data key and encrypts the SAME plaintext
   bytes under the new data key, with no String and no re-serialising. The order: the ciphertext
@@ -165,11 +172,11 @@ this module only maps its `SealRefused` to `CryptoRefused`.
   `seal` is `encryptBytes` at the stored version. `open` is `decryptBytes`, only for a row at exactly
   the stored version. `reseal` takes key version 0 (the text must pass the strict `SyncBodyCodec.decodePlain`,
   then its bytes are sealed) or the stored version (`reencrypt` under the same key with a fresh nonce);
-  any other version is null. `convertSealed` is `unsealAndReencrypt` with the stored box private key.
+  the stored previous version is re-sealed from the previous data key while the vault holds it; any other version is null. `convertSealed` is `unsealAndReencrypt` with the stored box private key. `sealedConvertible` asks the account key service whether a box can be converted with that key: true, false (an empty box too), or null when this cannot be told (no keys, an unreadable store, a crypto failure).
   Every member reads the keys afresh, wipes the holder before it returns, zeroes the plaintext copies it
   makes, never writes the caller's arrays, never throws and never logs; it holds no state and no lock.
-  The phone holds ONE key set, so a row at an older key version (after a password change) is not opened
-  or resealed here: the sync module counts it unreadable or unconvertible and it stays on the server.
+  A row at the stored previous key version is not opened; `reseal` seals it again with the current key.
+  A row at any other older version is neither opened nor resealed and stays on the server.
 
 `deriveKeys` implements its own core port, `core.KeyDerivation`;
 `core.CryptoService` is the port the other operations implement, and
@@ -190,7 +197,7 @@ The port changed once, in the sign-in slice
   parameters back to the phone, so a buggy or hostile value must not make
   every login try to allocate it. A `kdf_version` other than 1 is refused
   after those range checks.
-- No plaintext keys on disk; the plain DEK and box private key live in memory while in use and, at rest, only as Keystore-sealed stored blobs in the app (never the server-wrapped forms). `AccountKeys.wipe()` zeroes both keys; the hand-off finish calls it as soon as the keys are stored or the sign-in fails, and the app's logout removes the stored blobs (see Invariants).
+- No plaintext keys on disk; the plain DEK, box private key and, while a re-key is unfinished, the previous DEK live in memory while in use and, at rest, only as Keystore-sealed stored blobs in the app (never the server-wrapped forms). `AccountKeys.wipe()` zeroes both keys; the hand-off finish calls it as soon as the keys are stored or the sign-in fails, and the app's logout removes the stored blobs (see Invariants).
 - The client enforces a 12-character minimum password and warns further on
   common/weak passwords (ADR-006) — a nudge, not a guarantee: see the
   honest limit below.
@@ -237,6 +244,8 @@ The port changed once, in the sign-in slice
 - Record keys port: `RecordKeysImplTest` (version, seal, open: framing vector one and the ADR-006 negatives)
   and `RecordKeysResealTest` (reseal from version 0 and the stored version, convertSealed with the
   libsodium vectors), over the in-memory vault in `RecordKeysTestRig.kt`.
+- Whether a sealed result can be converted: `RecordKeysSealedConvertibleTest`.
+- The server's sealed copy opens to a History body: `ServerSealedCopyTest`.
 - Contract: `tests/contract/test_crypto_contract.py`. Run: `python3 -m unittest discover -s tests/contract -t tests/contract -p test_crypto_contract.py`
 - Every run must report more than 0 tests. A mistyped path or pattern runs nothing and still prints OK.
 
@@ -286,8 +295,8 @@ agents, not required: an outside contributor may write the code themselves
   base64-encoded together. `toEncryptedText` here still gives three separate base64
   parts; the single string is joined and split by the shared `RecordFrame` (api-contracts),
   which `RecordKeysImpl` uses. Do not build the frame anywhere else.
-- `RecordKeysImpl` opens only the stored key version. Keeping the previous data key at rest,
-  so older rows open after a password change, needs a `CredentialVault` change and is not built.
+- `RecordKeysImpl` opens only the stored key version. It reseals a row at the previous version from
+  the previous data key while the `CredentialVault` holds it.
 - The wrapped data key and the sign-in package plaintext have one byte form each (see
   Interfaces). The website page must build exactly those bytes, so change neither form
   without changing the page and the shared vectors in the same step.

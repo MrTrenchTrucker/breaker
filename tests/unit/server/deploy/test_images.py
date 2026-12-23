@@ -32,11 +32,12 @@ SERVICES = ('sync-api', 'whisper-server', 'web-fe', 'proxy')
 # that its two recipe files exist and that nothing else sits in images/.
 # spec: the trainer runner recipe joins this set (round 3). It is not a JVM recipe, so SERVICES and the JVM
 # guards do not fit it; its guards are tests/unit/server/deploy/test_trainer_runner_compose.py. The test name
-# above counts the JVM, web and proxy recipes in SERVICES; images/ now holds six recipe folders in all
-# (four in SERVICES, two here).
+# above counts the JVM, web and proxy recipes in SERVICES; images/ holds the folders of SERVICES and of this
+# set, and nothing else. The apk-signer recipe holds signing tools and no service.
 GUARDED_ELSEWHERE = {
     'training': 'tests/unit/server/training/test_training_image.py',
     'trainer-runner': 'tests/unit/server/deploy/test_trainer_runner_compose.py',
+    'apk-signer': 'tests/unit/server/deploy/test_apk_signer_recipe.py',
 }
 JVM_SERVICES = ('sync-api', 'whisper-server')
 # The two nginx images: web-fe serves the site, the proxy is the one published

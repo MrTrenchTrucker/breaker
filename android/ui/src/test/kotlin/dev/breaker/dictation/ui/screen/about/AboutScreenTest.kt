@@ -1,6 +1,7 @@
 package dev.breaker.dictation.ui.screen.about
 
 import dev.breaker.dictation.ui.screen.TypeRole
+import dev.breaker.dictation.ui.screen.flatten
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,7 +39,7 @@ class AboutScreenTest {
     @Test
     fun `the screen has the correct node ids`() {
         val rendered = screen.render()
-        val ids = rendered.nodes.map { it.id }
+        val ids = rendered.nodes.flatMap { it.flatten() }.map { it.id }
         assertTrue(ids.contains(AboutNodeIds.BACKGROUND))
         assertTrue(ids.contains(AboutNodeIds.TITLE))
         assertTrue(ids.contains(AboutNodeIds.LINE_1))

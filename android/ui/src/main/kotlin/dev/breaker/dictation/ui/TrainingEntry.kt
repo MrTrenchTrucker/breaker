@@ -207,6 +207,12 @@ interface TrainingControl {
         /** The trained model is installed. */
         const val STEP_INSTALLED = 7
 
+        /** The recordings and the trained model are being deleted. */
+        const val STEP_DELETING = 8
+
+        /** The trained model is being taken out, so that the standard phrases are used; the recordings stay. */
+        const val STEP_TO_STANDARD = 9
+
         /** No failure is shown. */
         const val FAIL_NONE = 0
 

@@ -10,9 +10,11 @@ import java.io.File
  * signed in; when the evidence disagrees, or either cannot be read, it clears the previous
  * account's data before the new owner is recorded.
  *
- * [beforeStore] sets the sign-in marker first, then clears the queue, the cursor, the history and the voice
- * training data, and records the new owner last, so a crash before the marker is cleared leaves the marker set and
- * the start-up finish completes the rest. The marker stays set until [commit] or [abandon] ends the
+ * An account number names a person only together with its server, so [beforeStore] begins with [onSignIn], at every
+ * sign-in: it tells the recording kept in memory which server this is.
+ *
+ * When it clears, [beforeStore] sets the sign-in marker first, then clears the recording kept for another try, the
+ * queue, the cursor, the history and the voice training data, and records the new owner last, so a crash before the marker is cleared leaves the marker set and the start-up finish completes the rest. The marker stays set until [commit] or [abandon] ends the
  * sign-in. A failure inside [beforeStore] propagates and refuses the sign-in. No account id is
  * logged and none is carried in a failure message.
  */
@@ -24,23 +26,36 @@ internal class LocalAccountChangeGuard(
     private val clearRows: () -> Unit,
     private val clearTombstones: () -> Unit,
     private val clearTraining: () -> Unit,
+    private val clearKept: () -> Unit = {},
+    private val onSignIn: () -> Unit = {},
 ) : AccountChangeGuard {
     private var enteredThisAttempt = false
     private var lastPrevious: PreviousIdentity? = null
 
+    /** The owner on file when the attempt began, and whether every clear step of the attempt ran to its end. */
+    private var ownerBefore: OwnerState = OwnerState.None
+    private var clearFinished = false
+
     override val beforeStoreEntered: Boolean get() = enteredThisAttempt
 
     override fun beforeStore(newAccountId: Long, previous: PreviousIdentity) {
+        val owner = ownerFile.read()
+        if (!enteredThisAttempt) {
+            ownerBefore = owner
+            clearFinished = false
+        }
         enteredThisAttempt = true
         lastPrevious = previous
-        val owner = ownerFile.read()
+        onSignIn()  // every time: the same number can be another person of another server
         if (shouldClear(owner, previous, newAccountId)) {
             markerFile.writeText("")
+            clearKept()  // first: a take that ends while the rest is cleared must not add a row
             clearQueue()
             clearCursor()
             clearRows()
             clearTombstones()
             clearTraining()
+            clearFinished = true
             ownerFile.write(newAccountId)
         } else {
             ownerFile.write(newAccountId)
@@ -72,13 +87,20 @@ internal class LocalAccountChangeGuard(
         lastPrevious = null
     }
 
-    /** A failed sign-in never leaves the new owner recorded while the live session is the old one. */
+    /**
+     * A failed sign-in never leaves the new owner recorded while another account's session is live. With no live
+     * session to name, the owner on file before the attempt goes back unless the clear ran to its end: after a sign-out the queue stays
+     * on the phone, and without its owner the next person takes it over.
+     */
     private fun restoreOwner() {
         val previous = lastPrevious
-        if (previous is PreviousIdentity.Known) {
-            ownerFile.write(previous.accountId)
-        } else {
-            ownerFile.clear()
+        val before = ownerBefore
+        when {
+            previous is PreviousIdentity.Known -> ownerFile.write(previous.accountId)
+            clearFinished || before is OwnerState.None -> ownerFile.clear()
+            before is OwnerState.Known -> ownerFile.write(before.accountId)
+            // An unreadable owner always leads to a clear, and an unfinished clear leaves the file as it is.
+            else -> Unit
         }
     }
 
@@ -91,9 +113,10 @@ internal class LocalAccountChangeGuard(
 }
 
 /**
- * Builds the app's guard: the owner file beside the markers, the sign-in marker, and the four
+ * Builds the app's guard: the owner file beside the markers, the sign-in marker, and the
  * clear steps the app owns. The queue and the cursor belong to the sync service and the rows and
- * the tombstones to the history store; the app hands all four in as lambdas.
+ * the tombstones to the history store; the app hands them in as lambdas, and [clearKept] ends the takes of the account before and drops the recording kept in memory. [onSignIn] runs at every sign-in. The name on the queue goes
+ * with the queue.
  */
 internal fun localAccountChangeGuard(
     filesDir: File,
@@ -103,12 +126,16 @@ internal fun localAccountChangeGuard(
     clearRows: () -> Unit,
     clearTombstones: () -> Unit,
     clearTraining: () -> Unit,
+    clearKept: () -> Unit = {},
+    onSignIn: () -> Unit = {},
 ): LocalAccountChangeGuard = LocalAccountChangeGuard(
     ownerFile = LocalOwnerFile(File(filesDir, LocalOwnerFile.FILE_NAME)),
     markerFile = markers.signInMarkerFile,
-    clearQueue = clearQueue,
+    clearQueue = { clearQueueAndName(filesDir, clearQueue) },
     clearCursor = clearCursor,
     clearRows = clearRows,
     clearTombstones = clearTombstones,
     clearTraining = clearTraining,
+    clearKept = clearKept,
+    onSignIn = onSignIn,
 )

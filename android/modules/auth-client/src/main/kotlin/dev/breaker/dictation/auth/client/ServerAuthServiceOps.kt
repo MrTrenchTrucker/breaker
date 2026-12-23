@@ -17,6 +17,8 @@ import dev.breaker.dictation.core.model.PreviousKeySlot
 import dev.breaker.dictation.core.model.StoredAccountKeys
 import java.io.IOException
 import java.util.Base64
+import java.util.concurrent.locks.Lock
+import kotlin.concurrent.withLock
 
 internal class ServerAuthServiceOps(
     private val baseUrl: () -> String,
@@ -49,6 +51,10 @@ internal class ServerAuthServiceOps(
      * dates as epoch milliseconds, or null for a date the device cannot read. Reported, never raised.
      */
     var lastAccountNotices: AccountNotices = AccountNotices.NONE
+        private set
+
+    /** Results that could not be saved and went with the last password change. Reported, never raised. */
+    var lastLostResults: Int = 0
         private set
 
     /**
@@ -87,25 +93,7 @@ internal class ServerAuthServiceOps(
             }
             throw settleFailure
         }
-        try {
-            revokePrevious()
-            storeSession(base, session)
-        } catch (storeFailure: Exception) {
-            if (guard != null && guard.beforeStoreEntered) {
-                try {
-                    guard.abandon()
-                } catch (abandonFailure: Exception) {
-                    // the original failure is what propagates; abandon must not mask it
-                }
-            }
-            throw storeFailure
-        }
-        try {
-            guard?.commit()
-        } catch (commitFailure: Exception) {
-            // A failed commit must not undo a stored sign-in: the marker stays set and the
-            // start-up finish heals it (owner := the stored Known session id).
-        }
+        storeThenRevoke(base, session)
         return session
     }
 
@@ -137,25 +125,7 @@ internal class ServerAuthServiceOps(
             }
             throw settleFailure
         }
-        try {
-            revokePrevious()
-            storeSession(base, session)
-        } catch (storeFailure: Exception) {
-            if (guard != null && guard.beforeStoreEntered) {
-                try {
-                    guard.abandon()
-                } catch (abandonFailure: Exception) {
-                    // the original failure is what propagates; abandon must not mask it
-                }
-            }
-            throw storeFailure
-        }
-        try {
-            guard?.commit()
-        } catch (commitFailure: Exception) {
-            // A failed commit must not undo a stored sign-in: the marker stays set and the
-            // start-up finish heals it (owner := the stored Known session id).
-        }
+        storeThenRevoke(base, session)
         return session
     }
 
@@ -201,23 +171,54 @@ internal class ServerAuthServiceOps(
         }
     }
 
-    internal fun doFinishUnfinishedRekey(): RekeyFinish {
+    /** Reads the held keys under [lock], converts without it, and takes it again for the drop. */
+    internal fun doFinishUnfinishedRekey(lock: Lock): RekeyFinish {
         val ports = keyPorts ?: return RekeyFinish.NOT_HELD
-        val held = ports.credentials.readKeys() ?: return RekeyFinish.NOT_HELD
+        val held = lock.withLock { ports.credentials.readKeys() } ?: return RekeyFinish.NOT_HELD
         return try {
-            AccountKeyFlow(ports, guard).finishHeld(held, ports.pendingRecords)
+            val flow = AccountKeyFlow(ports, guard)
+            flow.finishHeld(held, ports.pendingRecords) { lock.withLock { flow.dropIfUnchanged(held) } }
         } finally {
             held.wipe()
         }
     }
 
     /**
-     * Revokes, best effort, the session the vault already holds. The request goes to that record's
-     * own server with that record's own bearer, never to the address read now. A missing, unreadable
-     * or undecodable record, or a record whose server gives no endpoint, sends nothing.
+     * The end of a sign-in: reads the record of the earlier session, stores [session], tells [guard], then revokes the
+     * earlier session. The keys of the new session are stored when this runs, so no request stands between the keys and
+     * the session: a process that ends in a slow logout leaves the keys and the session of one account. A failed
+     * logout changes nothing.
      */
-    private fun revokePrevious() {
-        val record = loadOrNull()?.let { SessionRecord.decode(it) } ?: return
+    private fun storeThenRevoke(base: String, session: AuthSession) {
+        val earlier = loadOrNull()?.let { SessionRecord.decode(it) }
+        try {
+            storeSession(base, session, earlier)
+        } catch (storeFailure: Exception) {
+            if (guard != null && guard.beforeStoreEntered) {
+                try {
+                    guard.abandon()
+                } catch (abandonFailure: Exception) {
+                    // the original failure is what propagates; abandon must not mask it
+                }
+            }
+            throw storeFailure
+        }
+        try {
+            guard?.commit()
+        } catch (commitFailure: Exception) {
+            // A failed commit must not undo a stored sign-in: the marker stays set and the
+            // start-up finish heals it (owner := the stored Known session id).
+        }
+        revoke(earlier)
+    }
+
+    /**
+     * Revokes, best effort, the session of [record]. The request goes to that record's own server with that record's
+     * own bearer, never to the server of the new sign-in. No record, or a record whose server gives no endpoint, sends
+     * nothing.
+     */
+    private fun revoke(record: StoredSession?) {
+        if (record == null) return
         val url = AccountRules.endpoint(record.server, AccountRules.LOGOUT_PATH) ?: return
         bestEffortLogout(url, record.session.token)
     }
@@ -383,10 +384,11 @@ internal class ServerAuthServiceOps(
     }
 
     /**
-     * Stores the session. If the save fails, the vault is cleared on a best-effort basis, the token
-     * is revoked on a best-effort basis, then the failure is rethrown.
+     * Stores the session. If the save fails, the vault and the account keys the key step stored are cleared, each in
+     * its own try, so a failure of a clearing is only added to the first failure. After both, [earlier] and then the
+     * new session are revoked on a best-effort basis, and the first failure is rethrown.
      */
-    private fun store(base: String, session: AuthSession) {
+    private fun storeSession(base: String, session: AuthSession, earlier: StoredSession?) {
         try {
             vault.save(SessionRecord.encode(session, base))
         } catch (saveFailure: Exception) {
@@ -395,25 +397,13 @@ internal class ServerAuthServiceOps(
             } catch (clearFailure: Exception) {
                 saveFailure.addSuppressed(clearFailure)
             }
-            bestEffortLogout(resolve(base, AccountRules.LOGOUT_PATH), session.token)
-            throw saveFailure
-        }
-    }
-
-    /**
-     * Stores the session as [store] does. If that fails, the account keys the key step stored are
-     * cleared too, in their own try so a failure of the clearing is only added to the first failure,
-     * which is rethrown. With no key ports it is exactly [store].
-     */
-    private fun storeSession(base: String, session: AuthSession) {
-        try {
-            store(base, session)
-        } catch (saveFailure: Exception) {
             try {
                 keyPorts?.credentials?.wipeAll()
             } catch (wipeFailure: Exception) {
                 saveFailure.addSuppressed(wipeFailure)
             }
+            revoke(earlier)
+            bestEffortLogout(resolve(base, AccountRules.LOGOUT_PATH), session.token)
             throw saveFailure
         }
     }
@@ -433,13 +423,17 @@ internal class ServerAuthServiceOps(
      * from the old password against the account's current salt and parameters, fetched with the
      * salt call; the new verifier and the new key-encryption key come from one derivation of the
      * new password against a fresh salt. Every intermediate is wiped or zeroed on every path. The
-     * previous slot is carried over ([PreviousKeySlot.Keep]): the server holds the old DEK wrapped
-     * under the new one, and the record re-encryption that needs it is finished later, at the next
-     * login. Returns the new key version, or null when nothing was sent. A store failure after
-     * the server committed leaves the session untouched: the next login re-opens the keys, because
-     * the login reply carries them.
+     * replaced DEK is stored as the previous key ([PreviousKeySlot.Set]) in the same write as the new
+     * keys, because the records sealed under it need it until the finish has sealed them again.
+     * Returns the new key version, or null when nothing was sent. A store failure after the server
+     * committed leaves the session untouched: the next login re-opens the keys, because the login
+     * reply carries them. Directly before the request the waiting agent results are saved; if that
+     * stops, the call throws [WaitingCopiesFailure] and sends no change request, and so it does
+     * with [LostResultsNotAccepted] when more than [acceptedLosses] of them can never be saved.
+     * A result that arrives after that step is deleted by the change.
      */
-    internal fun doChangePassword(oldPassword: CharArray, newPassword: CharArray): Int? {
+    internal fun doChangePassword(oldPassword: CharArray, newPassword: CharArray, acceptedLosses: Int): Int? {
+        lastLostResults = 0
         val ports = keyPorts ?: throw AuthFailure(AuthFailureReason.KEYS_UNREADABLE)
         val storedRecord = loadOrNull() ?: return null
         val record = SessionRecord.decode(storedRecord) ?: return null
@@ -465,7 +459,7 @@ internal class ServerAuthServiceOps(
             if (newSalt.size != AccountRules.SALT_BYTES) throw KdfRefused(KdfRefusal.BAD_SALT_LENGTH)
             return withDerived(oldPassword, oldSalt, oldParams) { oldVerifier, _ ->
                 withDerived(newPassword, newSalt, registerParams) { newVerifier, newKek ->
-                    storeNewKeys(ports, oldVerifier, newVerifier, newKek, newSalt, stored, record, url)
+                    storeNewKeys(ports, oldVerifier, newVerifier, newKek, newSalt, stored, record, url, acceptedLosses)
                 }
             }
         } finally {
@@ -478,7 +472,8 @@ internal class ServerAuthServiceOps(
      * session's bearer and stores the new keys under the new version. Every byte this function
      * holds is zeroed or wiped on every path, including the failure paths. A refusal of the key
      * port becomes [AuthFailureReason.KEY_UPLOAD_REFUSED], as in the sign-in flow; a failure of
-     * the key store becomes [AuthFailureReason.KEY_STORE_FAILED].
+     * the key store becomes [AuthFailureReason.KEY_STORE_FAILED]. From the send on, a failure that
+     * is not a refusal of the server says that the change may have gone through.
      */
     private fun storeNewKeys(
         ports: AccountKeyPorts,
@@ -489,6 +484,7 @@ internal class ServerAuthServiceOps(
         stored: StoredAccountKeys,
         record: StoredSession,
         url: String,
+        acceptedLosses: Int,
     ): Int {
         val dek = refusingKeys(AuthFailureReason.KEY_UPLOAD_REFUSED) { ports.accountKeys.generateDataKey() }
         return try {
@@ -520,21 +516,28 @@ internal class ServerAuthServiceOps(
                                 try {
                                     val headers =
                                         jsonHeaders + listOf("Authorization" to "Bearer ${record.session.token}")
+                                    val lost = ports.waitingCopies.lostOrStop(acceptedLosses)
                                     val reply = try {
                                         http.send(AuthHttpRequest("POST", url, headers, body))
                                     } catch (unreachable: IOException) {
-                                        throw AuthFailure(AuthFailureReason.SERVER_UNREACHABLE)
+                                        throw AuthFailure(AuthFailureReason.SERVER_UNREACHABLE, changeMayBeDone = true)
                                     } catch (portFailure: RuntimeException) {
-                                        throw AuthFailure(AuthFailureReason.SERVER_ERROR)
+                                        throw AuthFailure(AuthFailureReason.SERVER_ERROR, changeMayBeDone = true)
                                     }
                                     val version = ServerAuthReplies.changePassword(reply)
+                                    var previous: PreviousKeySlot = PreviousKeySlot.Keep
                                     try {
-                                        ports.credentials.saveKeys(
-                                            AccountKeys(dek, pair.privateKey), version, PreviousKeySlot.Keep,
-                                        )
+                                        // The vault takes a previous version from 1 to below the current one.
+                                        if (stored.keyVersion in 1 until version) {
+                                            previous = PreviousKeySlot.Set(stored.keyVersion, stored.keys.dek.bytes)
+                                        }
+                                        ports.credentials.saveKeys(AccountKeys(dek, pair.privateKey), version, previous)
                                     } catch (storeFailure: Exception) {
-                                        throw AuthFailure(AuthFailureReason.KEY_STORE_FAILED)
+                                        throw AuthFailure(AuthFailureReason.KEY_STORE_FAILED, changeMayBeDone = true)
+                                    } finally {
+                                        (previous as? PreviousKeySlot.Set)?.wipe()
                                     }
+                                    lastLostResults = lost
                                     version
                                 } finally {
                                     body.fill(0)
@@ -613,25 +616,7 @@ internal class ServerAuthServiceOps(
                 }
                 throw settleFailure
             }
-            try {
-                revokePrevious()
-                storeSession(base, session)
-            } catch (storeFailure: Exception) {
-                if (guard != null && guard.beforeStoreEntered) {
-                    try {
-                        guard.abandon()
-                    } catch (abandonFailure: Exception) {
-                        // the original failure is what propagates; abandon must not mask it
-                    }
-                }
-                throw storeFailure
-            }
-            try {
-                guard?.commit()
-            } catch (commitFailure: Exception) {
-                // A failed commit must not undo a stored sign-in: the marker stays set and the
-                // start-up finish heals it (owner := the stored Known session id).
-            }
+            storeThenRevoke(base, session)
             session
         } finally {
             resetCode.fill('\u0000')

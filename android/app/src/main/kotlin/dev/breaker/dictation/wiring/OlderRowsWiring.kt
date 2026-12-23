@@ -31,6 +31,8 @@ import dev.breaker.dictation.sync.OlderPullTransport
  *
  * [deleteRow] enqueues a delete through [syncService] and asks [worker] to drain; it answers true
  * only when both ran, false on any exception or missing service/worker.
+ *
+ * [onRefused] is told the session of a call answered with 401.
  */
 internal fun olderRowsTransport(
     syncOn: Boolean,
@@ -40,12 +42,14 @@ internal fun olderRowsTransport(
     worker: dev.breaker.dictation.wiring.SyncWorker,
     transport: HttpTransport? = null,
     recordKeys: RecordKeys? = null,
+    onRefused: (AddressedSession) -> Unit = {},
 ): OlderHistory? =
     if (!syncOn) null else OlderHistorySyncAdapter(
         transport = OlderRowsTransport(
             transport = transport ?: JdkHttpTransport(serverUrl),
             limits = CallLimits(10_000, 30_000, 5_242_880L),
             addressedSession = addressedSession,
+            onRefused = onRefused,
         ),
         recordKeys = recordKeys,
         deleteRow = { id ->

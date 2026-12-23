@@ -106,6 +106,7 @@ class DictationRunner(
         val recording = idle.arm().startRecording()
         if (!session.compareAndSet(idle, recording)) return BeginResult.Refused(RunnerSentences.BUSY)
         kept?.clear()  // a newer take replaces the kept one: old audio is never sent by a new recording
+        kept?.takeBegins()
         payOwedStop()
         capture?.rearm()
         try {
@@ -135,6 +136,8 @@ class DictationRunner(
         val current = session.get()
         if (current.state != DictationState.RECORDING) return FinishResult.Failed(RunnerSentences.NOT_LISTENING)
         capture?.markStopRequested()
+        kept?.takeEnds()
+        if (kept?.accountLeft() == true) { cancel(); return FinishResult.Failed(RunnerSentences.NOT_LISTENING) }
         val stopTracker = StopTrackingAudio(audio)
         val result = try {
             if (retry != null) dictate.dictate(current, retry) else dictate.stopCapture(current, stopTracker, trimBeforeMs)
@@ -151,6 +154,7 @@ class DictationRunner(
         return when (result) {
             is DictationResult.Success -> {
                 if (!session.compareAndSet(current, result.session)) return endedElsewhere()
+                if (kept?.accountLeft() == true) return endedElsewhere().also { session.compareAndSet(result.session, DictationSession()) }  // the text is not the new account's
                 lastTranscription.set(result.transcription)
                 if (retry != null) kept?.clear()  // before the send: a sent retry leaves nothing kept
                 FinishResult.ReadyToSend(result.transcription)
@@ -169,6 +173,7 @@ class DictationRunner(
 
     /** Drops the kept take and overwrites it (sign-out). */
     fun clearKept() { kept?.clear() }
+    fun accountChanged() { kept?.accountChanged() }  // another account: a take that began before is never sent, typed, saved or kept
 
     /** Sends the kept audio again as [finish] sends a take; blocks. A failed retry keeps the same audio. */
     fun retryKept(): FinishResult {

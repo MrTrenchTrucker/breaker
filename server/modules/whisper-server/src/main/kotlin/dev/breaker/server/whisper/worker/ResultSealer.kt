@@ -10,21 +10,22 @@ import java.util.UUID
 /**
  * Makes the sealed copy of one finished result, sealed to the box public key the owner had when
  * the job was enqueued. Returns null when no copy can be made; the job then completes without one.
+ * [result] is the plaintext to seal: the six-field body of [sealedCopyBody].
  */
 internal fun interface ResultSealer {
     fun sealFor(accountId: Long, keyText: String, result: String): SealedCopy?
 }
 
 /**
- * The largest plaintext, in UTF-8 bytes, that gets a copy. At this size the box is 786,357 bytes
- * and the base64 text 1,048,476 characters, so the intake request body (the JSON wrapper around
- * the text) stays within its 1,048,576-byte cap for an account id of up to 18 digits.
+ * The largest plaintext, in UTF-8 bytes, that gets a copy. At this size the box is 524,336 bytes
+ * and the base64 text 699,116 characters, so the intake request body (the JSON wrapper around the
+ * text) stays well within its 1,048,576-byte cap.
  */
-internal const val SEALED_PLAINTEXT_MAX_BYTES: Int = 786_309
+internal const val SEALED_PLAINTEXT_MAX_BYTES: Int = 524_288
 
 /** The smallest and largest box, in bytes, that the sealer hands on. */
 internal const val SEALED_BOX_MIN_BYTES: Int = 49
-internal const val SEALED_BOX_MAX_BYTES: Int = 786_357
+internal const val SEALED_BOX_MAX_BYTES: Int = 524_336
 
 /**
  * The real sealer: it seals the result with the shared seal module and returns the copy. Every

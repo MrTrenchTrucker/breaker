@@ -63,6 +63,8 @@ export function readLoginAnswer(answer) {
     rekeyedAt: typeof body.rekeyed_at === 'string' ? body.rekeyed_at : null,
     rekeyPending: !missing(body.prev_wrapped_dek),
   };
+  // The previous key travels only while it is held; null when its text does not decode.
+  if (extra.rekeyPending) extra.prevWrappedDek = decodeBase64Padded(body.prev_wrapped_dek, WRAPPED_BYTES);
   // A keyless account carries both wrapped keys as null together, and the caller bootstraps it. Any
   // other answer is an account that HAS keys, so it is refused rather than re-bootstrapped over:
   // exactly one null is an inconsistent account, and a wrapped key that is present but does not

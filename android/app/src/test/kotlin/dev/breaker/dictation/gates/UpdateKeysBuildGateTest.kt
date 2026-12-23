@@ -174,11 +174,11 @@ internal class UpdateKeysBuildGateTest {
         if (rawLines.count { it.contains("logger.warn") } != 1 || count(code, warnWord) != 1 || count(code, warnCall) != 1) found.add("the warning is not one logger.warn with the fixed text alone")
         val branches: List<MatchResult> = unsetArm.findAll(code).toList()
         val throws: List<MatchResult> = throwWord.findAll(code).toList()
-        if (branches.size != 1 || throws.size != 2) found.add("the unset arm does not throw by name and warn otherwise: the by-name throw or the warning is missing, or a third throw appeared")
-        if (branches.size == 1 && throws.size == 2) {
+        if (branches.size != 1 || throws.size != 3) found.add("the unset arm does not throw by name and warn otherwise: the by-name throw or the warning is missing, or a fourth throw appeared")
+        if (branches.size == 1 && throws.size == 3) {
             val arm: IntRange = branches[0].range
-            if (throws[0].range.first < arm.first || throws[0].range.last > arm.last) found.add("the by-name throw is not inside the unset arm")
-            if (throws[1].range.first < arm.last) found.add("the named-bad-file throw is not after the unset arm")
+            if (throws[1].range.first < arm.first || throws[1].range.last > arm.last) found.add("the by-name throw is not inside the unset arm")
+            if (throws[2].range.first < arm.last) found.add("the named-bad-file throw is not after the unset arm")
         }
         if (count(code, textRead) != 1) found.add("a symbolic link or a file that is not a regular file is read")
         if (count(code, nameBinding) != 1) found.add("a named file that is missing is counted as unset")

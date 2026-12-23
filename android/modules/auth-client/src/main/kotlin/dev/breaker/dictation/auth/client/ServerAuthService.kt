@@ -42,6 +42,8 @@ class ServerAuthService(
 ) : AuthService {
     // the four calls block on the caller's thread and the port methods are not suspend, so a coroutines Mutex would need runBlocking at each site
     private val lock = ReentrantLock()
+    // one finish at a time; taken before lock and never while lock is held
+    private val finishing = ReentrantLock()
     private val jsonHeaders: List<Pair<String, String>> = listOf("Content-Type" to "application/json")
     private val registerParams = KdfParams(
         AccountRules.MEMORY_KIB, AccountRules.ITERATIONS, AccountRules.PARALLELISM,
@@ -53,6 +55,12 @@ class ServerAuthService(
 
     /** What the last login's reply named about the account notices; reported, never raised. */
     val lastAccountNotices: AccountNotices get() = ops.lastAccountNotices
+
+    /**
+     * How many waiting agent results could not be saved and went with the last password change;
+     * reported, never raised. Zero unless that change stored the new keys.
+     */
+    val lastLostResults: Int get() = ops.lastLostResults
 
     private val ops = ServerAuthServiceOps(
         baseUrl, http, keyDerivation, vault, saltSource, jsonHeaders, registerParams, keyPorts,
@@ -133,14 +141,23 @@ class ServerAuthService(
      * stored keys open, because the request carries the old DEK wrapped under the new one.
      * While a previous data key is held the change is
      * refused before any request is sent, with the reason of a refused change. On
-     * success the new keys are stored under the new version and the previous slot is carried
-     * over; the vault is never cleared by this call, so a refusal leaves the session as it was.
+     * success the new keys are stored under the new version with the previous data key held as the
+     * previous one; the vault is never cleared by this call, so a refusal leaves the session untouched.
      * Returns the new key version, or null when nothing was sent. Both password arrays are wiped
      * after use, as in [register] and [login].
+     *
+     * A change deletes the agent results that wait on the server, so [AccountKeyPorts.waitingCopies],
+     * when given, saves them directly before the request. A null answer or an Exception from it
+     * is a [WaitingCopiesFailure]: no request is sent, no key is stored and the session stays.
+     * Results that can never be saved are counted. [acceptedLosses] is the number of them the
+     * person has accepted to lose; a higher count is a [LostResultsNotAccepted], which likewise
+     * sends no request, stores no key and keeps the session. [lastLostResults] says how many went
+     * with the change after the new keys are stored. A result that arrives after this step is
+     * deleted by the change.
      */
-    fun changePassword(oldPassword: CharArray, newPassword: CharArray): Int? =
+    fun changePassword(oldPassword: CharArray, newPassword: CharArray, acceptedLosses: Int = 0): Int? =
         try {
-            lock.withLock { ops.doChangePassword(oldPassword, newPassword) }
+            lock.withLock { ops.doChangePassword(oldPassword, newPassword, acceptedLosses) }
         } finally {
             oldPassword.fill('\u0000')
             newPassword.fill('\u0000')
@@ -202,18 +219,27 @@ class ServerAuthService(
         }
 
     /**
-     * True when the stored account keys hold a previous data key: a re-key the last login left
-     * unfinished. Reads the store once, inside the lock. Writes nothing and sends no request. False
+     * True when the stored account keys hold a previous data key: a re-key that is unfinished.
+     * Reads the store once, inside the lock. Writes nothing and sends no request. False
      * when no key handling is configured, and when nothing is stored or the store cannot be read.
      */
     fun hasUnfinishedRekey(): Boolean =
         lock.withLock { ops.doHasUnfinishedRekey() }
 
     /**
-     * Finishes a previous data key the last login left held: the configured converter converts the
-     * records sealed under it, and the held slot is dropped only when the converter reports done.
-     * The app calls this after a sign-in and before the first sync. Sends nothing to the server.
+     * Runs [block] under the service lock, so no other call of this service runs while it does.
+     * It is for the hand-off finish, which also writes the key store and the session.
+     * [block] sends no request and waits for no other thread.
+     */
+    fun <T> runExclusively(block: () -> T): T = lock.withLock { block() }
+
+    /**
+     * Finishes a held previous data key: the configured converter converts the records sealed
+     * under it, and the held slot is dropped only when the converter reports done and the store
+     * holds the keys it held before the conversion. The service lock is not held while the
+     * converter runs, so the other calls do not wait for it; finishes run one at a time. The app
+     * calls this after a sign-in or a password change. This service sends nothing to the server here.
      */
     fun finishUnfinishedRekey(): RekeyFinish =
-        lock.withLock { ops.doFinishUnfinishedRekey() }
+        finishing.withLock { ops.doFinishUnfinishedRekey(lock) }
 }

@@ -6,6 +6,9 @@ package dev.breaker.dictation.sync
  * counted as deferred instead. */
 public data class PendingSaveMarker(val clientId: String, val runToken: Long)
 
+/** One save row, live or parked: [parkedReason] is null for a live row. It holds no text of the take. */
+internal class SaveRow(val clientId: String, val parkedReason: String?)
+
 /**
  * The storage the queue sits on. It is also the pull cursor store and the queue probe the
  * pull merge reads: pullCursor/savePullCursor/clearPullCursor and isQueued/queuedIds.
@@ -94,7 +97,8 @@ internal interface SyncQueueDatabase : PullCursorPort, QueueProbe {
     fun markResave(clientId: String): Boolean
 
     /** Removes the resave mark for [clientId] and reports whether one was there. The drain consumes
-     * the mark here, at the first push attempt whatever its outcome; a retry never carries it. */
+     * the mark here, at the first push attempt; only a 409 park writes it again, so no other retry
+     * carries it. */
     fun takeResave(clientId: String): Boolean
 
     /** Removes the resave mark for [clientId], or none when there is none. True when a mark was
@@ -110,9 +114,18 @@ internal interface SyncQueueDatabase : PullCursorPort, QueueProbe {
 
     /**
      * Marks the row queued under [clientId] as parked, storing [reason]. The row stays in the
-     * store, is never retried, and is skipped by head and nextAfter. True when a row was parked.
+     * store, is not retried while it is parked, and is skipped by head and nextAfter. True when it
+     * parks a row.
      */
     fun parkRow(clientId: String, reason: String): Boolean
+
+    /** Every save row, live or parked, oldest first (by seq), with its parked reason. Delete rows
+     * are left out. No text is read, nothing is changed. */
+    fun saveRows(): List<SaveRow>
+
+    /** Clears the parked reason of the row queued under [clientId] and changes nothing else in it, so
+     * the next drain sends it. True when it finds a parked row. */
+    fun unparkRow(clientId: String): Boolean
 
     /**
      * Resaves a parked row queued under [clientId]: clears its parked reason and refreshes its

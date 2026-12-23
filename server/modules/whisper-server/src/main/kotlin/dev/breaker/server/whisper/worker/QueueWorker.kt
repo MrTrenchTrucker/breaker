@@ -30,6 +30,8 @@ class QueueWorker internal constructor(
     private val pause: Pause = Pause.REAL,
     private val workers: Int = 1,
     private val sealer: ResultSealer = BoxResultSealer(),
+    /** Runs once after a job's result and its sealed copy are stored; it must not block. */
+    private val onSealedCopyStored: () -> Unit = {},
 ) {
     init {
         require(workers in 1..MAX_WORKERS) { "whisper-server: the worker count must be 1..$MAX_WORKERS, was $workers" }
@@ -77,12 +79,13 @@ class QueueWorker internal constructor(
                 is ForwardOutcome.Success -> {
                     // Hold the result and retry only the write: a re-forward would run the service
                     // again, so the outcome is captured and the write alone is retried until it lands.
-                    val copy: SealedCopy? = sealedCopyFor(claimed, sealKey, outcome.result)
+                    val copy: SealedCopy? = sealedCopyFor(claimed, sealKey, outcome)
                     if (copy == null) {
                         retryingStoreCall("complete", jobId) { store.complete(jobId, outcome.result) }
                     } else {
                         val sealed: SealedCopy = copy
                         retryingStoreCall("complete", jobId) { store.completeWithSealed(jobId, outcome.result, sealed) }
+                        announceSealedCopy()
                     }
                     reportCapRefusals()
                     return true
@@ -233,18 +236,33 @@ class QueueWorker internal constructor(
 
     /**
      * The sealed copy of a finished result, or null when the job has no seal target or the sealer
-     * makes none. A cancel is rethrown first. Any other exception from the sealer is one log line
-     * with its class name, and the job then completes without a copy.
+     * makes none. What gets sealed is the body of [sealedCopyBody], not the result the requester
+     * reads; its time is the queueing time of the job. A cancel is rethrown first. Any other
+     * exception is one log line with its class name, and the job then completes without a copy.
      */
-    private fun sealedCopyFor(claimed: ClaimedJob, keyText: String?, result: String): SealedCopy? {
+    private fun sealedCopyFor(claimed: ClaimedJob, keyText: String?, outcome: ForwardOutcome.Success): SealedCopy? {
         if (keyText == null) return null
         return try {
-            sealer.sealFor(claimed.job.ownerAccountId, keyText, result)
+            val body: ByteArray = sealedCopyBody(
+                outcome.text ?: outcome.result,
+                outcome.durationMs ?: 0L,
+                claimed.job.createdAt.toEpochMilli(),
+            )
+            sealer.sealFor(claimed.job.ownerAccountId, keyText, body.decodeToString())
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
             logWorkerLine("sealed copy failed (" + (failure::class.simpleName ?: "Exception") + ")")
             null
+        }
+    }
+
+    /** The job is done when this runs, so a failing callback is one log line and nothing more. */
+    private fun announceSealedCopy() {
+        try {
+            onSealedCopyStored()
+        } catch (failure: Exception) {
+            logWorkerLine("sealed copy wake failed (" + (failure::class.simpleName ?: "Exception") + ")")
         }
     }
 

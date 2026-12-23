@@ -1,10 +1,13 @@
-/* The website chrome on the app's title bar: the header bar is the app's 72dp bar, built from the touch-size token;
-   the accent rule under it is the app's 1.33dp rule in the accent colour; the Get the App title is the app's italic
-   display title; a menu row that is a button looks like a menu row that is a link. Colours come from css/tokens.css. */
+/* The website chrome on the app's title bar: the header bar is the app's row of one touch size under a gap of 16; the
+   accent rule under it is the app's rule in the stroke width and the accent colour, and both keep the app's gap of 16
+   at the sides; the Get the App title is the app's italic display title; a menu row that is a button looks like a
+   menu row that is a link. Colours come from css/tokens.css. */
 
 .site-header {
-  min-height: calc(var(--touch-target-min) * 1.5);
-  border-bottom: 1.33px solid var(--color-accent);
+  width: calc(100% - 2 * var(--space-l));
+  margin: 0 auto;
+  padding: var(--space-l) 0 0;
+  border-bottom: var(--stroke) solid var(--color-accent);
 }
 
 #view-download > h1 { font-style: italic; }
@@ -19,9 +22,16 @@
   box-shadow: none;
 }
 
-/* Pressed: the row stays flat and in its place. The selector has the form of the pressed rule in css/controls.css, with
-   the row's class in place of the tag, so it wins over that rule. */
+/* Pressed: the menu button and the row stay flat and in their place. The selectors have the form of the pressed rule in
+   css/controls.css, with the class in place of the tag, so they win over that rule. */
+.menu-button:active:not(:disabled):not([aria-disabled="true"]),
 .nav-row:active:not(:disabled):not([aria-disabled="true"]) {
   box-shadow: none;
   transform: none;
+}
+
+/* Forced colours drop a background that is not a system colour, so the menu lines and the rule in the menu take one. */
+@media (forced-colors: active) {
+  .menu-bar { background: ButtonText; }
+  .nav-rule { background: CanvasText; }
 }

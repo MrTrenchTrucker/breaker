@@ -2,6 +2,8 @@ package dev.breaker.dictation.wiring
 
 import dev.breaker.dictation.core.model.SignInAttempt
 import dev.breaker.dictation.core.model.SignInPrivateKey
+import dev.breaker.dictation.core.port.HandoffReceipt
+import dev.breaker.dictation.core.port.HandoffReceiver
 import dev.breaker.dictation.core.port.SignInStarter
 import dev.breaker.dictation.core.usecase.SignInHolder
 import dev.breaker.dictation.gates.AppSourceFiles
@@ -69,8 +71,9 @@ private fun screenFor(
     server: () -> String,
     browserReply: Boolean,
     opened: MutableList<String>,
+    onSignedIn: () -> Unit = {},
 ): SignInStartScreen =
-    SignInStartScreen(SignInStartWiring(holder), control, { url -> opened.add(url); browserReply }, server)
+    SignInStartScreen(SignInStartWiring(holder), control, { url -> opened.add(url); browserReply }, server, onSignedIn)
 
 internal class SignInStartScreenTest {
 
@@ -85,6 +88,83 @@ internal class SignInStartScreenTest {
         assertEquals("wiring: a good tap must open exactly one browser page", 1, opened.size)
         assertTrue("wiring: the browser page must carry the challenge", opened[0].contains("#challenge=" + FIRST_CHALLENGE + "&app_key="))
         assertTrue("wiring: the holder must keep the attempt while the browser is open", holder.hasAttempt())
+    }
+
+    @Test
+    fun `a second tap while the website is awaited opens the same page again`() {
+        val attempt = firstAttempt()
+        val holder = SignInHolder(ScreenScriptedStarter(listOf(attempt)))
+        val control = RecordingControl()
+        val opened = mutableListOf<String>()
+        val screen = screenFor(control, holder, { "https://h.example" }, true, opened)
+        screen.onTap()
+        screen.onResume(null)
+        screen.onTap()
+        assertEquals("wiring: both taps must show opening then waiting", listOf("opening", "waiting", "opening", "waiting"), control.calls)
+        assertEquals("wiring: the second tap must open a page", 2, opened.size)
+        assertEquals("wiring: the second tap must open the same page", opened[0], opened[1])
+        assertFalse("wiring: the second tap must keep the waiting attempt", attempt.isWiped)
+    }
+
+    @Test
+    fun `a cancel wipes the waiting attempt and shows the control ready`() {
+        val attempt = firstAttempt()
+        val holder = SignInHolder(ScreenScriptedStarter(listOf(attempt)))
+        val control = RecordingControl()
+        val screen = screenFor(control, holder, { "https://h.example" }, true, mutableListOf())
+        screen.onTap()
+        screen.onCancel()
+        assertEquals("wiring: a cancel must end in idle", listOf("opening", "waiting", "idle"), control.calls)
+        assertFalse("wiring: a cancel must empty the holder", holder.hasAttempt())
+        assertTrue("wiring: a cancel must wipe the attempt", attempt.isWiped)
+    }
+
+    @Test
+    fun `a tap and a cancel while the answer is being exchanged open nothing and keep waiting`() {
+        val holder = SignInHolder(ScreenScriptedStarter(listOf(firstAttempt())))
+        val control = RecordingControl()
+        val opened = mutableListOf<String>()
+        val screen = screenFor(control, holder, { "https://h.example" }, true, opened)
+        screen.onTap()
+        control.calls.clear()
+        opened.clear()
+        val exchanging = object : HandoffReceiver {
+            override fun onHandoff(code: String, attempt: SignInAttempt): HandoffReceipt {
+                screen.onTap()
+                screen.onCancel()
+                return HandoffReceipt.TAKEN
+            }
+        }
+        holder.receive("breaker://handoff?code=" + "Q".repeat(43), exchanging)
+        assertEquals("wiring: the tap and the cancel must both leave the control waiting", listOf("waiting", "waiting"), control.calls)
+        assertEquals("wiring: no second page may open during the exchange", 0, opened.size)
+        assertFalse("wiring: no second sign-in may wait", holder.hasAttempt())
+    }
+
+    @Test
+    fun `a finished return draws the settings again before the signed-in line and no other state does`() {
+        val control = RecordingControl()
+        val idle = SignInHolder(ScreenScriptedStarter(emptyList()))
+        val screen = screenFor(control, idle, { "https://h.example" }, true, mutableListOf()) { control.calls.add("settings") }
+        for (state in listOf(SignInReturnState.NOT_FINISHED, SignInReturnState.IGNORED, SignInReturnState.NO_ATTEMPT, null)) screen.onResume(state)
+        assertEquals("wiring: only a finished return may draw the settings", listOf("returned(false)"), control.calls)
+        control.calls.clear()
+        screen.onResume(SignInReturnState.TAKEN)
+        assertEquals("wiring: the settings come first, then the line", listOf("settings", "returned(true)"), control.calls)
+    }
+
+    @Test
+    fun `the launcher hands the settings redraw, the cancel and the live flag to the sign-in block`() {
+        fun code(name: String): String = AppSourceFiles.strip(AppSourceFiles.mainFile("kotlin/dev/breaker/dictation/" + name)).code
+        val pins = listOf(
+            "SettingsLauncherActivity.kt" to "buildSettingsColumn(this, app, settingsView) { downloadControlOf(false, firstRunView, settingsView)?.refresh() }",
+            "SettingsLauncherActivity.kt" to "(signInStart.view as dev.breaker.dictation.ui.SignInStartControl).refresh(); signInStart.screen.onResume(",
+            "host/LauncherEntry.kt" to "mountSignInStart(activity, app, redrawSettings)",
+            "host/SignInBrowser.kt" to "{ screen.onTap() }, { screen.onCancel() }, { app.compositionRoot.sessionLive.liveNow() })",
+        )
+        for ((name, pin) in pins) assertEquals("wiring: $name must hold: $pin", 1, code(name).split(pin).size - 1)
+        val passed = Regex("""\{\s*app\.compositionRoot\.serverUrl\(\)\s*\},\s*redrawSettings,\s*\)""")
+        assertEquals("wiring: the screen must get the settings redraw", 1, passed.findAll(code("host/SignInBrowser.kt")).count())
     }
 
     @Test

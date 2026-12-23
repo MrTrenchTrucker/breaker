@@ -7,16 +7,16 @@ import { readFileSync } from 'node:fs';
 const WEB = new URL('../../main/resources/web/', import.meta.url);
 const HTML = readFileSync(new URL('index.html', WEB), 'utf8');
 
-const HINT = 'Tap to talk, tap again to send. Copy the words when they show up.';
+const HINT = 'Your words show up below, ready to copy.';
 
-// The text of the paragraph that carries the Home hint.
+// The text of the line under the Tap to talk heading.
 function homeHint() {
-  const match = HTML.match(/<p class="tap-hint">([^<]*)<\/p>/);
-  assert.ok(match, 'index.html: the Home hint paragraph with class tap-hint is missing');
+  const match = HTML.match(/<p class="talk-line" id="talk-line">([^<]*)<\/p>/);
+  assert.ok(match, 'index.html: the line with the id talk-line is missing');
   return match[1];
 }
 
-test('the Home hint under the mic reads the tap and copy steps', () => {
+test('the Home hint under the mic says where the words show up', () => {
   assert.equal(homeHint(), HINT, 'index.html: the Home hint text is not the expected sentence');
 });
 

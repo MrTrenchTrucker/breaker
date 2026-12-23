@@ -1,0 +1,54 @@
+package dev.breaker.dictation.wiring
+
+import dev.breaker.dictation.auth.client.PreviousIdentity
+import java.io.File
+
+/**
+ * The queue step of a sign-out. Waiting takes, parked rows and queued deletes stay on the phone while an owner is on
+ * file: the same person sends them after the next sign-in, and [LocalAccountChangeGuard] clears them when another
+ * person signs in. With no owner on file nobody can tell the next person apart, so the queue is cleared.
+ *
+ * The owner file holds an account id alone, so [nameQueue] puts the name of the person on the queue as well.
+ *
+ * [recordOwner] runs before the logout, while the stored session can be read. [clearWhenUnowned] is the queue step of
+ * [signOutClear]; the start-up finish of an interrupted sign-out follows the same rule.
+ */
+internal class SignOutQueue(
+    private val ownerFile: LocalOwnerFile,
+    private val identity: () -> PreviousIdentity,
+    private val nameQueue: () -> Unit,
+    private val clearQueue: () -> Unit,
+) {
+    /**
+     * Files the waiting rows under the account of the stored session: when no owner is on file, when the owner on
+     * file is another account, and when the owner file cannot be read. A stored record that names no account changes
+     * nothing, so an owner file that cannot be read stays then and the guard clears on it.
+     */
+    fun recordOwner() {
+        val stored = identity() as? PreviousIdentity.Known ?: return
+        if (ownerFile.read() != OwnerState.Known(stored.accountId)) ownerFile.write(stored.accountId)
+        nameQueue()
+    }
+
+    /** Whether an owner is on file. False on a phone nobody signed in on; a file that cannot be read counts as one. */
+    fun ownerOnFile(): Boolean = ownerFile.read() !is OwnerState.None
+
+    /** Clears the queue only when no owner is on file. */
+    fun clearWhenUnowned() = clearQueueWhenUnowned(ownerFile, clearQueue)
+}
+
+/** The keep rule in one place: [clearQueue] runs only when [ownerFile] is absent. */
+internal fun clearQueueWhenUnowned(ownerFile: LocalOwnerFile, clearQueue: () -> Unit) {
+    if (ownerFile.read() is OwnerState.None) clearQueue()
+}
+
+/** Builds the queue step over the owner file in [filesDir], the file the account-change guard reads. */
+internal fun signOutQueue(
+    filesDir: File,
+    identity: () -> PreviousIdentity,
+    nameQueue: () -> Unit = {},
+    clearQueue: () -> Unit,
+): SignOutQueue {
+    val ownerFile = LocalOwnerFile(File(filesDir, LocalOwnerFile.FILE_NAME))
+    return SignOutQueue(ownerFile, identity, nameQueue) { clearQueueAndName(filesDir, clearQueue) }
+}

@@ -6,7 +6,7 @@ enum class RekeyFinish {
     NOT_HELD,
     /** The converter reported done, and the held slot was dropped. */
     DROPPED,
-    /** The converter reported not done, or no converter is configured: the slot is kept. */
+    /** Not done, no converter configured, or the stored keys changed during it: the slot is kept. */
     WAITING,
     /** The converter threw, or the store refused the write: the slot is kept. */
     FAILED,

@@ -25,27 +25,45 @@ const PROPERTY_REASON = new Map([
 
 // Geometry literals, keyed by selector, property and value as written. Each entry names its reason.
 const GEOMETRY = new Map([
-  ['.menu-button|gap|4.67px', 'menu bar spacing, the app spaces its menu lines by HomeGeometry (ScreenRenderer.kt menuIconOf)'],
-  ['.menu-bar|width|22.67px', 'menu bar width, the app draws its menu line from HomeGeometry.topBar'],
-  ['.menu-bar|height|3.33px', 'menu bar height, the app draws its menu line from HomeGeometry.topBar'],
+  [':root|--u|1px', 'the unit itself: one dp of the app is one pixel on a desktop'],
+  [':root|--u|max(1px, calc(100vw / 400))', 'the unit itself: one dp of the app on an upright touch screen, 400 dp wide'],
   ['.site-main|max-width|64rem', 'page reading width: tokens.css has no width token'],
-  ['.brand-logo|height|2.25rem', 'logo art height: tokens.css has no art-size token'],
-  ['.brand-logo|height|2.75rem', 'logo art height at the tablet width: tokens.css has no art-size token'],
-  ['.hero-logo|width|clamp(16rem, 45vw, 28rem)', 'home art width: tokens.css has no art-size token'],
-  ['.mic-art|width|clamp(8rem, 40vw, 11.25rem)', 'home mic art width: copied from the app home art geometry'],
-  ['.mic-art|width|clamp(6rem, 22vh, 9rem)', 'home mic art width in landscape: copied from the app home art geometry'],
-  ['.stripes .stripe|height|6.67px', 'speed-line bar thickness: copied from the app home art geometry'],
-  ['.stripes .stripe|margin-bottom|5.33px', 'speed-line bar gap: copied from the app home art geometry'],
-  ['.stripes .stripe-1|width|200px', 'speed-line bar length: copied from the app home art geometry'],
-  ['.stripes .stripe-2|width|260px', 'speed-line bar length: copied from the app home art geometry'],
-  ['.stripes .stripe-2|margin-left|26.67px', 'speed-line bar offset: copied from the app home art geometry'],
-  ['.stripes .stripe-3|width|146.67px', 'speed-line bar length: copied from the app home art geometry'],
-  ['.stripes .stripe-4|width|173.33px', 'speed-line bar length: copied from the app home art geometry'],
-  ['.stripes .stripe-4|margin-left|166.67px', 'speed-line bar offset: copied from the app home art geometry'],
-  ['.nav-panel|width|min(266.667px, 85vw)', 'drawer panel width, pinned by menu-drawer-look.test.mjs'],
-  ['.nav-art|width|2rem', 'drawer art width: tokens.css has no art-size token'],
-  ['.nav-art|width|1.5rem', 'drawer art width in landscape: tokens.css has no art-size token'],
-  ['.nav-rule|height|1.33px', 'drawer rule thickness: copied from the app drawer'],
+  ['.status-row[hidden] + .status-row|margin-top|calc(1.33em + var(--space-s))', 'the place of a hidden status row: one line at the line height of Home, and the gap of the card'],
+  ['.nav-panel|width|min(266.667 * var(--u, 1px), 85vw)', 'drawer panel width, pinned by menu-drawer-look.test.mjs'],
+  ['.menu-button|gap|calc(4.67 * var(--u, 1px))', 'the gap of the menu lines, 7 px of the art: HomeGeometry.kt (ScreenRenderer.kt menuIconOf)'],
+  ['.menu-bar|width|calc(22.67 * var(--u, 1px))', 'the menu line, 34 px of the art: HomeGeometry.kt topBar'],
+  ['.menu-bar|height|calc(3.33 * var(--u, 1px))', 'the menu line, 5 px of the art: HomeGeometry.kt topBar'],
+  ['.brand-logo|height|calc(30 * var(--u, 1px))', 'the logo of the top bar: HomeGeometry.kt LOGO_H_DP'],
+  ['#login-keep|width|1.25rem', 'the box Keep me signed in: as big as its words, so it grows with them; tokens.css has no control-size token'],
+  ['#login-keep|height|1.25rem', 'the box Keep me signed in: a square, see its width'],
+  ['#view-home|max-width|calc(480 * var(--u))', 'the reading width of Home on a wide screen; the app fills its phone'],
+  ['#how-root|max-width|calc(480 * var(--u))', 'the reading width of How it works on a wide screen, the one of Home; the app fills its phone'],
+  ['#how-root > picture|max-width|calc(288 * var(--u))', 'the greatest width of an upright picture of the phone app: tokens.css has no art-size token'],
+  ['#about-root|max-width|calc(480 * var(--u))', 'the reading width of About on a wide screen, the one of Home; the app fills its phone'],
+  ['.transcript-card .button-primary|min-width|calc(113.33 * var(--u))', 'the least width of a button: ControlsGeometry.kt BUTTON_MIN_WIDTH_DP'],
+  ['.transcript-card .button-primary|padding|0 var(--space-l) calc(4 * var(--u))', 'the lip of a button inside its 48 dp: ControlsGeometry.kt'],
+  ['.home-notice[hidden] + .stripes|margin-top|calc(var(--space-l) + 24 * var(--u))', 'the place of a hidden sentence line: 18 dp of type at the line height of Home'],
+  ['.stripes .stripe|height|calc(6.67 * var(--u))', 'stripe thickness, 10 px of the art: HomeGeometry.kt STRIPE_H_DP'],
+  ['.stripes .stripe|margin-bottom|calc(5.33 * var(--u))', 'stripe gap, a step of 18 px less the thickness: HomeGeometry.kt STRIPE_STEP_DP'],
+  ['.stripes .stripe-1|width|calc(200 * var(--u))', 'stripe length: HomeGeometry.kt stripes'],
+  ['.stripes .stripe-2|width|calc(260 * var(--u))', 'stripe length: HomeGeometry.kt stripes'],
+  ['.stripes .stripe-2|margin-left|calc(26.67 * var(--u) - var(--space-l))', 'stripe start from the screen edge: HomeGeometry.kt stripes'],
+  ['.stripes .stripe-3|width|calc(146.67 * var(--u))', 'stripe length: HomeGeometry.kt stripes'],
+  ['.cb-mic-button|width|calc(112.5 * var(--u, 1px))', 'the cell of the mic: HomeGeometry.kt MIC_SLOT_MAX_DP'],
+  ['.cb-mic-button|height|calc(112.5 * var(--u, 1px))', 'the cell of the mic: HomeGeometry.kt MIC_SLOT_MAX_DP'],
+  ['.cb-mic-art|width|calc(101.25 * var(--u, 1px))', 'the art, 0.90 of the cell: TileArtRules.kt'],
+  ['.cb-mic-art|height|calc(101.25 * var(--u, 1px))', 'the art, 0.90 of the cell: TileArtRules.kt'],
+  ['.cb-mic-button[data-state="starting"], .cb-mic-button[data-state="recording"], .cb-mic-button[data-state="sending"]|width|calc(80.62 * var(--u, 1px))', 'the outline of the mic and 14 dp at each side: the ring of TileArt.kt'],
+  ['.cb-mic-button[data-state="starting"] .cb-mic-art, .cb-mic-button[data-state="recording"] .cb-mic-art, .cb-mic-button[data-state="sending"] .cb-mic-art|left|calc(50% + 3.56 * var(--u, 1px))', 'the middle of the outline in the middle of the cell: the ring of TileArt.kt'],
+  ['.cb-mic-cancel, .cb-mic-send|top|calc(-1.19 * var(--u, 1px))', 'the middle line of the outline, 12 units of the art above its middle: TileArt.kt'],
+  ['.cb-mic-cancel, .cb-mic-send|width|calc(57.22 * var(--u, 1px))', 'the marks as the app draws them: TileArtRules.kt'],
+  ['.cb-mic-cancel, .cb-mic-send|height|calc(57.22 * var(--u, 1px))', 'the marks as the app draws them: TileArtRules.kt'],
+  ['.cb-mic-cancel::before, .cb-mic-send::before|top|calc(-27.64 * var(--u, 1px))', 'the touch area of a mark is as high as the cell: half of 112.5 less 57.22'],
+  ['.cb-mic-cancel::before, .cb-mic-send::before|bottom|calc(-27.64 * var(--u, 1px))', 'the touch area of a mark is as high as the cell: half of 112.5 less 57.22'],
+  ['.cb-mic-cancel::before|left|calc(-27.64 * var(--u, 1px))', 'the touch area of a mark goes out from the mic'],
+  ['.cb-mic-send::before|right|calc(-27.64 * var(--u, 1px))', 'the touch area of a mark goes out from the mic'],
+  ['.cb-mic-status|width|calc(1 * var(--u, 1px))', 'the line that is only read out: a box of one unit, cut away'],
+  ['.cb-mic-status|height|calc(1 * var(--u, 1px))', 'the line that is only read out: a box of one unit, cut away'],
   ['.signin|max-width|28rem', 'sign-in column width: tokens.css has no width token'],
   ['.signin|max-width|32rem', 'sign-in column width at the wide width: tokens.css has no width token'],
   ['.signin-logo|width|clamp(11rem, 55vw, 16rem)', 'sign-in logo width: tokens.css has no art-size token'],
@@ -54,6 +72,10 @@ const GEOMETRY = new Map([
 ]);
 
 const LENGTH = /(?<![\w.-])\d*\.?\d+(?:px|rem|em|vh|vw)\b/;
+// A number times the unit is a size of its own as much as a number of pixels. One sheet is held to the
+// tokens and the app by tests of its own: css/screen-scale.css by screen-scale.test.mjs and test_screen_scale.py.
+const UNIT_SIZE = /[\d.]+\s*\*\s*var\(--u\b/;
+const UNIT_SHEETS = ['screen-scale.css'];
 const TOKEN_CALL = /var\([^()]*\)/g;
 const SHADE = /color-mix\(in srgb, var\(--color-[a-z-]+\) \d+%, (?:black|white)\)/g;
 const NAMED = /\b(?:black|white|red|green|blue|gray|grey|silver|yellow|orange|purple|navy|teal|maroon|lime|aqua|fuchsia|olive|pink|brown)\b/;
@@ -89,7 +111,8 @@ const valueOf = (selector, property) => DECLARATIONS.find((d) => d.selector === 
 const usedKeys = new Set();
 const rawLengthProblems = [];
 for (const decl of DECLARATIONS) {
-  if (!LENGTH.test(decl.value.replace(TOKEN_CALL, 'token'))) continue;
+  const unitSize = UNIT_SIZE.test(decl.value) && !UNIT_SHEETS.includes(decl.sheet);
+  if (!unitSize && !LENGTH.test(decl.value.replace(TOKEN_CALL, 'token'))) continue;
   if (PROPERTY_REASON.has(decl.property)) continue;
   const key = `${decl.selector}|${decl.property}|${decl.value}`;
   if (GEOMETRY.has(key)) {

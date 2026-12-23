@@ -2,8 +2,10 @@ package dev.breaker.dictation.ui.screen.signin
 
 import dev.breaker.dictation.ui.render.buildSignInStart
 import dev.breaker.dictation.ui.screen.Action
+import dev.breaker.dictation.ui.screen.KitLook
 import dev.breaker.dictation.ui.screen.Label
 import dev.breaker.dictation.ui.screen.Node
+import dev.breaker.dictation.ui.screen.ScreenIntent
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,6 +39,7 @@ class SignInStartTextsTest {
 
     private val constants: Map<String, String> = mapOf(
         "ACTION" to SignInStartTexts.ACTION,
+        "CANCEL" to SignInStartTexts.CANCEL,
         "HINT" to SignInStartTexts.HINT,
         "NO_SERVER_LINE" to SignInStartTexts.NO_SERVER_LINE,
         "OPENING" to SignInStartTexts.OPENING,
@@ -84,6 +87,7 @@ class SignInStartTextsTest {
     @Test
     fun `each sign-in text reads exactly as the contract states it`() {
         assertEquals("Sign in with the website", SignInStartTexts.ACTION)
+        assertEquals("Cancel", SignInStartTexts.CANCEL)
         assertEquals("You sign in on the website, then come back to Breaker.", SignInStartTexts.HINT)
         assertEquals("No server set", SignInStartTexts.NO_SERVER_LINE)
         assertEquals("Opening the browser", SignInStartTexts.OPENING)
@@ -120,7 +124,7 @@ class SignInStartTextsTest {
 
     @Test
     fun `the node ids name no link and no code`() {
-        val ids = listOf(SignInStartNodeIds.START, SignInStartNodeIds.SERVER, SignInStartNodeIds.HINT, SignInStartNodeIds.HINT_SERVER, SignInStartNodeIds.STATE)
+        val ids = listOf(SignInStartNodeIds.START, SignInStartNodeIds.SERVER, SignInStartNodeIds.HINT, SignInStartNodeIds.HINT_SERVER, SignInStartNodeIds.STATE, SignInStartNodeIds.CANCEL)
         for (id in ids) {
             assertTrue("$id names a link or a code", !id.contains("link") && !id.contains("code"))
         }
@@ -134,10 +138,10 @@ class SignInStartTextsTest {
     }
 
     @Test
-    fun `the host draws exactly four labels and one action`() {
+    fun `the host draws exactly four labels and two actions`() {
         val source = hostSource()
         assertEquals("labels drawn by the host", 4, Regex("""\bLabel\(""").findAll(source).count())
-        assertEquals("actions drawn by the host", 1, Regex("""\bAction\(""").findAll(source).count())
+        assertEquals("actions drawn by the host", 2, Regex("""\bAction\(""").findAll(source).count())
     }
 
     @Test
@@ -170,6 +174,29 @@ class SignInStartTextsTest {
         assertTrue("the mutant without the refresh override must differ from the host", withoutRefresh != source)
         assertFalse("the mutant without the attach override must fail the attach pin", attach.containsMatchIn(withoutAttach))
         assertFalse("the mutant without the refresh override must fail the refresh pin", refresh.containsMatchIn(withoutRefresh))
+    }
+
+    @Test
+    fun `the host settles the state on the session before it draws and passes a cancel on`() {
+        val source = hostSource()
+        val settles = Regex("""private\s+fun\s+show\(\)\s*\{\s*handler\.settle\(sessionLive\(\)\)""")
+        val cancels = Regex("""SignInStartNodeIds\.CANCEL\s*->\s*handler\.cancel\(\)""")
+        assertTrue("the host does not settle the state before it draws", settles.containsMatchIn(source))
+        assertTrue("the host does not pass a cancel on", cancels.containsMatchIn(source))
+    }
+
+    @Test
+    fun `the cancel is drawn last and only while the website is awaited`() {
+        for (state in listOf(SignInStartState.Idle, SignInStartState.Opening, SignInStartState.ReturnedNotFinished, SignInStartState.ReturnedFinished)) {
+            val ids = buildSignInStart(state, "http://192.0.2.10:8080").children.filterIsInstance<Action>().map { it.id }
+            assertEquals("the controls in $state", listOf(SignInStartNodeIds.START), ids)
+        }
+        val waiting = buildSignInStart(SignInStartState.Waiting, "http://192.0.2.10:8080").children
+        assertEquals("the controls while waiting", listOf(SignInStartNodeIds.START, SignInStartNodeIds.CANCEL), waiting.filterIsInstance<Action>().map { it.id })
+        val cancel = waiting.last() as Action
+        assertEquals("the words of the cancel", SignInStartTexts.CANCEL, cancel.text)
+        assertEquals("what the cancel reports", ScreenIntent.Setup(SignInStartNodeIds.CANCEL), cancel.intent)
+        assertEquals("the look of the cancel", KitLook.OUTLINED, cancel.kit)
     }
 
     private fun drawnFor(address: String): List<Node> = buildSignInStart(SignInStartState.Idle, address).children

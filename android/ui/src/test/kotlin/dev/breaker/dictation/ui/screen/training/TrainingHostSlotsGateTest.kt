@@ -27,7 +27,7 @@ private fun slotProblemsIn(text: String): List<String> {
     if (times(flat, "if(page==Page.TRAIN)placeTrainSlots(rendered)") != 1) {
         problems += "the training page does not place its slots after it renders"
     }
-    if (times(flat, "if(state.progressOffered){progressBar.setChecking()placeInSlot(rendered,progressBar,TrainingIds.TRAIN_PROGRESS)}") != 1) {
+    if (times(flat, "if(state.progressOffered){progressBar.setWorking()placeInSlot(rendered,progressBar,TrainingIds.TRAIN_PROGRESS)}") != 1) {
         problems += "the progress bar is not placed in the progress slot while the progress is offered"
     }
     if (times(flat, "if(state.markOffered)placeInSlot(rendered,doneMark,TrainingIds.TRAIN_MARK)") != 1) {

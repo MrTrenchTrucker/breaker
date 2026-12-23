@@ -39,6 +39,11 @@
   margin: var(--space-m) 0 0;
 }
 
+/* The two buttons of a question stand below the status line, so they bring the space under them with them. */
+.settings-form .settings-help + .actions {
+  margin-bottom: var(--space-s);
+}
+
 /* The theme choice as the app's segmented row: one outlined track of equal cells. The chosen cell keeps its raised
    primary face; an unchosen cell is a flat word in capitals, and a trim hairline divides two unchosen neighbours. */
 .theme-segments {
@@ -53,8 +58,14 @@
 
 .theme-segments .theme-btn {
   flex: 1 1 0;
-  min-width: 0;
+  min-width: min-content;
   border-radius: 0;
+}
+
+/* With a type size of half as much again or more on a phone the three words do not fit in one row; then they may take
+   two. The width is counted in the type size of the browser, so the usual size keeps the one row. */
+@media (max-width: 19rem) {
+  .theme-segments { flex-wrap: wrap; }
 }
 
 .theme-segments .theme-btn[aria-pressed="false"],

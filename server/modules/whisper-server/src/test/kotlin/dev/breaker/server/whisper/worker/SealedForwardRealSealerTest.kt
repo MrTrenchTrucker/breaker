@@ -15,12 +15,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 // The real BoxResultSealer between a real job row and a real outbox row, with the queue worker in the
-// middle. The copy that lands in the outbox must open, with the owner's private key, to exactly the job
-// result, and the row must hold no plaintext. Every other test in the worker folder passes a fake sealer.
+// middle. The copy that lands in the outbox must open, with the owner's private key, to exactly the body of
+// the job result, and the row must hold no plaintext. Every other test in the worker folder passes a fake sealer.
 internal class SealedForwardRealSealerTest : TempDatabaseTest() {
 
     private val accountId = 7L
     private val result = "sealed-result-text"
+    private val body = "{\"v\":1,\"text\":\"sealed-result-text\",\"source\":\"server\",\"model\":\"server\",\"duration_ms\":0," +
+        "\"created_at\":\"2027-01-15T08:00:00.000Z\"}"
 
     /** A recipient key pair made at run time. [publicKeyText] is standard base64 of the 32 raw public bytes. */
     private class RecipientKeys(val publicKeyText: String, val privateKey: ByteArray)
@@ -59,7 +61,7 @@ internal class SealedForwardRealSealerTest : TempDatabaseTest() {
     }
 
     @Test
-    fun `a job sealed by the real sealer stores an outbox text that opens to exactly the job result`() {
+    fun `a job sealed by the real sealer stores an outbox text that opens to exactly the body of the job result`() {
         val keys = recipientKeys()
         val run = storedRunFor(keys)
 
@@ -74,8 +76,8 @@ internal class SealedForwardRealSealerTest : TempDatabaseTest() {
         }
         assertTrue("whisper-server: the stored text must open with the owner's private key", opened != null)
         assertEquals(
-            "whisper-server: the stored text must open to exactly the job result",
-            result,
+            "whisper-server: the stored text must open to exactly the body of the job result",
+            body,
             String(opened!!, Charsets.UTF_8),
         )
     }

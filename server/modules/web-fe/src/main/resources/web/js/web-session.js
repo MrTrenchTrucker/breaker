@@ -18,7 +18,8 @@ export const MESSAGES = Object.freeze({
   keys_refused: 'The account keys could not be opened.',
   upload_refused: 'The account keys could not be stored, so sign-in stopped.',
   box_key_mismatch: 'The stored account key does not match, so sign-in stopped.',
-  rekey_pending: 'A password change on this account is not finished. Sign in on the app to finish it, then come back.',
+  rekey_pending: 'A password change on this account is not finished, so sign-in stopped. Nothing is lost. Ask the owner of the server.',
+  rekey_unfinished: 'Not all older transcriptions could be moved to the new password. Nothing is lost. Sign in again to go on.',
   busy: 'A sign-in is already running.',
   network: 'The connection failed, so try again later.',
 });
@@ -35,9 +36,9 @@ function keep(run, value) {
 }
 
 // deps: getSalt, derive, login, logout, boxPublicKey, bootstrap, postKeys, convert. convert(token, keys) runs the
-// pending-sealed conversion and answers its results; a throw there never stops the sign-in. Optional: store
-// (available, persist, restore, wipe), probe(token) for the restore check and wantKeep() for the keep box. Without
-// them nothing is ever stored.
+// pending-sealed conversion and answers its results; a throw there never stops the sign-in. Optional: rekey (the
+// re-seal of password-change-wrap.js; without it a held previous key stops the sign-in), store (available, persist,
+// restore, wipe), probe(token) for the restore check and wantKeep() for the keep box. Without them nothing is stored.
 export function createWebSession(deps) {
   let session = null;
   let keepWrite = Promise.resolve(false);
@@ -51,7 +52,7 @@ export function createWebSession(deps) {
   });
 
   function checkOpen(run) {
-    if (run.gen !== gen) stop('network');
+    if (run.gen !== gen) stop(run.hidden === true ? 'rekey_unfinished' : 'network');
   }
 
   function logoutQuietly(token) {
@@ -117,13 +118,33 @@ export function createWebSession(deps) {
     }
   }
 
-  async function flow(run, username, typedText) {
+  // Re-seals the rows a password change left behind. Anything but a finished step stops the sign-in.
+  async function renewRows(run, keys, wrapped, watch) {
+    const told = (name) => (...values) => { if (run.gen === gen) watch?.[name]?.(...values); };
+    let done;
+    run.renewing = true;
+    try {
+      done = await deps.rekey({
+        token: run.token, dek: keys.dek, keyVersion: keys.keyVersion, wrapped,
+        stopped: () => run.gen !== gen, onProgress: told('onProgress'), onWait: told('onWait'),
+      });
+    } catch {
+      done = null;
+    } finally {
+      run.renewing = false;
+    }
+    checkOpen(run);
+    if (field(done, 'outcome') !== 'ok') stop('rekey_unfinished');
+    return { unreadable: field(done, 'unreadable') || 0, refused: field(done, 'keyLost') === true ? null : field(done, 'refused') || [] };
+  }
+
+  async function flow(run, username, typedText, watch) {
     const { kek, verifier } = await stretch(run, username, typedText);
     const read = readLoginAnswer(await deps.login(username, encodeBase64Padded(verifier)));
     if (read.token !== null) run.token = read.token;
     checkOpen(run);
     if (read.code !== null) stop(read.code);
-    if (read.rekeyPending) stop('rekey_pending');
+    if (read.rekeyPending && (read.keyless || deps.rekey === undefined)) stop('rekey_pending');
     let keys;
     if (read.keyless) {
       keys = await bootstrapKeys(run, kek);
@@ -135,6 +156,8 @@ export function createWebSession(deps) {
       keys = { dek: keep(run, opened.dek), boxKey: keep(run, opened.boxKey), boxPubText: read.boxPubText, keyVersion: read.keyVersion };
     }
     await checkBoxKey(run, keys.boxKey, keys.boxPubText);
+    const older = read.rekeyPending
+      ? await renewRows(run, keys, read.prevWrappedDek, watch) : { unreadable: 0, refused: [] };
     const conversion = await convertPending(run, keys);
     checkOpen(run);
     return {
@@ -146,17 +169,19 @@ export function createWebSession(deps) {
       resetAt: read.resetAt,
       rekeyedAt: read.rekeyedAt,
       conversion,
+      ...older,
     };
   }
 
   // Signs in, replacing any earlier session (which is logged out first). Answers { ok, info } or a failure.
-  async function signIn(username, typedText) {
+  // watch, when given, has onProgress(done, total) and onWait(waiting) for the re-seal.
+  async function signIn(username, typedText, watch) {
     if (running !== null) return failure('busy');
     end();
     const run = { gen, secrets: [], token: null };
     running = run;
     try {
-      const made = await flow(run, cleanUsername(String(username)), typedText);
+      const made = await flow(run, cleanUsername(String(username)), typedText, watch);
       session = made;
       run.token = null;
       await keeper.persist(made);
@@ -209,8 +234,13 @@ export function createWebSession(deps) {
 
   // For pagehide. A signed-out page does nothing. A kept session drops its memory copy only: no logout and no
   // wipe, so a reload restores it. An unkept session ends in memory as end() does, but the stored record is left
-  // alone, because it may belong to another tab.
+  // alone, because it may belong to another tab. A re-seal in flight stops as unfinished.
   function suspend() {
+    if (running !== null && running.renewing === true && running.gen === gen) {
+      running.hidden = true;
+      endSession();
+      return;
+    }
     if (session === null) return;
     if (session.kept === true) {
       wipeBytes(session.dek);
@@ -239,6 +269,7 @@ export function createWebSession(deps) {
       resetAt: null,
       rekeyedAt: null,
       conversion: { converted: 0, skipped: 0, failed: 0 },
+      refused: [],
       kept: false,
     };
     wipeBytes(dek);
@@ -262,5 +293,7 @@ export function createWebSession(deps) {
     keyVersion: () => (session === null ? null : session.keyVersion),
     isAdmin: () => session !== null && session.role === 'admin',
     username: () => (session === null ? null : session.username),
+    // Ids of refused rows, null when the previous key did not open, undefined when this session does not know.
+    refusedRows: () => (session?.refused === null ? null : session?.refused?.map((row) => row.id)),
   };
 }

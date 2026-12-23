@@ -30,7 +30,9 @@ import java.io.InputStream
  * length of zero. With no session the answer is NotSignedIn, or NoServer when [serverConfigured]
  * says no server address is set; nothing is sent. A sample id or a job id that breaks the contract's id pattern, an
  * empty sample, and a sample over the upload cap are answered before anything is sent. An unexpected status and a
- * reply that cannot be read answer Unavailable. The status of every other reply answers as the contract says
+ * reply that cannot be read answer Unavailable. An upload is Ok only when a 200 carries the server's receipt for that
+ * very sample ([TrainingReplyJson.isReceipt]): the caller deletes the phone's copy on an Ok, and a sign-in page of a
+ * network or a proxy can answer 200 too. The status of every other reply answers as the contract says
  * ([trainingFailureOf]). A connection problem answers Network. The text of an error reply is never read, and no header
  * or body reaches a message, a log or [toString].
  *
@@ -52,8 +54,13 @@ internal class HttpTrainingServer(
     override fun uploadSample(kind: PhraseKind, sampleId: String, wav: ByteArray): TrainingResult<Unit> {
         if (!TrainingReplyJson.isId(sampleId) || wav.isEmpty()) return TrainingResult.Refused
         if (wav.size > TrainingLimits.MAX_UPLOAD_BYTES) return TrainingResult.TooLarge
-        return answer(CallMethod.PUT, "/v1/training/samples/${wireKind(kind)}/$sampleId", wav, true) { reply ->
-            if (reply.status == STATUS_OK) TrainingResult.Ok(Unit) else trainingFailureOf(reply.status)
+        val path = "/v1/training/samples/${wireKind(kind)}/$sampleId"
+        return answer(CallMethod.PUT, path, wav, true, TrainingResult.Unavailable) { reply ->
+            when {
+                reply.status != STATUS_OK -> trainingFailureOf(reply.status)
+                TrainingReplyJson.isReceipt(reply.body, sampleId, wireKind(kind), wav.size) -> TrainingResult.Ok(Unit)
+                else -> TrainingResult.Unavailable
+            }
         }
     }
 
@@ -108,12 +115,17 @@ internal class HttpTrainingServer(
             if (reply.status == STATUS_NO_CONTENT) TrainingResult.Ok(Unit) else trainingFailureOf(reply.status)
         }
 
-    /** Sends one small call and turns its reply into the typed answer; [read] runs only on a reply that came. */
+    /**
+     * Sends one small call and turns its reply into the typed answer; [read] runs only on a reply that came. A reply
+     * over the reply cap is not read to its end and answers [longReply]. For an upload that is Unavailable: TooLarge
+     * would say that the server refused the recording.
+     */
     private fun <T> answer(
         method: CallMethod,
         path: String,
         body: ByteArray?,
         octet: Boolean,
+        longReply: TrainingResult<Nothing> = TrainingResult.TooLarge,
         read: (BytesReply) -> TrainingResult<T>,
     ): TrainingResult<T> {
         val addressed: AddressedSession = addressedOrNull() ?: return notOffered()
@@ -121,7 +133,7 @@ internal class HttpTrainingServer(
         return try {
             read(transport.send(request))
         } catch (e: HttpRefusal) {
-            refusalOf(e)
+            if (e.reason == HttpRefusalReason.REPLY_TOO_LARGE) longReply else refusalOf(e)
         } catch (e: IOException) {
             TrainingResult.Network
         }

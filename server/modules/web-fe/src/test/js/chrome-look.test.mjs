@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 
-// The look of the website chrome against the app's title bar. The header bar is the app's 72dp bar, built from the
-// touch-size token; its accent rule is the app's 1.33dp rule in the accent colour; the Get the App title is the app's
+// The look of the website chrome against the app's title bar. The header bar is the app's row of one touch size under a
+// gap of 16; its accent rule is the app's rule in the stroke width and the accent colour; the Get the App title is the app's
 // italic display title. The rules are read from css/chrome-look.css and the markup from index.html; the menu row tests
 // read every sheet that index.html links.
 
@@ -13,16 +13,18 @@ const CHROME_PATH = 'css/chrome-look.css';
 const chromeExists = existsSync(new URL(CHROME_PATH, WEB));
 const CHROME = chromeExists ? read(CHROME_PATH).replace(/\/\*[\s\S]*?\*\//g, '') : '';
 
-test('the header bar is the app title bar height of 72dp, built from the touch-size token', () => {
+test('the header bar is the app row under its gap of 16, and the menu button gives the row its touch size', () => {
   assert.ok(chromeExists, 'css/chrome-look.css is missing');
-  assert.match(CHROME, /\.site-header\s*\{[^}]*min-height:\s*calc\(var\(--touch-target-min\)\s*\*\s*1\.5\)/,
-    'css/chrome-look.css: .site-header min-height is not calc(var(--touch-target-min) * 1.5)');
+  assert.match(CHROME, /\.site-header\s*\{[^}]*padding:\s*var\(--space-l\) 0 0;/,
+    'css/chrome-look.css: .site-header padding is not var(--space-l) 0 0');
+  assert.match(read('css/site.css'), /\.menu-button\s*\{[^}]*\n  height:\s*var\(--touch-target-min\)/,
+    'css/site.css: .menu-button height is not the touch size');
 });
 
-test('the header accent rule is the app rule of 1.33px in the accent colour token', () => {
+test('the header accent rule is the app rule in the stroke width and the accent colour token', () => {
   assert.ok(chromeExists, 'css/chrome-look.css is missing');
-  assert.match(CHROME, /\.site-header\s*\{[^}]*border-bottom:\s*1\.33px solid var\(--color-accent\)/,
-    'css/chrome-look.css: .site-header border-bottom is not 1.33px solid var(--color-accent)');
+  assert.match(CHROME, /\.site-header\s*\{[^}]*border-bottom:\s*var\(--stroke\) solid var\(--color-accent\)/,
+    'css/chrome-look.css: .site-header border-bottom is not var(--stroke) solid var(--color-accent)');
 });
 
 test('the Get the App page title is set in italic, as the app title is', () => {
@@ -211,6 +213,17 @@ test('a menu row that is a button keeps the focus outline of the buttons', () =>
   assert.ok(outlines(plain, 'light').some((text) => /^outline: \d+px solid var\(--color-[a-z-]+\)$/.test(text)),
     'css/controls.css: the focus outline of the buttons is not read');
   for (const theme of ['light', 'dark']) {
-    for (const row of BUTTON_ROWS) assert.deepEqual(outlines(row, theme), outlines(plain, theme), row.id + ', ' + theme);
+    // The rows fill a list that cuts what stands out of it, so their ring lies inside; the ring itself is the same.
+    const inside = outlines(plain, theme).map((text) => text.replace(/^outline-offset: .*$/, 'outline-offset: -3px'));
+    for (const row of BUTTON_ROWS) assert.deepEqual(outlines(row, theme), inside, row.id + ', ' + theme);
+  }
+});
+
+test('the menu button stays flat and in its place while it is pressed', () => {
+  const button = { tag: 'button', classes: ['menu-button'], attrs: { type: 'button' } };
+  for (const states of [[':active'], [':hover', ':active']]) {
+    const look = winners(button, states);
+    assert.equal(look.get('box-shadow').value, 'none', 'a pressed menu button draws a square round its lines');
+    assert.equal(look.get('transform')?.value, 'none', 'a pressed menu button moves its lines');
   }
 });

@@ -13,7 +13,7 @@ import { fakeDocument, walk } from './site-dom-fixtures.mjs';
 
 const IDS = [
   'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download',
-  'nav-history', 'nav-devices', 'nav-settings', 'nav-login', 'nav-logout', 'nav-signout', 'site-banner', 'site-who', 'site-kept',
+  'nav-history', 'nav-devices', 'nav-settings', 'nav-signout', 'site-banner', 'site-who', 'site-kept',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'login-keep', 'view-setup',
   'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root', 'mic-root',
   'admin-wrapper', 'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',
@@ -146,8 +146,9 @@ test('a committed password change sends a logout with the token the change used,
   assert.equal(page.page.session.signedIn(), false, 'the session remains signed in after the change');
   assert.equal(store.slot.has('record'), false, 'the store keeps the kept sign-in after the change');
   assert.equal(page.el['login-card'].hidden, false, 'the page does not show the signed-out view');
-  assert.equal(page.el['nav-logout'].hidden, true, 'the sign-out control is visible');
-  assert.equal(page.el['login-status'].textContent, PAGE_MESSAGES.session_ended);
+  assert.equal(page.el['nav-signout'].hidden, true, 'the sign-out control is visible');
+  assert.equal(page.el['login-status'].textContent, 'Your password was changed. Sign in with the new password.');
+  assert.ok(!page.el['login-status'].textContent.includes(PAGE_MESSAGES.session_ended), 'the line reads as a fault');
 });
 
 test('a 401 from the history list sends no logout and empties the store', async () => {

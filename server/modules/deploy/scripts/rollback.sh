@@ -21,6 +21,7 @@
 # arm and is not a user-facing switch. It skips the pre-rollback backup; this
 # script never takes a schema record. Every rollback, and --recovery too, verifies
 # the website manifest (signature and key list) before the swap; no flag changes that.
+# Only a key list that holds no key, installed and incoming, goes on without a signature.
 #
 # Steps, in order: preflight part 1; pull the previous tag; preflight part 2
 # (env file, required names, bind class) and the service-key check; host build;
@@ -342,7 +343,7 @@ fi
 
 # ---- website manifest verification -----------------------------------------
 # The release rolled back to is verified like an update: the signature and the
-# key list are always checked, and the INSTALLED anchor decides the key. There
+# key list are checked, and the INSTALLED anchor decides the key. There
 # is no no-older check here (going back is the point of a rollback) and no
 # escape flag of any kind. This runs before the backup and the swap, so a
 # refusal leaves what is running untouched; it also runs on --recovery.
@@ -357,12 +358,29 @@ fi
 if ! _web_state=$(deploy_web_state_read "$WEB_STATE_FILE"); then
     deploy_fail "the installed web state file cannot be read; the rollback is refused" || exit 1
 fi
+WEB_INSTALLED_VER=$(printf '%s\n' "$_web_state" | sed -n '1p')
 WEB_INSTALLED_SHA=$(printf '%s\n' "$_web_state" | sed -n '2p')
+# No key in this release and none installed: no signature check, and one line
+# (deploy_web_keyless). Without the two web files there is nothing to compare
+# either, and the version on record stays.
+WEB_KEYLESS=0
+WEB_NO_MANIFEST=0
+if deploy_web_keyless "$WEB_KEYS" "$WEB_INSTALLED_SHA" 1; then
+    # No key on either side is no key change, whatever blanks the two lists hold.
+    WEB_INSTALLED_SHA=''
+    WEB_KEYLESS=1
+    printf 'rollback: %s\n' "$DEPLOY_WEB_KEYLESS_LINE"
+    if deploy_web_no_manifest "$WEB_MANIFEST" "$WEB_SIGNATURE"; then
+        WEB_NO_MANIFEST=1
+    fi
+fi
 # The verifier's own text is kept, so the one key-change refusal can add its
 # remedy line after that text. Every other outcome prints what it printed before.
-if _wv_out=$(deploy_verify_web "breaker/web-fe:$BREAKER_IMAGE_TAG" \
+if [ "$WEB_NO_MANIFEST" = 1 ]; then
+    :
+elif _wv_out=$(deploy_verify_web "breaker/web-fe:$BREAKER_IMAGE_TAG" \
         "$WEB_MANIFEST" "$WEB_SIGNATURE" "$WEB_KEYS" \
-        "" "$WEB_INSTALLED_SHA" 0 0 2>&1); then
+        "" "$WEB_INSTALLED_SHA" "$WEB_KEYLESS" 0 2>&1); then
     printf '%s\n' "$_wv_out"
 else
     printf '%s\n' "$_wv_out" >&2
@@ -372,6 +390,9 @@ else
             ;;
     esac
     deploy_fail "the website manifest did not verify; the rollback is refused and the running version is unchanged" || exit 1
+fi
+if [ "$WEB_NO_MANIFEST" = 0 ] && ! deploy_web_version_ok "$WEB_MANIFEST"; then
+    deploy_fail "the version line of the website manifest is not four numeric parts; the rollback is refused and the running version is unchanged" || exit 1
 fi
 
 # ---- 6. backup ----------------------------------------------------------
@@ -434,9 +455,13 @@ fi
 
 # The web anchor is written only after the verified swap, the way update does,
 # so the next normal update is judged against what is really running.
-WEB_MANIFEST_VERSION=$(sed -n '1p' "$WEB_MANIFEST")
+if [ "$WEB_NO_MANIFEST" = 1 ]; then
+    WEB_MANIFEST_VERSION=$WEB_INSTALLED_VER
+else
+    WEB_MANIFEST_VERSION=$(sed -n '1p' "$WEB_MANIFEST")
+fi
 if ! deploy_web_state_write "$WEB_STATE_FILE" "$WEB_MANIFEST_VERSION" \
-        "$(sha256sum "$WEB_KEYS" | cut -d' ' -f1)"; then
+        "$(deploy_web_keys_sha "$WEB_KEYS")"; then
     deploy_fail "the swap succeeded but the web state file could not be written" || exit 1
 fi
 

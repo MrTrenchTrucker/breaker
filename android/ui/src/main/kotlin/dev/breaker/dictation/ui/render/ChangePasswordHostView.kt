@@ -1,14 +1,15 @@
 package dev.breaker.dictation.ui.render
 
+import android.app.Activity
 import android.content.Context
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import dev.breaker.dictation.ui.ChangePasswordControl
-import dev.breaker.dictation.ui.screen.Action
 import dev.breaker.dictation.ui.screen.Box
 import dev.breaker.dictation.ui.screen.Label
+import dev.breaker.dictation.ui.screen.Node
 import dev.breaker.dictation.ui.screen.Screen
 import dev.breaker.dictation.ui.screen.ScreenIntent
 import dev.breaker.dictation.ui.screen.Space
@@ -17,6 +18,8 @@ import dev.breaker.dictation.ui.screen.changepassword.ChangePasswordIntentHandle
 import dev.breaker.dictation.ui.screen.changepassword.ChangePasswordNodeIds
 import dev.breaker.dictation.ui.screen.changepassword.ChangePasswordState
 import dev.breaker.dictation.ui.screen.changepassword.ChangePasswordTexts
+import dev.breaker.dictation.ui.screen.changepassword.changePasswordBottom
+import dev.breaker.dictation.ui.screen.changepassword.changePasswordHead
 import dev.breaker.dictation.ui.theme.PaletteSlot
 import dev.breaker.dictation.ui.theme.Theme
 
@@ -25,10 +28,15 @@ import dev.breaker.dictation.ui.theme.Theme
  *
  * It holds three password boxes, for the current password, the new password and the new password
  * again, built once and kept in a column between holders. A redraw replaces only what the kit draws
- * in the holders (the title, the captions, the submit control and the state line) and never touches
+ * in the holders (the title bar, the captions, the submit control and the state line) and never touches
  * the three boxes. The submit control takes each box as a new array, hands the three arrays to the
  * handler, and then always wipes the three boxes, whether the change was refused or not. The view
  * never keeps a typed array in a field.
+ *
+ * While the question about lost agent results stands, its two controls take the place of the submit
+ * control. A view that leaves the window leaves the question.
+ *
+ * The back arrow asks the activity for its own back press, in every state.
  *
  * Everything here runs on the main thread: taps, attachment and the answers from the app.
  */
@@ -76,30 +84,50 @@ internal class ChangePasswordHostView(
     /** Redraws the kit segments from [state], keeping the scroll position and the three text boxes. */
     private fun show(state: ChangePasswordState) {
         val held = scrollY
-        place(titleHolder, titleSegment())
+        place(titleHolder, changePasswordHead())
         place(currentCaption, captionSegment("changepassword.current", ChangePasswordTexts.CURRENT_LABEL))
         place(newCaption, captionSegment("changepassword.new", ChangePasswordTexts.NEW_LABEL))
         place(againCaption, captionSegment("changepassword.again", ChangePasswordTexts.AGAIN_LABEL))
-        place(bottomHolder, bottomSegment(state.line()))
+        place(bottomHolder, changePasswordBottom(state))
         setBackgroundColor(theme.color(PaletteSlot.BACKGROUND).argb)
         scrollTo(0, held)
     }
 
     /** Replaces what [holder] shows with the freshly rendered [segment]. */
     private fun place(holder: FrameLayout, segment: Box) {
+        place(holder, listOf(segment))
+    }
+
+    /** Replaces what [holder] shows with the freshly rendered [nodes], in order. */
+    private fun place(holder: FrameLayout, nodes: List<Node>) {
         holder.removeAllViews()
         holder.addView(
-            renderer.render(Screen("changepassword", ChangePasswordTexts.TITLE, listOf(segment)), theme, ::onIntent),
+            renderer.render(Screen(ChangePasswordNodeIds.SCREEN, ChangePasswordTexts.TITLE, nodes), theme, ::onIntent),
             FrameLayout.LayoutParams(MATCH, WRAP),
         )
     }
 
-    /** Runs the submit when the submit control is tapped; any other tap only redraws. */
+    /**
+     * Back goes to the activity, which leaves the screen the way its own Back does. The submit and the
+     * answers to the question run their control; any other tap only redraws.
+     */
     private fun onIntent(intent: ScreenIntent) {
-        if (intent is ScreenIntent.Setup && intent.action == ChangePasswordNodeIds.SUBMIT) {
-            submitNow()
-        } else {
-            show(handler.current())
+        if (intent == ScreenIntent.Back) {
+            (context as? Activity)?.onBackPressed()
+            return
+        }
+        when ((intent as? ScreenIntent.Setup)?.action) {
+            ChangePasswordNodeIds.SUBMIT -> submitNow()
+            ChangePasswordNodeIds.ANYWAY -> {
+                drawn = handler.anyway()
+                show(drawn)
+            }
+            ChangePasswordNodeIds.LEAVE -> {
+                wipeBoxes()
+                drawn = handler.leaveIt()
+                show(drawn)
+            }
+            else -> show(handler.current())
         }
     }
 
@@ -149,6 +177,23 @@ internal class ChangePasswordHostView(
         show(drawn)
     }
 
+    /** The change is done with agent results lost: the boxes are wiped as for [done]. */
+    override fun done(lostResults: Int) {
+        wipeBoxes()
+        drawn = handler.done(lostResults)
+        show(drawn)
+    }
+
+    /** Asks about agent results that would be lost; a view that is off the window leaves it at once. */
+    override fun askLostResults(lostResults: Int, anyway: () -> Unit, leave: () -> Unit) {
+        if (!isAttachedToWindow) {
+            leave()
+            return
+        }
+        drawn = handler.ask(lostResults, anyway, leave)
+        show(drawn)
+    }
+
     override fun wrongCurrent() {
         drawn = handler.wrongCurrent()
         show(drawn)
@@ -170,6 +215,11 @@ internal class ChangePasswordHostView(
         show(drawn)
     }
 
+    override fun onDetachedFromWindow() {
+        drawn = handler.leaveIt()
+        super.onDetachedFromWindow()
+    }
+
     private val renderer get() = ScreenRenderer(context)
 }
 
@@ -179,29 +229,9 @@ private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 /** The layout size that wraps the content. */
 private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
-/** The kit node above the first box: the screen title. */
-private fun titleSegment(): Box = Box(
-    id = "changepassword.top",
-    background = PaletteSlot.BACKGROUND,
-    children = listOf(Label("changepassword.title", ChangePasswordTexts.TITLE, TypeRole.BODY, PaletteSlot.TEXT)),
-)
-
 /** A kit node above a box: the caption of that box. */
 private fun captionSegment(id: String, text: String): Box = Box(
     id = id,
     background = PaletteSlot.BACKGROUND,
     children = listOf(Label("$id.caption", text, TypeRole.BODY, PaletteSlot.TEXT_MUTED)),
-)
-
-/** The kit node below the last box: the submit control and, when the state shows one, the state line. */
-private fun bottomSegment(line: String?): Box = Box(
-    id = "changepassword.bottom",
-    background = PaletteSlot.BACKGROUND,
-    children = buildList {
-        val submit = ScreenIntent.Setup(ChangePasswordNodeIds.SUBMIT)
-        add(Action(ChangePasswordNodeIds.SUBMIT, ChangePasswordTexts.SUBMIT, intent = submit))
-        if (line != null) {
-            add(Label("changepassword.line", line, TypeRole.BODY, PaletteSlot.TEXT_MUTED))
-        }
-    },
 )

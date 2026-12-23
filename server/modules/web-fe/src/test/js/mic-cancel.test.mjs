@@ -12,7 +12,7 @@ import { MIC_SHAPES, MARK_OUTLINE } from '../../main/resources/web/js/mic-shapes
 const LABEL = 'Cancel';
 
 // The style sheet with its comments removed; declared() reads one property of the rules with one exact selector.
-const CSS = readFileSync(new URL('../../main/resources/web/css/site.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const CSS = readFileSync(new URL('../../main/resources/web/css/mic-look.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 function declared(selector, prop) {
   let value = null;
   for (const [, selectorText, body] of CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {

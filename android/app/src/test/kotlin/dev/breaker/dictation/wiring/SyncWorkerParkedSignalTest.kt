@@ -134,6 +134,76 @@ class SyncWorkerParkedSignalTest {
         assertEquals("no runSoon either", 0, scheduler.soon.size)
     }
 
+    /** (i) A row can be parked because the keys changed during the drain: without a run it waits for the next save. */
+    @Test
+    fun `a drain that sent rows and parked one arms one run and the next one ends idle`() {
+        val service = FakeSyncService().apply { reports += listOf(SyncReport(1, 0, 1), SyncReport(0, 0)) }
+        val scheduler = FakeSyncScheduler()
+        val worker = worker(service = service, scheduler = scheduler)
+        worker.onSave()
+        drainOnce(service, 1)
+        assertEquals("a park beside a push arms one run", listOf(30_000L), scheduler.delays())
+        scheduler.firePending()
+        drainOnce(service, 2)
+        assertEquals("a run with nothing to do arms nothing", 0, scheduler.delayed.size)
+        assertEquals(2, service.callCount)
+    }
+
+    /** (j) A sign-in puts parked rows back itself, so its trigger does not wait for the armed run. */
+    @Test
+    fun `a new session does not wait for the run a park armed`() {
+        val service = FakeSyncService().apply { reports += listOf(SyncReport(1, 0, 1), SyncReport(1, 0)) }
+        val scheduler = FakeSyncScheduler()
+        val worker = worker(service = service, scheduler = scheduler)
+        worker.onSave()
+        drainOnce(service, 1)
+        val armed = scheduler.delayed.last().handle
+        sessionToken = "token-b"
+        worker.onStart()
+        assertTrue("the armed run is cancelled", armed.cancelled)
+        drainOnce(service, 2)
+        assertEquals(2, service.callCount)
+    }
+
+    /** (k) After a sign-out the takes stay queued and the armed run finds no session: the next sign-in must not wait for it. */
+    @Test
+    fun `a sign-in after a run without a session does not wait for the armed run`() {
+        val service = FakeSyncService().apply { reports += listOf(SyncReport(0, 1), SyncReport(0, 0)) }
+        val scheduler = FakeSyncScheduler()
+        val background = SyncFakeBackground()
+        var session: AuthSession? = testSession("token-a")
+        val worker = makeWorker({ session }, service, scheduler, background, pendingCount = { 1 })
+        worker.onSave()
+        drainOnce(service, 1)
+        session = null
+        scheduler.firePending()
+        background.threads.last().join(5_000)
+        assertEquals("the run without a session arms the next step", listOf(60_000L), scheduler.delays())
+        assertEquals("a run without a session sends nothing", 1, service.callCount)
+        session = testSession("token-b")
+        worker.onStart()
+        drainOnce(service, 2)
+        assertEquals("the sign-in sends at once", 2, service.callCount)
+        assertEquals("one run is armed, at the first step", listOf(30_000L), scheduler.delays())
+        worker.onStart()
+        assertEquals("the same session waits for its armed run", listOf(30_000L), scheduler.delays())
+        assertEquals("the same session starts no run of its own", 3, background.threads.size)
+    }
+
+    /** (l) The run a park armed belongs to its session: a start of the same session neither cancels nor doubles it. */
+    @Test
+    fun `the same session waits for the run a park armed`() {
+        val service = FakeSyncService().apply { reports += SyncReport(1, 0, 1) }
+        val scheduler = FakeSyncScheduler()
+        val background = SyncFakeBackground()
+        val worker = worker(service = service, scheduler = scheduler, background = background)
+        worker.onSave()
+        drainOnce(service, 1)
+        worker.onStart()
+        assertEquals("the armed run stays", listOf(30_000L), scheduler.delays())
+        assertEquals("the start adds no run", 1, background.threads.size)
+    }
+
     /** (h) stop(): a worker stopped before the drain finishes does not call onParked. */
     @Test
     fun `stopped worker does not call onParked`() {

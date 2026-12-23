@@ -192,6 +192,14 @@ internal object SyncQueueSql {
     /** Marks the row queued under [client_id] as parked, storing [reason]. */
     const val PARK_ROW: String = "UPDATE $TABLE_QUEUE SET parked_reason = ? WHERE client_id = ?"
 
+    /** Clears the parked reason of the row under [client_id]; a live row does not match. One bind at index 1. */
+    const val UNPARK_ROW: String =
+        "UPDATE $TABLE_QUEUE SET parked_reason = NULL WHERE client_id = ? AND parked_reason IS NOT NULL"
+
+    /** The client id and the parked reason (null for a live row) of every save, oldest first (by seq). */
+    const val SELECT_SAVE_ROWS: String =
+        "SELECT client_id, parked_reason FROM $TABLE_QUEUE WHERE kind = 'save' ORDER BY seq"
+
     /** Reads the parked reason text of the row queued under [client_id], or null when it is not parked. */
     const val PARKED_REASON: String = "SELECT parked_reason FROM $TABLE_QUEUE WHERE client_id = ?"
 
@@ -238,7 +246,7 @@ internal object SyncQueueSql {
         "INSERT OR IGNORE INTO $TABLE_PENDING_RESAVE (client_id) VALUES (?)"
 
     /** Removes the resave mark for [client_id] and reports whether one was there. One bind at index 1.
-     * The drain consumes the mark here, at the first push attempt whatever its outcome. */
+     * The drain consumes the mark here, at the first push attempt; a 409 park writes it again. */
     const val TAKE_PENDING_RESAVE: String = "DELETE FROM $TABLE_PENDING_RESAVE WHERE client_id = ?"
 
     /** Removes the resave mark for [client_id], or none when there is none. One bind at index 1.

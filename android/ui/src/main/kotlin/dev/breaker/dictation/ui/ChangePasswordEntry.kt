@@ -11,7 +11,9 @@ import dev.breaker.dictation.ui.theme.storedTheme
  *
  * The app owns the activity, the settings row that opens the screen and the change itself; this module
  * owns no window and no storage. The screen has three masked boxes and wipes them at every submit and
- * when the change is done, so no typed password stays on the screen after the answer.
+ * when the change is done, so no typed password stays on the screen after the answer. When agent
+ * results cannot be saved it asks the person before the change goes on; the app keeps what the change
+ * needs, the screen keeps none of it.
  */
 
 /**
@@ -50,6 +52,26 @@ interface ChangePasswordControl {
 
     /** The change is done: the screen shows the done line and the three boxes are wiped. */
     fun done()
+
+    /** The change is done, and [lostResults] agent results that cannot be saved are lost with it. */
+    fun done(lostResults: Int) {
+        done()
+    }
+
+    /**
+     * No change is sent: [lostResults] agent results cannot be saved and would be lost.
+     * The screen says so and asks. It runs [anyway] when the person changes the password anyway and
+     * [leave] when the person leaves it or the screen goes away, at most one of the two, on the main
+     * thread. A screen that cannot ask leaves it.
+     */
+    fun askLostResults(lostResults: Int, anyway: () -> Unit, leave: () -> Unit) {
+        leave()
+    }
+
+    /** Nothing is sent, because an earlier change has no answer: the screen says so and takes a new submit. */
+    fun anotherRunning() {
+        failed(dev.breaker.dictation.ui.screen.changepassword.ChangePasswordTexts.ANOTHER_RUNNING)
+    }
 
     /** The server did not accept the current password: the screen shows that line. */
     fun wrongCurrent()

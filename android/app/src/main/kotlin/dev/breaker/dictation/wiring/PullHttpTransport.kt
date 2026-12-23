@@ -28,6 +28,9 @@ import java.nio.charset.CodingErrorAction
  * there is no session or the address is blank, when the transport throws [HttpRefusal] or
  * [IOException], or when the reply body is not valid UTF-8. It never throws for those.
  *
+ * [onRefused] is called once with the session of a call the server answers with 401, before the body is
+ * read, and for no other status. It never changes the answer.
+ *
  * Limits are chosen by the caller that wires this adapter (CallLimits has no defaults). For a pull:
  * connect 10_000 ms and read 30_000 ms as the sync uploader uses, and a reply cap of 5_242_880
  * bytes: the server stops a page when its running size passes 4 MiB (ADR-035, a record counts its
@@ -38,6 +41,7 @@ internal class PullHttpTransport(
     private val transport: HttpTransport,
     private val limits: CallLimits,
     private val addressedSession: () -> AddressedSession?,
+    private val onRefused: (AddressedSession) -> Unit = {},
 ) : PullTransport {
 
     override fun fetch(request: PullRequest): PullTransportResult = fetchPath(request.path(), request.query())
@@ -61,6 +65,7 @@ internal class PullHttpTransport(
         )
         return try {
             val reply = transport.send(call)
+            tellRefused(reply.status, session, onRefused)
             PullTransportResult.Answered(reply.status, decode(reply.body))
         } catch (refusal: HttpRefusal) {
             // A rule of the http module refused the request or the reply (an oversize reply among

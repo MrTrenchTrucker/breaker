@@ -92,6 +92,7 @@
 
 .admin-tokens-confirm-text {
   flex: 1 1 100%;
+  overflow-wrap: anywhere;
   color: var(--color-text);
   font-family: var(--font-body);
 }

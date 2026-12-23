@@ -93,11 +93,16 @@ internal class NodeFocusedField(
             return FieldCommit.NO_FIELD
         }
 
-        val showingHint: Boolean = node.isShowingHint
+        val hintFlag: Boolean = node.isShowingHint
         val limit: Int = node.maxTextLength
-        val current: String = if (showingHint) "" else node.text ?: ""
+        val current: String = if (hintFlag) "" else node.text ?: ""
         val start: Int = node.selectionStart
         val end: Int = node.selectionEnd
+
+        // Some fields hand out their hint as text with the flag off. The hint is read only when the
+        // text could be one. The refresh above came first, so it belongs to the same state as the text.
+        val hint: String? = if (InsertPlan.mayBeHint(current, start, end)) node.hintText else null
+        val showingHint: Boolean = hintFlag || InsertPlan.isHint(current, start, end, hint)
 
         // The flags were read once at the guard; InsertPlan checks them again as a second line.
         val state = FieldState(

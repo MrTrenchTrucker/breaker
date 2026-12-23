@@ -158,7 +158,7 @@ private const val SETTLED_HOME = "fun createHomeView(context: android.content.Co
     "onShownMode: (dev.breaker.shared.tokens.ThemeMode) -> Unit, " +
     "sessionLive: () -> Boolean, " +
     "onSignIn: () -> Unit, " +
-    "onSignOut: () -> Unit, serverAddress: () -> String): android.view.View"
+    "onSignOut: () -> Unit, serverAddress: () -> String, waitingTakes: () -> Int, refusedTakes: () -> Int, recordingKept: () -> Boolean): android.view.View"
 
 /** The home control, as written in its file. */
 private const val SETTLED_HOME_CONTROL = "interface HomeControl"
@@ -176,7 +176,7 @@ private const val SETTLED_AUTH_CONTROL = "interface AuthControl"
 private const val SETTLED_SIGN_IN_VIEW =
     "fun createSignInStartView(context: android.content.Context, " +
         "settings: dev.breaker.dictation.core.port.SettingsStore, " +
-        "serverUrl: () -> String, onStart: () -> Unit): android.view.View"
+        "serverUrl: () -> String, onStart: () -> Unit, onCancel: () -> Unit, sessionLive: () -> Boolean): android.view.View"
 
 /** The sign-in start control interface, as written in its file. */
 private const val SETTLED_SIGN_IN_CONTROL = "interface SignInStartControl"

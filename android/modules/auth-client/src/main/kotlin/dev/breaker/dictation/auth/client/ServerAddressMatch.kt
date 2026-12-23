@@ -16,7 +16,7 @@ package dev.breaker.dictation.auth.client
  * inherits every refusal of [same], so a path in another case or a second trailing slash is
  * still another server.
  */
-internal object ServerAddressMatch {
+object ServerAddressMatch {
     private const val SCHEME_END = "://"
 
     /** True when [stored] and [current] are the same server address under the rules above. */

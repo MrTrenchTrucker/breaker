@@ -28,6 +28,9 @@ import java.nio.charset.CodingErrorAction
  * address is blank, when the transport throws [HttpRefusal] or [IOException], or when the reply
  * body is not valid UTF-8. It never throws for those.
  *
+ * [onRefused] is called once with the session of a call the server answers with 401, before the body is
+ * read, and for no other status. It never changes the answer.
+ *
  * Limits are chosen by the caller that wires this adapter (CallLimits has no defaults). Connect
  * 10_000 ms and read 30_000 ms as the sync uploader uses, and a reply cap of 5_242_880 bytes for
  * an older-rows page.
@@ -36,6 +39,7 @@ internal class OlderRowsTransport(
     private val transport: HttpTransport,
     private val limits: CallLimits,
     private val addressedSession: () -> AddressedSession?,
+    private val onRefused: (AddressedSession) -> Unit = {},
 ) : OlderPullTransport {
 
     override fun fetch(request: OlderPullRequest): PullTransportResult = fetchPath(request.path(), request.query())
@@ -59,6 +63,7 @@ internal class OlderRowsTransport(
         )
         return try {
             val reply = transport.send(call)
+            tellRefused(reply.status, session, onRefused)
             PullTransportResult.Answered(reply.status, decode(reply.body))
         } catch (refusal: HttpRefusal) {
             // A rule of the http module refused the request or the reply. The older-rows read has

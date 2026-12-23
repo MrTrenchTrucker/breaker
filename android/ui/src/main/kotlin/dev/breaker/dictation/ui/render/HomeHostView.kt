@@ -1,21 +1,22 @@
 package dev.breaker.dictation.ui.render
 
 import android.content.Context
+import android.graphics.Rect
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import dev.breaker.dictation.ui.BreakerSwitch
 import dev.breaker.dictation.ui.HomeControl
-import dev.breaker.dictation.ui.screen.CollapsibleText
 import dev.breaker.dictation.ui.screen.Node
 import dev.breaker.dictation.ui.screen.Screen
 import dev.breaker.dictation.ui.screen.ScreenIntent
-import dev.breaker.dictation.ui.screen.flatten
 import dev.breaker.dictation.ui.screen.home.HomeActions
+import dev.breaker.dictation.ui.screen.home.HomeDrawing
 import dev.breaker.dictation.ui.screen.home.HomeGeometry
 import dev.breaker.dictation.ui.screen.home.HomeIntentHandler
 import dev.breaker.dictation.ui.screen.home.HomeNodeIds
@@ -33,23 +34,23 @@ import dev.breaker.dictation.ui.theme.Theme
  * the app's, and this module keeps no store of them and core has no port to read
  * them through. So the app offers them as functions: whether Breaker is on
  * through the same BreakerSwitch the setup screen is given, the rest as answers
- * pulled again on every drawing, and this view pulls them and hands them to the
- * handler as one state.
+ * pulled again on every drawing, and this view pulls them and hands them on as
+ * one state.
  *
- * The drawer is the one part of that state the screen owns itself, and the
- * handler owns it: the menu toggles it and a drawer item closes it. The view
- * cannot read the handler's state, so after each intent it reads the drawer's new
- * state off the screen the handler drew and carries it into the next drawing, so
- * pushing the app's fresh facts does not close a drawer the user opened.
+ * The taps own the open drawer, the open transcript card and the open sign-out
+ * question. HomeDrawing keeps them over a redraw, so pushing the app's
+ * fresh facts does not close what the user opened. This view reaches the intent
+ * handler through HomeDrawing only, for every intent and every redraw, because no
+ * JVM test can build a view and HomeDrawing can be tested without one.
  *
  * Every change replaces the whole child rather than editing rows in place, so the
  * scroll position stays with this view and not with the rows.
  *
  * Everything here runs on the main thread: taps, attachment and focus changes.
- * There is no thread, no posted work and no lock.
+ * There is no thread and no lock. One step waits for the next layout: bringing the sign-out question into view.
  *
  * @param context the context the views are built with, normally an activity's.
- * @param handler turns intents into the screen to draw next and owns the drawer.
+ * @param intents turns intents into the screen to draw next; it is handed to HomeDrawing and not kept.
  * @param switch the switch the app offers for turning Breaker on and off.
  * @param modelReady answers whether the speech model is on the phone right now.
  * @param lastDictationAt answers the epoch-millis time of the last dictation, or null.
@@ -66,11 +67,14 @@ import dev.breaker.dictation.ui.theme.Theme
  * @param usableHeight the window height left after the system bars, in dp, that the mic slot is
  *   sized from.
  * @param serverAddress answers the server address the app uses for sync and the status ask, or blank when none is set.
+ * @param waitingTakes answers how many takes are not on the server and can be sent; the sign-out note names them, and so does a line on the page while the session is not live.
+ * @param refusedTakes answers how many takes the server refused because the account keys changed.
+ * @param recordingKept answers whether a recording waits for another try, which a sign-out deletes.
  * @param renderer draws a described screen into views.
  */
 internal class HomeHostView(
     context: Context,
-    private val handler: HomeIntentHandler,
+    intents: HomeIntentHandler,
     private val switch: BreakerSwitch,
     private val modelReady: () -> Boolean,
     private val lastDictationAt: () -> Long?,
@@ -86,11 +90,17 @@ internal class HomeHostView(
     private val micView: android.view.View,
     private val usableHeight: Float,
     private val serverAddress: () -> String,
+    private val waitingTakes: () -> Int,
+    private val refusedTakes: () -> Int,
+    private val recordingKept: () -> Boolean,
     private val renderer: ScreenRenderer,
     private val sessionLive: () -> Boolean,
     private val onSignIn: () -> Unit,
     private val onSignOut: () -> Unit,
 ) : FrameLayout(context), HomeControl {
+    /** Every intent and every redraw goes through here, and it answers the page to display. */
+    private val handler = HomeDrawing(intents)
+
     /** The page: the screen's rows and their bleed layers, scrolled as one. Made in init. */
     private var page: ScrollView? = null
 
@@ -110,11 +120,11 @@ internal class HomeHostView(
         HomeActions.SIGN_OUT_ASK,
     )
 
-    /** The screen drawn last, so the drawer's state can be carried into the next drawing. */
+    /** The screen on display. */
     private var drawn: Screen? = null
 
-    /** The app's facts as they were last pulled, so Copy copies the transcript on display. */
-    private var state: HomeState = HomeState()
+    /** The facts behind the screen on display, so Copy copies the transcript on display. */
+    private val state: HomeState get() = handler.state
 
     /** The line the app last gave, drawn below the last-transcript box, or null for none. */
     private var line: String? = null
@@ -152,6 +162,7 @@ internal class HomeHostView(
      *
      * The position is read before the child goes away and asked for again
      * afterwards, and the platform limits it to the height of the new content.
+     * The page a tap on Sign out opened the question on is scrolled to the question.
      */
     fun show(screen: Screen) {
         val content = checkNotNull(page)
@@ -167,6 +178,22 @@ internal class HomeHostView(
         findTagged(rendered, HomeNodeIds.MIC)?.let { attachMic(it) }
         showOverlay(split.first, screen)
         menuBack(split.first.isNotEmpty())
+        if (handler.questionOpened) revealQuestion()
+    }
+
+    /**
+     * Brings the whole sign-out question with its buttons into view after the next layout, because rows that
+     * have not been laid out have no size to scroll to. The question is looked up then, so a redraw in between
+     * does no harm, and a question that is gone moves nothing.
+     */
+    private fun revealQuestion() {
+        viewTreeObserver.addOnGlobalLayoutListener(object : ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                viewTreeObserver.removeOnGlobalLayoutListener(this)
+                val question = findTagged(this@HomeHostView, HomeNodeIds.CONFIRM_BLOCK) ?: return
+                question.requestRectangleOnScreen(Rect(0, 0, question.width, question.height), true)
+            }
+        })
     }
 
     /**
@@ -204,28 +231,27 @@ internal class HomeHostView(
     }
 
     /**
-     * Draws [state]: the handler's own state is set to it, so the intent that
-     * follows is acted on with the app's current facts, and the screen that is
-     * rendered from them is the one put on the display.
+     * Draws the facts in [state] with the notice the app last gave: the screen
+     * [handler] answers is the one put on the display, and the intent that follows
+     * is acted on with the same facts.
      */
     private fun draw(state: HomeState) {
-        this.state = state
         val screen = handler.show(state.copy(notice = shownNotice))
         drawn = screen
         show(screen)
     }
 
     /**
-     * The state to draw next: the app's facts as the app offers them now, the
-     * drawer as [source] last drew it, and the notice the handler is showing.
+     * The facts to draw next: the app's own, read again for this drawing,
+     * and the notice the handler is showing.
      *
-     * The drawer is the handler's own state and cannot be read out of it, so it is
-     * read off a screen the handler drew: the one just acted on, or the one on
-     * display when the view is attached or the window regains focus.
+     * [source] is the screen the drawing follows and is not read: [handler] keeps
+     * that screen itself and takes the drawer, the card and the question from it.
      *
      * The line and the recording look are the ones last given through showLine and
      * showRecording, which are kept in this view.
      */
+    @Suppress("UNUSED_PARAMETER")
     private fun merged(source: Screen?): HomeState = HomeState(
         switchOn = switch.isOn(),
         modelReady = modelReady(),
@@ -234,11 +260,12 @@ internal class HomeHostView(
         transcriptTime = transcriptTime(),
         line = line,
         recording = recording,
-        menuOpen = source?.nodes?.flatMap { it.flatten() }?.any { it.id == HomeNodeIds.DRAWER_PANEL } ?: false,
-        opened = source?.nodes?.flatMap { it.flatten() }?.filterIsInstance<CollapsibleText>()?.any { it.opened } ?: false,
         notice = handler.notice(),
         sessionLive = sessionLive(),
         serverAddress = serverAddress(),
+        waitingTakes = waitingTakes(),
+        refusedTakes = refusedTakes(),
+        recordingKept = recordingKept(),
     )
 
     /**

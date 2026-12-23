@@ -60,11 +60,12 @@ internal class HomeScreen(private val format: TimestampFormat = TimestampFormat 
             add(Label(HomeNodeIds.MIC_HINT, HomeTexts.TAP_HINT, TypeRole.BODY, PaletteSlot.TEXT_MUTED, align = TextAlign.CENTER))
             add(Spacer(HomeNodeIds.GAP_TRANSCRIPT, Space.L))
             add(transcript(state))
+            takesLine(state)?.let { add(it) }
             state.notice?.let { add(Label(HomeNodeIds.NOTICE, it, TypeRole.BODY, PaletteSlot.TEXT)) }
             state.line?.let { add(Label(HomeNodeIds.LINE, it, TypeRole.BODY, PaletteSlot.TEXT)) }
             if (state.confirmSignOut) add(confirmBlock(
                 HomeNodeIds.CONFIRM_BLOCK, HomeNodeIds.CONFIRM_QUESTION, HomeTexts.SIGN_OUT_ASK,
-                HomeNodeIds.CONFIRM_NOTE, HomeTexts.SIGN_OUT_NOTE, HomeNodeIds.CONFIRM_SIGN_OUT,
+                HomeNodeIds.CONFIRM_NOTE, HomeTexts.signOutNote(state.waitingTakes, state.recordingKept), HomeNodeIds.CONFIRM_SIGN_OUT,
                 HomeTexts.SIGN_OUT, ScreenIntent.Home(HomeActions.SIGN_OUT_CONFIRM),
                 HomeNodeIds.CONFIRM_CANCEL, HomeTexts.CANCEL, ScreenIntent.Home(HomeActions.CANCEL),
             ))
@@ -201,6 +202,17 @@ internal class HomeScreen(private val format: TimestampFormat = TimestampFormat 
     }
 
     /**
+     * The one line about takes that are not on the server, or null when there is nothing to say: the refused
+     * takes while the session is live, every waiting take while it is not. It is text and carries no control.
+     */
+    private fun takesLine(state: HomeState): Label? =
+        if (state.sessionLive) {
+            HomeTexts.refusedLine(state.refusedTakes)?.let { Label(HomeNodeIds.REFUSED, it, TypeRole.BODY, PaletteSlot.TEXT) }
+        } else {
+            HomeTexts.signedOutLine(state.waitingTakes)?.let { Label(HomeNodeIds.WAITING, it, TypeRole.BODY, PaletteSlot.TEXT) }
+        }
+
+    /**
      * The menu drawer: the dim first, which takes a tap and closes the menu, then the panel with the
      * wordmark, its accent rule, the four items as text rows and the three stripes. The host draws
      * the two as an overlay over the page.
@@ -258,6 +270,8 @@ internal object HomeNodeIds {
     const val TRANSCRIPT = "home.transcript"
     const val COPY = "home.transcript.copy"
     const val TOGGLE = "home.transcript.toggle"
+    const val REFUSED = "home.refused"
+    const val WAITING = "home.waiting"
     const val NOTICE = "home.notice"
     const val LINE = "home.line"
     const val STRIPES = "home.stripe"

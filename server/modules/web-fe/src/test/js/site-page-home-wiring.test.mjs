@@ -11,7 +11,7 @@ import { fakeDocument } from './site-dom-fixtures.mjs';
 
 const IDS = [
   'view-home', 'view-reset', 'view-setup', 'view-history', 'view-devices', 'view-settings', 'view-download',
-  'nav-history', 'nav-devices', 'nav-settings', 'nav-login', 'nav-logout', 'nav-signout', 'site-banner', 'site-who',
+  'nav-history', 'nav-devices', 'nav-settings', 'nav-signout', 'site-banner', 'site-who',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'register-card',
   'mic-root', 'mic-card', 'server-value', 'last-dictation-row', 'last-dictation-value', 'transcript-card', 'last-transcript',
   'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root',
@@ -141,7 +141,7 @@ test('the mic card hides again when the visitor signs out', async () => {
   await page.signIn();
   await page.navigate('#home');
   assert.equal(page.el['mic-card'].hidden, false);
-  await page.el['nav-logout'].fire('click');
+  await page.el['nav-signout'].fire('click');
   assert.equal(page.el['mic-card'].hidden, true, 'the mic card shows after signing out');
 });
 
@@ -149,13 +149,13 @@ test('a finished dictation fills the Last dictation row and the Last transcript 
   const page = mountPage();
   await page.signIn();
   await page.navigate('#home');
-  assert.equal(page.el['last-dictation-row'].hidden, true, 'the Last dictation row shows before a dictation');
-  assert.equal(page.el['transcript-card'].hidden, true, 'the Last transcript card shows before a dictation');
+  assert.equal(page.el['last-dictation-value'].text, 'None yet', 'the Last dictation row has a time before a dictation');
+  assert.equal(page.el['last-transcript'].text, 'Nothing here yet. What you dictate will show up here.');
   const mount = page.rec.mounted.find((m) => m.name === 'mic');
   assert.ok(mount, 'the mic card is not mounted on home');
   assert.equal(typeof mount.deps.onResult, 'function', 'the mic card does not hand its result text to the page');
   mount.deps.onResult('hello there');
-  assert.equal(page.el['last-dictation-value'].text, 'hello there', 'the Last dictation row does not carry the dictation text');
+  assert.equal(/^\D*\d{1,2}\D\d{2}/.test(page.el['last-dictation-value'].text), true, 'the Last dictation row does not carry the time of the dictation');
   assert.equal(page.el['last-dictation-row'].hidden, false, 'the Last dictation row stays hidden with a dictation');
   assert.equal(page.el['last-transcript'].text, 'hello there', 'the Last transcript does not carry the dictation text');
   assert.equal(page.el['transcript-card'].hidden, false, 'the Last transcript card stays hidden with a dictation');
@@ -168,7 +168,7 @@ test('the Last dictation row and the Last transcript card hide again when the vi
   const mount = page.rec.mounted.find((m) => m.name === 'mic');
   mount.deps.onResult('hello there');
   assert.equal(page.el['last-dictation-row'].hidden, false);
-  await page.el['nav-logout'].fire('click');
+  await page.el['nav-signout'].fire('click');
   assert.equal(page.el['last-dictation-row'].hidden, true, 'the Last dictation row shows after signing out');
   assert.equal(page.el['transcript-card'].hidden, true, 'the Last transcript card shows after signing out');
 });

@@ -25,11 +25,13 @@ sealed interface HandoffOutcome {
 /**
  * Holds the one sign-in attempt that waits for the website's return, in memory only.
  *
- * Only one attempt is held at a time. [begin] wipes and replaces an older attempt. The
- * attempt leaves the holder when it is handed to the receiver, and after that the holder
- * keeps no reference to it. The holder wipes an attempt only when it is replaced, when
- * it is abandoned, or when the receiver throws; after a normal return the receiver owns
- * the wipe.
+ * Only one attempt is held at a time. [begin] wipes and replaces an older attempt; [startFor]
+ * gives the waiting attempt again when it waits for the same server address. The attempt
+ * leaves the holder when it is handed to the receiver, and after that the holder keeps no
+ * reference to it. Until the receiver answers, [startFor] and [cancel] do nothing, so no second
+ * sign-in runs beside the one being finished. The holder wipes an attempt only when it is
+ * replaced, when it is abandoned, or when the receiver throws; after a normal return the
+ * receiver owns the wipe.
  *
  * Nothing is logged or stored here.
  */
@@ -37,12 +39,40 @@ class SignInHolder(private val starter: SignInStarter) {
     private val lock = Any()
     private var attempt: SignInAttempt? = null
 
+    /** The server address the waiting attempt is for, or null when it names none. */
+    private var attemptServer: String? = null
+
+    /** True while the receiver works on the handed attempt. */
+    private var finishing = false
+
     /** Wipe and drop any older attempt, then make a new one, keep it and return it. */
     fun begin(): SignInAttempt = synchronized(lock) {
         abandonLocked()
         val fresh = starter.begin()
         attempt = fresh
         fresh
+    }
+
+    /**
+     * Give [use] the attempt for [server] and return its answer. An attempt that waits for the same
+     * address is given again, so a page opened from it can finish; any other one is wiped and replaced.
+     * No return can take the attempt while [use] runs, so [use] must be short and must not block.
+     * Null, with [use] not called, while a return is being finished.
+     */
+    fun <T> startFor(server: String, use: (SignInAttempt) -> T): T? = synchronized(lock) {
+        if (finishing) {
+            null
+        } else {
+            val waiting = attempt?.takeIf { attemptServer == server } ?: begin()
+            attemptServer = server
+            use(waiting)
+        }
+    }
+
+    /** Wipe and drop the waiting attempt and answer true. While a return is being finished nothing is dropped and the answer is false. */
+    fun cancel(): Boolean = synchronized(lock) {
+        abandonLocked()
+        !finishing
     }
 
     /** Wipe and drop the waiting attempt. Safe when there is none. */
@@ -71,12 +101,14 @@ class SignInHolder(private val starter: SignInStarter) {
         } catch (failure: Throwable) {
             waiting.wipe()
             throw failure
+        } finally {
+            synchronized(lock) { finishing = false }
         }
         return HandoffOutcome.Handed(receipt)
     }
 
-    /** Take the waiting attempt out of the holder, so the holder is empty afterwards. */
-    private fun takeAttempt(): SignInAttempt? = synchronized(lock) { takeLocked() }
+    /** Take the waiting attempt out of the holder for the receiver, so the holder is empty afterwards. */
+    private fun takeAttempt(): SignInAttempt? = synchronized(lock) { takeLocked()?.also { finishing = true } }
 
     /** Drop the waiting attempt without returning it. The caller holds [lock]. */
     private fun abandonLocked() {
@@ -87,6 +119,7 @@ class SignInHolder(private val starter: SignInStarter) {
     private fun takeLocked(): SignInAttempt? {
         val waiting = attempt
         attempt = null
+        attemptServer = null
         return waiting
     }
 }

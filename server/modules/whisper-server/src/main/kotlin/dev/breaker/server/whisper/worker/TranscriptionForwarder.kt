@@ -17,8 +17,12 @@ class ForwardRequest(val jobId: Long, val audio: ByteArray, val attempt: Int, va
 }
 
 sealed class ForwardOutcome {
-    /** [result] is the service's reply as opaque text; an empty reply is a failure, not a success. */
-    class Success(val result: String) : ForwardOutcome() {
+    /**
+     * [result] is the service's reply as opaque text; an empty reply is a failure, not a success.
+     * [text] and [durationMs] are what the owner's sealed copy takes from the reply; null means the
+     * forwarder reads none, and the copy then takes [result] as its text and 0 as its duration.
+     */
+    class Success(val result: String, val text: String? = null, val durationMs: Long? = null) : ForwardOutcome() {
         init {
             require(result.isNotBlank()) { "whisper-server: the transcription result is blank" }
         }

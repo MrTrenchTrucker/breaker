@@ -247,6 +247,17 @@ class CredentialFileVaultTest {
     }
 
     @Test
+    fun `wipeAll deletes what an interrupted save left behind`() {
+        val vault = vault()
+        vault.save(1)
+        val temp = File(tmp.root, "credentials.vault.tmp")
+        temp.writeBytes(byteArrayOf(1))
+        vault.wipeAll()
+        assertFalse("app: the keys stay", file().exists())
+        assertFalse("app: the temporary file stays", temp.exists())
+    }
+
+    @Test
     fun `a failed seal keeps the old value and leaves no temporary file`() {
         vault().save(7)
         assertThrows(IllegalStateException::class.java) {

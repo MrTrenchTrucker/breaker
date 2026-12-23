@@ -50,4 +50,15 @@ interface RecordKeys {
      * those and never says why. The caller owns [sealedBox] and wipes it after the call.
      */
     fun convertSealed(clientId: String, sealedBox: ByteArray): SealedRecord?
+
+    /**
+     * Whether [convertSealed] can save [sealedBox]: true when the box opens with the box key the
+     * phone holds and holds a valid server R1 body of at most 524288 bytes. False when this copy
+     * can never be saved: it does not open, its body has the wrong form, or it is too large (a box
+     * over any size cap too). Null when this cannot be told (no keys, an unreadable store, crypto
+     * that does not work); it never throws for those and never says why. The answer is a yes or a
+     * no only: no key and no text leave the port. The caller owns [sealedBox] and wipes it after
+     * the call. The default answer is null, the safe one.
+     */
+    fun sealedConvertible(sealedBox: ByteArray): Boolean? = null
 }
