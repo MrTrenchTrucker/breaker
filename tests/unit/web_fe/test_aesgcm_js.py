@@ -191,7 +191,8 @@ NODE_MIN_MINOR = 19
 # 2562 = 2556 + 6: the new look tests of this page; measured on the assembled whole set.
 # 2563 = 2562 + 1: the new look tests of this page; measured on the assembled whole set.
 # 2565 = 2563 + 2: the new look tests of this page; measured on the assembled whole set.
-PASSED_COUNT = 2725
+# 2729 = 2725 + 4: the look tests of the menu rows; measured on the assembled whole set.
+PASSED_COUNT = 2729
 
 
 def _run(args, env=None):

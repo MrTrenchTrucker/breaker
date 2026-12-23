@@ -1,6 +1,6 @@
 /* The website chrome on the app's title bar: the header bar is the app's 72dp bar, built from the touch-size token;
    the accent rule under it is the app's 1.33dp rule in the accent colour; the Get the App title is the app's italic
-   display title. Colours come from css/tokens.css. */
+   display title; a menu row that is a button looks like a menu row that is a link. Colours come from css/tokens.css. */
 
 .site-header {
   min-height: calc(var(--touch-target-min) * 1.5);
@@ -8,3 +8,20 @@
 }
 
 #view-download > h1 { font-style: italic; }
+
+/* A menu row that is a button. css/controls.css gives every button an outline, a lip, centred bold text and round
+   corners; a menu link has none of these. The focus outline of css/controls.css stays. */
+.nav-row {
+  justify-content: normal;
+  border-radius: 0;
+  font-weight: inherit;
+  line-height: inherit;
+  box-shadow: none;
+}
+
+/* Pressed: the row stays flat and in its place. The selector has the form of the pressed rule in css/controls.css, with
+   the row's class in place of the tag, so it wins over that rule. */
+.nav-row:active:not(:disabled):not([aria-disabled="true"]) {
+  box-shadow: none;
+  transform: none;
+}
