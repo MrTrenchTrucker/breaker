@@ -117,11 +117,15 @@ export function mountMic(root, deps) {
   }
 
   // Starts a take. The button is held out of reach while the start is pending, so a
-  // second tap cannot reach start again before the first state change.
+  // second tap cannot reach start again before the first state change. A finished take
+  // (a result, an error or a refusal) is dropped first, so the flow is idle for the new
+  // start. A take that is recorded or sent is never dropped by a tap.
   async function startTake() {
     if (starting) return;
     const active = ensureFlow();
-    if (active.getState() !== STATES.IDLE) return;
+    const before = active.getState();
+    if (before === STATES.RECORDING || before === STATES.SENDING) return;
+    if (before !== STATES.IDLE) active.cancel();
     starting = true;
     setState(STATES.IDLE, detail);
     try {
@@ -147,6 +151,12 @@ export function mountMic(root, deps) {
     setState(active.getState(), active.getDetail());
   }
 
+  // Ends the card's take without sending it, for a card that is leaving the page: the flow drops the
+  // take, clears the cap timer and releases the capture. With no flow built there is nothing to end.
+  function dispose() {
+    if (flow !== null) flow.cancel();
+  }
+
   micButton.addEventListener('click', () => {
     const state = flow ? flow.getState() : STATES.IDLE;
     if (state === STATES.RECORDING) stopTake();
@@ -161,5 +171,5 @@ export function mountMic(root, deps) {
   });
 
   setState(STATES.IDLE, detail);
-  return { element: micButton, setState, getState: () => (flow ? flow.getState() : STATES.IDLE) };
+  return { element: micButton, setState, getState: () => (flow ? flow.getState() : STATES.IDLE), dispose };
 }

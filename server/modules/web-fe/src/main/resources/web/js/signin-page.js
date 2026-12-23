@@ -95,12 +95,12 @@ export function initSigninPage({ document, window, location, history, fetch, cry
     }
   }
 
-  // Hides the form and shows the confirmation block. The hand-off opens once, from the timer or from the button.
+  // Hides the form and shows the confirmation block. The button opens the app link on every press. The timer opens it
+  // only when no open has happened, so a press before the timer leaves the timer with nothing to do.
   function confirmHandoff({ open, username: name }) {
-    let fired = false;
-    const once = () => {
-      if (fired) return;
-      fired = true;
+    let opened = false;
+    const openNow = () => {
+      opened = true;
       open();
     };
     form.hidden = true;
@@ -116,7 +116,7 @@ export function initSigninPage({ document, window, location, history, fetch, cry
     button.type = 'button';
     button.className = 'button-primary signin-open';
     button.textContent = PAGE_MESSAGES.open_button;
-    button.addEventListener('click', once);
+    button.addEventListener('click', openNow);
     const note = document.createElement('p');
     note.className = 'note';
     note.textContent = PAGE_MESSAGES.fallback;
@@ -127,9 +127,11 @@ export function initSigninPage({ document, window, location, history, fetch, cry
     form.parentNode.appendChild(done);
     blockShown = true;
     if (typeof window.setTimeout === 'function') {
-      handoffTimer = window.setTimeout(once, HANDOFF_DELAY_MS);
+      handoffTimer = window.setTimeout(() => {
+        if (!opened) openNow();
+      }, HANDOFF_DELAY_MS);
     } else {
-      once();
+      openNow();
     }
   }
 
@@ -232,6 +234,10 @@ export function initSigninPage({ document, window, location, history, fetch, cry
     signin.wipeAll();
     password.value = '';
     if (handoffTimer !== null) window.clearTimeout(handoffTimer);
+  });
+  // A page restored from the back/forward cache is shown again: the run flag is cleared on the next run's end.
+  window.addEventListener('pageshow', () => {
+    pageHidden = false;
   });
 
   const linked = signin.readLink(location.hash);

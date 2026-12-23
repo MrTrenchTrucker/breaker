@@ -108,7 +108,7 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net, ownUsername 
   // the state the loaded list gives them and hides the line.
   function refreshOwn() {
     const own = signedInName();
-    if (own !== null && typeof own === 'string' && own !== '' && name() === own) {
+    if (own !== null && typeof own === 'string' && own !== '' && name().toLowerCase() === own.toLowerCase()) {
       makeAdminButton.disabled = true;
       removeAdminButton.disabled = true;
       resetButton.disabled = true;
@@ -157,7 +157,9 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net, ownUsername 
     while (username.children.length > 0) {
       username.removeChild(username.children[0]);
     }
-    if (!Array.isArray(users) || users.length === 0) {
+    // Entries that are not objects (null, numbers, strings) are skipped, so one bad entry does not stop the list.
+    const listed = Array.isArray(users) ? users.filter((u) => u !== null && typeof u === 'object') : [];
+    if (listed.length === 0) {
       const empty = document.createElement('option');
       empty.value = '';
       empty.disabled = true;
@@ -173,7 +175,7 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net, ownUsername 
       ownLine.textContent = '';
       return;
     }
-    for (const u of users) {
+    for (const u of listed) {
       const opt = document.createElement('option');
       opt.value = String(u.username ?? '');
       opt.textContent = String(u.username ?? '');

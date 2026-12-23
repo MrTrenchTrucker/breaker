@@ -6,7 +6,7 @@
 // 202 answers a frozen { outcome: 'QUEUED', jobId } object; a 429 answers a
 // frozen { outcome: 'RATE_LIMITED', retryAfter } object whose body is never
 // read; every other upload status answers a frozen { outcome: 'FAILED' }. The
-// poll answers queued, failed and done as frozen objects, 404 as EXPIRED and
+// poll answers queued and processing as QUEUED, failed and done as frozen objects, 404 as EXPIRED and
 // 400 as BAD_FORMAT; a done body that is not JSON is the subtitle text of the
 // job. No token answers FAILED and nothing is sent. fetchFn and getToken are
 // injected and called as plain functions. No DOM, no storage, no message text.
@@ -143,7 +143,8 @@ export function createTranscriptionsUpload({ baseUrl, fetchFn, getToken }) {
       return Object.freeze({ outcome: 'DONE', result: text });
     }
     if (body === null || typeof body !== 'object') return Object.freeze({ outcome: 'FAILED' });
-    if (body.status === 'queued') {
+    // A processing job is being transcribed, so it is pending as a queued one is.
+    if (body.status === 'queued' || body.status === 'processing') {
       const position = body.queue_position;
       return Object.freeze({
         outcome: 'QUEUED',

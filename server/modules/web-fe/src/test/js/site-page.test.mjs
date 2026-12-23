@@ -287,7 +287,11 @@ test('without the crypto facade the form is disabled with one sentence and no si
   assert.equal(page.el['login-submit'].disabled, true);
   assert.equal(page.el['login-status'].text, PAGE_MESSAGES.not_available);
   await page.signIn();
-  assert.equal(page.rec.calls.length, 0);
+  // The only call at load is the public release check; no sign-in call runs.
+  assert.deepEqual(page.rec.calls.map((call) => call.url), ['/v1/updates/latest.json']);
+  assert.equal(page.rec.calls[0].init.method, 'GET');
+  assert.equal(page.rec.calls[0].init.headers, undefined);
+  assert.equal(page.rec.calls.some((call) => call.url.startsWith('/v1/auth/')), false);
 });
 
 test('a finished reset returns to home and asks to sign in with the new password', () => {

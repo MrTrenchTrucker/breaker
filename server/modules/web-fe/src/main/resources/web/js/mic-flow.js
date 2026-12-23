@@ -286,7 +286,7 @@ export function createMicFlow(deps) {
     if (myRun !== run) return;
     if (polled === null) return;
     if (polled.terminal === undefined) {
-      emit(STATES.RESULT, { capped: takeCapped, result: polled.result });
+      emit(STATES.RESULT, { capped: takeCapped, result: isObject(polled.result) && isObject(polled.result.result) ? polled.result.result : polled.result });
       return;
     }
     if (polled.terminal === 'failed-job') {

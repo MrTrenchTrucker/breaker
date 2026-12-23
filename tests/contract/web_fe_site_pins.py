@@ -30,8 +30,8 @@ LINE_CAP = 300
 
 # The import map's sha256 (the script-src source its inline script needs) and the integrity of the entry script it loads.
 # These come from the served tree: tools/check_web_sri.py notices when a module changes and the page must be regenerated.
-MAP_SOURCE = "sha256-BqfgsTHuJ/85jiMHQzL2hji5sCAw/g/HH+/0MmqEP9E="
-ENTRY_INTEGRITY = "sha256-YjXCw9FPajBdrwnMt5+x53ECZoLuNEcgIZAMP+aphqM="
+MAP_SOURCE = "sha256-99OZ0eQv652nZxBT2V4TbsObueXl5/js7Sv+SOUCUzs="
+ENTRY_INTEGRITY = "sha256-JS+GeNa2bT4BTlTY2f9WljnUQcHaKVMlW1ITdOIM2LU="
 CSP_VALUE = ("default-src 'none'; script-src 'self' '" + MAP_SOURCE + "'; style-src 'self'; connect-src 'self'; "
              "img-src 'self'; base-uri 'none'; form-action 'none'")
 # The head lines in order: the sheets, the controls sheet right after the site sheet, then the module script.
