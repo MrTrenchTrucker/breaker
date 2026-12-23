@@ -47,6 +47,10 @@ class NoPinnedKeyChainTest {
 
     private fun release(signature: String): ReleaseInfo = ReleaseInfo(version, apkUrl, sha256, signature)
 
+    /** The manifest the server offers for this release, with version code 2. */
+    private fun offerOf(signature: String): String =
+        manifestText(version = "\"$version\"", versionCode = "2", apkUrl = "\"$apkUrl\"", sha256 = "\"$sha256\"", signature = "\"$signature\"")
+
     /** What the installer was asked to launch, and what the caller was told. */
     private class Launches {
         val files = ArrayList<File>()
@@ -54,10 +58,11 @@ class NoPinnedKeyChainTest {
     }
 
     /** Serves the release file as a streamed reply with status 200 and counts the opens. */
-    private class Transport(private val bytes: ByteArray) : HttpTransport {
+    private class Transport(private val bytes: ByteArray, private val manifest: String? = null) : HttpTransport {
         var opened: Int = 0
 
-        override fun send(request: CallRequest): BytesReply = throw IllegalStateException("no send in this test")
+        override fun send(request: CallRequest): BytesReply =
+            manifest?.let { BytesReply(200, bytesOf(it)) } ?: throw IllegalStateException("no send in this test")
 
         override fun open(request: CallRequest): StreamReply {
             opened += 1
@@ -86,7 +91,13 @@ class NoPinnedKeyChainTest {
         }
     }
 
-    private fun build(pinned: List<ByteArray>, launches: Launches, times: Times, transport: Transport): Updater =
+    private fun build(
+        pinned: List<ByteArray>,
+        launches: Launches,
+        times: Times,
+        transport: Transport,
+        reader: ApkVersionCodeReader = ApkVersionCodeReader { null },
+    ): Updater =
         buildUpdater(
             UpdaterConfig(
                 transport = transport,
@@ -105,6 +116,7 @@ class NoPinnedKeyChainTest {
                 scheduler = NoWait(),
                 onInstallResult = { launches.reports.add(it) },
                 onUpdateAvailable = { },
+                apkVersionCode = reader,
             ),
         )
 
@@ -112,7 +124,16 @@ class NoPinnedKeyChainTest {
     fun `a verified release under the pinned key is started and recorded once`() {
         val launches = Launches()
         val times = Times()
-        build(listOf(publicKey), launches, times, Transport(apkBytes)).checker.install(release(signedBy(signingKey)))
+        val updater = build(
+            listOf(publicKey),
+            launches,
+            times,
+            Transport(apkBytes, offerOf(signedBy(signingKey))),
+            ApkVersionCodeReader { 2L },
+        )
+        // the offer carries code 2 and the reader answers 2, because an install refuses when the offered code is missing or differs
+        updater.checker.check(false)
+        updater.checker.install(release(signedBy(signingKey)))
         assertEquals("app: the install is started", listOf<InstallResult>(InstallResult.Started), launches.reports)
         assertEquals("app: the one file is launched", 1, launches.files.size)
         assertEquals("app: the launch time is recorded", 1000L, times.installAt)
@@ -146,6 +167,41 @@ class NoPinnedKeyChainTest {
             launches.reports,
         )
         assertTrue("app: no install was launched", launches.files.isEmpty())
+    }
+
+    @Test
+    fun `a default code reader that reads nothing refuses the install and deletes the download`() {
+        val launches = Launches()
+        val times = Times()
+        val updater = buildUpdater(
+            UpdaterConfig(
+                transport = Transport(apkBytes, offerOf(signedBy(signingKey))),
+                serverUrl = { "https://example.test/" },
+                apkFolder = { dir },
+                pinnedKeys = listOf(publicKey),
+                isAdmin = { false },
+                installedVersionCode = { 1L },
+                installedVersionName = { "1.0.0" },
+                installer = ApkInstaller { file ->
+                    launches.files.add(file)
+                    InstallResult.Started
+                },
+                times = times,
+                nowMs = { 1000L },
+                scheduler = NoWait(),
+                onInstallResult = { launches.reports.add(it) },
+                onUpdateAvailable = { },
+            ),
+        )
+        updater.checker.check(false)
+        updater.checker.install(release(signedBy(signingKey)))
+        assertEquals(
+            "app: the default reader refuses with the mismatch reason",
+            listOf<InstallResult>(InstallResult.Refused(ApkVersionCodeReasons.MISMATCH)),
+            launches.reports,
+        )
+        assertTrue("app: no install is launched", launches.files.isEmpty())
+        assertFalse("app: the downloaded file is deleted", File(dir, "update.apk").exists())
     }
 
     @Test

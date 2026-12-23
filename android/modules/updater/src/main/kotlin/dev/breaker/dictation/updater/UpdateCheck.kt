@@ -1,5 +1,6 @@
 package dev.breaker.dictation.updater
 
+import dev.breaker.dictation.core.model.ReleaseInfo
 import dev.breaker.dictation.core.model.UpdateCheckResult
 import dev.breaker.shared.api.UpdateManifest
 
@@ -15,6 +16,7 @@ internal class UpdateCheck(
     private val fetch: ManifestFetch,
     private val installedVersionCode: () -> Long,
     private val installedVersionName: () -> String,
+    private val onOffer: (ReleaseInfo, Long) -> Unit = { _, _ -> },
 ) {
     fun check(): UpdateCheckResult =
         try {
@@ -29,8 +31,23 @@ internal class UpdateCheck(
 
     private fun decide(manifest: UpdateManifest): UpdateCheckResult =
         when (val decision = UpdateDecision.of(installedVersionCode(), manifest)) {
-            is UpdateDecision.Newer -> UpdateCheckResult.Available(decision.release)
+            is UpdateDecision.Newer -> {
+                recordOffer(decision.release, manifest.versionCode)
+                UpdateCheckResult.Available(decision.release)
+            }
             UpdateDecision.NotNewer -> UpdateCheckResult.UpToDate(installedVersionName())
             UpdateDecision.Unusable -> UpdateCheckResult.Failed(CheckReasons.UNUSABLE)
         }
+
+    /**
+     * Hands the code of this offer to the install side. A recorder that throws changes no answer; an offer
+     * without a recorded code is refused at the install.
+     */
+    private fun recordOffer(release: ReleaseInfo, versionCode: Long) {
+        try {
+            onOffer(release, versionCode)
+        } catch (_: Exception) {
+            // best effort: the install refuses an offer that has no recorded code
+        }
+    }
 }

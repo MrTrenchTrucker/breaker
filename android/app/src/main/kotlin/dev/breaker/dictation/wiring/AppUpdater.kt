@@ -75,6 +75,7 @@ object AppUpdater {
                 installAnswers.report(result)
             },
             onUpdateAvailable = { release -> UpdaterNotifications(app).post(release) },
+            apkVersionCode = AndroidApkVersionCodeReader(app),
         )
 
     private fun installedInfo(app: BreakerApp): PackageInfo {

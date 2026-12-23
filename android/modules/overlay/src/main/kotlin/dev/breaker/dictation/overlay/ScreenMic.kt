@@ -118,6 +118,7 @@ internal class ScreenMicView(
     internal val a11y = MicA11yState()
 
     init {
+        setFilterTouchesWhenObscured(true)
         contentDescription = label
     }
 

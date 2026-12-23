@@ -4,6 +4,7 @@ import dev.breaker.dictation.auth.client.AddressedSession
 import dev.breaker.dictation.http.HttpTransport
 import dev.breaker.dictation.core.model.ReleaseInfo
 import dev.breaker.dictation.updater.ApkInstaller
+import dev.breaker.dictation.updater.ApkVersionCodeReader
 import dev.breaker.dictation.updater.InstallResult
 import dev.breaker.dictation.updater.TimerScheduler
 import dev.breaker.dictation.updater.UpdateTimes
@@ -32,6 +33,7 @@ internal fun buildAppUpdater(
     scheduler: TimerScheduler,
     onInstallResult: (InstallResult) -> Unit,
     onUpdateAvailable: (ReleaseInfo) -> Unit,
+    apkVersionCode: ApkVersionCodeReader = ApkVersionCodeReader { null },
 ): Updater =
     buildUpdater(
         UpdaterConfig(
@@ -48,6 +50,7 @@ internal fun buildAppUpdater(
             scheduler = scheduler,
             onInstallResult = onInstallResult,
             onUpdateAvailable = onUpdateAvailable,
+            apkVersionCode = apkVersionCode,
         ),
     )
 
