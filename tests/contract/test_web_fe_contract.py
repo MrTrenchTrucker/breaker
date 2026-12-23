@@ -24,6 +24,7 @@ from web_fe_signin_seal_pins import WebFeSigninSealPinsTest  # noqa: F401  (sign
 from web_fe_site_pins import WebFeSitePinsTest  # noqa: F401  (website page pins, collected here)
 from web_fe_controls_pins import WebFeControlsPinsTest  # noqa: F401  (website controls pins, collected here)
 from web_fe_anti_framing_pins import WebFeAntiFramingPinsTest  # noqa: F401  (anti-framing header pins, collected here)
+from web_fe_keep_pins import WebFeKeepPinsTest  # noqa: F401  (stay-signed-in storage pins, collected here)
 
 
 if __name__ == "__main__":

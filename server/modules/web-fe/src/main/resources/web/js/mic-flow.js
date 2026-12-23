@@ -64,6 +64,8 @@ export const DEFAULT_MAX_DURATION_MS = 5 * 60 * 1000;
 
 // The wait between two polls of a queued job, in milliseconds.
 export const POLL_DELAY_MS = 1000;
+// The most processing answers one take polls for: 600 polls one second apart, about ten minutes.
+export const MAX_PROCESSING_POLLS = 600;
 
 // The most attempts for the upload and for the failed poll answers of one take, the first
 // attempt included. A queued poll continues; only the failed answers are bounded.
@@ -224,12 +226,13 @@ export function createMicFlow(deps) {
     return null;
   }
 
-  // The poll of one job. The queued answer continues the poll after the poll delay, and the
-  // done answer ends it with the job result. The failed, expired and bad-format answers end
-  // it as terminal errors. A failed answer — the rate-limited poll and the network error —
-  // backs off and retries, bounded, and then ends as a failed error.
+  // The poll of one job. A queued answer continues after the poll delay; a processing one
+  // counts toward the cap, which ends the poll as failed. The done answer ends it with the
+  // job result; the failed, expired and bad-format answers end it as terminal errors. A failed
+  // answer backs off and retries, bounded, then ends as a failed error.
   async function pollTake(jobId, myRun) {
     let failedAttempts = 0;
+    let processingPolls = 0;
     for (;;) {
       let answer;
       try {
@@ -240,6 +243,8 @@ export function createMicFlow(deps) {
       if (myRun !== run) return null;
       if (isObject(answer) && answer.outcome === 'DONE') return answer;
       if (isObject(answer) && answer.outcome === 'QUEUED') {
+        if (answer.processing === true) processingPolls += 1;
+        if (processingPolls >= MAX_PROCESSING_POLLS) return { terminal: 'failed', answer };
         try {
           await wait(POLL_DELAY_MS);
         } catch {

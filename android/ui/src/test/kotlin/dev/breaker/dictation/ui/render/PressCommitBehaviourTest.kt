@@ -321,4 +321,31 @@ class PressCommitBehaviourTest {
         assertFalse("the look draws no Remove on row 1, so no press is made", h.pressIfEnabled(ScreenIntent.RemoveServerAddress(0)))
         assertEquals("the stored list holds A only", listOf(a), h.stored())
     }
+
+    @Test
+    fun `Add with focus in an unchanged saved row appends a blank row and keeps the saved value`() {
+        val h = Harness(TWO_ENTRIES.copy(serverAddresses = listOf(a, b)))
+        h.type(SERVER_ROW_KEYS[0], a)
+        h.press(ScreenIntent.AddServerAddress(2, a, typedRow = 0))
+        assertEquals("the new blank row is drawn and the saved row keeps its value", listOf(a, b, ""), h.shown())
+        assertEquals("nothing new is stored", listOf(a, b), h.stored())
+    }
+
+    @Test
+    fun `Add with focus in a changed saved row saves that text and adds no row in the same press`() {
+        val h = Harness(TWO_ENTRIES.copy(serverAddresses = listOf(a, b)))
+        h.type(SERVER_ROW_KEYS[0], a2)
+        h.press(ScreenIntent.AddServerAddress(2, a2, typedRow = 0))
+        assertEquals("the changed row is saved and no blank row is drawn", listOf(a2, b), h.shown())
+        assertEquals("the stored list holds the saved text", listOf(a2, b), h.stored())
+    }
+
+    @Test
+    fun `Add with a trailing space on an unchanged saved row appends a blank row and keeps the saved value`() {
+        val h = Harness(TWO_ENTRIES.copy(serverAddresses = listOf(a, b)))
+        h.type(SERVER_ROW_KEYS[0], "$a ")
+        h.press(ScreenIntent.AddServerAddress(2, "$a ", typedRow = 0))
+        assertEquals("the padded text of the unchanged row is drawn with a blank row after it", listOf("$a ", b, ""), h.shown())
+        assertEquals("nothing new is stored", listOf(a, b), h.stored())
+    }
 }

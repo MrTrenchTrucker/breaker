@@ -192,12 +192,18 @@ internal class SettingsScreen {
     }
 
     /**
-     * Add with typed text saves that text into the row above the new one, as Enter does, and adds no row.
+     * Add with typed text that differs from the saved text of the row it is typed in saves that text into that row, as Enter
+     * does, and adds no row. Typed text equal to the saved text of that row adds the row, as a press with no typed text does.
      * A text the rule refuses refuses the whole press. Without typed text the press adds the row.
      */
     private fun addServerAddressEdit(intent: ScreenIntent.AddServerAddress): ((AppSettings) -> AppSettings)? {
         val typed = intent.typed?.takeIf { it.isNotBlank() } ?: return addServerAddressRowEdit(intent.index)
-        return serverAddressRowEdit(intent.typedRow, typed)
+        val save = serverAddressRowEdit(intent.typedRow, typed) ?: return null
+        val addRow = addServerAddressRowEdit(intent.index)
+        val canonical = ServerAddressEntry.accepted(typed)
+        return { held ->
+            if (canonical == serverAddressRows(held).getOrNull(intent.typedRow)) addRow(held) else save(held)
+        }
     }
 
     /** The wake-gesture mode [mode] names, as a change of that one field, or null when it names no mode. Matched by exact enum name only - "always" and "off" are refused rather than guessed at. */

@@ -8,7 +8,7 @@ import { createDevices, MESSAGES } from './devices.js';
 
 const NAME_LABEL = 'Unknown device';
 
-export function mountDevices(root, { getToken, onSignedOut, net, format }) {
+export function mountDevices(root, { getToken, onSignedOut, net, format, kept = () => false }) {
   const list = document.createElement('div');
   const message = document.createElement('div');
 
@@ -39,6 +39,13 @@ export function mountDevices(root, { getToken, onSignedOut, net, format }) {
   root.appendChild(message);
   root.appendChild(allButton);
   root.appendChild(confirm);
+  // The session note is the last child, after the controls. It shows only while this browser keeps the sign-in.
+  if (kept() === true) {
+    const note = document.createElement('p');
+    note.className = 'help-text';
+    note.textContent = MESSAGES.session_note;
+    root.appendChild(note);
+  }
 
   function clearList() {
     while (list.firstChild !== null) {

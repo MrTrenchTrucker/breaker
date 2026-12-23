@@ -104,7 +104,10 @@ class WebStyleTest(unittest.TestCase):
         paths = [os.path.join(JS_ROOT, name) for name in sorted(os.listdir(JS_ROOT)) if name.endswith(".js")]
         paths += [os.path.join(WEB_ROOT, name) for name in sorted(os.listdir(WEB_ROOT)) if name.endswith(".html")]
         for path in paths:
-            self.assertNotIn("checkbox", read_text(path), "%s: an input of type checkbox is present, the look has no checkbox" % os.path.relpath(path, WEB_ROOT))
+            text = read_text(path)
+            # The one keep box of the login card is the only checkbox the pages carry.
+            text = re.sub(r'<input[^>]*id="login-keep"[^>]*>', "", text)
+            self.assertNotIn("checkbox", text, "%s: an input of type checkbox is present, the look has no checkbox" % os.path.relpath(path, WEB_ROOT))
 
 
 if __name__ == "__main__":

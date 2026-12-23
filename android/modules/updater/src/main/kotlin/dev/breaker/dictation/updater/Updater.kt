@@ -27,12 +27,13 @@ public class Updater(
  * answers [UpdateCheckResult.Failed]. It reads and writes no time, so the daily schedule keeps its
  * own record of the last check and a manual check changes no wait.
  *
- * [checkNowThrottled] is the on-open variant: at most once per ten minutes, on the existing time
- * store's last-check slot. Within the window it runs nothing and answers null; once the window has
- * passed it records the time of the call first (best effort, so a check that throws cannot be
- * retried inside the window) and then answers [checkNow]. A clock or a store that throws answers
- * [UpdateCheckResult.Failed]. The record it writes is the daily schedule's record too: the daily
- * check counts an on-open check as the last check.
+ * [checkNowThrottled] is the on-open variant: at most once per ten minutes. It keeps its own
+ * last-attempt time for the window and also reads the shared last-check time, so a daily check
+ * inside the window throttles it too. Within the window it runs nothing and answers null. Otherwise
+ * it records the time of the call in its own slot first, then answers [checkNow]. The shared
+ * last-check time is written only when that answer is [UpdateCheckResult.UpToDate] or
+ * [UpdateCheckResult.Available], as the daily check writes it. A clock or a store that throws
+ * answers [UpdateCheckResult.Failed].
  */
 public class ImmediateUpdateCheck(
     private val runCheck: () -> UpdateCheckResult,
@@ -44,6 +45,10 @@ public class ImmediateUpdateCheck(
         const val THROTTLE_MS: Long = 600_000L
     }
 
+    /** The time of the last on-open attempt: the throttle's own record, apart from the shared last-check time. */
+    @Volatile
+    internal var lastOpenAttemptMs: Long? = null
+
     /** Runs the immediate check and answers it. Never null, never throws, no gate of any kind. */
     public fun checkNow(): UpdateCheckResult =
         try {
@@ -53,8 +58,9 @@ public class ImmediateUpdateCheck(
         }
 
     /**
-     * Runs the immediate check when the last check on the time store is older than ten minutes, and
-     * answers null when it is not. When it runs, the time of the call is recorded first, best effort.
+     * Runs the immediate check when neither the shared last-check time nor the on-open slot sits inside
+     * the ten-minute window, and answers null when one does. When it runs, the call time goes into the
+     * on-open slot first; the shared time is written after an up-to-date or available answer.
      */
     public fun checkNowThrottled(): UpdateCheckResult? {
         val current = try {
@@ -67,13 +73,17 @@ public class ImmediateUpdateCheck(
         } catch (_: Exception) {
             return UpdateCheckResult.Failed(CheckReasons.UNFINISHED)
         }
-        if (isThrottled(last, current)) return null
-        try {
-            times.recordCheckAtMs(current)
-        } catch (_: Exception) {
-            // best effort: a store that refuses the record does not block the check
+        if (isThrottled(last, current) || isThrottled(lastOpenAttemptMs, current)) return null
+        lastOpenAttemptMs = current
+        val result = checkNow()
+        if (result is UpdateCheckResult.UpToDate || result is UpdateCheckResult.Available) {
+            try {
+                times.recordCheckAtMs(current)
+            } catch (_: Exception) {
+                // best effort: a store that refuses the record does not change the answer
+            }
         }
-        return checkNow()
+        return result
     }
 
     /** True when the last check [last] sits inside the ten-minute window before [nowMs]. */

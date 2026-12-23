@@ -1,6 +1,8 @@
 package dev.breaker.dictation.wiring
 
 import android.app.Activity
+import android.app.Application
+import android.os.Bundle
 import android.view.View
 import dev.breaker.dictation.BreakerApp
 import dev.breaker.dictation.audio.MicCapture
@@ -26,6 +28,9 @@ internal class TrainingScreens(
     private val onReturn: () -> View,
 ) {
     private var shown: Boolean = false
+
+    /** Whether the flow has been built. The pause and resume calls build nothing. */
+    private var flowBuilt: Boolean = false
 
     /** The one main-looper post of the screens: the take level feed and the training flow both queue on it. */
     private val posts = MainLooperPost()
@@ -105,7 +110,18 @@ internal class TrainingScreens(
         ).also { created ->
             control.bind { action -> created.onAction(action) }
             TrainingClearHook.set { wiring.forgetSession(); created.takeEndedByClear() }
+            flowBuilt = true
         }
+    }
+
+    init {
+        trainingLifecycleHooks(
+            owner = activity,
+            register = { hooks -> activity.application.registerActivityLifecycleCallbacks(hooks) },
+            unregister = { hooks -> activity.application.unregisterActivityLifecycleCallbacks(hooks) },
+            paused = { paused() },
+            resumed = { resumed() },
+        )
     }
 
     /** Shows the training pages in place of the settings column. */
@@ -119,6 +135,12 @@ internal class TrainingScreens(
     /** Whether the training pages are the content now. */
     fun isShown(): Boolean = shown
 
+    /** The screens pause: a queued training job check is taken back. Builds nothing when the flow is not built. */
+    fun paused() { if (flowBuilt) flow.paused() }
+
+    /** The screens resume: a waiting training job is asked once. Builds nothing when the flow is not built. */
+    fun resumed() { if (flowBuilt) flow.resumed() }
+
     /** Back: the training page returns to the recording page; the recording page closes the screens. */
     fun back() {
         if (flow.back()) return
@@ -128,6 +150,38 @@ internal class TrainingScreens(
         activity.setContentView(settings)
         applyInsets(settings)
     }
+}
+
+/**
+ * Hooks the owning activity's pause, resume and destroy to the training screens. Each callback is compared with the
+ * owner by identity, so other activities are ignored. Destroy pauses the screens and removes the hooks.
+ */
+internal fun trainingLifecycleHooks(
+    owner: Any,
+    register: (Application.ActivityLifecycleCallbacks) -> Unit,
+    unregister: (Application.ActivityLifecycleCallbacks) -> Unit,
+    paused: () -> Unit,
+    resumed: () -> Unit,
+) {
+    val hooks: Application.ActivityLifecycleCallbacks = object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityStarted(activity: Activity) = Unit
+        override fun onActivityResumed(activity: Activity) = routeToOwner(owner, activity, resumed)
+        override fun onActivityPaused(activity: Activity) = routeToOwner(owner, activity, paused)
+        override fun onActivityStopped(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) {
+            if (activity !== owner) return
+            paused()
+            unregister(this)
+        }
+    }
+    register(hooks)
+}
+
+/** Runs [action] only when [activity] is [owner], compared by identity. */
+internal fun routeToOwner(owner: Any, activity: Any, action: () -> Unit) {
+    if (activity === owner) action()
 }
 
 /**

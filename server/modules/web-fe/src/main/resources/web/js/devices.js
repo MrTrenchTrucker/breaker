@@ -14,6 +14,7 @@ export const MESSAGES = Object.freeze({
   saving: 'Saving...',
   rename_bad: 'That name is not allowed. Use 1 to 64 characters and no control characters.',
   rename_gone: 'This device is not signed in any more.',
+  session_note: 'Closing a tab keeps you signed in. Use Sign out to end this browser\'s session.',
 });
 
 function isObject(value) {

@@ -110,4 +110,91 @@ class TrainingFlowPollTest {
         assertEquals("app: the model install count differs from the expected count", 1, r.installed.size)
         assertEquals("app: a check is queued after the job finished", 0, r.delayed.live)
     }
+
+    @Test
+    fun `pausing the screens takes the queued check back and no check runs while they are paused`() {
+        val r = openedWithRunningJob()
+        r.flow.paused()
+        r.settle()
+        assertEquals("app: a check stayed queued after the screens paused", 0, r.delayed.live)
+        val asks: Int = statusAsks(r)
+        r.tick()
+        assertEquals("app: the job is asked while the screens are paused", asks, statusAsks(r))
+    }
+
+    @Test
+    fun `a check answered after the pause queues no next check`() {
+        val r = openedWithRunningJob()
+        r.delayed.fire()
+        r.flow.paused()
+        r.settle()
+        assertEquals("app: a check answered after the pause queued the next check", 0, r.delayed.live)
+        val asks: Int = statusAsks(r)
+        r.tick()
+        assertEquals("app: the job is asked after an answer that comes in during the pause", asks, statusAsks(r))
+    }
+
+    @Test
+    fun `resuming a running job asks it once and queues the next check`() {
+        val r = openedWithRunningJob()
+        r.flow.paused()
+        r.settle()
+        val asks: Int = statusAsks(r)
+        r.flow.resumed()
+        r.settle()
+        assertEquals("app: resuming did not ask the job once", asks + 1, statusAsks(r))
+        assertEquals("app: resuming did not queue the next check", 1, r.delayed.live)
+        assertEquals("app: a running job did not show running after resume", TrainingControl.STEP_RUNNING, r.train().step)
+    }
+
+    @Test
+    fun `resuming with no job waiting asks nothing and queues nothing`() {
+        val r = rig()
+        r.flow.paused()
+        r.flow.resumed()
+        r.settle()
+        assertEquals("app: resuming without a waiting job asked the job", 0, statusAsks(r))
+        assertEquals("app: resuming without a waiting job queued a check", 0, r.delayed.live)
+    }
+
+    @Test
+    fun `resuming after the training page is left asks nothing`() {
+        val r = openedWithRunningJob()
+        r.flow.back()
+        r.flow.paused()
+        r.settle()
+        val asks: Int = statusAsks(r)
+        r.flow.resumed()
+        r.settle()
+        assertEquals("app: resuming after the training page is left asked the job", asks, statusAsks(r))
+        assertEquals("app: resuming after the training page is left queued a check", 0, r.delayed.live)
+    }
+
+    @Test
+    fun `resuming while a check is in flight adds no second ask`() {
+        val r = openedWithRunningJob()
+        r.delayed.fire()
+        val asks: Int = statusAsks(r)
+        r.flow.paused()
+        r.flow.resumed()
+        assertEquals("app: resuming while a check is in flight asked the job before the answer", asks, statusAsks(r))
+        r.settle()
+        assertEquals("app: resuming while a check is in flight did not ask the job once", asks + 1, statusAsks(r))
+    }
+
+    @Test
+    fun `the lifecycle hooks are registered once and only the owning activity reaches the screens`() {
+        val owner = Any()
+        val other = Any()
+        val registered = ArrayList<Any>()
+        val unregistered = ArrayList<Any>()
+        var pauses = 0
+        trainingLifecycleHooks(owner, { registered.add(it) }, { unregistered.add(it) }, { pauses++ }, { })
+        assertEquals("app: the lifecycle hooks are registered exactly once", 1, registered.size)
+        assertEquals("app: the lifecycle hooks stay registered until destroy", 0, unregistered.size)
+        routeToOwner(owner, other) { pauses++ }
+        assertEquals("app: another activity reached the training screens", 0, pauses)
+        routeToOwner(owner, owner) { pauses++ }
+        assertEquals("app: the owning activity did not reach the training screens", 1, pauses)
+    }
 }

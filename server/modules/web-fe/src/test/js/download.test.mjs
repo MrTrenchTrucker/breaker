@@ -135,3 +135,27 @@ test('a fetch answer of 200 with a manifest reads as a release with its link and
     kind: 'release', version: '0.1.0', notes: 'First release', sha256: SHA, link: '/releases/0.1.0-2/breaker.apk',
   }, 'download.js: a 200 manifest answer is not read as a release with its link');
 });
+
+test('an https page origin keeps a same-origin https link that has no port', () => {
+  const HTTPS_ORIGIN = 'https://breaker.example';
+  assert.equal(releaseLink(HTTPS_ORIGIN + '/releases/1.0.0-100/breaker.apk', HTTPS_ORIGIN), '/releases/1.0.0-100/breaker.apk');
+  assert.equal(
+    readManifest(manifest({ apk_url: HTTPS_ORIGIN + '/releases/1.0.0-100/breaker.apk' }), HTTPS_ORIGIN).link,
+    '/releases/1.0.0-100/breaker.apk',
+  );
+});
+
+test('an https page origin refuses a link on the bind address over http', () => {
+  const HTTPS_ORIGIN = 'https://breaker.example';
+  for (const url of [
+    'http://bind-host.example:8080/releases/1.0.0-100/breaker.apk',
+    'http://bind-host.example/releases/1.0.0-100/breaker.apk',
+    'https://breaker.example:8443/releases/1.0.0-100/breaker.apk',
+  ]) {
+    assert.equal(releaseLink(url, HTTPS_ORIGIN), null, url);
+  }
+  assert.equal(
+    readManifest(manifest({ apk_url: 'http://bind-host.example:8080/releases/1.0.0-100/breaker.apk' }), HTTPS_ORIGIN).link,
+    null,
+  );
+});

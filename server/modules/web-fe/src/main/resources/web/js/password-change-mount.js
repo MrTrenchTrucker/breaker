@@ -58,7 +58,7 @@ function flowFor(fetchFn, crypto, session, wait) {
 }
 
 // Mounts the section into root. Nothing is mounted while no one is signed in.
-export function mountPasswordChangeSection(root, { session, fetchFn, crypto, onSignedOut, document, wait = defaultWait }) {
+export function mountPasswordChangeSection(root, { session, fetchFn, crypto, onSignedOut, onChanged = onSignedOut, document, wait = defaultWait }) {
   if (session.dek() === null) return;
   const section = document.createElement('section');
   const heading = document.createElement('h3');
@@ -93,7 +93,7 @@ export function mountPasswordChangeSection(root, { session, fetchFn, crypto, onS
       });
       return outcome;
     },
-    onDone: () => { if (ENDS_SESSION.includes(outcome)) onSignedOut(); },
+    onDone: () => { if (ENDS_SESSION.includes(outcome)) onChanged(); },
   });
   setStatus = view.setStatus;
 }

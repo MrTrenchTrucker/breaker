@@ -1,11 +1,12 @@
 // Website session: signs a person in to the website itself (not the app hand-off of signin.js) and holds the
-// session token and the data key in memory only, for the pages that list and decrypt transcriptions. Every network
-// and crypto step is injected; the checks and the stored-key unwrap come from login-steps.js. Nothing is written to
-// any browser storage, a cookie or the URL, so a reload or a new tab means signing in again.
+// session token and the data key in memory for the pages that list and decrypt transcriptions. Every network
+// and crypto step is injected; the checks and the stored-key unwrap come from login-steps.js. A copy of the
+// session is handed to an injected store only when the person ticked the keep box; see session-keep.js.
 import {
   field, isBytes, readLoginAnswer, readSaltAnswer, sameBytes, unwrapKeys, OUTPUT_BYTES, WRAPPED_BYTES,
 } from './login-steps.js';
 import { cleanUsername, decodeBase64Padded, encodeBase64Padded, passwordToBytes, wipeBytes } from './signin-link.js';
+import { createKeep, infoOf, validSession } from './session-keep.js';
 
 // One plain sentence per result code.
 export const MESSAGES = Object.freeze({
@@ -22,8 +23,6 @@ export const MESSAGES = Object.freeze({
   network: 'The connection failed, so try again later.',
 });
 
-const DEK_BYTES = 32;
-
 class Stop {
   constructor(code) { this.code = code; }
 }
@@ -36,11 +35,19 @@ function keep(run, value) {
 }
 
 // deps: getSalt, derive, login, logout, boxPublicKey, bootstrap, postKeys, convert. convert(token, keys) runs the
-// pending-sealed conversion and answers its counts; a throw there never stops the sign-in.
+// pending-sealed conversion and answers its results; a throw there never stops the sign-in. Optional: store
+// (available, persist, restore, wipe), probe(token) for the restore check and wantKeep() for the keep box. Without
+// them nothing is ever stored.
 export function createWebSession(deps) {
   let session = null;
   let gen = 0;
   let running = null;
+  const keeper = createKeep(deps, {
+    busy: () => running !== null,
+    current: () => session,
+    stamp: () => gen,
+    install: (made) => { session = made; },
+  });
 
   function checkOpen(run) {
     if (run.gen !== gen) stop('network');
@@ -151,12 +158,8 @@ export function createWebSession(deps) {
       const made = await flow(run, cleanUsername(String(username)), typedText);
       session = made;
       run.token = null;
-      return {
-        ok: true,
-        info: {
-          username: made.username, role: made.role, resetAt: made.resetAt, rekeyedAt: made.rekeyedAt, conversion: made.conversion,
-        },
-      };
+      await keeper.persist(made);
+      return { ok: true, info: infoOf(made) };
     } catch (error) {
       if (run.token !== null) logoutQuietly(run.token);
       return failure(error instanceof Stop ? error.code : 'network');
@@ -166,9 +169,16 @@ export function createWebSession(deps) {
     }
   }
 
-  // Ends the session: the server session is logged out (fire and forget) and the data key is zero-filled.
-  // Also stops a sign-in in flight. Safe to call at any time and more than once.
+  // Ends the session: the server session is logged out (fire and forget), the data key is zero-filled and the
+  // stored record is wiped. Also stops a sign-in in flight. Safe to call at any time and more than once.
   function end() {
+    endSession();
+    keeper.wipe();
+  }
+
+  // The memory half of end(): stops a sign-in in flight, logs the session out and zero-fills its data key. The
+  // stored record is left alone.
+  function endSession() {
     gen += 1;
     if (running !== null) {
       for (const bytes of running.secrets) wipeBytes(bytes);
@@ -176,48 +186,59 @@ export function createWebSession(deps) {
       running.token = null;
     }
     if (session === null) return;
-    const old = session;
+    const ended = session;
     session = null;
-    wipeBytes(old.dek);
-    logoutQuietly(old.token);
+    wipeBytes(ended.dek);
+    logoutQuietly(ended.token);
   }
 
-  // Drops the session without a logout call, for a 401 the server already gave: the token is dead there.
+  // Drops the session without a logout call, for a 401 the server gave: the token is dead there. The
+  // stored record is wiped as well, and a restore in flight answers none.
   function drop() {
+    gen += 1;
+    if (session !== null) {
+      wipeBytes(session.dek);
+      session = null;
+    }
+    keeper.wipe();
+  }
+
+  // For pagehide. A signed-out page does nothing. A kept session drops its memory copy only: no logout and no
+  // wipe, so a reload restores it. An unkept session ends in memory as end() does, but the stored record is left
+  // alone, because it may belong to another tab.
+  function suspend() {
     if (session === null) return;
-    wipeBytes(session.dek);
-    session = null;
+    if (session.kept === true) {
+      wipeBytes(session.dek);
+      session = null;
+      return;
+    }
+    endSession();
   }
 
   // Takes a session the registration flow made. Every member is checked first: a bad one answers false, leaves the
   // current session as it is, and wipes the caller's data key copy. A good one replaces the current session the way
   // signIn does, then wipes the caller's copy.
   function adopt(made) {
-    const token = field(made, 'token');
     const dek = field(made, 'dek');
-    const keyVersion = field(made, 'keyVersion');
-    const role = field(made, 'role');
-    const username = field(made, 'username');
-    const valid = typeof token === 'string' && token !== ''
-      && isBytes(dek, DEK_BYTES)
-      && Number.isInteger(keyVersion) && keyVersion >= 1
-      && typeof role === 'string' && typeof username === 'string';
-    if (!valid) {
+    if (!validSession(made)) {
       if (dek instanceof Uint8Array) wipeBytes(dek);
       return false;
     }
     end();
     session = {
-      token,
+      token: field(made, 'token'),
       dek: new Uint8Array(dek),
-      keyVersion,
-      role,
-      username,
+      keyVersion: field(made, 'keyVersion'),
+      role: field(made, 'role'),
+      username: field(made, 'username'),
       resetAt: null,
       rekeyedAt: null,
       conversion: { converted: 0, skipped: 0, failed: 0 },
+      kept: false,
     };
     wipeBytes(dek);
+    keeper.persist(session);
     return true;
   }
 
@@ -226,6 +247,10 @@ export function createWebSession(deps) {
     end,
     drop,
     adopt,
+    suspend,
+    restore: keeper.restore,
+    kept: () => session !== null && session.kept === true,
+    wipeOwed: keeper.wipeOwed,
     signedIn: () => session !== null,
     getToken: () => (session === null ? null : session.token),
     dek: () => (session === null ? null : session.dek),

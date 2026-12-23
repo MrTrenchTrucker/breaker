@@ -22,16 +22,18 @@ SESSION, ROUTER, DOWNLOAD, DOWNLOAD_VIEW, STEPS, ADMIN = (
     "js/web-session.js", "js/web-router.js", "js/download.js", "js/download-view.js", "js/login-steps.js",
     "js/admin-panel.js",
 )
-JS = [PAGE, SESSION, ROUTER, DOWNLOAD, DOWNLOAD_VIEW, STEPS, ADMIN]
+RESTORE, SYNC, KEEP = "js/site-restore.js", "js/session-sync.js", "js/session-keep.js"
+PROBE = "js/session-probe.js"
+JS = [PAGE, SESSION, ROUTER, DOWNLOAD, DOWNLOAD_VIEW, STEPS, ADMIN, RESTORE, SYNC, KEEP, PROBE]
 # Modules with no page of their own: they never reach the document or the window.
-PURE = [SESSION, ROUTER, DOWNLOAD, STEPS]
+PURE = [SESSION, ROUTER, DOWNLOAD, STEPS, RESTORE, SYNC, KEEP, PROBE]
 FILES = [HTML, CSS] + JS
 LINE_CAP = 300
 
 # The import map's sha256 (the script-src source its inline script needs) and the integrity of the entry script it loads.
 # These come from the served tree: tools/check_web_sri.py notices when a module changes and the page must be regenerated.
-MAP_SOURCE = "sha256-99OZ0eQv652nZxBT2V4TbsObueXl5/js7Sv+SOUCUzs="
-ENTRY_INTEGRITY = "sha256-JS+GeNa2bT4BTlTY2f9WljnUQcHaKVMlW1ITdOIM2LU="
+MAP_SOURCE = "sha256-0rW+pwao1z6S0+KO6dEaUq8RDFE6XUIK/uiEQbR6hWs="
+ENTRY_INTEGRITY = "sha256-keaLjQ+K88zRBS0S633+MslJ41x2w//S01vcOOo2BDw="
 CSP_VALUE = ("default-src 'none'; script-src 'self' '" + MAP_SOURCE + "'; style-src 'self'; connect-src 'self'; "
              "img-src 'self'; base-uri 'none'; form-action 'none'")
 # The head lines in order: the sheets, the controls sheet right after the site sheet, then the module script.
