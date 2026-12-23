@@ -24,23 +24,27 @@ internal class PendingSealedHttpTransport(private val http: PullHttpTransport) :
 }
 
 /**
- * Builds the pending-sealed fetch, or null unless [syncOn] (a release build fetches nothing).
+ * Builds the pending-sealed fetch, or null unless [syncOn]. The step before a password change
+ * passes true in every build, because the change deletes the waiting results.
  *
  * The limits mirror the pull's connect 10_000 ms and read 30_000 ms; the reply cap is 8_388_608 bytes,
  * the sync module's own 8 MiB body cap (`PendingSealedDecoder.MAX_BODY_CHARS`), so a list the decoder
  * would refuse is not read whole into memory. It stays under CallLimits.MAX_BYTES_REPLY. The address
  * comes from [serverUrl], read on every request, and the token from [addressedSession]; neither is kept.
+ * [onRefused] is told the session of a call answered with 401.
  */
 internal fun pendingSealedTransport(
     syncOn: Boolean,
     serverUrl: () -> String,
     addressedSession: () -> AddressedSession?,
     transport: HttpTransport? = null,
+    onRefused: (AddressedSession) -> Unit = {},
 ): PendingSealedTransport? =
     if (!syncOn) null else PendingSealedHttpTransport(
         PullHttpTransport(
             transport = transport ?: JdkHttpTransport(serverUrl),
             limits = CallLimits(10_000, 30_000, 8_388_608L),
             addressedSession = addressedSession,
+            onRefused = onRefused,
         ),
     )

@@ -34,10 +34,10 @@ test('the menu button has no hide rule at any width', () => {
   assert.equal(hidden.length, 0, 'the menu button has a display none rule');
 });
 
-test('the drawer panel is 266.667px wide', () => {
+test('the drawer panel is 266.667 units wide', () => {
   const panel = rulesOf(CSS).find((rule) => rule.selectors.includes('.nav-panel'));
   assert.ok(panel, 'the drawer panel has no rule');
-  assert.match(panel.body, /width:\s*min\(266\.667px,\s*85vw\)/, 'the drawer panel width is not min(266.667px, 85vw)');
+  assert.match(panel.body, /width:\s*min\(266\.667 \* var\(--u, 1px\),\s*85vw\)/, 'the drawer panel width is not min(266.667 * var(--u, 1px), 85vw)');
 });
 
 test('every drawer color is a token', () => {

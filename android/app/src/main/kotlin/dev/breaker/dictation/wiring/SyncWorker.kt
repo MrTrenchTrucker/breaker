@@ -57,7 +57,7 @@ class SyncWorker(
     /** Consecutive failed drains; indexes the backoff sequence below. */
     private val failures = AtomicReference<Int>(0)
 
-    /** The session token of the last failed drain, or null when none has failed. */
+    /** The session token of the last run that armed a delayed one; null after a reset or when it found no session. */
     private val lastFailedToken = AtomicReference<String?>(null)
 
     /** Set by [stop]: an in-flight drain finishes but never re-arms. */
@@ -81,8 +81,9 @@ class SyncWorker(
         // No session: never start a drain. The gate is checked again before the drain runs.
         val token = sessionGate()?.token ?: return
         // A new save, or a session different from the one that failed, resets the backoff and
-        // cancels the armed timer so the new row goes out now instead of waiting on it.
-        if (newSave || lastFailedToken.get()?.let { it != token } == true) {
+        // cancels the armed timer so the rows go out at once instead of waiting on it. A run that found
+        // no session arms a timer with no token, so the first session after it is a different one too.
+        if (newSave || lastFailedToken.get() != token) {
             failures.set(0)
             lastFailedToken.set(null)
             pending.getAndSet(null)?.cancel()
@@ -137,6 +138,12 @@ class SyncWorker(
             report.pushed > 0 -> {                       // confirmed drain: reset the backoff
                 failures.set(0)
                 lastFailedToken.set(null)
+                // The keys can change while a drain runs: then a row is parked beside confirmed ones, and no later
+                // trigger is sure to come. One delayed run puts it back; a trigger with another session cancels it.
+                if (report.parked > 0) {
+                    lastFailedToken.set(token)
+                    arm(delayFor(1))
+                }
             }
             else -> {
                 // A drain that pushed nothing and failed nothing is either an empty queue or an

@@ -46,21 +46,23 @@ fun createAuthView(
 
 /**
  * Builds the sign-in start view for [context]: the server line, the one control that opens the website,
- * its hint and the state line.
+ * its hint, the state line and, while the website is awaited, a Cancel.
  *
- * The control asks the app to open the website once per tap that starts a sign-in. [serverUrl] is read
- * again at every drawing and is never kept by the view.
+ * The control asks the app to open the website once per tap that starts a sign-in, also while the website
+ * is awaited. [serverUrl] and [sessionLive] are read again at every drawing and are never kept by the view.
  *
  * @param context the context the views are built with, normally an activity's.
  * @param settings the shared store, through which this screen reads its stored theme.
  * @param serverUrl the server address the app holds now, read again at every drawing.
  * @param onStart asks the app to open the website, once per tap that starts a sign-in.
+ * @param onCancel asks the app to drop the sign-in that waits, once per tap on Cancel.
+ * @param sessionLive answers whether the session is live; the finished line is drawn only while it is.
  * @return a view that shows the sign-in start screen and answers [SignInStartControl].
  */
-fun createSignInStartView(context: android.content.Context, settings: dev.breaker.dictation.core.port.SettingsStore, serverUrl: () -> String, onStart: () -> Unit): android.view.View {
+fun createSignInStartView(context: android.content.Context, settings: dev.breaker.dictation.core.port.SettingsStore, serverUrl: () -> String, onStart: () -> Unit, onCancel: () -> Unit, sessionLive: () -> Boolean): android.view.View {
     val theme = storedTheme(settings, isNightMode(context.resources.configuration.uiMode))
-    val handler = SignInStartIntentHandler(onStart)
-    return SignInStartHostView(context, theme, serverUrl, handler)
+    val handler = SignInStartIntentHandler(onCancel, onStart)
+    return SignInStartHostView(context, theme, serverUrl, sessionLive, handler)
 }
 
 /** What the view from [createAuthView] answers to the app. */

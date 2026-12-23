@@ -21,6 +21,10 @@ internal fun mutedLine(id: String, text: String): Label = bodyLabel(id, text, Pa
 internal fun noticeLine(id: String, text: String, danger: Boolean): Label =
     bodyLabel(id, text, if (danger) PaletteSlot.DANGER else PaletteSlot.TEXT)
 
+/** The line that says the work is finished: the display role in its bold face, the face of the page title, in the text slot. */
+internal fun doneLine(id: String, text: String): Label =
+    Label(id = id, text = text, role = TypeRole.DISPLAY, color = PaletteSlot.TEXT, italic = true)
+
 /** A centred body line in [color]. */
 internal fun centredLine(id: String, text: String, color: PaletteSlot): Label =
     Label(id = id, text = text, role = TypeRole.BODY, color = color, align = TextAlign.CENTER)

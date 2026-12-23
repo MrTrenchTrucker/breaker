@@ -11,9 +11,9 @@ import org.junit.Test
 /*
  * The About screen's rows, checked on its rendered tree.
  *
- * The default face is today's: the two body lines and nothing else, so the five
- * tests in AboutScreenTest keep passing and are not edited. An admin state adds
- * the rows the decision allows and the one status sentence it names.
+ * The default face is the title bar and the two body lines, with no row and no
+ * sentence. An admin state adds the rows the decision allows and the one status
+ * sentence it names.
  */
 class AboutScreenRowsTest {
 
@@ -23,8 +23,8 @@ class AboutScreenRowsTest {
     fun `the default render is today's tree and nothing else`() {
         val rendered = screen.render()
         assertEquals(
-            "the default face must be the four nodes it has always been",
-            listOf(AboutNodeIds.BACKGROUND, AboutNodeIds.TITLE, AboutNodeIds.LINE_1, AboutNodeIds.LINE_2),
+            "the default face must be the title bar, the gap under it and the two body lines",
+            listOf("about.titlebar", "about.rule", AboutNodeIds.BACKGROUND, AboutNodeIds.GAP_HEAD, AboutNodeIds.LINE_1, AboutNodeIds.LINE_2),
             rendered.nodes.map { it.id },
         )
         val body = rendered.nodes.filterIsInstance<Label>().filter { it.role == TypeRole.BODY }

@@ -14,8 +14,6 @@ import dev.breaker.dictation.host.SerialBackground
 import dev.breaker.dictation.host.ServiceRefusalNotice
 import dev.breaker.dictation.host.TileHost
 import dev.breaker.dictation.host.syncScheduler
-import dev.breaker.dictation.http.CallLimits
-import dev.breaker.dictation.http.HttpTransport
 import dev.breaker.dictation.http.JdkHttpTransport
 import dev.breaker.dictation.service.AndroidMicPermission
 import dev.breaker.dictation.service.AndroidServiceLauncher
@@ -30,8 +28,8 @@ import dev.breaker.dictation.wiring.Background
 import dev.breaker.dictation.wiring.ClearMarkers
 import dev.breaker.dictation.wiring.FileOffStore
 import dev.breaker.dictation.wiring.PhraseSendHandler
-import dev.breaker.dictation.wiring.SyncAttention
-import dev.breaker.dictation.wiring.SyncHttpUploader
+import dev.breaker.dictation.wiring.ServicePhoneQueue
+import dev.breaker.dictation.wiring.SessionSync
 import dev.breaker.dictation.wiring.SyncWorker
 import dev.breaker.dictation.wiring.buildSyncWorker
 import dev.breaker.dictation.wiring.SyncingHistoryStore
@@ -48,6 +46,7 @@ import dev.breaker.dictation.wiring.appMicSource
 import dev.breaker.dictation.wiring.appTextCommitter
 import dev.breaker.dictation.wiring.pullTransport
 import dev.breaker.dictation.wiring.sealedSync
+import dev.breaker.dictation.wiring.convertWaitingCopies
 import dev.breaker.dictation.wiring.syncAllowed
 import java.io.File
 
@@ -95,43 +94,38 @@ class BreakerApp : android.app.Application() {
             uploader = syncUploader,
             probe = compositionRoot.probe,
             pullTransport = pullTransportForSync,
-            pullSink = if (syncOn) history else null,
-            recordKeys = sealedSync.keys, pendingTransport = sealedSync.pending,
+            pullSink = if (syncOn) sessionSync.syncRun.guardSink(history) else null,
+            runScope = sessionSync.syncRun,
+            recordKeys = sealedSync.keys, pendingTransport = sealedSync.pending?.let(sessionSync.syncRun::guardPending),
         )
     }
 
-    private val sealedSync by lazy { compositionRoot.sealedSync(syncOn) } // issue #19: sealed pushes; null parts unless sync is on
-    /** The app's uploader: the real transport over the effective address, one addressed session per call. */
-    private val syncUploader: SyncUploader by lazy {
-        SyncHttpUploader(
-            transport = JdkHttpTransport(compositionRoot.serverUrl),
-            limits = CallLimits(10_000, 30_000, 1_048_576L),
-            addressedSession = compositionRoot.addressedSession,
-        )
-    }
+    private val sealedSync by lazy { compositionRoot.sealedSync(syncOn, sessionSync.onRefused, sessionSync.syncRun::session) } // sealed pushes; null parts unless sync is on
+    /** The app's uploader: the real transport over the effective address, the session of the run for each call. */
+    private val syncUploader: SyncUploader by lazy { sessionSync.uploader(JdkHttpTransport(compositionRoot.serverUrl)) }
 
     /** The pull transport: the same pieces the uploader uses, wired only when sync is on. */
-    private val pullTransportForSync: PullTransport? by lazy { if (syncOn) pullTransport(compositionRoot.serverUrl, compositionRoot.addressedSession) else null }
+    private val pullTransportForSync: PullTransport? by lazy { if (syncOn) sessionSync.syncRun.guardPull(pullTransport(compositionRoot.serverUrl, sessionSync.syncRun::session, onRefused = sessionSync.onRefused)) else null }
 
     /** One serial background thread for sync drains; the scheduler arms the delayed re-runs on it. */
     private val syncBackground: Background = SerialBackground("breaker-sync")
 
-    /** In-memory holder of the parked-row reports; nothing reads it yet. */
-    private val syncAttention: SyncAttention by lazy { SyncAttention(SystemClockAdapter) }
+    /** The parts between the sync queue, the session and Home; see SessionSync. */
+    internal val sessionSync: SessionSync by lazy { SessionSync(compositionRoot, filesDir, clearMarkers, ServicePhoneQueue { syncService }, syncOn, dev.breaker.dictation.host.MainLooperPost()) }
 
     /** The worker: drains the queue after every save, at app start and on its backoff timer. */
     internal val syncWorker: SyncWorker by lazy {
         // D6: while a sign-in clear is in flight the gate reads null, so no pull or push runs over
         // the half-cleared state; commit/abandon clears the marker and the session reads again.
         buildSyncWorker(syncService, syncBackground, syncScheduler(syncBackground), clearMarkers.sessionGate { compositionRoot.addressedSession()?.session },
-            pendingCount = { syncService.pendingCount() }, attention = syncAttention)
+            pendingCount = { syncService.pendingCount() }, attention = sessionSync.attention, redrawHome = sessionSync::redrawHome)
     }
 
     /** One decision, read once: is sync allowed in this build. Release = false, debug = true. */
     private val syncOn: Boolean by lazy { syncAllowed(applicationInfo.flags) }
 
     /** Older rows (Load more): null unless sync is on; built through OlderRowsWiring.kt. */
-    val olderHistory by lazy { olderRowsTransport(syncOn, compositionRoot.serverUrl, compositionRoot.addressedSession, syncService, syncWorker, recordKeys = sealedSync.keys) }
+    val olderHistory by lazy { olderRowsTransport(syncOn, compositionRoot.serverUrl, compositionRoot.addressedSession, syncService, onRefused = sessionSync.onRefused, worker = syncWorker, recordKeys = sealedSync.keys) }
 
     /** The store every save caller reaches: the real store wrapped by the sync decorator. */
     private val decoratedHistoryStore: SyncingHistoryStore by lazy {
@@ -143,7 +137,7 @@ class BreakerApp : android.app.Application() {
 
     /** Clear the sync queue, the history tombstones and the installed user model together: one call site, used by sign-out. */
     internal fun clearQueueAndTombstones() {
-        signOutClear(clearMarkers, { syncService.clearAll() }, { history.clearAllTombstones() }, { syncService.clearPullCursor() }, { removeInstalledModel(filesDir) })
+        signOutClear(clearMarkers, { sessionSync.signOutStep.clearWhenUnowned() }, { history.clearAllTombstones() }, { syncService.clearPullCursor() }, { removeInstalledModel(filesDir) })
     }
 
     /** The sign-out and sign-in clear markers, one plain file each; see ClearMarkers. */
@@ -151,7 +145,7 @@ class BreakerApp : android.app.Application() {
 
     /** The one account-change guard: the markers, the sync clears and the history clears over the app's files. */
     private val accountChangeGuard: dev.breaker.dictation.auth.client.AccountChangeGuard by lazy {
-        localAccountChangeGuard(filesDir, clearMarkers, { syncService.clearAll() }, { syncService.clearPullCursor() }, { history.clearAll() }, { history.clearAllTombstones() }, { clearTrainingData(filesDir) })
+        localAccountChangeGuard(filesDir, clearMarkers, { syncService.clearAll() }, { syncService.clearPullCursor() }, { history.clearAll() }, { history.clearAllTombstones() }, onSignIn = { compositionRoot.dictation.runner.kept?.signInAt(compositionRoot.serverUrl()) }, clearKept = { compositionRoot.dictation.runner.accountChanged() }, clearTraining = { clearTrainingData(filesDir) })
     }
 
     /** Best-effort push of pending deletes before sign-out, bounded to 5 s. pushPending runs on its
@@ -172,7 +166,6 @@ class BreakerApp : android.app.Application() {
             AndroidServiceLauncher(applicationContext),
         )
     }
-
     /** The dictated-text committer, built once from the application context. */
     val textCommitter: TextCommitter by lazy { appTextCommitter(applicationContext) }
 
@@ -190,7 +183,7 @@ class BreakerApp : android.app.Application() {
             committer = textCommitter,
             micSource = realMicSource,
             background = OneShotBackground(),
-        ).also { it.accountChangeGuard = { accountChangeGuard } }.also { it.rekey.pass = { syncService.finishRekeyPass() } }.also { it.handoffMain = dev.breaker.dictation.host.MainLooperPost() }
+        ).also { it.accountChangeGuard = { accountChangeGuard } }.also { it.rekey.newPass = { dev.breaker.dictation.wiring.resealPass(it) { id -> syncService.isQueued(id) } } }.also { it.rekey.waiting = { it.convertWaitingCopies(syncService) } }.also { it.handoffMain = dev.breaker.dictation.host.MainLooperPost() }
     }
 
     /** One status refresh per Settings open: coalesced, bounded, drawn once on the main thread. */
@@ -245,6 +238,8 @@ class BreakerApp : android.app.Application() {
                     clearTombstones = { history.clearAllTombstones() },
                     clearTraining = { clearTrainingData(filesDir) },
                     clearInstalledModel = { removeInstalledModel(filesDir) },
+                    endSession = { sessionSync.endOnThisPhone() },
+                    endSessionWithoutKeys = { sessionSync.endWithoutKeys() },
                 )
                 // Start-up purge + backfill, in one port-taking function: the guard decides the purge,
                 // and the backfill runs only when sync is on and no clear just finished. The logic
@@ -287,8 +282,10 @@ class BreakerApp : android.app.Application() {
             armedSwitch.onStateChanged(armed, reason)
             tileHost.onArmedChanged(armed)
         }
+        if (syncOn) sessionSync.sendAfterSignIn { syncWorker }
         // Start the sync worker at app start: a drain runs after every save, at app start and on the backoff timer.
         if (syncOn) syncWorker.onStart()
+        dev.breaker.dictation.wiring.finishRekeyAtStart(clearMarkers, OneShotBackground()) { compositionRoot.rekey.finish() }
         dev.breaker.dictation.wiring.AppUpdater.start(this)
     }
 

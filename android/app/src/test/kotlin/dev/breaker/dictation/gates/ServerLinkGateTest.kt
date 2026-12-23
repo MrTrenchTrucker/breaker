@@ -30,7 +30,7 @@ internal class ServerLinkGateTest {
     /** The one target provider the root declares, as the rule reads it. */
     private val targetDeclaration: String =
         """\bprivate\s+val\s+serverTarget\s*:\s*\(\)\s*->\s*ServerTarget\s*=\s*""" +
-            """\{\s*serverTargetOf\s*\(\s*addressedSession\s*,\s*serverUrl\s*,\s*\{\s*settingsStore\s*\.\s*load\s*\(\s*\)\s*\.\s*serverWaitSeconds\s*\}\s*\)\s*\}"""
+            """\{\s*serverTargetOf\s*\(\s*\{\s*addressedSession\s*\(\s*\)\s*\?\.\s*takeUnless\s*\{\s*dictation\s*\.\s*runner\s*\.\s*kept\s*\?\.\s*accountLeft\s*\(\s*\)\s*==\s*true\s*\}\s*\}\s*,\s*serverUrl\s*,\s*\{\s*settingsStore\s*\.\s*load\s*\(\s*\)\s*\.\s*serverWaitSeconds\s*\}\s*\)\s*\}"""
 
     private val rules: List<Rule> = listOf(
         Rule("SETTINGS_ADDRESS_READ_ONCE") {
@@ -65,7 +65,7 @@ internal class ServerLinkGateTest {
 
     /** The root's one target provider line, as the samples edit it. */
     private val DECL: String =
-        "private val serverTarget: () -> ServerTarget = { serverTargetOf(addressedSession, serverUrl, { settingsStore.load().serverWaitSeconds }) }"
+        "private val serverTarget: () -> ServerTarget = { serverTargetOf({ addressedSession()?.takeUnless { dictation.runner.kept?.accountLeft() == true } }, serverUrl, { settingsStore.load().serverWaitSeconds }) }"
 
     /** The root's engine line, and the factory declaration the defaults rule reads. */
     private val engineLine: String = "serverEngine = serverEngineFactory(serverTarget)"
@@ -89,6 +89,7 @@ internal class ServerLinkGateTest {
         ),
         "ONE_TARGET_PROVIDER_AND_NO_SESSION_SEAM" to listOf(
             DECL to DECL + "\n    " + DECL,
+            DECL to DECL.replace("{ addressedSession()?.takeUnless { dictation.runner.kept?.accountLeft() == true } }", "addressedSession"),
             DECL to "private val serverTarget: () -> ServerTarget = { ServerTarget(\"stand-in\", null) }",
             DECL to "private val serverTarget: () -> ServerTarget =\n" +
                 "        serverTargetOf(addressedSession, serverUrl).let { t -> { t } }",

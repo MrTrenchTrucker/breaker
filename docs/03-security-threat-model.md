@@ -104,7 +104,7 @@ Items tagged **[Phase 0–8]** are what the Phase 9 gate blocks on — they must
 - [ ] Update path verified: signed APK + SHA-256 check; signing key NOT in git **[Phase 16]**
 - [ ] Admin bootstrap verified: first account is admin; role assignment works; no self-promotion **[Phase 17]**
 - [ ] Multi-user isolation tested (user A cannot read user B's data) **[Phase 11]**
-- [ ] Sync stays development-only until encryption ships: no release build turns sync on, and no real user's data is synced, before Phase 19 **[Phase 11–19]**
+- [ ] Sync stays development-only until encryption ships: no release build turns sync on, and no real user's data is synced (except the agent results a password change saves as sealed rows right before its request, and the account's older rows that the re-key finish seals again), before Phase 19 **[Phase 11–19]**
 - [ ] Encryption verified: ciphertext at rest; server cannot decrypt without user password (F24) **[Phase 19]**
 - [ ] Queue verified: concurrent requests serialize FIFO; restart-safe (F23) **[Phase 4]**
 - [ ] Service config verified: connectivity test works; misconfigured URL fails clearly (F26) **[Phase 20]**

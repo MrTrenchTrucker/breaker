@@ -199,9 +199,10 @@ fun main() {
     )
     val forwarder = HttpTranscriptionForwarder(downstream)
     val healthCheck = ForwarderHealthCheck(downstream)
-    val worker = QueueWorker(store, forwarder, workers = config.workers)
-    val purgeLoop = buildPurgeLoop(store)
     val sealedForwardLoop = buildSealedForwardLoop(db, config)
+    // A stored sealed copy wakes the forward, so it goes out without waiting for the next pass.
+    val worker = QueueWorker(store, forwarder, onSealedCopyStored = sealedForwardLoop::wake, workers = config.workers)
+    val purgeLoop = buildPurgeLoop(store)
     val api = buildTranscriptionApi(store, worker::wake, config, System::nanoTime, forwarderHealth = { healthCheck.check() })
 
     val workerScope = CoroutineScope(Dispatchers.Default + SupervisorJob())

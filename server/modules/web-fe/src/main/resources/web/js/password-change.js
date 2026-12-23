@@ -4,8 +4,13 @@
 // dependency is injected: net { salt(username), changePassword(token, members) } (password-change-net.js, which
 // encodes the bytes itself), rows { preflight({token}) } (the row count, asked before the change) and { run(args) }
 // (the row step), derive(password, salt, params), bootstrap(kek),
-// randomBytes(size), checkPassword(text), wrapPrevious(newDek, oldDek, oldVersion), wipe(bytes). A run answers one
-// outcome code and keeps no state between runs. No DOM, no network and no storage of its own.
+// randomBytes(size), checkPassword(text), wrapPrevious(newDek, oldDek, oldVersion), wipe(bytes), and the optional
+// waiting { run(args) } (password-change-waiting.js), which saves the waiting agent results right before the change
+// request and stops the change on a fault that can pass. Results that can never be saved are counted: above the
+// accepted number of the run input (zero when missing) the run answers ask_lost and sends no change request. The
+// optional gone() of the run input is asked right before the change request: true answers signed_out, and no change is
+// sent. A run answers one outcome code. The only state kept between runs is the number of lost results of the last run that
+// asked or committed, read with lostResults(). No DOM, no network and no storage of its own.
 import { field, isBytes, OUTPUT_BYTES, WRAPPED_BYTES, readSaltAnswer } from './login-steps.js';
 import { passwordToBytes } from './signin-link.js';
 
@@ -18,7 +23,7 @@ const HELD = 'A previous re-key is unfinished';
 // from the registration flow.
 const NEW_KDF = Object.freeze({ memoryKib: 65536, iterations: 3, parallelism: 1, outputLength: OUTPUT_BYTES });
 // Every secret field a run may hold. Each one is zero-filled on every path, after its last use.
-const SECRET_FIELDS = Object.freeze(['oldCopy', 'oldVerifier', 'newSalt', 'newVerifier', 'dek', 'boxPrivkey', 'prevWrapped']);
+const SECRET_FIELDS = Object.freeze(['oldCopy', 'oldKek', 'oldVerifier', 'newSalt', 'newVerifier', 'dek', 'boxPrivkey', 'prevWrapped']);
 
 function isObject(value) {
   return value !== null && typeof value === 'object';
@@ -48,7 +53,9 @@ function changeOutcome(answer) {
 }
 
 export function createPasswordChange(deps) {
-  const { net, rows, derive, bootstrap, randomBytes, checkPassword, wrapPrevious, wipe } = deps;
+  const { net, rows, derive, bootstrap, randomBytes, checkPassword, wrapPrevious, wipe, waiting } = deps;
+  // The lost results of the last run when it asked or committed, else zero.
+  let lostCount = 0;
 
   // Zero-fills one secret when it is bytes. Every secret the run holds goes through here.
   function zero(bytes) {
@@ -146,6 +153,27 @@ export function createPasswordChange(deps) {
     return 'unavailable';
   }
 
+  // Saves the waiting agent results. Answers 'ok', with the lost number kept in the state, or the outcome that stops
+  // the run. The previous KEK is zero-filled as soon as the step ends.
+  async function waitingStep(input, state) {
+    let result;
+    try {
+      result = await waiting.run({
+        token: input.token, username: input.username, verifier: state.oldVerifier, kek: state.oldKek,
+        keyVersion: input.oldVersion,
+      });
+    } catch {
+      return 'waiting_unsaved';
+    } finally {
+      zero(state.oldKek);
+    }
+    const outcome = field(result, 'outcome');
+    if (outcome !== 'ok') return typeof outcome === 'string' && outcome !== '' ? outcome : 'waiting_unsaved';
+    const lost = field(result, 'lost');
+    state.lost = Number.isInteger(lost) && lost > 0 ? lost : 0;
+    return 'ok';
+  }
+
   async function flow(input, state) {
     const { token, username, oldText, newText, oldVersion } = input;
     if (!hasToken(token)) return 'signed_out';
@@ -159,7 +187,9 @@ export function createPasswordChange(deps) {
     const old = await deriveKeys(oldText, salt.salt, salt.kdf);
     if (old === null) return 'derive_refused';
     state.oldVerifier = old.verifier;
-    zero(old.kek);
+    // The waiting step needs the previous KEK. Without that step the KEK is not used again.
+    state.oldKek = old.kek;
+    if (waiting === undefined) zero(state.oldKek);
 
     let newSalt;
     try {
@@ -200,6 +230,18 @@ export function createPasswordChange(deps) {
       newKeyVersion: oldVersion + 1,
       prevWrappedDek: prev,
     };
+    if (waiting !== undefined) {
+      const saved = await waitingStep(input, state);
+      if (saved !== 'ok') return saved;
+      // Above the number the person accepted, the person is asked first and nothing is sent.
+      const accepted = Number.isInteger(input.accepted) && input.accepted > 0 ? input.accepted : 0;
+      if (state.lost > accepted) {
+        lostCount = state.lost;
+        return 'ask_lost';
+      }
+    }
+    // The session of this run can end while the steps above run. Then no change is sent.
+    if (typeof input.gone === 'function' && input.gone() === true) return 'signed_out';
     let answer;
     try {
       answer = await net.changePassword(token, members);
@@ -208,12 +250,14 @@ export function createPasswordChange(deps) {
     }
     const outcome = changeOutcome(answer);
     if (outcome !== COMMITTED) return outcome;
+    lostCount = state.lost ?? 0;
     return rowStep(input, state.oldCopy, boot.dek);
   }
 
   // One run. Every secret it makes or copies is zero-filled on every path, after the last step that uses it.
   async function run(input) {
     const state = {};
+    lostCount = 0;
     try {
       return await flow(input, state);
     } finally {
@@ -221,5 +265,5 @@ export function createPasswordChange(deps) {
     }
   }
 
-  return { run };
+  return { run, lostResults: () => lostCount };
 }

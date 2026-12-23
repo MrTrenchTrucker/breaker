@@ -65,7 +65,7 @@ class HttpTrainingServerHttpsOnlyTest {
 
     @Test
     fun `a sample upload over the plain http server the user configured is still sent`() {
-        transport.reply = BytesReply(200, ByteArray(0))
+        transport.reply = BytesReply(200, TrainingReceiptExample.of("wake", "id-1", 4).toByteArray(Charsets.UTF_8))
         val answer = serverAt("http://server.example").uploadSample(PhraseKind.WAKE, "id-1", ByteArray(4))
         assertEquals("app: a sample upload over plain http was refused", TrainingResult.Ok(Unit), answer)
         assertEquals("app: the upload did not go to the configured address", "http://server.example/v1/training/samples/wake/id-1", transport.sent.single().url)

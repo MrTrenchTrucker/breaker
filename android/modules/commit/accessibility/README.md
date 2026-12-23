@@ -29,6 +29,10 @@ Every statement below about what the service reads, requests or does holds in ev
 4. It reads the hint flag, the length limit, the text and the selection once each and
    asks the insert rule (`InsertPlan`) for the new text:
    - hint text counts as empty text, and the reported selection is ignored;
+   - with the hint flag off, a text that equals the node's hint text exactly also counts as the
+     hint, but only when the field reports no selection, a cursor at 0, or a start or an end
+     greater than the length of the text; the hint text is read only in that case. Any other cursor
+     or selection, a cursor exactly at the end included, means the user's own words, and they stay;
    - a selection is replaced; a selection with equal ends is a cursor; a reported -1
      means "no selection" and the text goes at the end;
    - selection values are clamped into the text and a reversed selection is put in order;
@@ -90,6 +94,8 @@ is in `AGENTS.md`. Every test message starts with "commit/accessibility:".
   They are pure and assert the whole outcome (new text and cursor) each time.
 - Password rule: `PasswordInputTypeTest` (the pure input-type check: the four password types,
   the wrong class and variation pairs, and the flag bits above the variation).
+- Hint text: `HintTextNotReadTest` (the flag is on: no text is read) and `HintReturnedAsTextTest`
+  (the flag is off and the hint comes back as the text).
 - Fakes: `FakeFieldNode` and `FakeFocusedNodeFinder` count every call and keep the call
   order; `FakeFieldNodeTest` and `FakeFieldNodeSwitchesTest` prove the counters move,
   so a later "zero reads" assertion means something.

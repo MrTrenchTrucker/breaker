@@ -93,6 +93,13 @@ internal class SignInHost(
 }
 
 /**
+ * The auth service the sign-in form submits to: the root's own, with the rekey finish after a password sign-in and
+ * then the root's after-sign-in step, which a register runs too.
+ */
+internal fun signInServiceOf(root: BreakerCompositionRoot): AuthService =
+    SignedInAuthService(RekeyFinishingAuthService(root.authService, root.rekey.finish), root.rekey::signedIn)
+
+/**
  * The activity's one-line sign-in mount: the submit handler over the root's auth service and session-live state,
  * the host over the activity, and the settle callback that returns the user to the home when a sign-in succeeds.
  */
@@ -102,7 +109,7 @@ internal fun mountSignInHost(
     openScreen: () -> Unit,
     closeToHome: () -> Unit,
 ): SignInHost {
-    val handler = SignInSubmitHandler(RekeyFinishingAuthService(root.authService, root.rekey.finish), root.sessionLive, MainLooperPost(), OneShotBackground())
+    val handler = SignInSubmitHandler(signInServiceOf(root), root.sessionLive, MainLooperPost(), OneShotBackground())
     val reset = resetHostOf(activity, root, closeToHome)
     val host = SignInHost(activity, root.settingsStore, handler, openScreen, closeToHome, reset?.let { shown -> { shown.open() } })
     handler.onSettled = { live -> if (live) host.close() }

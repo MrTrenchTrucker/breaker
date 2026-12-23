@@ -91,6 +91,53 @@ internal class HandoffReturnFlowTest {
     }
 
     @Test
+    fun `a taken return is recorded only once the session is live`() {
+        val posted: MutableList<() -> Unit> = mutableListOf()
+        val main = object : MainPost {
+            override fun post(block: () -> Unit) {
+                posted.add(block)
+            }
+        }
+        val store = SignInReturnStore()
+        val live = SessionLiveState(false)
+        val seen: MutableList<Boolean> = mutableListOf()
+        store.listen { seen.add(live.liveNow()) }
+        val wiring = SignInStartWiring(SignInHolder(FlowScriptedStarter(listOf(firstAttempt()))), FlowRecordingReceiver(HandoffReceipt.TAKEN))
+        wiring.start("https://h.example")
+        HandoffReturnFlow(wiring, store, InlineBackground, { live }, main).handle(VIEW, goodLink(CODE_ONE))
+        assertNull("wiring: TAKEN must not be readable before the flag is set", store.take())
+        posted.toList().forEach { it() }
+        assertEquals("wiring: the listener must hear TAKEN once, with the session live", listOf(true), seen)
+        assertEquals("wiring: the taken return must be recorded", SignInReturnState.TAKEN, store.take())
+    }
+
+    @Test
+    fun `a start made before the taken return shows is dropped`() {
+        val posted: MutableList<() -> Unit> = mutableListOf()
+        val main = object : MainPost {
+            override fun post(block: () -> Unit) {
+                posted.add(block)
+            }
+        }
+        val second = secondAttempt()
+        val holder = SignInHolder(FlowScriptedStarter(listOf(firstAttempt(), second)))
+        val receiver = FlowRecordingReceiver(HandoffReceipt.TAKEN)
+        val wiring = SignInStartWiring(holder, receiver)
+        val store = SignInReturnStore()
+        val flow = HandoffReturnFlow(wiring, store, InlineBackground, { SessionLiveState(false) }, main)
+        wiring.start("https://h.example")
+        flow.handle(VIEW, goodLink(CODE_ONE))
+        wiring.start("https://h.example")
+        assertTrue("wiring: the start before the main block must make an attempt", holder.hasAttempt())
+        posted.toList().forEach { it() }
+        assertTrue("wiring: the finished sign-in must wipe the start beside it", second.isWiped)
+        assertEquals("wiring: the taken return must be recorded", SignInReturnState.TAKEN, store.take())
+        flow.handle(VIEW, goodLink(CODE_TWO))
+        assertEquals("wiring: the dropped start's answer must be refused", SignInReturnState.NO_ATTEMPT, store.take())
+        assertEquals("wiring: the receiver must be called once", 1, receiver.calls)
+    }
+
+    @Test
     fun `handle answers true and records IGNORED for a hostile link and keeps the attempt`() {
         val attempt = firstAttempt()
         val holder = SignInHolder(FlowScriptedStarter(listOf(attempt)))

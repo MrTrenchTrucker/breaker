@@ -21,15 +21,17 @@ import dev.breaker.dictation.ui.theme.Theme
  * The view the app puts on the display for the sign-in start screen.
  *
  * It renders the kit nodes only: the server line, the sign-in control, its hint, the blank-address hint when no
- * server address is set, and the state line when there is one. It is a frame layout and not a scroll view,
- * because the settings column scrolls it. The server address is read again at each drawing and is never kept
- * here. Nothing it draws holds a code, a key or a link. Everything here runs on the main thread, as the auth
+ * server address is set, the state line when there is one, and a Cancel while the website is awaited. It is a
+ * frame layout and not a scroll view, because the settings column scrolls it. The server address and the session
+ * flag are read again at each drawing and are never kept here; the finished line holds only while the session is
+ * live. Nothing it draws holds a code, a key or a link. Everything here runs on the main thread, as the auth
  * host does.
  */
 internal class SignInStartHostView(
     context: Context,
     private val theme: Theme,
     private val serverUrl: () -> String,
+    private val sessionLive: () -> Boolean,
     private val handler: SignInStartIntentHandler,
 ) : FrameLayout(context), SignInStartControl {
 
@@ -43,18 +45,22 @@ internal class SignInStartHostView(
         show()
     }
 
-    /** Replaces the child with the screen for the state held, reading the server address at this drawing. */
+    /** Replaces the child with the screen for the state held, reading the session and the server address at this drawing. */
     private fun show() {
+        handler.settle(sessionLive())
         removeAllViews()
         val nodes = listOf(buildSignInStart(handler.current(), serverUrl()))
         addView(renderer.render(Screen("signin", SignInStartTexts.ACTION, nodes), theme, ::onIntent))
         setBackgroundColor(theme.color(PaletteSlot.BACKGROUND).argb)
     }
 
-    /** A tap on the control goes to the handler, and the screen is drawn again from the state it holds. */
+    /** A tap on a control goes to the handler, and the screen is drawn again from the state it holds. */
     private fun onIntent(intent: ScreenIntent) {
-        if (intent is ScreenIntent.Setup && intent.action == SignInStartNodeIds.START) {
-            handler.tap()
+        if (intent is ScreenIntent.Setup) {
+            when (intent.action) {
+                SignInStartNodeIds.START -> handler.tap()
+                SignInStartNodeIds.CANCEL -> handler.cancel()
+            }
         }
         show()
     }
@@ -93,7 +99,8 @@ internal class SignInStartHostView(
 
 /**
  * Builds the tree for [state]: the server line, the control, its hint, the blank-address hint when [address]
- * is blank, and the state line when there is one. [address] is the server address as stored.
+ * is blank, the state line when there is one, and the Cancel while the website is awaited. [address] is the
+ * server address as stored.
  */
 internal fun buildSignInStart(state: SignInStartState, address: String): Box = Box(
     id = "signin",
@@ -104,5 +111,8 @@ internal fun buildSignInStart(state: SignInStartState, address: String): Box = B
         add(Label(SignInStartNodeIds.HINT, SignInStartTexts.HINT, TypeRole.BODY, PaletteSlot.TEXT_MUTED))
         SignInStartTexts.serverHint(address)?.let { add(Label(SignInStartNodeIds.HINT_SERVER, it, TypeRole.BODY, PaletteSlot.TEXT_MUTED)) }
         SignInStartTexts.stateLine(state)?.let { add(Label(SignInStartNodeIds.STATE, it, TypeRole.BODY, PaletteSlot.TEXT)) }
+        if (state == SignInStartState.Waiting) {
+            add(Action(SignInStartNodeIds.CANCEL, SignInStartTexts.CANCEL, intent = ScreenIntent.Setup(SignInStartNodeIds.CANCEL), kit = KitLook.OUTLINED))
+        }
     },
 )

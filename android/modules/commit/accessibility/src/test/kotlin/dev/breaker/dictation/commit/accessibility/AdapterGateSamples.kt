@@ -18,7 +18,7 @@ internal object AdapterAllowed {
         "node" to setOf(
             "packageName", "isPassword", "isEditable", "isEnabled", "isShowingHintText", "maxTextLength",
             "text", "textSelectionStart", "textSelectionEnd", "refresh", "performAction", "recycle",
-            "inputType", "release", "windowId",
+            "inputType", "release", "windowId", "hintText",
         ),
         "root" to setOf("findFocus", "recycle"),
         "service" to setOf("rootInActiveWindow"),
@@ -77,6 +77,8 @@ internal class AndroidFieldNode(private val node: AccessibilityNodeInfo) : Field
         get() = node.maxTextLength
     override val text: String?
         get() = node.text?.toString()
+    override val hintText: String?
+        get() = node.hintText?.toString()
     override val selectionStart: Int
         get() = node.textSelectionStart
     override val selectionEnd: Int

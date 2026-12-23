@@ -88,6 +88,13 @@ class RecordKeysImpl(
         recordOf(version, keys.unsealAndReencrypt(box, stored.keys.boxPrivateKey, stored.keys.dek, aad))
     }
 
+    override fun sealedConvertible(sealedBox: ByteArray): Boolean? = withKeys { stored ->
+        if (stored.keyVersion < 1) return@withKeys null
+        // An empty box holds nothing to open, and the core value type takes no empty array.
+        if (sealedBox.isEmpty()) return@withKeys false
+        keys.sealedConvertible(SealedAgentResult(sealedBox), stored.keys.boxPrivateKey)
+    }
+
     /**
      * Runs [block] with the stored keys and wipes them afterwards. No keys, an unreadable store, and
      * any failure inside [block] all give null; nothing is thrown and nothing says why.

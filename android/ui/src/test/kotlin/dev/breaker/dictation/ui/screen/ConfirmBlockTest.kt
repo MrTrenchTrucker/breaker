@@ -13,8 +13,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The shared confirmation block: its shape, that the Home tree is the same tree the block was
- * before it was shared, and that no screen that asks before it removes something builds one inline.
+ * The shared confirmation block: its shape and the looks of its buttons, its place in the Home
+ * tree, and that no screen that asks before it removes something builds one inline.
  */
 class ConfirmBlockTest {
 
@@ -47,7 +47,7 @@ class ConfirmBlockTest {
         boxCalls(withoutCommentsAndStrings(text)).filter { it.contains("CONFIRM_") }
 
     @Test
-    fun theSharedBlockHasTheShapeOfTheOldInlineBlock() {
+    fun theSharedBlockHasARaisedConfirmOverAnOutlinedCancel() {
         val built = confirmBlock(
             blockId = "b.block", questionId = "b.q", question = HomeTexts.SIGN_OUT_ASK,
             noteId = "b.n", note = HomeTexts.SIGN_OUT_NOTE,
@@ -59,23 +59,41 @@ class ConfirmBlockTest {
             children = listOf(
                 Label("b.q", HomeTexts.SIGN_OUT_ASK, TypeRole.BODY, PaletteSlot.TEXT),
                 Label("b.n", HomeTexts.SIGN_OUT_NOTE, TypeRole.BODY, PaletteSlot.TEXT_MUTED),
-                Action("b.yes", HomeTexts.SIGN_OUT, intent = ScreenIntent.Home(HomeActions.SIGN_OUT_CONFIRM), kit = KitLook.TEXT),
-                Action("b.no", HomeTexts.CANCEL, intent = ScreenIntent.Home(HomeActions.CANCEL), kit = KitLook.TEXT),
+                Action("b.yes", HomeTexts.SIGN_OUT, intent = ScreenIntent.Home(HomeActions.SIGN_OUT_CONFIRM), kit = KitLook.RAISED),
+                Action("b.no", HomeTexts.CANCEL, intent = ScreenIntent.Home(HomeActions.CANCEL), kit = KitLook.OUTLINED),
             ),
         )
         assertEquals(expected, built)
     }
 
     @Test
-    fun theHomeConfirmationIsTheOriginalInlineBoxAtTheOriginalPlace() {
-        // The Box as the untouched Home screen built it inline, with the same ids, words and intents.
-        val original = Box(
+    fun theConfirmLookPaintsTheConfirmButtonAndNeverTheCancelButton() {
+        for (look in listOf(KitLook.RAISED, KitLook.DANGER)) {
+            val built = confirmBlock(
+                blockId = "b.block", questionId = "b.q", question = HomeTexts.SIGN_OUT_ASK,
+                noteId = "b.n", note = HomeTexts.SIGN_OUT_NOTE,
+                confirmId = "b.yes", confirmText = HomeTexts.SIGN_OUT, confirmIntent = ScreenIntent.Home(HomeActions.SIGN_OUT_CONFIRM),
+                cancelId = "b.no", cancelText = HomeTexts.CANCEL, cancelIntent = ScreenIntent.Home(HomeActions.CANCEL),
+                confirmLook = look,
+            )
+            assertEquals(
+                "the looks of the two buttons for $look",
+                listOf("b.yes" to look, "b.no" to KitLook.OUTLINED),
+                built.children.filterIsInstance<Action>().map { it.id to it.kit },
+            )
+        }
+    }
+
+    @Test
+    fun theHomeConfirmationIsTheSharedBlockBeforeTheBottomStripes() {
+        // The block written out with the Home ids, words and intents.
+        val block = Box(
             HomeNodeIds.CONFIRM_BLOCK, PaletteSlot.SURFACE, pad = Space.L, gap = Space.S,
             children = listOf(
                 Label(HomeNodeIds.CONFIRM_QUESTION, HomeTexts.SIGN_OUT_ASK, TypeRole.BODY, PaletteSlot.TEXT),
                 Label(HomeNodeIds.CONFIRM_NOTE, HomeTexts.SIGN_OUT_NOTE, TypeRole.BODY, PaletteSlot.TEXT_MUTED),
-                Action(HomeNodeIds.CONFIRM_SIGN_OUT, HomeTexts.SIGN_OUT, intent = ScreenIntent.Home(HomeActions.SIGN_OUT_CONFIRM), kit = KitLook.TEXT),
-                Action(HomeNodeIds.CONFIRM_CANCEL, HomeTexts.CANCEL, intent = ScreenIntent.Home(HomeActions.CANCEL), kit = KitLook.TEXT),
+                Action(HomeNodeIds.CONFIRM_SIGN_OUT, HomeTexts.SIGN_OUT, intent = ScreenIntent.Home(HomeActions.SIGN_OUT_CONFIRM), kit = KitLook.RAISED),
+                Action(HomeNodeIds.CONFIRM_CANCEL, HomeTexts.CANCEL, intent = ScreenIntent.Home(HomeActions.CANCEL), kit = KitLook.OUTLINED),
             ),
         )
         val home = HomeScreen()
@@ -83,8 +101,8 @@ class ConfirmBlockTest {
         val open = home.render(HomeState(confirmSignOut = true)).nodes
         val stripes = closed.indexOfFirst { it is BottomStripes }
         assertTrue("the Home screen has no bottom stripes to place the block before", stripes > 0)
-        // The old code added the block after the last line and before the bottom stripes.
-        val expected: List<Node> = closed.subList(0, stripes) + original + closed.subList(stripes, closed.size)
+        // The block stands after the last line and before the bottom stripes.
+        val expected: List<Node> = closed.subList(0, stripes) + block + closed.subList(stripes, closed.size)
         assertEquals(expected, open)
         assertEquals(1, open.count { it.id == HomeNodeIds.CONFIRM_BLOCK })
     }

@@ -165,9 +165,11 @@ def callers(web):
 
 # The wrap sites are pinned to login-steps.js (the unwrap of a stored account) and bootstrap-crypto.js
 # (the one wrap of a fresh account), two sites each, plus password-change-wrap.js (the one wrap of the
-# previous data key under the new one when the password changes), so a new call site anywhere else is
-# reported. The files come back in sorted order, so the fifth site sits after the four above.
-WRAP_CALL_SITES = [BOOTSTRAP_CRYPTO, BOOTSTRAP_CRYPTO, SIGNIN, SIGNIN, "password-change-wrap.js"]
+# previous data key under the new one when the password changes, and its one unwrap at sign-in), so a
+# new call site anywhere else is reported. The files come back in sorted order, so these two sites sit
+# after the four above.
+WRAP_CALL_SITES = [BOOTSTRAP_CRYPTO, BOOTSTRAP_CRYPTO, SIGNIN, SIGNIN, "password-change-wrap.js",
+                   "password-change-wrap.js"]
 
 
 def rule_callers(inputs):

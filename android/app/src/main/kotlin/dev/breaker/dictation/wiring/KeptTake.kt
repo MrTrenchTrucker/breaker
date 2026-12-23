@@ -1,7 +1,14 @@
 package dev.breaker.dictation.wiring
 
+import dev.breaker.dictation.auth.client.ServerAddressMatch
+import dev.breaker.dictation.core.model.SttError
 import dev.breaker.dictation.core.model.SttMode
+import dev.breaker.dictation.core.model.SttRequest
+import dev.breaker.dictation.core.model.SttResult
+import dev.breaker.dictation.core.port.SttEngine
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /** What the slot holds, as the tile asks it. */
@@ -23,8 +30,13 @@ object KeptSentences {
  *   signs out or cancels, the service goes off, the routing mode differs from the one at the keep, or the
  *   take is older than [maxAgeMs] (checked each time it is asked).
  * - A retry that fails again keeps the SAME array and the time of the first keep, so no audio lives past
- *   [maxAgeMs] in total.
+ *   [maxAgeMs] in total. A retry that fails after a drop of its take keeps nothing.
  * - An array a retry is using is not zeroed under it: it is zeroed when the retry ends.
+ * - A take belongs to the account it began under: [accountChanged] drops what is kept, and a take that began
+ *   before it is never kept after it, however late it fails. A sign-out alone changes no account.
+ * - An account is a server address and an account number, because every server counts its accounts from one. A take
+ *   notes the address in use when it begins, and [signInAt] another address ends it like an account change. An address
+ *   that moves without a sign-in ends nothing: the phone goes from one stored address to the next by itself.
  *
  * Every member is safe from any thread.
  */
@@ -33,23 +45,72 @@ class KeptTake(
     private val mode: () -> SttMode,
     private val maxSamples: Int = MAX_SAMPLES,
     private val maxAgeMs: Long = MAX_AGE_MS,
+    private val serverAddress: () -> String = { "" },
 ) {
-    private class Kept(val audio: FloatArray, val atMs: Long, val mode: SttMode)
+    /** Whose take it is: the account changes and the sign-ins before its begin, and the server address of that moment. */
+    private class Owner(val changes: Int, val signIns: Int, val address: String)
+
+    private class Kept(val audio: FloatArray, val atMs: Long, val mode: SttMode, val owner: Owner)
 
     private val slot = AtomicReference<Kept?>(null)
     private val inRetry = AtomicReference<FloatArray?>(null)
     private val tooLong = AtomicBoolean(false)
 
-    /** Keeps [audio] of a failed take. The same array again (a failed retry) changes nothing. */
+    /** Counts the account changes of this process; no account id is held here. */
+    private val changes = AtomicInteger(0)
+
+    /** The server address of each sign-in of this process, in order. */
+    private val signIns = CopyOnWriteArrayList<String>()
+    private val lastTake = AtomicReference(Owner(0, 0, ""))
+
+    /** The owner of the take this thread is finishing, so a newer take on another thread cannot lend it its own. */
+    private val finishing = ThreadLocal<Owner>()
+
+    /** A take begins: it belongs to the account and the server of this moment. */
+    fun takeBegins() {
+        val changesBefore = changes.get()
+        val signInsBefore = signIns.size  // the counts first: a sign-in during the read of the address then counts
+        lastTake.set(Owner(changesBefore, signInsBefore, addressNow()))
+    }
+
+    /** The calling thread finishes the take that began last. */
+    fun takeEnds() = finishing.set(lastTake.get())
+
+    /** Another account takes over the phone: what is kept goes, and no take that began before is kept again. */
+    fun accountChanged() {
+        changes.incrementAndGet()
+        clear()
+    }
+
+    /** Somebody signs in at [address], before the session is stored: a take of another server ends, whatever the account number. */
+    fun signInAt(address: String) {
+        signIns.add(address)
+        if (inUse(lastTake.get())) current() else clear()
+    }
+
+    /** True when the account or the server changed since the take this thread is finishing began. */
+    fun accountLeft(): Boolean = !inUse(ownerOfThisTake())
+
+    private fun ownerOfThisTake(): Owner = finishing.get() ?: lastTake.get()
+
+    /** True when no account change and no sign-in at another server came after [owner]. */
+    private fun inUse(owner: Owner): Boolean =
+        owner.changes == changes.get() && signIns.drop(owner.signIns).all { ServerAddressMatch.same(owner.address, it) }
+
+    /**
+     * Keeps [audio] of a failed take. The same array again (a failed retry) changes nothing, and neither does a
+     * take whose account has left or a retry whose take is out of the slot.
+     */
     fun keep(audio: FloatArray) {
         val old = slot.get()
-        if (audio.isEmpty() || old?.audio === audio) return
+        if (audio.isEmpty() || old?.audio === audio || accountLeft()) return
+        if (inRetry.get() === audio) return  // the slot let go of it: endRetry overwrites the array
         if (audio.size > maxSamples) {
             clear()
             tooLong.set(true)
             return
         }
-        wipe(slot.getAndSet(Kept(audio, nowMs(), modeNow())))
+        wipe(slot.getAndSet(Kept(audio, nowMs(), modeNow(), ownerOfThisTake())))
         tooLong.set(false)
     }
 
@@ -82,7 +143,7 @@ class KeptTake(
     private fun current(): Kept? {
         val kept = slot.get() ?: return null
         val age = nowMs() - kept.atMs
-        if (age < 0L || age > maxAgeMs || modeNow() != kept.mode) {
+        if (age < 0L || age > maxAgeMs || modeNow() != kept.mode || !inUse(kept.owner)) {
             clear()
             return null
         }
@@ -93,6 +154,13 @@ class KeptTake(
         mode()
     } catch (e: Exception) {
         SttMode.LOCAL
+    }
+
+    /** An address that cannot be read is blank, and a blank address is no server: the next sign-in ends the take. */
+    private fun addressNow(): String = try {
+        serverAddress()
+    } catch (e: Exception) {
+        ""
     }
 
     private fun wipe(kept: Kept?) {
@@ -106,4 +174,17 @@ class KeptTake(
         /** Five minutes. */
         const val MAX_AGE_MS: Long = 300_000L
     }
+}
+
+/**
+ * The server engine as a take reaches it: a take whose account has left is not sent. It is asked right before the
+ * engine reads the address and the key, because looking for the server can take seconds and the key read then is the
+ * one of the next account.
+ */
+internal class OwnTakeEngine(
+    private val inner: SttEngine,
+    private val accountLeft: () -> Boolean,
+) : SttEngine {
+    override fun transcribe(request: SttRequest): SttResult =
+        if (accountLeft()) SttResult.failure(SttError.OTHER, RunnerSentences.NOT_LISTENING) else inner.transcribe(request)
 }

@@ -213,6 +213,10 @@ esac
 exec "$STUB_REAL_STAT" "$@"
 """
 
+STUB_JAVA = """#!/bin/sh
+echo 'openjdk version "25.0.1"' >&2
+"""
+
 STUB_GRADLEW = r"""#!/bin/sh
 printf 'gradlew %s\n' "$*" >> "$STUB_LOG"
 printf 'gradlew-env BREAKER_IMAGE_TAG=%s\n' "${BREAKER_IMAGE_TAG:+set}" >> "$STUB_LOG"
@@ -398,7 +402,8 @@ class UpdateTest(unittest.TestCase):
         self._write(self.run_dir / "rollback.sh", STUB_ROLLBACK)
         for name, text in (("git", STUB_GIT), ("docker", with_web_cases(STUB_DOCKER)),
                            ("curl", STUB_CURL), ("ss", STUB_SS),
-                           ("chown", STUB_CHOWN), ("gradlew", STUB_GRADLEW)):
+                           ("chown", STUB_CHOWN), ("java", STUB_JAVA),
+                           ("gradlew", STUB_GRADLEW)):
             self._write(self.bin / name, text)
         for tool in CORE_TOOLS:
             source = shutil.which(tool)
@@ -460,6 +465,7 @@ class UpdateTest(unittest.TestCase):
                 del self.env[name]
         self.env.update({
             "PATH": str(self.bin),
+            "JAVA_HOME": "",
             "STUB_LOG": str(self.log),
             "STUB_BIN": str(self.bin),
             "STUB_TAGS_FILE": str(self.bin / "default-tags"),

@@ -72,6 +72,8 @@ class DictationComponent(
     private val noPhoneModel: () -> Boolean = { false },
     /** True when a take that fails with no phone model (Auto or Server mode) is kept in memory for one retry. */
     private val keepNoModelTake: () -> Boolean = { false },
+    /** The server address in use, read when a take begins; a kept take belongs to it. */
+    serverAddress: () -> String = { "" },
 ) : AutoCloseable {
 
     private val runnerHolder = AtomicReference<DictationRunner?>(null)
@@ -85,11 +87,12 @@ class DictationComponent(
         // take-end hook, which routes a taken failure to the take hook and any other end down
         // the classic capture-ended path. The report here stays reported but no longer forwards.
         val reporting = ReportingMicSource(micSource) {}
+        val kept = KeptTake({ clock.nowEpochMillis() }, { settings.load().mode }, serverAddress = serverAddress)
         val dictate = DictateUseCase(
             settings = settings,
             probe = probe,
             localEngine = localEngine,
-            serverEngine = StampingServerEngine(serverEngine, serverWait) { clampedServerWait(settings.load().serverWaitSeconds) },
+            serverEngine = StampingServerEngine(OwnTakeEngine(serverEngine, kept::accountLeft), serverWait) { clampedServerWait(settings.load().serverWaitSeconds) },
             serverFormatter = serverFormatter,
             wavEncoder = wavEncoder,
             clock = clock,
@@ -97,7 +100,6 @@ class DictationComponent(
             localFormatter = localFormatter,
             remainingPhoneMs = serverWait::remainingMs,
         )
-        val kept = KeptTake({ clock.nowEpochMillis() }, { settings.load().mode })
         dictate.onFailedAudio = { audio -> if (keepNoModelTake()) kept.keep(audio) }
         val built = DictationRunner(
             dictate,

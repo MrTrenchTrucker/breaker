@@ -3,6 +3,7 @@ package dev.breaker.dictation.ui.screen.howitworks
 import dev.breaker.dictation.ui.screen.Screen
 import dev.breaker.dictation.ui.screen.firstrun.FirstRunPages
 import dev.breaker.dictation.ui.screen.firstrun.FirstRunWords
+import dev.breaker.dictation.ui.screen.flatten
 import dev.breaker.dictation.ui.screen.onboarding.SetupTexts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -16,8 +17,9 @@ import org.junit.Test
  * each permission page's heading and the short reason under it. The words are
  * the same ones the first-run pages show, so the wording stays in one place.
  *
- * The screen is static: it has no actions, no intents, and no state. It is
- * described as nodes and nothing else, so the test reads the tree it renders.
+ * The screen is static: it has no actions and no state, and its one intent is the
+ * back arrow's. It is described as nodes and nothing else, so the test reads the
+ * tree it renders.
  */
 class HowItWorksScreenTest {
 
@@ -33,7 +35,7 @@ class HowItWorksScreenTest {
     @Test
     fun `the screen reuses the first-run headings and whys`() {
         val rendered = screen.render()
-        val labels = rendered.nodes.filterIsInstance<dev.breaker.dictation.ui.screen.Label>()
+        val labels = rendered.nodes.flatMap { it.flatten() }.filterIsInstance<dev.breaker.dictation.ui.screen.Label>()
         val headings = labels.filter { it.role == dev.breaker.dictation.ui.screen.TypeRole.DISPLAY }
         val whys = labels.filter { it.role == dev.breaker.dictation.ui.screen.TypeRole.BODY }
         // The title is the only DISPLAY label
@@ -53,7 +55,7 @@ class HowItWorksScreenTest {
     @Test
     fun `the screen has the correct node ids`() {
         val rendered = screen.render()
-        val ids = rendered.nodes.map { it.id }
+        val ids = rendered.nodes.flatMap { it.flatten() }.map { it.id }
         assertTrue(ids.contains(HowItWorksNodeIds.BACKGROUND))
         assertTrue(ids.contains(HowItWorksNodeIds.TITLE))
         // Each permission page has a heading and a why node

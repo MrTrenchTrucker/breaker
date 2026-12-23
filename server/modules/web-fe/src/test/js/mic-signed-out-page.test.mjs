@@ -15,7 +15,7 @@ const JOB_ID = 'job-77';
 
 const IDS = [
   'view-home', 'view-reset', 'view-setup', 'view-history', 'view-devices', 'view-settings', 'view-download',
-  'nav-history', 'nav-devices', 'nav-settings', 'nav-login', 'nav-logout', 'nav-signout', 'site-banner', 'site-who',
+  'nav-history', 'nav-devices', 'nav-settings', 'nav-signout', 'site-banner', 'site-who',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'register-card',
   'mic-root', 'mic-card', 'server-value', 'last-dictation-row', 'last-dictation-value', 'transcript-card', 'last-transcript',
   'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root',

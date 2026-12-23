@@ -136,9 +136,11 @@ function mount(options = {}) {
   const capture = options.capture ?? fakeCapture();
   const net = options.net ?? fakeNet({ uploads: [queued()], polls: [done()] });
   const root = fakeElement('root');
+  root.page = { results: [], sentences: [] };
   mountMic(root, {
     getToken: options.getToken ?? (() => TOKEN),
-    copy: async () => {},
+    onResult: (text) => { root.page.results.push(text); },
+    onSentence: (text) => { root.page.sentences.push(text); },
     capture,
     net,
     isSecureContext: true,
@@ -150,32 +152,33 @@ function mount(options = {}) {
 }
 
 // The card children, in the order the view builds them: the button, the Cancel control,
-// the result area and the sentence area.
+// the send control and the status line.
 function micButtonOf(root) { return root.children[0]; }
 // The live status line carries the state words; the button holds the art and the meter.
-function statusLineOf(root) { return root.children[5]; }
-function resultAreaOf(root) { return root.children[2]; }
-function sentenceAreaOf(root) { return root.children[3]; }
+function statusLineOf(root) { return root.children[3]; }
+// What the card hands to its page: the texts of finished takes, and the sentence that stands on the page last.
+function resultsOf(root) { return root.page.results; }
+function sentenceOf(root) { return root.page.sentences.at(-1); }
 
-test('a tap after a result starts a new take and the finished result leaves the card', async () => {
+test('a tap after a result starts a new take and hands its result to the page too', async () => {
   const net = fakeNet({ uploads: [queued(), queued()], polls: [done(), done()] });
   const { root, capture } = mount({ net });
   micButtonOf(root).click();
   await drain();
   micButtonOf(root).click();
   await drain();
-  assert.equal(resultAreaOf(root).hidden, false, 'the first take did not show its result');
+  assert.deepEqual(resultsOf(root), [RESULT_TEXT], 'the first take did not show its result');
   micButtonOf(root).click();
   await drain();
   assert.equal(capture.calls.start, 2, 'a tap after a result did not start a new take');
   // The Recording word is written to the live status line; the button holds the art.
   assert.equal(statusLineOf(root).textContent, 'Recording');
-  assert.equal(resultAreaOf(root).hidden, true, 'the finished result stayed on the card while recording');
+  assert.deepEqual(resultsOf(root), [RESULT_TEXT], 'a start alone handed out a result');
   micButtonOf(root).click();
   await drain();
   assert.equal(capture.calls.stop, 2, 'the second tap did not stop the new take');
   assert.equal(net.calls.filter((call) => call === 'upload').length, 2, 'the new take did not get sent');
-  assert.equal(resultAreaOf(root).hidden, false, 'the new take did not show its result');
+  assert.deepEqual(resultsOf(root), [RESULT_TEXT, RESULT_TEXT], 'the new take did not show its result');
 });
 
 test('a tap after an error starts a new take and the error sentence leaves the card', async () => {
@@ -185,13 +188,13 @@ test('a tap after an error starts a new take and the error sentence leaves the c
   await drain();
   micButtonOf(root).click();
   await drain();
-  assert.equal(sentenceAreaOf(root).hidden, false, 'the failed take did not show its sentence');
+  assert.notEqual(sentenceOf(root), '', 'the failed take did not show its sentence');
   micButtonOf(root).click();
   await drain();
   assert.equal(capture.calls.start, 2, 'a tap after an error did not start a new take');
   // The Recording word is written to the live status line; the button holds the art.
   assert.equal(statusLineOf(root).textContent, 'Recording');
-  assert.equal(sentenceAreaOf(root).hidden, true, 'the error sentence stayed on the card while recording');
+  assert.equal(sentenceOf(root), '', 'the error sentence stayed on the page while recording');
 });
 
 test('a tap after a refusal from the session starts a new take once the session is back', async () => {
@@ -201,14 +204,14 @@ test('a tap after a refusal from the session starts a new take once the session 
   await drain();
   micButtonOf(root).click();
   await drain();
-  assert.equal(sentenceAreaOf(root).hidden, false, 'the take with no session did not show its refusal');
+  assert.notEqual(sentenceOf(root), '', 'the take with no session did not show its refusal');
   token = TOKEN;
   micButtonOf(root).click();
   await drain();
   assert.equal(capture.calls.start, 2, 'a tap after a refusal did not start a new take');
   // The Recording word is written to the live status line; the button holds the art.
   assert.equal(statusLineOf(root).textContent, 'Recording');
-  assert.equal(sentenceAreaOf(root).hidden, true, 'the refusal sentence stayed on the card while recording');
+  assert.equal(sentenceOf(root), '', 'the refusal sentence stayed on the page while recording');
 });
 
 test('a tap after a refusal from the capture starts a new take', async () => {
@@ -216,7 +219,7 @@ test('a tap after a refusal from the capture starts a new take', async () => {
   const { root } = mount({ capture });
   micButtonOf(root).click();
   await drain();
-  assert.equal(sentenceAreaOf(root).hidden, false, 'the refused start did not show its refusal');
+  assert.notEqual(sentenceOf(root), '', 'the refused start did not show its refusal');
   micButtonOf(root).click();
   await drain();
   assert.equal(capture.calls.start, 2, 'a tap after a capture refusal did not start a new take');
@@ -241,17 +244,17 @@ test('a tap while the take is sent neither starts another take nor drops the one
   net.releaseUpload();
   await drain();
   assert.deepEqual(net.calls, ['upload', 'poll'], 'a tap while sending sent the take again or dropped it');
-  assert.equal(resultAreaOf(root).hidden, false, 'the take in flight did not show its result');
+  assert.deepEqual(resultsOf(root), [RESULT_TEXT], 'the take in flight did not show its result');
 });
 
-test('after dispose a tap on the mic button or the copy button does nothing', async () => {
+test('after dispose a tap on the mic button, the cross or the check does nothing', async () => {
   const capture = fakeCapture();
   const net = fakeNet({ uploads: [queued()], polls: [done()] });
   const root = fakeElement('root');
-  const copied = [];
+  const results = [];
   const card = mountMic(root, {
     getToken: () => TOKEN,
-    copy: async (text) => { copied.push(text); },
+    onResult: (text) => { results.push(text); },
     capture,
     net,
     isSecureContext: true,
@@ -263,30 +266,24 @@ test('after dispose a tap on the mic button or the copy button does nothing', as
   await drain();
   micButtonOf(root).click();
   await drain();
-  assert.equal(resultAreaOf(root).hidden, false, 'the take did not show its result before dispose');
-  const copyButton = resultAreaOf(root).children[1];
-  copyButton.click();
-  await drain();
-  assert.deepEqual(copied, [RESULT_TEXT], 'the copy button did not copy before dispose');
+  assert.deepEqual(results, [RESULT_TEXT], 'the take did not show its result before dispose');
   card.dispose();
   await drain();
-  const resultHiddenAfterDispose = resultAreaOf(root).hidden;
-  micButtonOf(root).click();
-  await drain();
-  assert.equal(capture.calls.start, 1, 'a tap on the mic button after dispose started a new take');
-  assert.equal(resultAreaOf(root).hidden, resultHiddenAfterDispose, 'a tap on the mic button after dispose changed the card');
-  copyButton.click();
-  await drain();
-  assert.deepEqual(copied, [RESULT_TEXT], 'a tap on the copy button after dispose called copy again');
+  for (const control of root.children.slice(0, 3)) {
+    control.click();
+    await drain();
+  }
+  assert.equal(capture.calls.start, 1, 'a tap after dispose started a new take');
+  assert.deepEqual(net.calls, ['upload', 'poll'], 'a tap after dispose sent something');
+  assert.deepEqual(results, [RESULT_TEXT], 'a tap after dispose handed out a result');
 });
 
-test('dispose removes the click listeners of the mic button and the copy button', () => {
+test('dispose removes the click listener of the mic button', () => {
   const capture = fakeCapture();
   const net = fakeNet({ uploads: [queued()], polls: [done()] });
   const root = fakeElement('root');
   const card = mountMic(root, {
     getToken: () => TOKEN,
-    copy: async () => {},
     capture,
     net,
     isSecureContext: true,
@@ -295,12 +292,9 @@ test('dispose removes the click listeners of the mic button and the copy button'
     wait: async () => {},
   });
   const micButton = micButtonOf(root);
-  const copyButton = resultAreaOf(root).children[1];
   assert.equal(micButton.listenerCount('click'), 1, 'the mic button did not have one click listener before dispose');
-  assert.equal(copyButton.listenerCount('click'), 1, 'the copy button did not have one click listener before dispose');
   card.dispose();
   assert.equal(micButton.listenerCount('click'), 0, 'dispose left a click listener on the mic button');
-  assert.equal(copyButton.listenerCount('click'), 0, 'dispose left a click listener on the copy button');
 });
 
 test('the shared fake element removes a listener it is given', async () => {

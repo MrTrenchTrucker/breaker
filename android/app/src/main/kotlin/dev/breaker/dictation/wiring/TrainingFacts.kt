@@ -1,5 +1,6 @@
 package dev.breaker.dictation.wiring
 
+import dev.breaker.dictation.core.model.PhraseKind
 import dev.breaker.dictation.training.client.RecorderBounds
 import dev.breaker.dictation.training.client.SampleCounts
 import dev.breaker.dictation.ui.TrainingControl
@@ -14,6 +15,9 @@ internal class TrainingCounts(
     /** Send recordings kept on the phone and not sent; all of [send] unless given. */
     val sendOnPhone: Int = send,
 )
+
+/** The phrase recorded on page [phrase]: the send phrase on page two, else the wake phrase. */
+internal fun kindOf(phrase: Int): PhraseKind = if (phrase == 2) PhraseKind.SEND else PhraseKind.WAKE
 
 /** The facts of the recording page for [phrase]: the phrase's own count, the take and the note. */
 internal fun recordFactsOf(

@@ -132,20 +132,70 @@ internal class SignInStartWiringTest {
     }
 
     @Test
-    fun `a second start replaces the older attempt and wipes it`() {
+    fun `a second start for the same address gives the same link and keeps the attempt`() {
+        val first = firstAttempt()
+        val starter = ScriptedStarter(listOf(first, secondAttempt()))
+        val receiver = RecordingReceiver(HandoffReceipt.TAKEN)
+        val wiring = SignInStartWiring(SignInHolder(starter), receiver)
+        val opened = wiring.start("https://h.example") as SignInStartOutcome.Open
+        val again = wiring.start(" https://h.example ") as SignInStartOutcome.Open
+        assertEquals("wiring: the second start must open the same page", opened.url, again.url)
+        assertEquals("wiring: the second start must not make an attempt", 1, starter.calls)
+        assertFalse("wiring: the second start must not wipe the first attempt", first.isWiped)
+        assertEquals("wiring: the first page's code must be taken", SignInReturnState.TAKEN, wiring.returned(goodLink(CODE_ONE)))
+        assertEquals("wiring: a second code must find no attempt", SignInReturnState.NO_ATTEMPT, wiring.returned(goodLink(CODE_TWO)))
+        assertEquals("wiring: the receiver must be called once", 1, receiver.calls)
+    }
+
+    @Test
+    fun `a start for another address replaces the older attempt and wipes it`() {
         val first = firstAttempt()
         val second = secondAttempt()
         val holder = SignInHolder(ScriptedStarter(listOf(first, second)))
         val wiring = SignInStartWiring(holder)
         wiring.start("https://h.example")
         assertFalse("wiring: the first attempt must not be wiped by its own start", first.isWiped)
-        val outcome = wiring.start("https://h.example") as SignInStartOutcome.Open
+        val outcome = wiring.start("https://other.example") as SignInStartOutcome.Open
         assertTrue("wiring: the second start must wipe the first attempt", first.isWiped)
         assertTrue("wiring: the first secret must read zero after the second start", allZero(first.copySecretBytes()))
         assertFalse("wiring: the second attempt must be alive", second.isWiped)
         assertTrue("wiring: the link must carry the second challenge", outcome.url.contains("#challenge=" + SECOND_CHALLENGE + "&app_key="))
         assertFalse("wiring: the link must not carry the first challenge", outcome.url.contains(FIRST_CHALLENGE))
         assertTrue("wiring: the holder must hold the second attempt", holder.hasAttempt())
+    }
+
+    @Test
+    fun `a start and a cancel while the answer is being exchanged change nothing`() {
+        val starter = ScriptedStarter(listOf(firstAttempt(), secondAttempt()))
+        lateinit var wiring: SignInStartWiring
+        var during: SignInStartOutcome? = null
+        var dropped = true
+        val receiver = object : HandoffReceiver {
+            override fun onHandoff(code: String, attempt: SignInAttempt): HandoffReceipt {
+                during = wiring.start("https://h.example")
+                dropped = wiring.cancel()
+                return HandoffReceipt.TAKEN
+            }
+        }
+        wiring = SignInStartWiring(SignInHolder(starter), receiver)
+        wiring.start("https://h.example")
+        assertEquals("wiring: the answer must be taken", SignInReturnState.TAKEN, wiring.returned(goodLink(CODE_ONE)))
+        assertEquals("wiring: a start during the exchange must open nothing", SignInStartOutcome.Finishing, during)
+        assertFalse("wiring: a cancel during the exchange must say that it dropped nothing", dropped)
+        assertEquals("wiring: a start during the exchange must not make an attempt", 1, starter.calls)
+        assertEquals("wiring: no second sign-in may wait", SignInReturnState.NO_ATTEMPT, wiring.returned(goodLink(CODE_TWO)))
+    }
+
+    @Test
+    fun `the answer to a cancelled start is refused and the next start makes a fresh attempt`() {
+        val receiver = RecordingReceiver(HandoffReceipt.TAKEN)
+        val wiring = SignInStartWiring(SignInHolder(ScriptedStarter(listOf(firstAttempt(), secondAttempt()))), receiver)
+        wiring.start("https://h.example")
+        wiring.cancel()
+        assertEquals("wiring: a cancelled start's code must give NO_ATTEMPT", SignInReturnState.NO_ATTEMPT, wiring.returned(goodLink(CODE_ONE)))
+        assertEquals("wiring: a cancelled start must not reach the receiver", 0, receiver.calls)
+        val fresh = wiring.start("https://h.example") as SignInStartOutcome.Open
+        assertTrue("wiring: the start after a cancel must carry a fresh challenge", fresh.url.contains(SECOND_CHALLENGE))
     }
 
     @Test

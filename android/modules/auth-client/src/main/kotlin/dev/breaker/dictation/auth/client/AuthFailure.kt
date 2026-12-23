@@ -24,16 +24,23 @@ enum class AuthFailureReason {
     COMPLETE_RESET_REFUSED,
 }
 
+/** The sentence of a password change whose request went out and whose end this phone does not know. */
+private const val CHANGE_MAY_BE_DONE: String =
+    "The change may have gone through. Sign out, then sign in with the new password. If that is refused, use the old one."
+
 /**
  * A refused or failed account call. The message is the fixed sentence for its reason, and no
- * sentence carries any input. [retryAfterSeconds] is the Retry-After value the server asked the
+ * sentence carries any input. With [changeMayBeDone] the message is the one sentence for a password
+ * change that the server may have made, whatever the reason.
+ * [retryAfterSeconds] is the Retry-After value the server asked the
  * client to honor, in seconds, or null when the server did not ask for a wait. It is never inside
  * [message]. A key-derivation refusal is never wrapped in this type; it passes through unchanged.
  */
 class AuthFailure(
     val reason: AuthFailureReason,
     val retryAfterSeconds: Int? = null,
-) : RuntimeException(sentenceFor(reason))
+    changeMayBeDone: Boolean = false,
+) : RuntimeException(if (changeMayBeDone) CHANGE_MAY_BE_DONE else sentenceFor(reason))
 
 private fun sentenceFor(reason: AuthFailureReason): String = when (reason) {
     AuthFailureReason.BAD_CREDENTIALS -> "The username or password was not accepted."

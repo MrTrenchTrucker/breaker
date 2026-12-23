@@ -112,6 +112,7 @@ class TrainingFlowBusyTest {
         r.settle()
         r.flow.onAction(TrainingControl.ACTION_EVERYTHING_YES)
         assertEquals("app: delete everything did not queue its work on the take worker", 1, r.take.pending)
+        r.main.drain()
         r.take.runAll()
         assertEquals("app: the delete everything call is not in flight on the server worker", 1, r.io.pending)
         r.flow.onAction(TrainingControl.ACTION_START)

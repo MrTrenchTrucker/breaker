@@ -525,7 +525,7 @@ class BuildApkTest(unittest.TestCase):
         src = self.make_src()
         r = self.build(src, keys=False)
         self.assertEqual(r.returncode, 2, r.stderr)
-        self.assertEqual(r.stderr, 'build-apk.sh: --update-keys is required\n')
+        self.assertEqual(r.stderr, 'build-apk.sh: exactly one of --update-keys and --no-update-keys is required\n')
         self.assertEqual(r.stdout, '')
         self.assertFalse(os.path.exists(self.argv_file))
         self.assertFalse(os.path.exists(self.out))
@@ -593,6 +593,51 @@ class BuildApkTest(unittest.TestCase):
                     self.assertNotIn(self.marker.encode(), fh.read())
         self.assertEqual(n, 1)
         self.assertEqual(os.listdir(self.out), ['breaker-0.0.0.1-unsigned.apk'])
+
+    # the build without a key list
+    def test_no_update_keys_builds_with_one_mount_and_the_server_property(self):
+        src = self.make_src()
+        r = self.build(src, ['--no-update-keys'], keys=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, os.path.join(self.out, 'breaker-0.0.0.1-unsigned.apk') + '\n')
+        argv = self.expected_run(os.path.realpath(src), 'KEYS')
+        i = argv.index('KEYS:/keys/update-keys:ro')
+        del argv[i - 1:i + 1]
+        argv[argv.index('-PbreakerUpdateKeysFile=/keys/update-keys')] = '-PbreakerServerStampsKey=true'
+        self.assertEqual(self.calls(), [argv])
+
+    def test_a_build_with_a_key_list_does_not_pass_the_server_property(self):
+        src = self.make_src()
+        self.build(src)
+        self.assertEqual([a for a in self.calls()[0] if 'ServerStampsKey' in a], [])
+
+    def test_a_key_list_together_with_no_update_keys_is_a_usage_error(self):
+        src = self.make_src()
+        for extra in (['--update-keys', self.keys, '--no-update-keys'],
+                      ['--no-update-keys', '--update-keys', self.keys],
+                      ['--no-update-keys', '--update-keys', '']):
+            with self.subTest(extra=extra[0]):
+                r = self.build(src, extra, keys=False)
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertEqual(r.stdout, '')
+                self.assertEqual(r.stderr, 'build-apk.sh: exactly one of --update-keys and --no-update-keys is required\n')
+        self.assertEqual(self.calls(), [])
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_no_update_keys_keeps_the_tag_and_clean_tree_refusals(self):
+        src = self.make_src(tag='app-v0.0.0.2')
+        self.assert_refused(self.build(src, ['--no-update-keys'], keys=False), 'does not match the tag')
+        src = self.make_src(name='dirty')
+        with open(os.path.join(src, 'stray.txt'), 'w') as fh:
+            fh.write('x')
+        self.assert_refused(self.build(src, ['--no-update-keys'], keys=False), 'not clean')
+
+    def test_the_header_states_the_build_without_a_key_list(self):
+        with open(SCRIPT) as fh:
+            flat = re.sub(r'\n# ?', ' ', fh.read().split('\numask 022')[0])
+        for needle in ('--no-update-keys', '-PbreakerServerStampsKey=true',
+                       'each server stamps its own key'):
+            self.assertIn(needle, flat)
 
     def test_the_key_file_is_unchanged_after_a_run(self):
         src = self.make_src()

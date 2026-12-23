@@ -11,6 +11,7 @@ import dev.breaker.dictation.ui.render.controls.DownloadBarView
 import dev.breaker.dictation.ui.render.openForBleed
 import dev.breaker.dictation.ui.render.placeInSlot
 import dev.breaker.dictation.ui.render.placeMicSlot
+import dev.breaker.dictation.ui.render.revealOnceLaidOut
 import dev.breaker.dictation.ui.screen.Screen
 import dev.breaker.dictation.ui.screen.ScreenIntent
 import dev.breaker.dictation.ui.theme.PaletteSlot
@@ -23,7 +24,9 @@ import dev.breaker.dictation.ui.theme.Theme
  * page shown and the callback [bind] stored, and every drawing renders the page from the held
  * state. A redraw removes the child drawn before and adds the new one. The record page places the
  * app's mic view in its mic slot. The training page places the model download bar, drawn in its
- * checking state, while the job is queued or running, and the app's check view once the job is done.
+ * working state, while the job is queued or running, and the app's check view once the job is done.
+ * The bar is one view kept for the life of the host, so a redraw does not restart its movement.
+ * A question that opens is scrolled into view, because it can stand below the visible part of the page.
  * A tap on a control reaches the bound callback only when the page offers that control in its current
  * state. Before [bind] there is no callback, so a tap does nothing.
  *
@@ -54,7 +57,7 @@ internal class TrainingHostView(
     /** The callback a control tap calls, set by [bind] and absent before it. */
     private var onAction: (String) -> Unit = {}
 
-    /** The model download bar the training page shows while the job runs; drawn in its checking state. */
+    /** The model download bar the training page shows while the job runs; drawn in its working state. */
     private val progressBar: DownloadBarView = DownloadBarView(context, theme)
 
     init {
@@ -76,9 +79,12 @@ internal class TrainingHostView(
 
     /** Shows the training page for [facts] and draws it. */
     override fun showTrain(facts: TrainingControl.TrainFacts) {
-        train = facts.toState()
+        val before: TrainState? = train
+        val shown: TrainState = facts.toState()
+        train = shown
         page = Page.TRAIN
         draw()
+        if (opensQuestion(before, shown)) revealOnceLaidOut(this, TrainingIds.TRAIN_CONFIRM_BLOCK)
     }
 
     /** Draws the page shown last again, from the state held for it. */
@@ -107,7 +113,7 @@ internal class TrainingHostView(
     private fun placeTrainSlots(rendered: View) {
         val state: TrainState = train ?: return
         if (state.progressOffered) {
-            progressBar.setChecking()
+            progressBar.setWorking()
             placeInSlot(rendered, progressBar, TrainingIds.TRAIN_PROGRESS)
         }
         if (state.markOffered) placeInSlot(rendered, doneMark, TrainingIds.TRAIN_MARK)

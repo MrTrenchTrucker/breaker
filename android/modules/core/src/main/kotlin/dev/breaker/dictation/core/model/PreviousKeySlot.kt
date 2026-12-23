@@ -11,11 +11,13 @@ package dev.breaker.dictation.core.model
  *   not mention the previous key cannot drop it by omission, because dropping is a destructive
  *   signal reserved for an explicit completion. Retention is therefore the safe default and a
  *   two-argument [saveKeys] call keeps whatever previous key is already stored.
- * - [Set]: write this previous data key at [version]. Written only by the sign-in flow after it
- *   has successfully opened a previous key the server reported. The version is bounded by the
- *   reader (1 <= version < the current version); anything else is refused, never coerced.
- * - [Drop]: remove the previous slot and zero its bytes. Written only when the converter the app
- *   supplies reports that no record is left sealed under the previous key. A login reply that
+ * - [Set]: write this previous data key at [version]. Written by the sign-in flow after it has
+ *   opened a previous key the server reported, and by a password change, which keeps the data key
+ *   it replaces. The reader takes 1 <= version < the current version; version 0 stands for no
+ *   previous key, and a version at or above the current one is refused.
+ * - [Drop]: remove the previous slot and zero its bytes. Written when the converter the app
+ *   supplies reports that no record is left sealed under the previous key, and by a sign-in when
+ *   the stored session is of another account or cannot be read. A login reply that
  *   names no previous wrap does not drop it: the held key is kept until the converter is done.
  *
  * [Set] is deliberately NOT a data class and does not hand out the array it holds, for the same

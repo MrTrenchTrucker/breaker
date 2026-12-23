@@ -34,7 +34,7 @@ NOT_AVAILABLE = ("Signing in through the website is not available yet, so this p
 # The import map's own sha256, the source its inline script needs in script-src, and the integrity
 # of the entry script it loads. Both come from the served tree, so tools/check_web_sri.py is the
 # gate that notices when a module changes and the page must be regenerated.
-MAP_SOURCE = "sha256-BgY6/AkavbJe7QZiGBWOQUSD5FnVWUDtK5VtrAenD60="
+MAP_SOURCE = "sha256-BdwVPm6opcdStb/+fhxMtR1Jlpaz4JUvzIeqoPpaxas="
 ENTRY_INTEGRITY = "sha256-q3QIF4VDMF4QIepNN+AjNpTXHVLX0iEK+Qgmv9IMohk="
 CSP_VALUE = ("default-src 'none'; script-src 'self' '" + MAP_SOURCE + "'; style-src 'self'; connect-src 'self'; "
              "img-src 'self'; base-uri 'none'; form-action 'none'")
@@ -140,7 +140,7 @@ def html_title(key, text):
 def html_refs(key, text):
     refs = re.findall(r'\b(?:src|href)="([^"]*)"', text)
     # The page links its styles and script, the favicon and the logo images, and nothing else.
-    want = ["css/tokens.css", "css/controls.css", "css/signin.css", "img/breaker-icon.svg", "js/signin-page.js",
+    want = ["css/tokens.css", "css/controls.css", "css/signin.css", "css/screen-scale.css", "img/breaker-icon.svg", "js/signin-page.js",
             "img/breaker-logo-light.svg", "img/breaker-logo-dark.svg"]
     return [] if refs == want else [key + ": local references " + ", ".join(refs)]
 
@@ -535,7 +535,7 @@ GOOD_HTML = "\n".join([
     '<html lang="en"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">' + CSP_META,
     "<title>Sign in</title>",
-    '<link rel="stylesheet" href="css/tokens.css"><link rel="stylesheet" href="css/controls.css"><link rel="stylesheet" href="css/signin.css">',
+    '<link rel="stylesheet" href="css/tokens.css"><link rel="stylesheet" href="css/controls.css"><link rel="stylesheet" href="css/signin.css"><link rel="stylesheet" href="css/screen-scale.css">',
     '<link rel="icon" type="image/svg+xml" href="img/breaker-icon.svg">',
     # The real map from signin.html, so the control baseline holds the same served keys and the same hash the CSP
     # source names. The secret scans are exempt on it exactly as they are on the real page.

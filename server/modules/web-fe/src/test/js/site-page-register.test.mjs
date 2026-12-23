@@ -7,7 +7,7 @@ import { fakeDocument } from './site-dom-fixtures.mjs';
 
 const IDS = [
   'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download',
-  'nav-history', 'nav-devices', 'nav-settings', 'nav-login', 'nav-logout', 'nav-signout', 'site-banner', 'site-who',
+  'nav-history', 'nav-devices', 'nav-settings', 'nav-signout', 'site-banner', 'site-who',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'view-setup',
   'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root',
   'admin-wrapper', 'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',
@@ -76,8 +76,10 @@ test('a registration with keys signs the new account in: the banner names it, hi
   assert.equal(el['site-banner'].text, 'Account created. You are signed in as ' + USERNAME + '.', 'site-page: the banner names the new account');
   // A registration lands on home, not history.
   assert.equal(location.hash, '#home', 'site-page: the registration opens the home route');
-  assert.equal(el['nav-logout'].hidden, false, 'site-page: log out shows while the new account is signed in');
+  assert.equal(el['nav-signout'].hidden, false, 'site-page: log out shows while the new account is signed in');
   assert.ok(rec.calls.some((call) => call.url === '/v1/auth/keys'), 'site-page: the keys were uploaded before the sign-in');
+  await navigate('#history');
+  assert.equal(el['site-banner'].hidden, true, 'site-page: the line for the new account does not go away with a page change');
 });
 
 test('a refused key upload keeps the banner empty and the page signed out, and the setup screen shows the sentence', async () => {
@@ -87,6 +89,6 @@ test('a refused key upload keeps the banner empty and the page signed out, and t
   assert.equal(page.session.signedIn(), false, 'site-page: a refused upload signs nothing in');
   assert.equal(el['site-banner'].hidden, true, 'site-page: the banner stays hidden after a refused upload');
   assert.equal(el['site-banner'].text, '', 'site-page: the banner stays empty after a refused upload');
-  assert.equal(el['nav-logout'].hidden, true, 'site-page: log out stays hidden after a refused upload');
+  assert.equal(el['nav-signout'].hidden, true, 'site-page: log out stays hidden after a refused upload');
   assert.equal(rec.view.message.textContent, UPLOAD_REFUSED, 'site-page: the setup screen shows the refused upload sentence');
 });

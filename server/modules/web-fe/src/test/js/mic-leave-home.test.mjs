@@ -17,7 +17,7 @@ const HOST = 'page.test:8080';
 
 const IDS = [
   'view-home', 'view-reset', 'view-setup', 'view-history', 'view-devices', 'view-settings', 'view-download',
-  'nav-history', 'nav-devices', 'nav-settings', 'nav-login', 'nav-logout', 'nav-signout', 'site-banner', 'site-who',
+  'nav-history', 'nav-devices', 'nav-settings', 'nav-signout', 'site-banner', 'site-who',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'register-card',
   'mic-root', 'mic-card', 'server-value', 'last-dictation-row', 'last-dictation-value', 'transcript-card', 'last-transcript',
   'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root',
@@ -163,7 +163,7 @@ test('leaving home sends nothing when the cap timer fires afterwards', async () 
 
 test('signing out stops a running take', async () => {
   const page = await recordingOnHome();
-  await page.el['nav-logout'].fire('click');
+  await page.el['nav-signout'].fire('click');
   assert.equal(page.take.calls.stop, 1, 'signing out did not stop the capture');
 });
 

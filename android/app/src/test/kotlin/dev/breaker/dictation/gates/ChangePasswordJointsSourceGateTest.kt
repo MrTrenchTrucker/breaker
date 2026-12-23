@@ -28,6 +28,8 @@ internal class ChangePasswordJointsSourceGateTest {
     private val controlPin: String = "handler.control = view as ChangePasswordControl"
     private val showPin: String = "activity.setContentView(view)"
     private val handlerPin: String = "ChangePasswordSubmitHandler(changer, root.rekey.finish,"
+    private val guardPin: String = "\nprivate val changeInFlight = ChangeInFlight()\n"
+    private val guardUsePin: String = "OneShotBackground(), changeInFlight"
 
     /** The settings factory call, line by line, as it stands before the change-password slice (trimmed). */
     private val settingsCallBlock: List<String> = listOf(
@@ -117,6 +119,12 @@ internal class ChangePasswordJointsSourceGateTest {
             1,
             occurrences(hostCode, handlerPin),
         )
+    }
+
+    @Test
+    fun `app the mount hands every handler the one guard of the process`() {
+        assertEquals("app: the guard must stand once at the top level", 1, occurrences(hostCode, guardPin))
+        assertEquals("app: the mount must hand on that guard once", 1, occurrences(hostCode, guardUsePin))
     }
 
     @Test

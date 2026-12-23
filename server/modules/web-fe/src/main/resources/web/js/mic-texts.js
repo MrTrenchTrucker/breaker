@@ -10,3 +10,6 @@ export const MIC_TEXT = Object.freeze({
   send: 'Done',
   sending: 'Sending',
 });
+
+// The sentence for a take that ends with no words, the app's own (RunnerSentences.NOTHING_HEARD).
+export const NOTHING_HEARD = 'Nothing was heard.';

@@ -227,7 +227,7 @@ repo states that honestly rather than claiming it away
 **Sealed box** — `crypto_box_seal` (libsodium): used to seal a copy of an
 agent-token job's plaintext result to the owner's box public key, so it can
 sit in the pending-sealed store unread until the owner's own client unseals
-it at next login. Anonymous (no sender secret needed) and unauthenticated by
+it at next login or right before a password change. Anonymous (no sender secret needed) and unauthenticated by
 design — it protects a stored copy from read-only exposure, not from whoever
 can act as the server (`ADR-018-owner-sealed-box.md`).
 

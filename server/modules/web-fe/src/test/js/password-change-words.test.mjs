@@ -10,7 +10,7 @@ import { MESSAGES } from '../../main/resources/web/js/password-change-words.js';
 const OUTCOME_KEYS = [
   'signed_out', 'too_short', 'kdf_refused', 'derive_refused', 'keys_failed', 'wrong_password',
   'reset_pending', 'held', 'refused', 'locked', 'rate_limited', 'unavailable', 'server_error',
-  'network', 'changed', 'changed_rows_pending', 'too_many_rows', 'unreachable_before',
+  'network', 'changed', 'changed_rows_pending', 'too_many_rows', 'unreachable_before', 'waiting_unsaved',
 ];
 const LABEL_KEYS = ['label_current', 'label_new', 'label_confirm', 'button'];
 const PRINTABLE_ASCII = /^[\x20-\x7e]+$/;
@@ -53,9 +53,9 @@ test('network and server_error say the password may or may not have gone through
   }
 });
 
-test('exactly five sentences say the password was not changed: keys_failed, refused, signed_out, too_many_rows and unreachable_before', () => {
+test('exactly these sentences say the password was not changed: keys_failed, refused, signed_out, too_many_rows, unreachable_before and waiting_unsaved', () => {
   const saying = Object.keys(MESSAGES).filter((key) => /not changed|nothing was changed/i.test(MESSAGES[key])).sort();
-  assert.deepEqual(saying, ['keys_failed', 'refused', 'signed_out', 'too_many_rows', 'unreachable_before']);
+  assert.deepEqual(saying, ['keys_failed', 'refused', 'signed_out', 'too_many_rows', 'unreachable_before', 'waiting_unsaved']);
 });
 
 test('too_many_rows says the account is too large to change on the website, that the app can do it, and that nothing was changed', () => {

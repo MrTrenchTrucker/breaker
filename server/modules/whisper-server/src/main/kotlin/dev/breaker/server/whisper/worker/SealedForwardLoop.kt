@@ -3,8 +3,13 @@ package dev.breaker.server.whisper.worker
 import dev.breaker.server.whisper.jobs.SealedOutbox
 import java.time.Duration
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 
 /** How one pass ended: a clean pass, an unavailable intake, or a service key the intake refused. */
 internal enum class PassEnd { CLEAN, UNAVAILABLE, BAD_KEY }
@@ -23,6 +28,8 @@ internal class PassResult(val sent: Int, val kept: Int, val dropped: Int, val en
  * pass reads on, leaving the full accounts out, up to a fixed number of reads; a pass in which no
  * account answered full reads exactly one batch, as before. An unavailable intake ends the pass and
  * lengthens the wait. A refused service key keeps every row and raises an alarm at most once an hour.
+ * A [wake] cuts short the wait after a clean pass, so a new copy goes out at once. The longer wait
+ * and the wait after a store failure run to their end.
  *
  * Only counts and fixed words are logged. The loop never reads the sealed text and never logs an
  * exception message. A store failure is a missed tick, and only a real cancel ends the loop.
@@ -44,7 +51,16 @@ internal class SealedForwardLoop(
     // The time of the last service-key alarm in the current refusal episode; null when no episode is open.
     private var lastAlarmMs: Long? = null
 
-    /** Runs a pass at once, then one pass after each wait, until a real cancel. */
+    // Conflated: a wake sent during a pass or a wait that runs to its end is kept for the next
+    // wait that a wake may cut short, and many wakes count as one.
+    private val wakeUps: Channel<Unit> = Channel(Channel.CONFLATED)
+
+    /** Tells the loop that the outbox has a new row. Safe from any thread and never blocks. */
+    fun wake() {
+        wakeUps.trySend(Unit)
+    }
+
+    /** Runs a pass at once, then one pass after each wait or wake, until a real cancel. */
     suspend fun run(): Nothing {
         var consecutive = 0
         while (true) {
@@ -68,7 +84,25 @@ internal class SealedForwardLoop(
                 consecutive = 0
                 if (result.full && result.kept == 0) 0L else retryMs
             }
-            pause.pause(Duration.ofMillis(waitMs))
+            val wait = Duration.ofMillis(waitMs)
+            if (result != null && result.ended == PassEnd.CLEAN) {
+                pauseOrWake(wait)
+            } else {
+                pause.pause(wait)
+            }
+        }
+    }
+
+    /** Waits for [duration] or for a wake, whichever comes first; the timer never outlives the call. */
+    private suspend fun pauseOrWake(duration: Duration) {
+        coroutineScope {
+            // Undispatched: the pause is entered before a kept wake can end the wait.
+            val timer = launch(start = CoroutineStart.UNDISPATCHED) { pause.pause(duration) }
+            select<Unit> {
+                timer.onJoin { }
+                wakeUps.onReceive { }
+            }
+            timer.cancel()
         }
     }
 

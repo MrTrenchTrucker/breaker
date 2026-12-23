@@ -40,6 +40,7 @@ function serverFor({ oldAccepted = true } = {}) {
       s.salts.push(JSON.parse(init.body));
       return reply(200, { salt: encodeBase64Padded(SALT), kdf_version: 1, kdf_params: KDF_WIRE });
     }
+    if (u.pathname === '/v1/sync/pending-sealed') return reply(200, []);
     const bearer = init.headers.Authorization ?? null;
     if (u.pathname === '/v1/auth/change-password') {
       const body = JSON.parse(init.body);

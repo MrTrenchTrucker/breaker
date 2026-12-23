@@ -86,12 +86,14 @@ function setup() {
 
 const micOf = (root) => root.children[0];
 const cancelOf = (root) => root.children[1];
-const sendOf = (root) => root.children[4];
-const statusOf = (root) => root.children[5];
-const barsOf = (root) => micOf(root).children.find((c) => c.className === 'cb-mic-meter').children;
+const sendOf = (root) => root.children[2];
+const statusOf = (root) => root.children[3];
+const artOf = (root) => micOf(root).children.find((c) => c.className === 'cb-mic-art');
+const barsOf = (root) => artOf(root).children.find((c) => c.className === 'cb-mic-meter').children;
+const glowOf = (root) => artOf(root).children.find((c) => c.className === 'cb-mic-glow');
 const litCountOf = (root) => barsOf(root).filter((bar) => bar.attributes['data-lit'] === 'true').length;
 
-test('the button holds the art and a meter of six segments', () => {
+test('the button holds the art, and the art holds a window of six bars, all lit while no take runs', () => {
   const { root } = setup();
   const mic = micOf(root);
   assert.equal(mic.attributes['data-mic'], 'talk');
@@ -101,12 +103,11 @@ test('the button holds the art and a meter of six segments', () => {
   assert.equal(art.attributes['aria-hidden'], 'true');
   assert.equal(art.attributes.focusable, 'false');
   assert.equal(mic.children.filter((c) => c.tag === 'img').length, 0);
-  const meter = mic.children.find((c) => c.className === 'cb-mic-meter');
-  assert.equal(meter.attributes['aria-hidden'], 'true');
-  assert.equal(meter.children.length, 6);
-  for (const bar of meter.children) {
+  assert.equal(mic.children.length, 1, 'the bars stand outside the picture');
+  assert.equal(barsOf(root).length, 6);
+  for (const bar of barsOf(root)) {
     assert.equal(bar.className, 'cb-mic-seg');
-    assert.equal(bar.attributes['data-lit'], 'false');
+    assert.equal(bar.attributes['data-lit'], 'true');
   }
 });
 
@@ -156,4 +157,76 @@ test('check sends the take once', async () => {
   sendOf(root).click();
   await settle();
   assert.equal(uploads.length, 1);
+});
+
+test('the window goes dark when the take starts and is all lit again while it is sent and after it', async () => {
+  const { root, view, settle } = setup();
+  assert.equal(litCountOf(root), 6);
+  micOf(root).click();
+  await settle();
+  assert.equal(litCountOf(root), 0, 'a silent take shows lit bars');
+  view.setState('sending');
+  assert.equal(litCountOf(root), 6, 'the bars of the take stay while it is sent');
+  view.setState('result');
+  assert.equal(litCountOf(root), 6);
+});
+
+test('the button names its state for the style sheet: idle, starting, recording, sending', async () => {
+  const { root, view, settle } = setup();
+  const look = () => micOf(root).attributes['data-state'];
+  assert.equal(look(), 'idle');
+  micOf(root).click();
+  assert.equal(look(), 'starting');
+  await settle();
+  assert.equal(look(), 'recording');
+  view.setState('sending');
+  assert.equal(look(), 'sending');
+  view.setState('error');
+  assert.equal(look(), 'idle');
+});
+
+test('the glow follows the smoothed level of the take and is at full strength when no take runs', async () => {
+  const { state, root, frames, settle } = setup();
+  const strength = () => Number(glowOf(root).attributes.opacity);
+  assert.equal(strength(), 1);
+  micOf(root).click();
+  await settle();
+  assert.equal(strength(), 0.6, 'a silent take does not dim the glow to the app floor');
+  state.level = 1;
+  let at = 1000;
+  frames.shift()(at);
+  // One step of the app is 1/15 s: the level climbs by 0.35 of the gap, so the glow is 0.6 + 0.4 * 0.35.
+  at += 1000 / 15;
+  const before = strength();
+  frames.shift()(at);
+  assert.ok(strength() > before, 'the glow does not rise with the level');
+  for (let i = 0; i < 60; i += 1) { at += 1000 / 15; frames.shift()(at); }
+  assert.equal(strength(), 1);
+  state.level = 0;
+  at += 1000 / 15;
+  frames.shift()(at);
+  assert.ok(strength() > 0.9 && strength() < 1, 'the glow drops at once and not gently');
+  cancelOf(root).click();
+  await settle();
+  assert.equal(strength(), 1);
+});
+
+test('a take with no words hands the page the sentence of the app, and a cancelled take clears it', async () => {
+  const sentences = [];
+  const results = [];
+  const root = fakeElement('div');
+  const view = mountMic(root, { onSentence: (t) => { sentences.push(t); }, onResult: (t) => { results.push(t); } });
+  assert.deepEqual(sentences, [''], 'a fresh card does not clear the sentence of the page');
+  for (const empty of ['', '  \n']) {
+    view.setState('result', { result: { text: empty } });
+    assert.equal(sentences.at(-1), 'Nothing was heard.');
+    view.setState('idle', {});
+    assert.equal(sentences.at(-1), '');
+  }
+  view.setState('result', { result: {} });
+  assert.equal(sentences.at(-1), 'Nothing was heard.');
+  assert.deepEqual(results, []);
+  view.setState('result', { result: { text: 'words' } });
+  assert.equal(sentences.at(-1), '');
+  assert.deepEqual(results, ['words']);
 });

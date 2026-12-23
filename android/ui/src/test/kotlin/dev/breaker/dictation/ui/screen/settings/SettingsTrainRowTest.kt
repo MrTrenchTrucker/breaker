@@ -107,12 +107,12 @@ class SettingsTrainRowTest {
     }
 
     @Test
-    fun theRowOpensTrainingWithAnOutlinedAction() {
+    fun theRowOpensTrainingWithARaisedAction() {
         val open = (trainRow(TrainingControl.ROW_STANDARD, voiceOn = true)[1] as Box).children[0] as Action
         assertEquals(SettingsTrainIds.OPEN, open.id)
         assertEquals(TrainingTexts.TITLE, open.text)
         assertEquals(ScreenIntent.Setup("training-open"), open.intent)
-        assertEquals(KitLook.OUTLINED, open.kit)
+        assertEquals(KitLook.RAISED, open.kit)
         assertEquals(Emphasis.SECONDARY, open.emphasis)
     }
 
@@ -129,7 +129,7 @@ class SettingsTrainRowTest {
         assertEquals(TrainingTexts.TITLE, open.text)
         assertFalse("the locked open must be unavailable", open.enabled)
         assertEquals(ScreenIntent.Setup("training-open"), open.intent)
-        assertEquals(KitLook.OUTLINED, open.kit)
+        assertEquals(KitLook.RAISED, open.kit)
         val signInLine = row.children[1] as Label
         assertEquals(SettingsTrainIds.LOCKED, signInLine.id)
         assertEquals(TrainingTexts.LOCKED_HINT, signInLine.text)

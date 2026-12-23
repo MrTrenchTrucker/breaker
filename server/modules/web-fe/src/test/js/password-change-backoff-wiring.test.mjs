@@ -117,6 +117,7 @@ function serverFor(syncReplies) {
     if (u.pathname === '/v1/auth/salt') {
       return reply(200, { salt: encodeBase64Padded(SALT), kdf_version: 1, kdf_params: KDF_WIRE });
     }
+    if (u.pathname === '/v1/sync/pending-sealed') return reply(200, []);
     if (u.pathname === '/v1/auth/change-password') return reply(200, { key_version: OLD_VERSION + 1 });
     if (u.pathname === '/v1/transcriptions') {
       return reply(200, { items: [rowOf({ clientId: CLIENT_A, keyVersion: OLD_VERSION, text: 'first row' })], more: false, next: null });

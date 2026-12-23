@@ -23,15 +23,19 @@ private fun openInBrowser(context: Context, url: String): Boolean {
 /** The sign-in start view and the screen that drives it. The launcher adds [view] to its column and keeps [screen]. */
 internal class SignInStart(val view: android.view.View, val screen: dev.breaker.dictation.wiring.SignInStartScreen)
 
-/** Builds the sign-in start view and its screen for [activity]; the view is not added to any column here. */
-internal fun mountSignInStart(activity: android.app.Activity, app: dev.breaker.dictation.BreakerApp): SignInStart {
+/**
+ * Builds the sign-in start view and its screen for [activity]; the view is not added to any column here.
+ * [redrawSettings] draws the settings view again when a sign-in is finished.
+ */
+internal fun mountSignInStart(activity: android.app.Activity, app: dev.breaker.dictation.BreakerApp, redrawSettings: () -> Unit): SignInStart {
     lateinit var screen: dev.breaker.dictation.wiring.SignInStartScreen
-    val view: android.view.View = dev.breaker.dictation.ui.createSignInStartView(activity, app.settingsStore, { app.compositionRoot.serverUrl() }, { screen.onTap() })
+    val view: android.view.View = dev.breaker.dictation.ui.createSignInStartView(activity, app.settingsStore, { app.compositionRoot.serverUrl() }, { screen.onTap() }, { screen.onCancel() }, { app.compositionRoot.sessionLive.liveNow() })
     screen = dev.breaker.dictation.wiring.SignInStartScreen(
         dev.breaker.dictation.wiring.SignInStartWiring(app.compositionRoot.signInHolder),
         view as dev.breaker.dictation.ui.SignInStartControl,
         { url -> openInBrowser(activity, url) },
         { app.compositionRoot.serverUrl() },
+        redrawSettings,
     )
     listenForReturn(activity, app, screen)
     return SignInStart(view, screen)

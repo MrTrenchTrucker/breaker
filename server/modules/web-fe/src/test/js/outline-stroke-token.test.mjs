@@ -49,7 +49,7 @@ test('the card outlines are drawn at the stroke token', () => {
   assertDeclarations([
     ['site.css', '.card', 'border', 'var(--stroke) solid var(--color-trim)'],
     ['site.css', '.banner', 'border', 'var(--stroke) solid var(--color-warning)'],
-    ['site.css', '.transcript-card', 'border', 'var(--stroke) solid var(--color-primary)'],
+    ['home-shell-look.css', '.transcript-card', 'border', 'var(--stroke) solid var(--color-accent)'],
     ['history-look.css', '.history > div > .history-row', 'border', 'var(--stroke) solid var(--color-accent)'],
   ]);
 });

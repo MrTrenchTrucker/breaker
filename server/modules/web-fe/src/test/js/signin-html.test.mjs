@@ -12,9 +12,9 @@ function stylesheetLinks(html) {
   return [...html.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map((match) => match[1]);
 }
 
-test('signin.html: links css/tokens.css, then css/controls.css, then css/signin.css', () => {
+test('signin.html: links css/tokens.css, then css/controls.css, then css/signin.css, then css/screen-scale.css', () => {
   const html = readFileSync(HTML_PATH, 'utf8');
-  assert.deepEqual(stylesheetLinks(html), ['css/tokens.css', 'css/controls.css', 'css/signin.css']);
+  assert.deepEqual(stylesheetLinks(html), ['css/tokens.css', 'css/controls.css', 'css/signin.css', 'css/screen-scale.css']);
 });
 
 test('signin.html: does not link css/site.css, whose desktop body grid would change the sign-in layout', () => {

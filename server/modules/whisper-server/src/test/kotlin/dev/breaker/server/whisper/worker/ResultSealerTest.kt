@@ -68,13 +68,13 @@ internal class ResultSealerTest {
     }
 
     @Test
-    fun `a result of exactly 786309 bytes seals and its body fits the intake cap with a 6-digit and an 18-digit account id`() {
+    fun `a result of exactly 524288 bytes seals and its body fits the intake cap with a 6-digit and an 18-digit account id`() {
         val keys = recipientKeys()
         val lines = ArrayList<String>()
-        val copy = copyOf(sealerWith(lines), keys, "a".repeat(786_309))
-        assertEquals("whisper-server: the box must be 786357 bytes", 786_357, Base64.getDecoder().decode(copy.sealedB64).size)
-        assertEquals("whisper-server: the text must be 1048476 characters", 1_048_476, copy.sealedB64.length)
-        assertEquals("whisper-server: the copy must open back to 786309 bytes", 786_309, openCopy(copy, keys.privateKey).size)
+        val copy = copyOf(sealerWith(lines), keys, "a".repeat(524_288))
+        assertEquals("whisper-server: the box must be 524336 bytes", 524_336, Base64.getDecoder().decode(copy.sealedB64).size)
+        assertEquals("whisper-server: the text must be 699116 characters", 699_116, copy.sealedB64.length)
+        assertEquals("whisper-server: the copy must open back to 524288 bytes", 524_288, openCopy(copy, keys.privateKey).size)
         for (accountId in listOf(123_456L, 999_999_999_999_999_999L)) {
             val body = intakeBody(accountId, copy)
             assertTrue("whisper-server: the intake body for account $accountId must be at most 1048576 bytes, was ${body.length}", body.length <= 1_048_576)
@@ -83,16 +83,16 @@ internal class ResultSealerTest {
     }
 
     @Test
-    fun `the plaintext cap constant is 786309 bytes`() {
-        assertEquals("whisper-server: the plaintext cap is 786309 bytes", 786_309, SEALED_PLAINTEXT_MAX_BYTES)
+    fun `the plaintext cap constant is 524288 bytes`() {
+        assertEquals("whisper-server: the plaintext cap is 524288 bytes", 524_288, SEALED_PLAINTEXT_MAX_BYTES)
     }
 
     @Test
-    fun `a result one byte over 786309 gets no copy and one line that names SealRefused and the byte count`() {
+    fun `a result one byte over 524288 gets no copy and one line that names SealRefused and the byte count`() {
         val lines = ArrayList<String>()
-        val copy = sealerWith(lines).sealFor(7L, textOf(recipientKeys().publicKey), "a".repeat(786_310))
+        val copy = sealerWith(lines).sealFor(7L, textOf(recipientKeys().publicKey), "a".repeat(524_289))
         assertNull("whisper-server: a result one byte over the cap must get no copy", copy)
-        assertEquals("whisper-server: one line with the class name and the byte count", listOf("sealed copy refused (SealRefused), result bytes 786310"), lines)
+        assertEquals("whisper-server: one line with the class name and the byte count", listOf("sealed copy refused (SealRefused), result bytes 524289"), lines)
     }
 
     @Test
@@ -104,15 +104,15 @@ internal class ResultSealerTest {
     }
 
     @Test
-    fun `262103 three-byte characters are 786309 bytes and seal, and one ASCII byte more gets no copy`() {
+    fun `174762 three-byte characters and two ASCII bytes are 524288 bytes and seal, and one ASCII byte more gets no copy`() {
         val keys = recipientKeys()
         val lines = ArrayList<String>()
-        val cjk = "一".repeat(262_103)
-        assertEquals("whisper-server: the test text must be 786309 UTF-8 bytes", 786_309, cjk.toByteArray(Charsets.UTF_8).size)
+        val cjk = "一".repeat(174_762) + "aa"
+        assertEquals("whisper-server: the test text must be 524288 UTF-8 bytes", 524_288, cjk.toByteArray(Charsets.UTF_8).size)
         val copy = copyOf(sealerWith(lines), keys, cjk)
-        assertEquals("whisper-server: the box must be 786357 bytes", 786_357, Base64.getDecoder().decode(copy.sealedB64).size)
-        assertNull("whisper-server: 786310 UTF-8 bytes must get no copy", sealerWith(lines).sealFor(7L, textOf(keys.publicKey), cjk + "a"))
-        assertEquals("whisper-server: one line for the refusal", listOf("sealed copy refused (SealRefused), result bytes 786310"), lines)
+        assertEquals("whisper-server: the box must be 524336 bytes", 524_336, Base64.getDecoder().decode(copy.sealedB64).size)
+        assertNull("whisper-server: 524289 UTF-8 bytes must get no copy", sealerWith(lines).sealFor(7L, textOf(keys.publicKey), cjk + "a"))
+        assertEquals("whisper-server: one line for the refusal", listOf("sealed copy refused (SealRefused), result bytes 524289"), lines)
     }
 
     @Test

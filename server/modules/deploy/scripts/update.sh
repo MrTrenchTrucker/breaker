@@ -5,9 +5,9 @@
 #                  [--compose FILE] [--staging DIR] [--backup-out DIR]
 #                  [--no-backup] [--keep N] [--timeout SECONDS]
 #                  [--apk FILE --apk-signature FILE --version-name V --version-code N]
-#                  [--public-url URL]
+#                  [--public-url URL] [--new-app-keys]
 #
-# The publish options are given together or not at all; a partial set is a
+# The four --apk options are given together or not at all; a partial set is a
 # usage error. After the health check passes the APK is staged under the
 # serve-release name, the manifest is written with write-manifest.sh in
 # signature-file mode (apk_url from the bind address and the proxy port, or
@@ -15,6 +15,20 @@
 # serve-release.sh serves the release into the release volume. The signature
 # file holds the release-time base64 signature; no key is read. A publish
 # failure after a healthy swap exits 1 and leaves the stack running.
+#
+# With none of them, deploy_publish_own (deploy-common.sh) publishes the app
+# release of the pulled tree: it is fetched from BREAKER_APP_RELEASE_BASE in the
+# env file or from a GitHub --remote, signed with this server's own keys in
+# release-keys beside the service key, and served. No release address, or no app
+# release for the version, is one line and no failure. When an app is served and
+# release-keys is absent, the publish step fails and makes no keys: put the backup
+# copy back, or give --new-app-keys, after which every phone must install the app
+# again. The option changes nothing when the folder is there, and it does not go
+# with --apk.
+# --public-url URL is the address the phones and the browser use when it is not
+# http://<bind address>:<proxy port>. Without --apk it is kept as
+# BREAKER_PUBLIC_URL in the env file, so a later run needs no option; with --apk
+# it counts for that release alone.
 #
 # Steps, in order: resolve the tag; preflight part 1; pull; preflight part 2
 # and the service-key check; host build; image build; backup and schema record
@@ -39,7 +53,8 @@
 # the recovery verifies the previous release against it.
 #
 # update.sh NEVER creates or regenerates the service key; it only checks it.
-# The one env-file line it may change is the whisper key line, to match the
+# It changes two env-file lines at most: BREAKER_PUBLIC_URL, when --public-url is
+# given without --apk (deploy_public_url_keep), and the whisper key line, to match the
 # release it pulled (deploy_whisper_key_line): filled from the key file for a
 # release whose compose file still names it, removed for a release whose
 # whisper-server reads the key file. With BREAKER_TRAINING=on every compose
@@ -59,7 +74,7 @@ SCRIPT_DIR=$(CDPATH='' cd "$(dirname "$0")" && pwd)
 # The checkout and the builds must not inherit a restrictive caller umask: a
 # root shell with umask 077 would check out 0600 files and build 0600 outputs,
 # and the images COPY those trees. update.sh never writes the service key, and
-# its one env-file rewrite (deploy_whisper_key_line) sets its own 077 umask,
+# its env-file rewrites (deploy_whisper_key_line, deploy_public_url_keep) set their own 077 umask,
 # so a global 022 is safe here.
 umask 022
 
@@ -161,6 +176,7 @@ update_report() {
 # ---- 1. args --------------------------------------------------------------
 ALLOW_UNSIGNED_WEB=0
 ALLOW_WEB_KEY_CHANGE=0
+NEW_APP_KEYS=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -219,6 +235,10 @@ while [ $# -gt 0 ]; do
             ALLOW_WEB_KEY_CHANGE=1
             shift
             ;;
+        --new-app-keys)
+            NEW_APP_KEYS=1
+            shift
+            ;;
         --apk)
             [ $# -ge 2 ] || update_usage_error "--apk requires a value"
             [ -n "$2" ] || update_usage_error "--apk requires a value"
@@ -259,6 +279,9 @@ while [ $# -gt 0 ]; do
 done
 
 [ -n "$REMOTE" ] || update_usage_error "--remote is required"
+if [ "$NEW_APP_KEYS" = 1 ] && [ -n "$APK" ]; then
+    update_usage_error "--new-app-keys does not go with --apk"
+fi
 case "$TIMEOUT" in
     ''|*[!0-9]*) update_usage_error "--timeout must be an integer 1..60" ;;
 esac
@@ -281,7 +304,6 @@ if [ "$publish_given" -ne 0 ] && [ "$publish_given" -ne 4 ]; then
     update_usage_error "--apk, --apk-signature, --version-name and --version-code are all required together"
 fi
 if [ -n "$PUBLIC_URL" ]; then
-    [ "$publish_given" -eq 4 ] || update_usage_error "--public-url needs --apk, --apk-signature, --version-name and --version-code"
     PUBLIC_URL=$(deploy_public_url_base "$PUBLIC_URL") || update_usage_error "--public-url must be an http or https URL with a host and an optional port, and no path, user part, query or fragment"
 fi
 export TIMEOUT
@@ -326,12 +348,16 @@ export BREAKER_IMAGE_TAG="$TAG"
 
 # ---- 2. preflight part 1 (before the pull) --------------------------------
 echo "update: preflight part 1"
-for tool in git docker curl python3; do
+for tool in git docker curl python3 openssl; do
     command -v "$tool" >/dev/null 2>&1 || {
         update_fail "required tool missing: $tool"
         exit 1
     }
 done
+deploy_java_ok || {
+    update_fail "Java 25 or newer is missing (JAVA_HOME, else java on PATH); the host build needs it"
+    exit 1
+}
 if [ ! -d "$STAGING_PARENT" ]; then
     mkdir -p "$STAGING_PARENT" || {
         update_fail "cannot create STAGING_PARENT"
@@ -402,6 +428,15 @@ if [ "$KEY_OWNER" != "10001" ]; then
 fi
 deploy_service_key_ok "$KEY_HOST" || { update_fail "BREAKER_SYNC_API_SERVICE_KEY_HOST is not 43 characters of A-Z a-z 0-9 _ -"; exit 1; }
 
+# The address for the app, before anything is built: a line in the env file that
+# is no address stops here.
+if [ "$publish_given" -eq 0 ]; then
+    if [ -n "$PUBLIC_URL" ]; then
+        deploy_public_url_keep "$PUBLIC_URL" || exit 1
+    fi
+    deploy_phone_base "$(deploy_env_value BREAKER_BIND_ADDR)" "$(deploy_env_value BREAKER_PROXY_PORT)" >/dev/null || exit 1
+fi
+
 # ---- 5. host build --------------------------------------------------------
 echo "update: build"
 # With training on the training module is built too (its image COPYs the
@@ -469,11 +504,28 @@ else
     update_fail "no installed web state file; refusing. The incoming key file sha256 is ${_incoming_key_sha:-unreadable}. Pass --allow-web-key-change only after comparing it with the fingerprint you published."
     exit 1
 fi
-if ! deploy_verify_web "breaker/web-fe:$BREAKER_IMAGE_TAG" \
+# No key in this release and none installed: no signature check, and one line
+# (deploy_web_keyless). Without the two web files there is nothing to compare
+# either, and the version on record stays (0.0.0.0 when there is none).
+WEB_NO_MANIFEST=0
+if deploy_web_keyless "$WEB_KEYS" "$WEB_INSTALLED_SHA" 1; then
+    # No key on either side is no key change, whatever blanks the two lists hold.
+    WEB_INSTALLED_SHA=''
+    ALLOW_UNSIGNED_WEB=1
+    printf 'update: %s\n' "$DEPLOY_WEB_KEYLESS_LINE"
+    if deploy_web_no_manifest "$WEB_MANIFEST" "$WEB_SIGNATURE"; then
+        WEB_NO_MANIFEST=1
+    fi
+fi
+if [ "$WEB_NO_MANIFEST" = 0 ] && ! deploy_verify_web "breaker/web-fe:$BREAKER_IMAGE_TAG" \
         "$WEB_MANIFEST" "$WEB_SIGNATURE" "$WEB_KEYS" \
         "$WEB_INSTALLED_VER" "$WEB_INSTALLED_SHA" \
         "$ALLOW_UNSIGNED_WEB" "$ALLOW_WEB_KEY_CHANGE"; then
     update_fail "the website manifest did not verify; the swap is refused and the running version is unchanged"
+    exit 1
+fi
+if [ "$WEB_NO_MANIFEST" = 0 ] && ! deploy_web_version_ok "$WEB_MANIFEST"; then
+    update_fail "the version line of the website manifest is not four numeric parts; the swap is refused and the running version is unchanged"
     exit 1
 fi
 
@@ -680,9 +732,13 @@ fi
 # in place, so the option-C recovery verifies the previous release against it.
 # It lives outside the git checkout, so a pull cannot change it. Every arm of
 # the health block above exits, so this block runs on the success path only.
-WEB_MANIFEST_VERSION=$(sed -n '1p' "$WEB_MANIFEST")
+if [ "$WEB_NO_MANIFEST" = 1 ]; then
+    WEB_MANIFEST_VERSION=${WEB_INSTALLED_VER:-0.0.0.0}
+else
+    WEB_MANIFEST_VERSION=$(sed -n '1p' "$WEB_MANIFEST")
+fi
 if ! deploy_web_state_write "$WEB_STATE_FILE" "$WEB_MANIFEST_VERSION" \
-        "$(sha256sum "$WEB_KEYS" | cut -d' ' -f1)"; then
+        "$(deploy_web_keys_sha "$WEB_KEYS")"; then
     update_fail "the swap succeeded but the web update state file could not be written"
     exit 1
 fi
@@ -710,6 +766,11 @@ if [ "$publish_given" -eq 4 ]; then
         update_fail "the app release could not be published"
         exit 1
     fi
+elif ! deploy_publish_own "$REMOTE" "$STAGING" "$KEY_HOST" "$bind" "$proxy_port"; then
+    # No --apk: this server fetches the app release of the tag and signs it.
+    update_fail "the app release could not be published"
+    printf 'update: the server is running, and an app that is served stays; run update.sh again to publish the app\n' >&2
+    exit 1
 fi
 
 echo "update: ok"

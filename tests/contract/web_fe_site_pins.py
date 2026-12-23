@@ -32,8 +32,8 @@ LINE_CAP = 300
 
 # The import map's sha256 (the script-src source its inline script needs) and the integrity of the entry script it loads.
 # These come from the served tree: tools/check_web_sri.py notices when a module changes and the page must be regenerated.
-MAP_SOURCE = "sha256-BgY6/AkavbJe7QZiGBWOQUSD5FnVWUDtK5VtrAenD60="
-ENTRY_INTEGRITY = "sha256-1aEjmoLQLoijvEaEbVI2z4L3ZA3F4BxQFEpMPXbOad4="
+MAP_SOURCE = "sha256-BdwVPm6opcdStb/+fhxMtR1Jlpaz4JUvzIeqoPpaxas="
+ENTRY_INTEGRITY = "sha256-kNqqwO5yysWd1QJVJDDp8nRV6poH7WGkJRv7dvfhOro="
 CSP_VALUE = ("default-src 'none'; script-src 'self' '" + MAP_SOURCE + "'; style-src 'self'; connect-src 'self'; "
              "img-src 'self'; base-uri 'none'; form-action 'none'")
 # The head lines in order: the sheets, the controls sheet right after the site sheet, then the module script.
@@ -65,7 +65,7 @@ CSS_FORBIDDEN = ["@import", "url(", "expression("]
 BANNED = ["it" "em", "ro" "und", "ga" "te", "verd" "ict", "rul" "ed", "rul" "ing", "sli" "ce",
           "sub" "-agent", "plan" " file", "read" "back", "review" "er", "le" "ad"]
 BANNED_RE = re.compile(r"\b(?:" + "|".join(re.escape(w) for w in BANNED) + r")\b", re.I)
-ROUTE_NAMES = ["home", "reset", "setup", "history", "devices", "settings", "download"]
+ROUTE_NAMES = ["home", "reset", "setup", "history", "devices", "settings", "download", "how", "about"]
 USERS_RESET_ITEMS = ("keys", "password check", "sessions", "agent tokens", "stored transcriptions")
 RESET_SENTENCE_RE = re.compile(r"A reset deletes the account's[^<]*")
 

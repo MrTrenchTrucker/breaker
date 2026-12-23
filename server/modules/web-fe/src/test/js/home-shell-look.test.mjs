@@ -38,8 +38,8 @@ test('the Server value sits in a status cell with the accent square, as the app 
 });
 
 test('the Last transcript heading sits in a header row, so the time can sit at its right as in the app', () => {
-  assert.ok(HTML.includes('<div class="transcript-head"><h2 class="transcript-title">Last transcript</h2></div>'),
-    'index.html: the Last transcript heading is not inside a transcript-head row');
+  assert.ok(HTML.includes('<div class="transcript-head"><h2 class="transcript-title">Last transcript</h2><span class="transcript-time" id="last-transcript-time"></span></div>'),
+    'index.html: the Last transcript heading and its time are not inside one transcript-head row');
 });
 
 test('the shell sheet exists and sets no colour as a literal', () => {

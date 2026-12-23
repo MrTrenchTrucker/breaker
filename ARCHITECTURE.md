@@ -555,7 +555,10 @@ the same pair is a no-op, and a re-key's higher `key_version` at the same
 client id atomically replaces the stored record rather than being treated as
 a duplicate push (ADR-006). No data loss on offline dictation. Auth via user
 token (section 12). **Release APKs: sync is off until Phase 19** (debug-only
-sync switch, section 11).
+sync switch, section 11). A password change and the re-key finish are the
+exceptions, in a release build too: right before its request a password change
+saves the waiting agent results as sealed history rows, and the finish seals the
+account's older rows on the server again with the current key.
 
 **Several devices (ADR-035): server side built, phone pull built behind the debug-only sync switch:** the server is the source of
 truth for an account's transcriptions. Each device pushes its queue, then pulls
@@ -727,7 +730,7 @@ the owner's box public key (ADR-018) and hands it to `sync-api`'s
 pending-sealed store — **only once the owner has one**; an owner who has
 never bootstrapped (or is mid-reset, ADR-018) simply gets no sealed copy,
 and the agent still reads its own plaintext result normally. The owner's own
-client unseals it on next login, re-encrypts it under the normal per-user
+client unseals it on next login, or right before a password change, re-encrypts it under the normal per-user
 DEK, and uploads it through the ordinary sync path — that is how it "appears
 in the web FE like any transcription." This protects a **stored** copy from
 **read-only** exposure; it is not a defense against whoever controls the
@@ -861,7 +864,7 @@ API keys + user tokens never in git.
 **Mirror:** after a GitHub main merge, sync the private mirror's `main` only; a full mirror
 force-resets its `module/*` branches holding unpushed work.
 
-**APK signing:** a release uses two keys, never one. (a) The Android APK signing certificate signs the APK; it is what Android checks when an update installs over an installed app. None exists yet, no release-signed APK exists (debug builds only), and the key must exist before the first public release APK. (b) The Ed25519 update-manifest key signs the update manifest, which the app verifies itself; android/modules/updater SignatureCheck pins a list of raw 32-byte public keys. Keys are generated once, out of band, by the project owner; the build host never holds a private key; a signing step takes the key as a temporary file from the owner's vault and wipes it. Procedure in the Release keys subsection of the deploy card. The public key is to be pinned in the app (not built yet); the manifest carries only the digest and the signature.
+**APK signing (ADR-063, proposed):** a release uses two keys, never one, and each server has its own pair. (a) The Android APK signing certificate signs the APK; it is what Android checks when an update installs over an installed app. (b) The Ed25519 update-manifest key signs the update manifest, which the app verifies itself; android/modules/updater SignatureCheck pins a list of raw 32-byte public keys. The server makes both keys once, in `/etc/breaker/release-keys` by default, and they stay there; the project holds no key that a server or a phone trusts. The GitHub release of an app tag holds an APK without a signature and without an update key, plus its SHA-256. CI builds the APK on the tag with no restored build cache and publishes both files only while the tag points to the commit of the run; a published file is never replaced. At install and at update the server fetches it, checks the SHA-256, adds its own public key as `assets/update_keys.txt`, signs it, writes and signs the manifest, and serves both. The SHA-256 comes from the same place as the APK, so it proves an undamaged download and not who made it. The manifest carries only the digest and the signature. A phone takes updates only from the server it installed the app from; moving it to another server takes one uninstall and install. Lost keys cannot be made again. Procedure in the Release keys subsection of the deploy card.
 
 **Update endpoint:** `sync-api` exposes `GET /v1/updates/latest.json` (sole registered owner per modules.toml/its own AGENTS.md — both `updater` and `web-fe`'s cards explicitly disclaim owning it), which reads a release manifest file named by `BREAKER_SYNC_API_MANIFEST_FILE` and returns version, version_code, APK URL, SHA-256, signature, and notes.
 

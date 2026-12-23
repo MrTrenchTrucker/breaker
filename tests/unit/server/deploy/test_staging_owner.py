@@ -50,6 +50,10 @@ esac
 exit 0
 """
 
+STUB_JAVA = """#!/bin/sh
+echo 'openjdk version "25.0.1"' >&2
+"""
+
 
 def refusal(folder):
     return ("deploy: --staging lies in or under a folder owned by another user: %s; "
@@ -72,7 +76,8 @@ class StagingOwnerCase(unittest.TestCase):
         os.chmod(str(self.tmp), 0o700)
         self.bin = self.tmp / "bin"
         self.bin.mkdir()
-        for name, text in (("stat", FAKE_STAT), ("git", STUB_GIT), ("docker", STUB_DOCKER)):
+        for name, text in (("stat", FAKE_STAT), ("git", STUB_GIT), ("docker", STUB_DOCKER),
+                           ("java", STUB_JAVA)):
             (self.bin / name).write_text(text, encoding="utf-8")
             os.chmod(str(self.bin / name), 0o755)
         self.table = self.tmp / "stat-table"
@@ -83,6 +88,7 @@ class StagingOwnerCase(unittest.TestCase):
                     if not name.startswith("BREAKER_")}
         self.env.update({
             "PATH": "%s:%s" % (self.bin, os.environ.get("PATH", "")),
+            "JAVA_HOME": "",
             "STUB_REAL_STAT": str(shutil.which("stat")),
             "STUB_STAT_TABLE": str(self.table),
             "STUB_LOG": str(self.log),

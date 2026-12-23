@@ -14,6 +14,8 @@ import org.junit.Test
  * the same port reaches both the queue and the older-rows read (issue #19). The rules read the real BreakerApp.kt with comments and literal text
  * removed by the shared scanner. Each rule holds on the real file, fires on its edited samples
  * and stays quiet on harmless edits.
+ *
+ * The pull and the pending fetch take the session of the sync run and tell a refused one; the rules ask for both.
  */
 internal class SyncReleaseGateWiringTest {
 
@@ -30,13 +32,14 @@ internal class SyncReleaseGateWiringTest {
     private val startCall: String = "if (syncOn) syncWorker.onStart()"
     private val stopCall: String = "if (syncOn) syncWorker.stop()"
     private val storeGetter: String = "if (syncOn) decoratedHistoryStore else history"
-    private val pullTransportCall: String = "if (syncOn) pullTransport(compositionRoot.serverUrl, compositionRoot.addressedSession)"
-    private val pullSinkArg: String = "pullSink = if (syncOn) history else null"
+    private val pullBuild: String = "pullTransport(compositionRoot.serverUrl, sessionSync.syncRun::session, onRefused = sessionSync.onRefused)"
+    private val pullTransportCall: String = "if (syncOn) sessionSync.syncRun.guardPull($pullBuild)"
+    private val pullSinkArg: String = "pullSink = if (syncOn) sessionSync.syncRun.guardSink(history) else null"
     private val pullTransportArg: String = "pullTransport = pullTransportForSync"
-    private val sealedDecide: String = "compositionRoot.sealedSync(syncOn)"
+    private val sealedDecide: String = "compositionRoot.sealedSync(syncOn, sessionSync.onRefused, sessionSync.syncRun::session)"
     private val keysQueueArg: String = "recordKeys = sealedSync.keys,"
     private val keysOlderArg: String = "syncWorker, recordKeys = sealedSync.keys)"
-    private val pendingArg: String = "pendingTransport = sealedSync.pending"
+    private val pendingArg: String = "pendingTransport = sealedSync.pending?.let(sessionSync.syncRun::guardPending)"
 
     private val rules: List<Rule> = listOf(
         Rule("SYNC_ON_IS_THE_RUNTIME_DEBUGGABLE_DECISION",
@@ -48,17 +51,17 @@ internal class SyncReleaseGateWiringTest {
         Rule("HISTORY_STORE_IS_PLAIN_UNLESS_SYNC_ON",
             """\bval\s+historyStore\s*:\s*HistoryStore\s+get\s*\(\s*\)\s*=\s*if\s*\(\s*syncOn\s*\)\s*decoratedHistoryStore\s+else\s+history\b"""),
         Rule("PULL_TRANSPORT_IS_UNDER_SYNC_ON",
-            """\bif\s*\(\s*syncOn\s*\)\s*pullTransport\s*\(\s*compositionRoot\s*\.\s*serverUrl\s*,\s*compositionRoot\s*\.\s*addressedSession\s*\)"""),
+            """\bif\s*\(\s*syncOn\s*\)\s*sessionSync\s*\.\s*syncRun\s*\.\s*guardPull\s*\(\s*pullTransport\s*\(\s*compositionRoot\s*\.\s*serverUrl\s*,\s*sessionSync\s*\.\s*syncRun\s*::\s*session\s*,\s*onRefused\s*=\s*sessionSync\s*\.\s*onRefused\s*\)\s*\)"""),
         Rule("PULL_SINK_IS_UNDER_SYNC_ON",
-            """\bpullSink\s*=\s*if\s*\(\s*syncOn\s*\)\s*history\s+else\s+null\b"""),
+            """\bpullSink\s*=\s*if\s*\(\s*syncOn\s*\)\s*sessionSync\s*\.\s*syncRun\s*\.\s*guardSink\s*\(\s*history\s*\)\s*else\s+null\b"""),
         Rule("PULL_TRANSPORT_IS_PASSED_TO_THE_QUEUE",
             """\bpullTransport\s*=\s*pullTransportForSync\b"""),
         Rule("SEALED_SYNC_IS_UNDER_SYNC_ON",
-            """\bval\s+sealedSync\s+by\s+lazy\s*\{\s*compositionRoot\s*\.\s*sealedSync\s*\(\s*syncOn\s*\)\s*\}"""),
+            """\bval\s+sealedSync\s+by\s+lazy\s*\{\s*compositionRoot\s*\.\s*sealedSync\s*\(\s*syncOn\s*,\s*sessionSync\s*\.\s*onRefused\s*,\s*sessionSync\s*\.\s*syncRun\s*::\s*session\s*\)\s*\}"""),
         Rule("SEALED_SYNC_IS_BUILT_ONCE", """\bcompositionRoot\s*\.\s*sealedSync\b"""),
         Rule("RECORD_KEYS_REACH_THE_QUEUE_AND_THE_OLDER_READ", """\brecordKeys\s*=\s*sealedSync\s*\.\s*keys\b""", times = 2),
-        Rule("PENDING_TRANSPORT_IS_PASSED_TO_THE_QUEUE", """\bpendingTransport\s*=\s*sealedSync\s*\.\s*pending\b"""),
-        Rule("SYNC_WORKER_HAS_FIVE_REFERENCES", """\bsyncWorker\b""", times = 5),
+        Rule("PENDING_TRANSPORT_IS_PASSED_TO_THE_QUEUE", """\bpendingTransport\s*=\s*sealedSync\s*\.\s*pending\s*\?\.\s*let\s*\(\s*sessionSync\s*\.\s*syncRun\s*::\s*guardPending\s*\)"""),
+        Rule("SYNC_WORKER_HAS_SIX_REFERENCES", """\bsyncWorker\b""", times = 6),
         Rule("DECORATED_STORE_HAS_TWO_REFERENCES", """\bdecoratedHistoryStore\b""", times = 2),
     )
 
@@ -79,20 +82,26 @@ internal class SyncReleaseGateWiringTest {
         Sample("HISTORY_STORE_IS_PLAIN_UNLESS_SYNC_ON", storeGetter, "decoratedHistoryStore"),
         Sample("HISTORY_STORE_IS_PLAIN_UNLESS_SYNC_ON", storeGetter, "if (syncOn) history else decoratedHistoryStore"),
         Sample("HISTORY_STORE_IS_PLAIN_UNLESS_SYNC_ON", storeGetter, "if (!syncOn) decoratedHistoryStore else history"),
-        Sample("SYNC_WORKER_HAS_FIVE_REFERENCES", startCall, startCall + "\n        syncWorker.onSave()"),
-        Sample("SYNC_WORKER_HAS_FIVE_REFERENCES", "worker = syncWorker)", "worker = syncWorker)\n        syncWorker.onSave()"),
+        Sample("SYNC_WORKER_HAS_SIX_REFERENCES", startCall, startCall + "\n        syncWorker.onSave()"),
+        Sample("SYNC_WORKER_HAS_SIX_REFERENCES", "worker = syncWorker)", "worker = syncWorker)\n        syncWorker.onSave()"),
         Sample("DECORATED_STORE_HAS_TWO_REFERENCES", storeGetter, "if (syncOn) decoratedHistoryStore else decoratedHistoryStore"),
         Sample("DECORATED_STORE_HAS_TWO_REFERENCES", "private val syncOn: Boolean by lazy {", "private val other = decoratedHistoryStore\n    private val syncOn: Boolean by lazy {"),
-        Sample("PULL_TRANSPORT_IS_UNDER_SYNC_ON", pullTransportCall, "pullTransport(compositionRoot.serverUrl, compositionRoot.addressedSession)"),
-        Sample("PULL_TRANSPORT_IS_UNDER_SYNC_ON", pullTransportCall, "if (!syncOn) pullTransport(compositionRoot.serverUrl, compositionRoot.addressedSession)"),
-        Sample("PULL_TRANSPORT_IS_UNDER_SYNC_ON", pullTransportCall, "if (true) pullTransport(compositionRoot.serverUrl, compositionRoot.addressedSession)"),
-        Sample("PULL_SINK_IS_UNDER_SYNC_ON", pullSinkArg, "pullSink = history"),
-        Sample("PULL_SINK_IS_UNDER_SYNC_ON", pullSinkArg, "pullSink = if (syncOn) null else history"),
-        Sample("PULL_SINK_IS_UNDER_SYNC_ON", pullSinkArg, "pullSink = if (!syncOn) history else null"),
+        Sample("PULL_TRANSPORT_IS_UNDER_SYNC_ON", pullTransportCall, "sessionSync.syncRun.guardPull($pullBuild)"),
+        Sample("PULL_TRANSPORT_IS_UNDER_SYNC_ON", pullTransportCall, "if (!syncOn) sessionSync.syncRun.guardPull($pullBuild)"),
+        Sample("PULL_TRANSPORT_IS_UNDER_SYNC_ON", pullTransportCall, "if (true) sessionSync.syncRun.guardPull($pullBuild)"),
+        Sample("PULL_TRANSPORT_IS_UNDER_SYNC_ON", pullTransportCall, "if (syncOn) $pullBuild"),
+        Sample("PULL_TRANSPORT_IS_UNDER_SYNC_ON", pullBuild, "pullTransport(compositionRoot.serverUrl, compositionRoot.addressedSession, onRefused = sessionSync.onRefused)"),
+        Sample("PULL_TRANSPORT_IS_UNDER_SYNC_ON", pullBuild, "pullTransport(compositionRoot.serverUrl, sessionSync.syncRun::session)"),
+        Sample("PULL_SINK_IS_UNDER_SYNC_ON", pullSinkArg, "pullSink = sessionSync.syncRun.guardSink(history)"),
+        Sample("PULL_SINK_IS_UNDER_SYNC_ON", pullSinkArg, "pullSink = if (syncOn) null else sessionSync.syncRun.guardSink(history)"),
+        Sample("PULL_SINK_IS_UNDER_SYNC_ON", pullSinkArg, "pullSink = if (!syncOn) sessionSync.syncRun.guardSink(history) else null"),
+        Sample("PULL_SINK_IS_UNDER_SYNC_ON", pullSinkArg, "pullSink = if (syncOn) history else null"),
         Sample("PULL_TRANSPORT_IS_PASSED_TO_THE_QUEUE", pullTransportArg, "pullTransport = null"),
         Sample("PULL_TRANSPORT_IS_PASSED_TO_THE_QUEUE", pullTransportArg, "pullSink = history"),
-        Sample("SEALED_SYNC_IS_UNDER_SYNC_ON", sealedDecide, "compositionRoot.sealedSync(true)"),
-        Sample("SEALED_SYNC_IS_UNDER_SYNC_ON", sealedDecide, "compositionRoot.sealedSync(!syncOn)"),
+        Sample("SEALED_SYNC_IS_UNDER_SYNC_ON", sealedDecide, "compositionRoot.sealedSync(true, sessionSync.onRefused, sessionSync.syncRun::session)"),
+        Sample("SEALED_SYNC_IS_UNDER_SYNC_ON", sealedDecide, "compositionRoot.sealedSync(!syncOn, sessionSync.onRefused, sessionSync.syncRun::session)"),
+        Sample("SEALED_SYNC_IS_UNDER_SYNC_ON", sealedDecide, "compositionRoot.sealedSync(syncOn)"),
+        Sample("SEALED_SYNC_IS_UNDER_SYNC_ON", sealedDecide, "compositionRoot.sealedSync(syncOn, sessionSync.onRefused)"),
         Sample("SEALED_SYNC_IS_BUILT_ONCE", sealedDecide, sealedDecide + "\n    private val again = compositionRoot.sealedSync(true)"),
         Sample("SEALED_SYNC_IS_BUILT_ONCE", keysOlderArg, "syncWorker, recordKeys = sealedSync.keys, other = compositionRoot.sealedSync(true))"),
         Sample("RECORD_KEYS_REACH_THE_QUEUE_AND_THE_OLDER_READ", keysQueueArg, "recordKeys = null,"),
@@ -100,12 +109,13 @@ internal class SyncReleaseGateWiringTest {
         Sample("RECORD_KEYS_REACH_THE_QUEUE_AND_THE_OLDER_READ", keysOlderArg, "syncWorker)"),
         Sample("PENDING_TRANSPORT_IS_PASSED_TO_THE_QUEUE", pendingArg, "pendingTransport = null"),
         Sample("PENDING_TRANSPORT_IS_PASSED_TO_THE_QUEUE", pendingArg, "pullSink = null"),
+        Sample("PENDING_TRANSPORT_IS_PASSED_TO_THE_QUEUE", pendingArg, "pendingTransport = sealedSync.pending"),
     )
 
     private val quiet: List<Quiet> = listOf(
-        Quiet(sealedDecide, "compositionRoot . sealedSync( syncOn )"),
+        Quiet(sealedDecide, "compositionRoot . sealedSync( syncOn , sessionSync . onRefused , sessionSync . syncRun :: session )"),
         Quiet(keysQueueArg, "recordKeys =   sealedSync . keys ,"),
-        Quiet(pendingArg, "pendingTransport =\n            sealedSync.pending // recordKeys = null pendingTransport = null compositionRoot.sealedSync(true)"),
+        Quiet(pendingArg, "pendingTransport =\n            sealedSync.pending?.let( sessionSync.syncRun::guardPending ) // recordKeys = null pendingTransport = null compositionRoot.sealedSync(true)"),
         Quiet(startCall, "if ( syncOn )   syncWorker . onStart ( )"),
         Quiet(startCall, startCall + " // syncWorker.onStart() syncWorker.stop() decoratedHistoryStore"),
         Quiet(stopCall, "if ( syncOn )\n            syncWorker\n                .stop()"),
@@ -113,8 +123,8 @@ internal class SyncReleaseGateWiringTest {
         Quiet(decide, "syncAllowed( applicationInfo . flags )"),
         Quiet("private val syncOn: Boolean by lazy {", "/* syncWorker decoratedHistoryStore */ private val syncOn: Boolean by lazy {"),
         Quiet("\"start-up purge failed\"", "\"start-up purge failed syncWorker.onStart() decoratedHistoryStore\""),
-        Quiet(pullTransportCall, "if ( syncOn )   pullTransport ( compositionRoot.serverUrl , compositionRoot . addressedSession )"),
-        Quiet(pullSinkArg, "pullSink = if ( syncOn )   history   else   null"),
+        Quiet(pullTransportCall, "if ( syncOn )   sessionSync . syncRun . guardPull ( pullTransport ( compositionRoot.serverUrl , sessionSync . syncRun :: session , onRefused = sessionSync . onRefused ) )"),
+        Quiet(pullSinkArg, "pullSink = if ( syncOn )   sessionSync . syncRun . guardSink ( history )   else   null"),
         Quiet(pullTransportArg, "pullTransport =   pullTransportForSync"),
         Quiet("private val pullTransportForSync: PullTransport? by lazy {",
             "/* pullTransport(compositionRoot.serverUrl, compositionRoot.addressedSession) pullSink = if (syncOn) history else null */ private val pullTransportForSync: PullTransport? by lazy {"),

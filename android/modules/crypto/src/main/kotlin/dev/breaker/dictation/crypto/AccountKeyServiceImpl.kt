@@ -28,6 +28,10 @@ internal const val UNSEAL_BOX_MAX_BYTES = UNSEAL_PLAINTEXT_MAX_BYTES + 48
 /** The length of the AES-GCM tag at the end of a sealed result, in bytes. */
 internal const val UNSEAL_TAG_BYTES = 16
 
+/** The one check of an opened agent result, for converting it and for asking whether it converts. */
+private fun isServerBody(plain: ByteArray): Boolean = plain.size <= UNSEAL_PLAINTEXT_MAX_BYTES &&
+    try { SyncBodyCodec.decodeStrictServerBody(plain); true } catch (_: Exception) { false }
+
 /** The one secure random source of the account key service. */
 private val accountKeyRandom = SecureRandom()
 
@@ -190,8 +194,7 @@ class AccountKeyServiceImpl internal constructor(
                 box = sealed.copyBytes()
                 keyBytes = boxPrivateKey.copyBytes()
                 plain = opener.open(box, keyBytes)
-                if (plain.size > UNSEAL_PLAINTEXT_MAX_BYTES) throw CryptoRefused()
-                SyncBodyCodec.decodeStrictServerBody(plain)
+                if (!isServerBody(plain)) throw CryptoRefused()
                 val nonce = nonces.next()
                 if (nonce.size != GCM_NONCE_BYTES) throw CryptoRefused()
                 val sealedBytes = sealBytes(plain, dek.bytes, aad, nonce)
@@ -205,6 +208,22 @@ class AccountKeyServiceImpl internal constructor(
                 box.fill(0)
                 keyBytes.fill(0)
                 plain.fill(0)
+            }
+        }
+
+    override fun sealedConvertible(sealed: SealedAgentResult, boxPrivateKey: BoxPrivateKey): Boolean =
+        refusingAnyFailure {
+            var box = ByteArray(0)
+            var keyBytes = ByteArray(0)
+            try {
+                sealed.size <= UNSEAL_BOX_MAX_BYTES && run {
+                    box = sealed.copyBytes()
+                    keyBytes = boxPrivateKey.copyBytes()
+                    opener.opens(box, keyBytes, ::isServerBody)
+                }
+            } finally {
+                box.fill(0)
+                keyBytes.fill(0)
             }
         }
 

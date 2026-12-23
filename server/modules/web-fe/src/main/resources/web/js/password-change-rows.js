@@ -1,7 +1,8 @@
 // Password change, the row step. After the change call answers 200, every live transcription of the
 // account that still sits at the old key version is opened with the old data key, sealed again with
 // the new data key at the new version, and uploaded. Every page is read before the first upload, and
-// one bad row never stops the rest. The list, the upload and the frame codec are injected. This module
+// one bad row never stops the rest. The sign-in runs the same step while the server holds a previous key.
+// The list, the upload and the frame codec are injected. This module
 // keeps no state and touches no page, no network and no storage.
 import { createCipher } from './aesgcm.js';
 import { recordAad } from './conversion-encrypt.js';
@@ -68,16 +69,22 @@ export function encodeRowFrame(sealed) {
   return encodeBase64Padded(frame);
 }
 
-// Returns { run }. run(...) answers { converted, skipped, failed, listFailed, signedOut } and never throws.
+// A row that needs no work: a delete record, or a row sealed at the new version.
+function isSettled(item, newVersion) {
+  return isObject(item) && (item.deleted === true || item.key_version === newVersion);
+}
+
+// Returns { run, preflight, below }. run(...) answers { converted, skipped, failed, listFailed, signedOut } and
+// never throws.
 export function createRowRekey({ listPage, upload, decodeFrame, encodeFrame, strict }) {
   // Reads every page, in order, before any upload. Answers { status, items } where status is 'ok', 'signed_out',
-  // 'list_failed' or 'too_many' (the page cap was reached). Any answer other than a 200 with an items array is a
+  // 'list_failed' or 'too_many' (the page cap is reached; items holds the rows of the pages read). Any answer other than a 200 with an items array is a
   // list failure. A page that says more with no usable next cursor is a list failure too.
   async function readAllPages(token) {
     const items = [];
     let since = null;
     for (let pages = 0; ; pages += 1) {
-      if (pages >= MAX_PAGES) return { status: 'too_many', items: null };
+      if (pages >= MAX_PAGES) return { status: 'too_many', items };
       let answer;
       try {
         answer = await listPage(token, since);
@@ -147,35 +154,68 @@ export function createRowRekey({ listPage, upload, decodeFrame, encodeFrame, str
     }
   }
 
-  // Sends one re-encrypted row. Only a confirmed upload counts as converted.
+  // Sends one re-encrypted row. Only a confirmed upload counts as converted. 'refused' is an answer that refuses
+  // this row, or a server error on the second try too; 'unsent' is everything that can pass; 'stopped' means no send.
   async function sendRow(clientId, encrypted, job) {
-    try {
-      return (await upload(clientId, job.newVersion, encrypted)) === 'CONFIRMED';
-    } catch {
-      return false;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      if (job.stopped()) return 'stopped';
+      let answer;
+      try {
+        answer = await upload(clientId, job.newVersion, encrypted);
+      } catch {
+        return 'unsent';
+      }
+      if (answer === 'CONFIRMED') return 'converted';
+      if (answer === 'REFUSED') return 'refused';
+      if (answer !== 'SERVER_ERROR') return 'unsent';
     }
+    return 'refused';
   }
 
-  // Converts one listed row. Answers 'converted', 'skipped' or 'failed'.
+  // Converts one listed row. Answers 'converted', 'skipped', 'unreadable', 'refused', 'unsent' or 'stopped'.
   async function convertRow(item, job) {
-    if (!isObject(item)) return 'failed';
-    if (item.deleted === true) return 'skipped';
-    if (item.key_version === job.newVersion) return 'skipped';
-    if (item.key_version !== job.oldVersion) return 'failed';
+    if (!isObject(item)) return 'unreadable';
+    if (isSettled(item, job.newVersion)) return 'skipped';
+    if (item.key_version > job.newVersion) return 'unsent';
+    if (item.key_version !== job.oldVersion) return 'unreadable';
     const clientId = item.client_id;
-    if (!isString(clientId) || clientId === '') return 'failed';
+    if (!isString(clientId) || clientId === '') return 'unreadable';
     const plain = openRow(item, clientId, job);
-    if (plain === null) return 'failed';
+    if (plain === null) return 'unreadable';
     if (!strictOk(plain)) {
       job.wipe(plain);
-      return 'failed';
+      return 'unreadable';
     }
     const encrypted = sealRow(plain, clientId, job);
-    if (encrypted === null) return 'failed';
-    return (await sendRow(clientId, encrypted, job)) ? 'converted' : 'failed';
+    if (encrypted === null) return 'unsent';
+    return sendRow(clientId, encrypted, job);
   }
 
-  async function run({ token, oldDek, newDek, oldVersion, newVersion, wipe }) {
+  // Tells the caller about one row. A throw there never stops the rows.
+  function tell(onRow, item, outcome, done, total) {
+    if (typeof onRow !== 'function') return;
+    const row = isObject(item) ? item : {};
+    try {
+      onRow({ done, total, outcome, clientId: row.client_id, storedAt: row.stored_at });
+    } catch {
+      // The count of the run does not depend on the caller.
+    }
+  }
+
+  // The live rows below a version, counted with no upload. Answers { status, count }; with 'too_many' the count is the
+  // one of the pages read.
+  async function below({ token, version } = {}) {
+    if (!isString(token) || token === '') return { status: 'signed_out', count: 0 };
+    const pulled = await readAllPages(token);
+    if (pulled.items === null) return { status: pulled.status, count: 0 };
+    const older = pulled.items.filter((row) => isObject(row) && row.deleted !== true && row.key_version < version);
+    return { status: pulled.status, count: older.length };
+  }
+
+  // onRow({ done, total, outcome, clientId, storedAt }) is called after each row; done and total count the rows
+  // that need work. stopped() is asked before each row and before each upload: true ends the run. With partial, a list
+  // over the page cap is no list failure: the rows of the pages read are sent, and the answer carries tooMany.
+  async function run({ token, oldDek, newDek, oldVersion, newVersion, wipe, onRow, stopped, partial }) {
     // A backoff upload gives its retry budget back at the start of each run.
     if (typeof upload.reset === 'function') upload.reset();
     if (!isString(token) || token === '') return resultOf({ signedOut: true });
@@ -192,21 +232,29 @@ export function createRowRekey({ listPage, upload, decodeFrame, encodeFrame, str
     }
     const pulled = await readAllPages(token);
     if (pulled.status === 'signed_out') return resultOf({ signedOut: true });
-    if (pulled.status !== 'ok') return resultOf({ listFailed: true });
+    const tooMany = pulled.status === 'too_many' && partial === true;
+    if (pulled.status !== 'ok' && !tooMany) return resultOf({ listFailed: true });
     const job = {
       oldCipher,
       newCipher,
       oldVersion,
       newVersion,
       wipe: typeof wipe === 'function' ? wipe : wipeBytes,
+      stopped: typeof stopped === 'function' ? stopped : () => false,
     };
-    const result = resultOf({});
+    const result = resultOf(tooMany ? { tooMany } : {});
+    const total = pulled.items.filter((row) => !isSettled(row, newVersion)).length;
+    let done = 0;
     for (const item of pulled.items) {
+      if (job.stopped()) break;
       const outcome = await convertRow(item, job);
-      result[outcome] += 1;
+      if (outcome === 'stopped') break;
+      result[outcome === 'converted' || outcome === 'skipped' ? outcome : 'failed'] += 1;
+      if (outcome !== 'skipped') done += 1;
+      tell(onRow, item, outcome, done, total);
     }
     return result;
   }
 
-  return { run, preflight };
+  return { run, preflight, below };
 }

@@ -57,8 +57,7 @@ class UnsealLimitsTest(unittest.TestCase):
             "sealed.size > UNSEAL_BOX_MAX_BYTES",
             "sealed.copyBytes()",
             "opener.open",
-            "> UNSEAL_PLAINTEXT_MAX_BYTES",
-            "decodeStrictServerBody",
+            "!isServerBody(plain)",
             "nonces.next()",
             "sealBytes(",
         )
@@ -72,6 +71,15 @@ class UnsealLimitsTest(unittest.TestCase):
     def test_the_nonce_source_is_asked_once_in_the_function(self):
         body = function_body(read_text(SERVICE_PATH))
         self.assertEqual(1, body.count("nonces.next()"))
+
+    def test_the_one_body_check_holds_the_cap_and_then_the_strict_reader(self):
+        text = read_text(SERVICE_PATH)
+        start = text.index("private fun isServerBody(")
+        check = text[start:text.index("\n\n", start)]
+        self.assertLess(
+            check.index("<= UNSEAL_PLAINTEXT_MAX_BYTES"), check.index("decodeStrictServerBody"),
+        )
+        self.assertEqual(1, text.count("::isServerBody"))
 
     def test_the_strict_reader_is_called_once_in_the_file(self):
         self.assertEqual(1, read_text(SERVICE_PATH).count("decodeStrictServerBody"))

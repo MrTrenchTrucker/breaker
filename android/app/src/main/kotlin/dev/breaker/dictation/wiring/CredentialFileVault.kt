@@ -132,9 +132,9 @@ internal class CredentialFileVault(
     override fun readKeys(): StoredAccountKeys? = readFrom(file)
 
     override fun wipeAll() {
-        if (!file.delete() && file.exists()) {
-            throw IOException("could not delete " + file.name)
-        }
+        // A save cut short leaves the keys in the temporary file too.
+        val kept = listOf(file, File(file.path + TEMP_SUFFIX)).filter { !it.delete() && it.exists() }
+        if (kept.isNotEmpty()) throw IOException("could not delete " + kept.first().name)
     }
 
     /**

@@ -200,4 +200,50 @@ class DatabaseAgreementTest {
         assertEquals("android_sync: the in-memory double must give exactly the expected answers", expected, memoryAnswers)
         assertEquals("android_sync: the SQLite twin must give exactly the expected answers", expected, sqliteAnswers)
     }
+
+    /** Runs the reads and the un-park of the save rows on [db] and returns every answer as text. */
+    private fun runSaveRowScript(db: SyncQueueDatabase): List<String> {
+        val answers = ArrayList<String>()
+        fun rows() {
+            answers.add(db.saveRows().joinToString(" ") { "${it.clientId}=${it.parkedReason}" })
+        }
+        rows()
+        listOf("b", "a", "c").forEach { db.insertIfAbsent(it, "$it text", "local", "small.en", 1_200L, 100L) }
+        db.insertDeleteIfAbsent("d")
+        db.parkRow("b", "conflict")
+        db.parkRow("c", "bad_request")
+        db.parkRow("d", "conflict")
+        rows()
+        answers.add("unpark b=${db.unparkRow("b")}")
+        answers.add("unpark b again=${db.unparkRow("b")}")
+        answers.add("unpark live a=${db.unparkRow("a")}")
+        answers.add("unpark unknown=${db.unparkRow("zzz")}")
+        rows()
+        answers.add("head=${describe(db.head())}")
+        answers.add("count=${db.count()} parked=${db.parkedCount()}")
+        return answers
+    }
+
+    /** A failure here means the double and the SQLite twin disagree about the save rows or the un-park. */
+    @Test
+    fun `both databases agree on the save rows and the un-park`() {
+        val answersExpected = listOf(
+            "",
+            "b=conflict a=null c=bad_request",
+            "unpark b=true",
+            "unpark b again=false",
+            "unpark live a=false",
+            "unpark unknown=false",
+            "b=null a=null c=bad_request",
+            "head=b:b text:100",
+            "count=2 parked=2",
+        )
+        assertEquals("android_sync: the in-memory double", answersExpected, runSaveRowScript(InMemorySyncQueueDatabase()))
+        val sqlite = DesktopSqlite()
+        try {
+            assertEquals("android_sync: the SQLite twin", answersExpected, runSaveRowScript(JdbcSyncQueueDatabase(sqlite)))
+        } finally {
+            sqlite.close()
+        }
+    }
 }

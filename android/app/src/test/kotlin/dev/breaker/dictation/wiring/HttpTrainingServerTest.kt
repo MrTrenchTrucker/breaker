@@ -61,7 +61,7 @@ class HttpTrainingServerTest {
 
     @Test
     fun `an upload is a put of the bytes to the kind and sample path with the bearer`() {
-        reply(200)
+        reply(200, TrainingReceiptExample.of("wake", "sample-1", wav.size))
         assertEquals("app: an upload with 200 was not Ok", TrainingResult.Ok(Unit), server().uploadSample(PhraseKind.WAKE, "sample-1", wav))
         val request = transport.sent.single()
         assertEquals("app: the upload is not a PUT", CallMethod.PUT, request.method)
@@ -163,7 +163,7 @@ class HttpTrainingServerTest {
 
     @Test
     fun `a sample of exactly the cap is sent`() {
-        reply(200)
+        reply(200, TrainingReceiptExample.of("wake", "sample-1", TrainingLimits.MAX_UPLOAD_BYTES))
         val exact = ByteArray(TrainingLimits.MAX_UPLOAD_BYTES)
         assertEquals("app: a sample of the cap was not Ok", TrainingResult.Ok(Unit), server().uploadSample(PhraseKind.WAKE, "sample-1", exact))
     }

@@ -239,6 +239,10 @@ printf '%s\\n' "$0 $*" >> "$STUB_LOG"
 exit 0
 """
 
+STUB_JAVA = """#!/bin/sh
+echo 'openjdk version "25.0.1"' >&2
+"""
+
 STUB_GRADLEW = """#!/bin/sh
 printf 'gradlew %s\\n' "$*" >> "$STUB_LOG"
 exit "${STUB_GRADLEW_RC:-0}"
@@ -287,6 +291,7 @@ class InstallTest(unittest.TestCase):
         self._write(self.bin / "curl", STUB_CURL)
         self._write(self.bin / "ss", STUB_SS)
         self._write(self.bin / "chown", STUB_CHOWN)
+        self._write(self.bin / "java", STUB_JAVA)
         self._write(self.bin / "python3",
                     STUB_PYTHON3.replace("@REAL_PYTHON3@", str(shutil.which("python3"))))
         self._write(self.bin / "sqlite3", STUB_TOOL)
@@ -336,6 +341,7 @@ class InstallTest(unittest.TestCase):
         self.env = dict(os.environ)
         self.env.update({
             "PATH": str(self.bin),
+            "JAVA_HOME": "",
             "STUB_LOG": str(self.log),
             "STUB_CLONE_SRC": str(self.fixture),
             "STUB_TAGS_FILE": str(self.tags),
@@ -1756,14 +1762,14 @@ class InstallTest(unittest.TestCase):
         self.assertNotIn("up -d", self.log_text())
         self.assertFalse((releases / "releases").exists(), r.stdout + r.stderr)
 
-    def test_a_public_url_without_the_publish_options_is_a_usage_error(self):
+    def test_a_bad_public_url_without_the_publish_options_is_a_usage_error(self):
+        # Alone the option is accepted (test_publish_own.py); its value is checked the same way.
         _apk, _sig, releases = self._publish_inputs()
         r = self.run_default(args=[
             "--remote", REMOTE, "--env-file", str(self.env_file),
-            "--staging", str(self.staging), "--public-url", self.PUBLIC_URL])
+            "--staging", str(self.staging), "--public-url", self.PUBLIC_URL + "/path"])
         self.assertEqual(r.returncode, 2, r.stderr)
-        self.assertIn("--public-url needs --apk, --apk-signature, --version-name and --version-code",
-                      r.stderr)
+        self.assertIn("--public-url must be an http or https URL", r.stderr)
         self.assertEqual(r.stdout, "")
         self.assertNotIn("up -d", self.log_text())
         self.assertFalse((releases / "releases").exists(), r.stdout + r.stderr)

@@ -5,6 +5,7 @@ import dev.breaker.dictation.core.model.SttError
 import dev.breaker.dictation.core.model.SttMode
 import dev.breaker.dictation.core.model.SttRequest
 import dev.breaker.dictation.core.model.SttResult
+import dev.breaker.dictation.core.port.ConnectivityProbe
 import dev.breaker.dictation.core.port.SttEngine
 import dev.breaker.dictation.service.DictationServiceController
 import org.junit.Assert.assertEquals
@@ -25,7 +26,7 @@ internal class ClockAdvancingFailingServer(private val advance: () -> Unit) : St
 }
 
 /**
- * A real [DictationComponent] in the given mode with a reachable probe, the real [serverWait] holder, and fake
+ * A real [DictationComponent] in the given mode with a [probe] that is reachable when none is given, the real [serverWait] holder, and fake
  * engines. Built the way [Built] is, with the one difference that the holder is passed by name, as the
  * composition root passes it.
  */
@@ -34,6 +35,7 @@ internal class ServerWaitRig(
     server: SttEngine,
     val phone: SttEngine,
     val serverWait: ServerWaitHolder,
+    probe: ConnectivityProbe = FakeProbe(reachable = true),
 ) {
     val mic = ScriptedMic()
     val launcher = RecordingLauncher()
@@ -43,7 +45,7 @@ internal class ServerWaitRig(
         history = RecordingHistoryStore(),
         clock = fixedClock,
         ids = SequenceIds(),
-        probe = FakeProbe(reachable = true),
+        probe = probe,
         localEngine = phone,
         serverEngine = server,
         localFormatter = CountingFormatter(),

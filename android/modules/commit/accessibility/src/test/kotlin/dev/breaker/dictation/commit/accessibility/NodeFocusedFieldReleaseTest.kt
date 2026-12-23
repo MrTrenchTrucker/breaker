@@ -45,6 +45,9 @@ internal class FailingMemberNode(
     override val text: String?
         get() = afterCall(FakeFieldNode.READ_TEXT, inner.text)
 
+    override val hintText: String?
+        get() = afterCall(FakeFieldNode.READ_HINT_TEXT, inner.hintText)
+
     override val selectionStart: Int
         get() = afterCall(FakeFieldNode.READ_SELECTION_START, inner.selectionStart)
 

@@ -1,0 +1,35 @@
+/* The page How it works, drawn as the app draws it: a plain title, then pairs of a heading and a text, all from the left
+   edge with no space between the lines, told apart by colour. A section that shows the phone app has a picture under its
+   text. The site sheet gives every heading capitals, tracking and margins, and a browser draws it bold; they are set back
+   here. Type sizes are rem and the widths are counts of var(--u), so both follow css/screen-scale.css, which is linked
+   after this sheet. The colours are tokens of css/tokens.css, which holds the light and the dark set, so no theme has a
+   rule of its own. The sheet moves nothing. */
+
+/* One centred column, as wide as Home. */
+#how-root { max-width: calc(480 * var(--u)); margin: 0 auto; line-height: 1.33; }
+
+/* The title: the display face in the app's large type. */
+#how-root > h1 {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* An upright picture stands in the middle of the column. It has a greatest width, so a wide page does not blow it up, and
+   it is never wider than the column. Its height follows from the size the page gives it, so its place is kept before it
+   is loaded. The space round it is its own and goes when the page hides it. */
+#how-root > picture { display: block; max-width: calc(288 * var(--u)); margin: var(--space-m) auto var(--space-xl); }
+#how-root > picture > img { display: block; width: 100%; height: auto; }
+
+/* A heading, of a section or of a part of one, has the type of its text, in the text colour of the page. */
+#how-root > h2, #how-root > h3 {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 1.125rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+#how-root > p { margin: 0; color: var(--color-text-muted); font-size: 1.125rem; }

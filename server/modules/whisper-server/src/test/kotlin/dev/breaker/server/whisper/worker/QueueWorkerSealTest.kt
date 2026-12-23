@@ -19,6 +19,8 @@ import org.junit.Test
 
 private const val ACCOUNT: Long = 7L
 private const val RESULT: String = "sealed-result-text"
+private const val BODY: String = "{\"v\":1,\"text\":\"sealed-result-text\",\"source\":\"server\",\"model\":\"server\",\"duration_ms\":0," +
+    "\"created_at\":\"2027-01-15T08:00:00.000Z\"}"
 private const val SECRET: String = "SEALER-SECRET-MARKER"
 private val SEAL_KEY: String = "Q".repeat(43) + "="
 private val FORWARD_ID: String = UUID(7L, 7L).toString()
@@ -125,8 +127,8 @@ internal class QueueWorkerSealTest : TempDatabaseTest() {
         assertEquals("whisper-server: the outbox account id is the job owner", ACCOUNT, rows[0].copy.accountId)
         assertEquals("whisper-server: the outbox text is the sealer's", SEALED_TEXT, rows[0].copy.sealedB64)
         assertEquals(
-            "whisper-server: the sealer is called once with the owner, the key and the result",
-            listOf(SealCall(ACCOUNT, SEAL_KEY, RESULT)),
+            "whisper-server: the sealer is called once with the owner, the key and the body of the copy",
+            listOf(SealCall(ACCOUNT, SEAL_KEY, BODY)),
             sealer.calls,
         )
     }

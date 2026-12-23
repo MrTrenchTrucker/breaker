@@ -17,6 +17,10 @@ internal fun completerOf(service: AuthService): ResetCompleter? {
     return ResetCompleter { username, resetCode, replacement -> server.completeReset(username, resetCode, replacement) }
 }
 
+/** The root's reset call with the root's after-sign-in step behind it; null where [completerOf] gives none. */
+internal fun signInResetOf(root: BreakerCompositionRoot): ResetCompleter? =
+    completerOf(root.authService)?.let { finishingReset(it, root.rekey::signedIn) }
+
 /**
  * The app-side reset host: it shows the reset view on request, over the activity, in place of the sign-in view. It
  * holds the control the submit handler answers. [closeToHome] is the activity's settings close, the way back to the
@@ -50,7 +54,7 @@ internal class ResetHost(
  * activity.
  */
 internal fun resetHostOf(activity: android.app.Activity, root: BreakerCompositionRoot, closeToHome: () -> Unit): ResetHost? {
-    val completer = completerOf(root.authService) ?: return null
+    val completer = signInResetOf(root) ?: return null
     val handler = ResetSubmitHandler(completer, root.sessionLive, MainLooperPost(), OneShotBackground())
     return ResetHost(activity, root.settingsStore, handler, closeToHome)
 }

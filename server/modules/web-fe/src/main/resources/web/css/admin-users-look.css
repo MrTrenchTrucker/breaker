@@ -6,6 +6,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-m);
+  overflow-wrap: anywhere;
 }
 
 .admin-users > select {
@@ -17,6 +18,7 @@
   background: var(--color-surface);
   color: var(--color-text);
   font-family: var(--font-body);
+  font-size: 1rem;
 }
 
 .admin-users > select:focus-visible {

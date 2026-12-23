@@ -90,6 +90,13 @@ internal class FakeFieldNode(val calls: MutableList<String> = ArrayList()) : Fie
             return heldText
         }
 
+    override var hintText: String? = null
+        get() {
+            hintTextReads++
+            calls.add(READ_HINT_TEXT)
+            return field
+        }
+
     /** What the field holds, set without counting as a read. Null makes the text read return null. */
     fun holdText(value: String?) {
         heldText = value
@@ -129,6 +136,8 @@ internal class FakeFieldNode(val calls: MutableList<String> = ArrayList()) : Fie
         private set
     var textReads: Int = 0
         private set
+    var hintTextReads: Int = 0
+        private set
     var selectionStartReads: Int = 0
         private set
     var selectionEndReads: Int = 0
@@ -152,7 +161,8 @@ internal class FakeFieldNode(val calls: MutableList<String> = ArrayList()) : Fie
      * The thirteen take counters, in this order: package name, password, editable, enabled, hint,
      * max length, text, selection start, selection end, refresh, setText, setSelection, release.
      * [windowIdReads] is deliberately NOT here: it counts a window read, not a take read, and is
-     * asserted on its own so this list keeps its length.
+     * asserted on its own so this list keeps its length. [hintTextReads] is not here either: the
+     * hint is read only when the text could be one, not on every insert.
      */
     fun counts(): List<Int> = listOf(
         packageNameReads,
@@ -216,6 +226,7 @@ internal class FakeFieldNode(val calls: MutableList<String> = ArrayList()) : Fie
         const val READ_IS_SHOWING_HINT: String = "isShowingHint"
         const val READ_MAX_TEXT_LENGTH: String = "maxTextLength"
         const val READ_TEXT: String = "text"
+        const val READ_HINT_TEXT: String = "hintText"
         const val READ_SELECTION_START: String = "selectionStart"
         const val READ_SELECTION_END: String = "selectionEnd"
         const val REFRESH: String = "refresh"

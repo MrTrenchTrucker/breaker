@@ -205,7 +205,8 @@ A route or job marked Planned, not built below is not installed on main yet.
   from the injected clock); this module does not need
   to tell "an ordinary change" and "the change after a reset" apart, it just
   accepts the new wrapped/plain values for the fields it owns. It also deletes, in the same
-  transaction, any pending-sealed row of the account that was sealed to the `box_pubkey` it just replaced.
+  transaction, every pending-sealed row of the account. The server cannot open or keep one, so the client converts every
+  waiting copy before it sends the request; a copy that is not converted is gone with the change.
   The rules of this route, in order (`auth/AuthChangePasswordRoute.kt`,
   `auth/ChangePasswordBody.kt`, `passwordchange/PasswordChangeStore.kt`). (1) The token is resolved
   first: a missing, malformed, unknown, revoked or expired token is 401, and a failed token check is
@@ -643,7 +644,7 @@ completes it by rotating the DEK at the account's next password change
   account takes a change number above `purged_through`.
 - A reset also clears the account's pending-sealed rows in its own transaction, so
   `GET /v1/sync/pending-sealed` never returns a row sealed to a box key the reset just deleted; an ordinary
-  re-key (`change-password`) clears the same way for whatever `box_pubkey` it just replaced, and the first
+  re-key (`change-password`) clears every pending-sealed row of the account the same way (the client converts the waiting copies before it sends the request), and the first
   key store after a reset (`POST /v1/auth/keys`, only when it stores keys) clears too. A refused call clears nothing.
 - An account has at most one live reset code; the code is stored only as a SHA-256 hash, is single
   use, and is dead at its expiry instant (24 hours after it was made).
@@ -829,7 +830,7 @@ never the message, which can carry a path or a key; a cancellation is never swal
   the limit on the try is counted and the lock applies, with the limit off there is no count and no lock;
   `resetPendingOf`; `storeKeys` answers `ResetPending`), `AccountStorePendingCountsTest.kt` (the count, the
   hash cost and the lock of a pending name at store level); under `passwordchange/`,
-  `PasswordChangeStorePendingTest.kt` (the pending refusal comes before the no-keys one). Under `admin/`,
+  `PasswordChangeStorePendingTest.kt` (the pending refusal comes before the no-keys one), `PasswordChangeConvertedCopyTest.kt` (a converted copy stays as a history row under its key version and the previous wrapped key is held; a copy that is not converted is gone after the change and no history row holds its id). Under `admin/`,
   `AdminResetAccountRouteTest.kt` and `AdminResetAccountRouteBodyTest.kt` (401, 403 for a user session and a
   transcribe agent, 200 for an admin session and an admin agent token, 404, 413, 400 shapes, self-reset).
   Under `auth/`, `ResetRouteTestBase.kt` (test-only helper), `AuthCompleteResetRouteTest.kt`,

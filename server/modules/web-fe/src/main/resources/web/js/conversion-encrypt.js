@@ -281,8 +281,13 @@ export function isStrictBody(bytes) {
   return parseStrictBody(bytes) !== null;
 }
 
+// True when the text is a client id in the form the encrypt takes.
+export function isClientId(text) {
+  return typeof text === 'string' && CLIENT_ID_RE.test(text);
+}
+
 // Everything decodeBody checks, then the exact key order, then source === 'server'.
-function isStrictServerBody(bytes) {
+export function isStrictServerBody(bytes) {
   if (!isStrictBody(bytes)) return false;
   const { keys, members } = parseStrictBody(bytes);
 

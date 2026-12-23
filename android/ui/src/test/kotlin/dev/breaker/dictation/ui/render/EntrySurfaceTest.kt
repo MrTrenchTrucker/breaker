@@ -53,7 +53,7 @@ class EntrySurfaceTest {
     private val SIGN_IN_VIEW_SIGNATURE =
         "fun createSignInStartView(context: android.content.Context, " +
             "settings: dev.breaker.dictation.core.port.SettingsStore, " +
-            "serverUrl: () -> String, onStart: () -> Unit): android.view.View"
+            "serverUrl: () -> String, onStart: () -> Unit, onCancel: () -> Unit, sessionLive: () -> Boolean): android.view.View"
 
     /** The sign-in start control interface, pinned on its own members. */
     private val SIGN_IN_CONTROL_MEMBERS = setOf(

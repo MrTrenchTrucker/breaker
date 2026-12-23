@@ -1,17 +1,20 @@
 {
-  "version": 1,
+  "version": 2,
   "rows": [
     {
       "name": "whisper-server-result-copy",
-      "note": "A sealed copy of a finished transcription result, made by the website sealer under fixed keys; the shared seal module must reproduce these exact bytes under the same fixed ephemeral key, and every opener must open it.",
+      "note": "A sealed copy of a finished transcription result under constant keys. The plaintext is the History body of the service answer; the agent result is the answer the agent gets for the same job. The shared seal module must reproduce the box under the constant ephemeral key, and every opener must open it.",
       "recipient_private_hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
       "recipient_public_hex": "605a725d2a4adfeeb1a29e17edd621c1b7593ee8cdbc44ac6c4ab6e2f805d23c",
       "ephemeral_private_hex": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
       "ephemeral_public_hex": "dc2cca31e8e43bbd91dff7e475cca3347eb478107d5bd765aba4ae4a30c35d44",
-      "plain_utf8": "{\"text\":\"Meet at the dock at six.\",\"segments\":[{\"start\":0,\"end\":2.4,\"text\":\"Meet at the dock\"},{\"start\":2.4,\"end\":3.9,\"text\":\" at six.\"}]}",
-      "plain_hex": "7b2274657874223a224d6565742061742074686520646f636b206174207369782e222c227365676d656e7473223a5b7b227374617274223a302c22656e64223a322e342c2274657874223a224d6565742061742074686520646f636b227d2c7b227374617274223a322e342c22656e64223a332e392c2274657874223a22206174207369782e227d5d7d",
-      "box_hex": "dc2cca31e8e43bbd91dff7e475cca3347eb478107d5bd765aba4ae4a30c35d4492915e45a71d6f4cca84bead86c86453da48d39a430f8cad9d10faa4505f5a163d986b0f4a196f2b7d84c466e1d67cf58680a3aa14097e9d47f2cb5acda50decd73a14d0e3774d99e97919658f1e2b5108347d290bc96af2c2f0c13098a6dbcc2bc88815b1bfae234cafe481c08aebcc3f80d1d456b79fbf97346a5748f0a29b8eaf43737c03e871bdca21947ad8c8295747eee597fd1b44ed6c",
-      "sealed_b64": "3CzKMejkO72R3/fkdcyjNH60eBB9W9dlq6SuSjDDXUSSkV5Fpx1vTMqEvq2GyGRT2kjTmkMPjK2dEPqkUF9aFj2Yaw9KGW8rfYTEZuHWfPWGgKOqFAl+nUfyy1rNpQ3s1zoU0ON3TZnpeRlljx4rUQg0fSkLyWrywvDBMJim28wryIgVsb+uI0yv5IHAiuvMP4DR1Fa3n7+XNGpXSPCim46vQ3N8A+hxvcohlHrYyClXR+7ll/0bRO1s"
+      "plain_utf8": "{\"v\":1,\"text\":\"Meet at the dock's gate, at six.\",\"source\":\"server\",\"model\":\"server\",\"duration_ms\":4247,\"created_at\":\"2026-12-23T10:15:30.250Z\"}",
+      "plain_hex": "7b2276223a312c2274657874223a224d6565742061742074686520646f636b277320676174652c206174207369782e222c22736f75726365223a22736572766572222c226d6f64656c223a22736572766572222c226475726174696f6e5f6d73223a343234372c22637265617465645f6174223a22323032362d31322d32335431303a31353a33302e3235305a227d",
+      "box_hex": "dc2cca31e8e43bbd91dff7e475cca3347eb478107d5bd765aba4ae4a30c35d4470e70e07d46f84bc8d245a1866cea7a7da48d1dd014a82b5cb38e7b50645192f7889774a0b09203c7ec18576aec67eaadb82e8e9130935d043e89f5a86e778b5d96b13dee4710cc6fb6f197384087f0e4838652744d26befdaf0c130a6a6ccce6edbde19e7b3be7149b4ee858ca8aac43fc9918710f491a7c6683b1a1ef0a8a0cde15267671dfa37ee9f64846dc8db1c1257a7bddae90a099e231b26c44eab",
+      "sealed_b64": "3CzKMejkO72R3/fkdcyjNH60eBB9W9dlq6SuSjDDXURw5w4H1G+EvI0kWhhmzqen2kjR3QFKgrXLOOe1BkUZL3iJd0oLCSA8fsGFdq7GfqrbgujpEwk10EPon1qG53i12WsT3uRxDMb7bxlzhAh/Dkg4ZSdE0mvv2vDBMKamzM5u294Z57O+cUm07oWMqKrEP8mRhxD0kafGaDsaHvCooM3hUmdnHfo37p9khG3I2xwSV6e92ukKCZ4jGybETqs=",
+      "service_answer_utf8": "{\"task\":\"transcribe\",\"language\":\"en\",\"duration\":4.2468,\"text\":\"Meet at the dock's gate, at six.\",\"segments\":[{\"id\":0,\"start\":0.0,\"end\":2.4,\"text\":\"Meet at the dock's gate,\"},{\"id\":1,\"start\":2.4,\"end\":3.9,\"text\":\" at six.\"}]}",
+      "agent_result_utf8": "{\"text\":\"Meet at the dock's gate, at six.\",\"segments\":[{\"start\":0.0,\"end\":2.4,\"text\":\"Meet at the dock's gate,\"},{\"start\":2.4,\"end\":3.9,\"text\":\" at six.\"}],\"language\":\"en\"}",
+      "created_at_utf8": "2026-12-23T10:15:30.250Z"
     }
   ]
 }

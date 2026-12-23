@@ -61,6 +61,6 @@ test('js/site-page.js keeps under 300 lines and names no back link', () => {
 });
 
 test('the page adds no stylesheet link and no script tag', () => {
-  assert.equal((html.match(/<link rel="stylesheet"/g) || []).length, 19, 'index.html: the stylesheet link count changed');
+  assert.equal((html.match(/<link rel="stylesheet"/g) || []).length, 23, 'index.html: the stylesheet link count changed');
   assert.equal((html.match(/<script[\s>]/g) || []).length, 2, 'index.html: the script tag count changed');
 });

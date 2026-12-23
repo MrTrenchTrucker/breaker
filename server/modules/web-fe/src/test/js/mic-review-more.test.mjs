@@ -1,7 +1,7 @@
 // The microphone card on the real transcription net. A take is started and stopped through the
 // card's own button. The net talks to a fake fetch that answers the upload and the poll the way the
-// transcription service answers them, and the job result text must reach the result area of the card
-// and the dictation hook. The capture and the wait are fakes, so no browser and no real wait is needed.
+// transcription service answers them, and the job result text must reach the page
+// through the dictation hook. The capture and the wait are fakes, so no browser and no real wait is needed.
 // Every path is relative to this test file.
 
 import test from 'node:test';
@@ -96,7 +96,7 @@ async function drain() {
   for (let i = 0; i < 10; i += 1) await flush();
 }
 
-test('a take on the real net shows the job result text in the card result area and the dictation hook', async () => {
+test('a take on the real net hands the job result text to the dictation hook', async () => {
   const methods = [];
   const dictation = [];
   const root = fakeElement('div');
@@ -111,10 +111,8 @@ test('a take on the real net shows the job result text in the card result area a
     onResult: (text) => { dictation.push(text); },
   });
   const button = root.children[0];
-  // The state word is read from the live status line, the sixth child of the card.
-  const statusLine = root.children[5];
-  const resultArea = root.children[2];
-  const resultText = resultArea.children[0];
+  // The state word is read from the live status line, the fourth child of the card.
+  const statusLine = root.children[3];
   button.click();
   await drain();
   // The state word is read from the live status line; the button holds the art and the meter.
@@ -123,8 +121,6 @@ test('a take on the real net shows the job result text in the card result area a
   await drain();
   assert.equal(capture.calls.stop, 1, 'the take did not stop exactly once');
   assert.deepEqual(methods, ['POST', 'GET'], 'the card did not upload the take and then poll the job');
-  assert.equal(resultArea.hidden, false, 'the result area stayed hidden after the job finished');
-  assert.equal(resultText.textContent, RESULT_TEXT, 'the result area did not show the job result text');
   assert.deepEqual(dictation, [RESULT_TEXT], 'the dictation hook did not receive the job result text');
   // The state word is read from the live status line; the button holds the art and the meter.
   assert.equal(statusLine.textContent, 'Tap to talk', 'the card did not return to idle after the result');

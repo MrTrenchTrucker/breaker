@@ -5,13 +5,13 @@
 #                 [--compose FILE] [--staging DIR] [--backup-out DIR]
 #                 [--no-backup] [--keep N] [--timeout SECONDS]
 #                 [--apk FILE --apk-signature FILE --version-name V --version-code N]
-#                 [--public-url URL]
+#                 [--public-url URL] [--new-app-keys]
 #
 # --keep N (default 5) is forwarded to the backup call: the N most recent
 # stamp directories the backup root keeps. A non-integer or <= 0 value is a
 # usage error (exit 2).
 #
-# The publish options are given together or not at all; a partial set is a
+# The four --apk options are given together or not at all; a partial set is a
 # usage error. After the health check passes the APK is staged under the
 # serve-release name, the manifest is written with write-manifest.sh in
 # signature-file mode (apk_url from the bind address and the proxy port, or from
@@ -19,6 +19,20 @@
 # serve-release.sh serves the release into the release volume. The signature
 # file holds the release-time base64 signature; no key is read. A publish
 # failure after a healthy swap exits 1 and leaves the stack running.
+#
+# With none of them, deploy_publish_own (deploy-common.sh) publishes the app
+# release of the pulled tree: it is fetched from BREAKER_APP_RELEASE_BASE in the
+# env file or from a GitHub --remote, signed with this server's own keys in
+# release-keys beside the service key, and served. No release address, or no app
+# release for the version, is one line and no failure. When an app is served and
+# release-keys is absent, the publish step fails and makes no keys: put the backup
+# copy back, or give --new-app-keys, after which every phone must install the app
+# again. The option changes nothing when the folder is there, and it does not go
+# with --apk.
+# --public-url URL is the address the phones and the browser use when it is not
+# http://<bind address>:<proxy port>. Without --apk it is kept as
+# BREAKER_PUBLIC_URL in the env file, so a later run needs no option; with --apk
+# it counts for that release alone.
 #
 # Steps, in order: preflight part 1, pull, env file, service key, preflight
 # part 2, host build, image build, backup and schema record (only when a
@@ -78,6 +92,7 @@ NO_BACKUP=0
 KEEP=5
 ALLOW_UNSIGNED_WEB=0
 ALLOW_WEB_KEY_CHANGE=0
+NEW_APP_KEYS=0
 APK=""
 APK_SIGNATURE=""
 VERSION_NAME=""
@@ -246,6 +261,10 @@ while [ $# -gt 0 ]; do
             ALLOW_WEB_KEY_CHANGE=1
             shift
             ;;
+        --new-app-keys)
+            NEW_APP_KEYS=1
+            shift
+            ;;
         --apk)
             [ $# -ge 2 ] || usage_error "--apk requires a value"
             [ -n "$2" ] || usage_error "--apk requires a value"
@@ -286,6 +305,9 @@ while [ $# -gt 0 ]; do
 done
 
 [ -n "$REMOTE" ] || usage_error "--remote is required"
+if [ "$NEW_APP_KEYS" = 1 ] && [ -n "$APK" ]; then
+    usage_error "--new-app-keys does not go with --apk"
+fi
 
 case "$KEEP" in
     ''|*[!0-9]*)
@@ -303,7 +325,6 @@ if [ "$publish_given" -ne 0 ] && [ "$publish_given" -ne 4 ]; then
     usage_error "--apk, --apk-signature, --version-name and --version-code are all required together"
 fi
 if [ -n "$PUBLIC_URL" ]; then
-    [ "$publish_given" -eq 4 ] || usage_error "--public-url needs --apk, --apk-signature, --version-name and --version-code"
     PUBLIC_URL=$(deploy_public_url_base "$PUBLIC_URL") || usage_error "--public-url must be an http or https URL with a host and an optional port, and no path, user part, query or fragment"
 fi
 
@@ -349,12 +370,16 @@ export TIMEOUT
 
 # ---- 2. preflight part 1 (before the pull) --------------------------------
 printf 'install: preflight\n'
-for tool in git docker curl python3; do
+for tool in git docker curl python3 openssl; do
     command -v "$tool" >/dev/null 2>&1 || {
         install_fail "required tool missing: $tool"
         exit 1
     }
 done
+deploy_java_ok || {
+    install_fail "Java 25 or newer is missing (JAVA_HOME, else java on PATH); the host build needs it"
+    exit 1
+}
 if [ ! -d "$STAGING_PARENT" ]; then
     # A parent made under a group-writable umask would fail the check below.
     (umask 022; mkdir -p "$STAGING_PARENT") || {
@@ -597,6 +622,15 @@ if ! deploy_preflight; then
     exit 1
 fi
 
+# The address for the app and the phones, before anything is built: a line in the
+# env file that is no address stops here.
+if [ "$publish_given" -eq 0 ]; then
+    if [ -n "$PUBLIC_URL" ]; then
+        deploy_public_url_keep "$PUBLIC_URL" || exit 1
+    fi
+    phone_base=$(deploy_phone_base "$(deploy_env_value BREAKER_BIND_ADDR)" "$(deploy_env_value BREAKER_PROXY_PORT)") || exit 1
+fi
+
 # ---- 6. host build --------------------------------------------------------
 printf 'install: build\n'
 # gradlew is checked HERE, in the pulled checkout, not in preflight: it is a
@@ -660,14 +694,39 @@ if [ -e "$WEB_STATE_FILE" ]; then
     fi
     WEB_INSTALLED_VER=$(printf '%s\n' "$_web_state" | sed -n '1p')
     WEB_INSTALLED_SHA=$(printf '%s\n' "$_web_state" | sed -n '2p')
+elif [ -L "$WEB_STATE_FILE" ] ||
+        { [ -d "$(dirname "$WEB_STATE_FILE")" ] && [ ! -x "$(dirname "$WEB_STATE_FILE")" ]; }; then
+    # A link to nothing, or a folder this user may not search: the file is not
+    # seen, which is not the same as absent. Only an absent one is a first run.
+    install_fail "the installed web state file cannot be read; the swap is refused"
+    exit 1
 else
     printf 'install: web update state absent; first run, this release key file bootstraps the anchor one time\n'
 fi
-if ! deploy_verify_web "breaker/web-fe:$BREAKER_IMAGE_TAG" \
+# No key in this release and none installed: no signature check, and one line
+# (deploy_web_keyless). Without the two web files there is nothing to compare
+# either, and the version on record stays (0.0.0.0 when there is none).
+WEB_NO_MANIFEST=0
+_web_have_state=1
+[ -e "$WEB_STATE_FILE" ] || _web_have_state=0
+if deploy_web_keyless "$WEB_KEYS" "$WEB_INSTALLED_SHA" "$_web_have_state"; then
+    # No key on either side is no key change, whatever blanks the two lists hold.
+    WEB_INSTALLED_SHA=''
+    ALLOW_UNSIGNED_WEB=1
+    printf 'install: %s\n' "$DEPLOY_WEB_KEYLESS_LINE"
+    if deploy_web_no_manifest "$WEB_MANIFEST" "$WEB_SIGNATURE"; then
+        WEB_NO_MANIFEST=1
+    fi
+fi
+if [ "$WEB_NO_MANIFEST" = 0 ] && ! deploy_verify_web "breaker/web-fe:$BREAKER_IMAGE_TAG" \
         "$WEB_MANIFEST" "$WEB_SIGNATURE" "$WEB_KEYS" \
         "$WEB_INSTALLED_VER" "$WEB_INSTALLED_SHA" \
         "$ALLOW_UNSIGNED_WEB" "$ALLOW_WEB_KEY_CHANGE"; then
     install_fail "the website manifest did not verify; the swap is refused and the running version is unchanged"
+    exit 1
+fi
+if [ "$WEB_NO_MANIFEST" = 0 ] && ! deploy_web_version_ok "$WEB_MANIFEST"; then
+    install_fail "the version line of the website manifest is not four numeric parts; the swap is refused and the running version is unchanged"
     exit 1
 fi
 
@@ -787,9 +846,13 @@ fi
 # was (none on a first install). It lives outside the git checkout, so a pull
 # cannot change it. Every arm of the health block above exits, so this block
 # runs on the success path only.
-WEB_MANIFEST_VERSION=$(sed -n '1p' "$WEB_MANIFEST")
+if [ "$WEB_NO_MANIFEST" = 1 ]; then
+    WEB_MANIFEST_VERSION=${WEB_INSTALLED_VER:-0.0.0.0}
+else
+    WEB_MANIFEST_VERSION=$(sed -n '1p' "$WEB_MANIFEST")
+fi
 if ! deploy_web_state_write "$WEB_STATE_FILE" "$WEB_MANIFEST_VERSION" \
-        "$(sha256sum "$WEB_KEYS" | cut -d' ' -f1)"; then
+        "$(deploy_web_keys_sha "$WEB_KEYS")"; then
     install_fail "the swap succeeded but the web update state file could not be written"
     exit 1
 fi
@@ -807,6 +870,23 @@ if [ "$vpn_rc" -ne 0 ]; then
     fi
     install_fail "vpn-bind failed"
     exit 1
+fi
+
+# ---- 11b. the address of the phones ----------------------------------------
+# The app takes an update, and the website shows the app, only at the address in
+# the release: scheme, host and port must be the same. Before the install code,
+# which stays the last thing the owner reads.
+if [ "$publish_given" -eq 0 ]; then
+    printf 'install: the phones and the browser must use exactly this address: %s\n' "$phone_base"
+fi
+
+# ---- 11c. the app of this server --------------------------------------------
+# No --apk: this server fetches the app release of the tag and signs it. Before the
+# install code, because a first run prints a long image build and the backup note. A
+# failure is named after the code: the code is needed all the same.
+own_failed=0
+if [ "$publish_given" -ne 4 ]; then
+    deploy_publish_own "$REMOTE" "$STAGING" "$key_host" "$bind" "$proxy_port" || own_failed=1
 fi
 
 # ---- 12. install code (first account) -------------------------------------
@@ -829,6 +909,11 @@ if [ "$publish_given" -eq 4 ]; then
         install_fail "the app release could not be published"
         exit 1
     fi
+fi
+if [ "$own_failed" -eq 1 ]; then
+    install_fail "the app release could not be published"
+    printf 'install: the server is running, and an app that is served stays; run update.sh again to publish the app\n' >&2
+    exit 1
 fi
 
 printf 'install: ok\n'

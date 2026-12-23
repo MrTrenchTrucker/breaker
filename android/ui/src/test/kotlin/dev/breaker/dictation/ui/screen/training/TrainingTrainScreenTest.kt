@@ -121,16 +121,31 @@ class TrainingTrainScreenTest {
             Triple(TrainStep.DONE, TrainingTexts.DONE, PaletteSlot.TEXT),
             Triple(TrainStep.INSTALLING, TrainingTexts.INSTALLING, PaletteSlot.TEXT_MUTED),
             Triple(TrainStep.INSTALLED, TrainingTexts.INSTALLED, PaletteSlot.TEXT),
+            Triple(TrainStep.DELETING, TrainingTexts.DELETING, PaletteSlot.TEXT_MUTED),
+            Triple(TrainStep.TO_STANDARD, TrainingTexts.TO_STANDARD, PaletteSlot.TEXT_MUTED),
         )
-        assertEquals(7, steps.size)
+        assertEquals(9, steps.size)
         for ((step, words, color) in steps) {
             val s = state(wake = 10, send = 10, step = step)
             val line = labelOf(s, "training.train.step")
             assertEquals("text for $step", words, line.text)
             assertEquals("colour for $step", color, line.color)
-            assertEquals("role for $step", TypeRole.BODY, line.role)
+            val installed = step == TrainStep.INSTALLED
+            assertEquals("role for $step", if (installed) TypeRole.DISPLAY else TypeRole.BODY, line.role)
+            assertEquals("bold face for $step", installed, line.italic)
             assertNull("no start control while $step", nodeOf(s, "training.train.start"))
         }
+    }
+
+    @Test
+    fun theInstalledStepIsOneBoldLineAndTheCheckWithNoBar() {
+        val s = state(step = TrainStep.INSTALLED, usingTrained = true)
+        val line = labelOf(s, TrainingIds.TRAIN_STEP_LINE)
+        assertEquals("Training is done. Your phrases are in use.", line.text)
+        assertEquals("the finished line is not in the display role", TypeRole.DISPLAY, line.role)
+        assertTrue("the finished line is not in the bold face", line.italic)
+        assertEquals(listOf(TrainingIds.TRAIN_STEP_LINE, TrainingIds.TRAIN_MARK), childIds(s, TrainingIds.TRAIN_STATUS))
+        assertNull("a bar is drawn beside the finished line", nodeOf(s, TrainingIds.TRAIN_PROGRESS))
     }
 
     @Test
@@ -178,7 +193,7 @@ class TrainingTrainScreenTest {
                 childIds(s, TrainingIds.TRAIN_STATUS),
             )
         }
-        for (step in listOf(TrainStep.IDLE, TrainStep.CHECKING_EARLIER, TrainStep.UPLOADING, TrainStep.DONE, TrainStep.INSTALLING, TrainStep.INSTALLED)) {
+        for (step in listOf(TrainStep.IDLE, TrainStep.CHECKING_EARLIER, TrainStep.UPLOADING, TrainStep.DONE, TrainStep.INSTALLING, TrainStep.INSTALLED, TrainStep.DELETING, TrainStep.TO_STANDARD)) {
             assertNull("a progress slot is drawn for $step", nodeOf(state(wake = 10, send = 10, step = step), TrainingIds.TRAIN_PROGRESS))
         }
     }
@@ -193,7 +208,7 @@ class TrainingTrainScreenTest {
                 childIds(s, TrainingIds.TRAIN_STATUS),
             )
         }
-        for (step in listOf(TrainStep.IDLE, TrainStep.CHECKING_EARLIER, TrainStep.UPLOADING, TrainStep.QUEUED, TrainStep.RUNNING, TrainStep.INSTALLING)) {
+        for (step in listOf(TrainStep.IDLE, TrainStep.CHECKING_EARLIER, TrainStep.UPLOADING, TrainStep.QUEUED, TrainStep.RUNNING, TrainStep.INSTALLING, TrainStep.DELETING, TrainStep.TO_STANDARD)) {
             assertNull("a check slot is drawn for $step", nodeOf(state(wake = 10, send = 10, step = step), TrainingIds.TRAIN_MARK))
         }
     }

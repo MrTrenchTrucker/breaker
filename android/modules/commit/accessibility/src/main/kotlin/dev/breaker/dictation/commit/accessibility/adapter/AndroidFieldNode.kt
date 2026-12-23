@@ -43,6 +43,9 @@ internal class AndroidFieldNode(private val node: AccessibilityNodeInfo) : Field
     override val text: String?
         get() = node.text?.toString()
 
+    override val hintText: String?
+        get() = node.hintText?.toString()
+
     override val selectionStart: Int
         get() = node.textSelectionStart
 

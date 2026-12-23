@@ -209,7 +209,7 @@ class BreakerCompositionRoot(
 
     /** The one auth service, built on first use over the stored address provider and the factories. */
     private val serverAuth: ServerAuthService by lazy {
-        buildAuthService(serverUrl, sessionVault, authHttp(serverUrl), keyDerivation(), accountKeyPorts(credentialVault, rekey.crypto, rekey.converter), accountChangeGuard = guardDelegate, deviceName = ::appDeviceName)
+        buildAuthService(serverUrl, sessionVault, authHttp(serverUrl), keyDerivation(), accountKeyPorts(credentialVault, rekey.crypto, rekey.converter, rekey.waitingCopies), accountChangeGuard = guardDelegate, deviceName = ::appDeviceName)
     }
 
     /** The hand-off finish, built on the first return over its own exchange and logout transports. */
@@ -222,7 +222,7 @@ class BreakerCompositionRoot(
             credentialVault,
             sessionVault,
             deviceName = ::appDeviceName,
-            guard = guardDelegate,
+            guard = guardDelegate, exclusively = { serverAuth.runExclusively(it) },
         )
     }
 
@@ -234,9 +234,9 @@ class BreakerCompositionRoot(
 
     /**
      * The engine's address and key of one request, read together from the one addressed session. The provider is
-     * called once for each request and nothing is kept; it is a lambda, so nothing is built at construction.
+     * called once for each request and nothing is kept; it is a lambda, so nothing is built at construction. The session read waits for a sign-in under way, so a take is asked after it whether its account has left; then it gets no key and nothing is sent.
      */
-    private val serverTarget: () -> ServerTarget = { serverTargetOf(addressedSession, serverUrl, { settingsStore.load().serverWaitSeconds }) }
+    private val serverTarget: () -> ServerTarget = { serverTargetOf({ addressedSession()?.takeUnless { dictation.runner.kept?.accountLeft() == true } }, serverUrl, { settingsStore.load().serverWaitSeconds }) }
 
     /** Called when a take ends by itself (the microphone stopped). Set by the tile host. */
     var onTakeEnded: (() -> Unit)? = null
@@ -277,7 +277,7 @@ class BreakerCompositionRoot(
             phrase = phraseSlot,
             serverWait = serverWait,
             noPhoneModel = { noPhoneModelHint?.invoke() == true },
-            keepNoModelTake = { keepNoModelTakeHint?.invoke() == true },
+            keepNoModelTake = { keepNoModelTakeHint?.invoke() == true }, serverAddress = serverUrl,
         )
     }
 }

@@ -115,7 +115,7 @@ class TrainingFlowAgainTest {
     }
 
     @Test
-    fun `train again with the server delete refused shows delete pending on the training page at done and draws no recording page`() {
+    fun `train again with the server delete refused shows delete pending on the training page at idle and draws no recording page`() {
         val r = installed()
         r.server.deleteSamples = TrainingResult.Refused
         val trains: Int = r.control.trains.size
@@ -124,13 +124,13 @@ class TrainingFlowAgainTest {
         r.flow.onAction(TrainingControl.ACTION_AGAIN_YES)
         r.settle()
         assertEquals("app: a refused server delete did not show delete pending", TrainingControl.FAIL_DELETE_PENDING, r.train().failure)
-        assertEquals("app: a failed delete from installed did not settle on done", TrainingControl.STEP_DONE, r.train().step)
+        assertEquals("app: a failed delete from installed did not settle on idle", TrainingControl.STEP_IDLE, r.train().step)
         assertTrue("app: a failed delete drew no training page", r.control.trains.size > trains)
         assertEquals("app: a failed delete drew a recording page", records, r.control.records.size)
     }
 
     @Test
-    fun `train again with the model busy shows not turned on at done, deletes the server data once and removes no model`() {
+    fun `train again with the model busy shows not turned on at idle, deletes the server data once and removes no model`() {
         val r = rig()
         r.seed(PhraseKind.WAKE, 2)
         r.saveJob("job-1")
@@ -144,7 +144,7 @@ class TrainingFlowAgainTest {
         flow.onAction(TrainingControl.ACTION_AGAIN_YES)
         r.settle()
         assertEquals("app: a busy model did not show not turned on", TrainingControl.FAIL_NOT_TURNED_ON, r.train().failure)
-        assertEquals("app: a busy model did not settle on done", TrainingControl.STEP_DONE, r.train().step)
+        assertEquals("app: a busy model did not settle on idle", TrainingControl.STEP_IDLE, r.train().step)
         assertEquals("app: a busy model removed the installed model", 0, r.slot.removals)
         assertEquals("app: a busy model did not let the server samples delete run once", 1, r.server.calls.count { it == "delete samples" })
     }

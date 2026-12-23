@@ -88,6 +88,30 @@ internal object InsertPlan {
     private class Span(val start: Int, val end: Int)
 
     /**
+     * True when [text] could be the field's hint although the field does not say so: there is a
+     * text, and the field reports no selection, a cursor at 0, or a start or an end greater than
+     * the length of the text. Only then is the hint read.
+     *
+     * A position behind the text cannot belong to words the user has in it. Any other cursor or
+     * selection, a cursor exactly at the end included, means the words are the user's own.
+     */
+    fun mayBeHint(text: String, selectionStart: Int, selectionEnd: Int): Boolean =
+        text.isNotEmpty() &&
+            (
+                noSelection(selectionStart, selectionEnd) ||
+                    (selectionStart == 0 && selectionEnd == 0) ||
+                    selectionStart > text.length ||
+                    selectionEnd > text.length
+                )
+
+    /**
+     * True when [text] is the field's [hint] and not the user's text: it equals the hint exactly
+     * and [mayBeHint] holds. A null or empty [hint] never matches.
+     */
+    fun isHint(text: String, selectionStart: Int, selectionEnd: Int, hint: String?): Boolean =
+        mayBeHint(text, selectionStart, selectionEnd) && text == hint
+
+    /**
      * Decide what [dictated] does to the field described by [state].
      *
      * The first rule that applies wins: a password field, a field that is not editable,
@@ -120,12 +144,15 @@ internal object InsertPlan {
     /** The part of [base] the dictated text replaces; start == end means a plain insert point. */
     private fun spanToReplace(state: FieldState, base: String): Span {
         if (state.isShowingHint) return Span(0, 0)
-        if (state.selectionStart < 0 || state.selectionEnd < 0) return Span(base.length, base.length)
+        if (noSelection(state.selectionStart, state.selectionEnd)) return Span(base.length, base.length)
 
         val first: Int = state.selectionStart.coerceIn(0, base.length)
         val second: Int = state.selectionEnd.coerceIn(0, base.length)
         return outsidePairs(base, minOf(first, second), maxOf(first, second))
     }
+
+    /** True when the field reports no selection: one negative value is as good as two. */
+    private fun noSelection(start: Int, end: Int): Boolean = start < 0 || end < 0
 
     /**
      * Move [low] and [high] off the middle of a surrogate pair.

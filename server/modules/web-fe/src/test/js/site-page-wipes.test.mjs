@@ -9,7 +9,7 @@ import { fakeDocument, walk } from './site-dom-fixtures.mjs';
 
 const IDS = [
   'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download',
-  'nav-history', 'nav-devices', 'nav-settings', 'nav-login', 'nav-logout', 'nav-signout', 'site-banner', 'site-who', 'site-kept',
+  'nav-history', 'nav-devices', 'nav-settings', 'nav-signout', 'site-banner', 'site-who', 'site-kept',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'login-keep', 'view-setup',
   'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root', 'mic-root',
   'admin-wrapper', 'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',
@@ -149,10 +149,11 @@ test('a committed password change empties the store, and the next page shows sig
   await settle();
   assert.equal(first.page.session.signedIn(), false, 'the session remains signed in after the change');
   assert.equal(store.slot.has('record'), false, 'the store keeps the kept sign-in after the change');
-  assert.equal(first.el['login-status'].textContent, PAGE_MESSAGES.session_ended);
+  assert.equal(first.el['login-status'].textContent, 'Your password was changed. Sign in with the new password.');
+  assert.ok(!first.el['login-status'].textContent.includes(PAGE_MESSAGES.session_ended), 'the line reads as a fault');
   const next = await mountPage({ store, hash: '#history', server: serverFor() });
   assert.equal(next.el['login-card'].hidden, false, 'the next page does not show the signed-out view');
-  assert.equal(next.el['nav-logout'].hidden, true);
+  assert.equal(next.el['nav-signout'].hidden, true);
   assert.equal(next.server.calls.some((p) => p === '/v1/auth/login' || p === '/v1/auth/salt'), false, 'the next page asked for a login');
   assert.equal(next.server.calls.includes('/v1/auth/devices'), false, 'the next page probed a token the change ended');
 });
@@ -178,13 +179,13 @@ test('a sign-out whose wipe answers false leaves the wipe owed, and the next pag
   const store = wipingStore([false, false]);
   const first = await mountPage({ store });
   await signIn(first);
-  await first.el['nav-logout'].fire('click');
+  await first.el['nav-signout'].fire('click');
   await settle();
   assert.equal(first.page.session.wipeOwed(), true, 'the failed wipe is not owed');
   assert.equal(store.slot.has('record'), true, 'the failed wipe removed the record');
   const next = await mountPage({ store, hash: '#history', server: serverFor() });
   assert.equal(next.el['login-card'].hidden, false, 'the next page restored a sign-in the failed wipe left behind');
-  assert.equal(next.el['nav-logout'].hidden, true);
+  assert.equal(next.el['nav-signout'].hidden, true);
   assert.equal(next.server.calls.includes('/v1/auth/devices'), false, 'the next page probed the token the failed wipe left behind');
 });
 
@@ -194,7 +195,7 @@ test('a later wipe that answers true empties the store, and the pages after it d
   const store = wipingStore([true, false, true]);
   const first = await mountPage({ store });
   await signIn(first);
-  await first.el['nav-logout'].fire('click');
+  await first.el['nav-signout'].fire('click');
   await settle();
   assert.equal(store.slot.has('record'), true, 'the failed wipe removed the record');
   const next = await mountPage({ store, hash: '#history', server: serverFor() });

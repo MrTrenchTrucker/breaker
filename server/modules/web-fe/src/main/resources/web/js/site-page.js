@@ -1,7 +1,7 @@
 // Website page: the DOM glue for index.html. Only this file touches document, window and location for the site.
 // It signs the person in through web-session.js (token and data key in memory only), shows one view at a time from
 // the URL fragment (web-router.js), and mounts the built views into their roots: the setup screen, the history
-// list, the device list and the app download. Every sentence is written with textContent.
+// list, the device list, the app download, How it works and About. Every sentence is written with textContent.
 import * as cryptoModule from './signin-crypto.js';
 import { createNet } from './signin-net.js';
 import { createBootstrapCrypto } from './bootstrap-crypto.js';
@@ -19,7 +19,7 @@ import { createSessionStore } from './session-store.js';
 import { browserStoreDeps } from './session-adapter.js';
 import { createSessionSync } from './session-sync.js';
 import { createSiteRestore } from './site-restore.js';
-import { HOME, ROUTES, hashFor, resolve } from './web-router.js';
+import { HOME, ROUTES, TITLES, hashFor, resolve } from './web-router.js';
 import { createRegister } from './register.js';
 import { createRegisterNet } from './register-net.js';
 import { createReset } from './reset.js';
@@ -33,20 +33,21 @@ import { createTranscriptionsNet } from './transcriptions-net.js';
 import { mountDevices } from './devices-view.js';
 import { mountMic } from './mic-view.js';
 import { createHomeStatus } from './home-status.js';
+import { createStatusNet } from './status-net.js';
+import { withTimeout } from './fetch-timeout.js';
 import { createDevicesNet } from './devices-net.js';
 import { mountDownload } from './download-view.js';
-import { createDownloadNet, hideWithoutRelease } from './download.js';
+import { createDownloadNet } from './download.js';
 import { mountAdminPanel } from './admin-panel.js';
 import { mountSettings } from './settings-view.js';
 import { mountSettingsSections } from './settings-sections.js';
 import { mountMenu } from './menu-toggle.js';
-import { PAGE_MESSAGES, formatStamp, bannerText, signedUpText } from './site-text.js';
+import { mountHowPage } from './how-page.js';
+import { mountAboutPage } from './about-page.js';
+import { PAGE_MESSAGES, formatStamp, bannerText, keyChangeText, signedUpText, changedText, signInWatch } from './site-text.js';
+import { createSeenDates } from './seen-dates.js';
 import { getCoarseBrowserLabel } from './browser-label.js';
 export { PAGE_MESSAGES, formatStamp, bannerText, signedUpText } from './site-text.js';
-
-const TITLES = Object.freeze({
-  home: 'Breaker', reset: 'Complete your reset', setup: 'Set up the admin account', history: 'History', devices: 'Devices', settings: 'Settings', download: 'Get the App',
-});
 
 function defaultMounts() {
   return {
@@ -58,28 +59,26 @@ function defaultMounts() {
 
 export function initSitePage({
   document, window, location, history, fetch, crypto, clipboard, now = () => Date.now(), mounts = defaultMounts(),
-  store = null, channelFactory = null,
+  store = null, channelFactory = null, seenDates = createSeenDates({}),
 }) {
   const $ = (id) => document.getElementById(id);
   const views = {};
   for (const name of Object.keys(ROUTES)) views[name] = $('view-' + name);
   const nav = { history: $('nav-history'), devices: $('nav-devices'), settings: $('nav-settings'), signOut: $('nav-signout') };
-  const loginLink = $('nav-login'); const logoutButton = $('nav-logout');
-  const banner = $('site-banner'); const who = $('site-who');
+  const banner = $('site-banner'); const who = $('site-who'); let warning = '';
   const form = $('login-form');
-  const username = $('login-username');
-  const password = $('login-password');
+  const username = $('login-username'); const password = $('login-password');
   const submit = $('login-submit');
   const status = $('login-status');
-  const signedOutCards = [$('login-card')];
+  const loginCard = $('login-card'); const homeApp = $('home-app');
   const roots = {
-    history: $('history-root'), devices: $('devices-root'), download: $('download-root'), setup: $('register-root'), reset: $('reset-root'), settings: $('settings-root'), home: $('mic-root'),
+    history: $('history-root'), devices: $('devices-root'), download: $('download-root'), setup: $('register-root'), reset: $('reset-root'), settings: $('settings-root'), home: $('mic-root'), how: $('how-root'), about: $('about-root'),
   };
   const adminRoots = {
     status: $('admin-status'), users: $('admin-users-root'), tokens: $('admin-tokens-root'),
     store: $('admin-store-root'), settings: $('admin-settings-root'), service: $('admin-service-root'), gitTag: $('admin-git-tag-root'), updates: $('admin-updates-root'),
   };
-  if ($('nav-menu') !== null && $('site-nav') !== null) mountMenu({ button: $('nav-menu'), nav: $('site-nav'), document, rows: [$('nav-how'), $('nav-about')], onRow: () => showBanner('Not available yet.') });
+  if ($('nav-menu') !== null && $('site-nav') !== null) mountMenu({ button: $('nav-menu'), nav: $('site-nav'), document });
 
   const fetchFn = (url, init) => fetch(url, init);
   const keepBox = $('login-keep');
@@ -89,33 +88,34 @@ export function initSitePage({
   const sync = createSessionSync({ factory: channelFactory, name: 'breaker-session', onSignOut: () => { session.end(); leave(PAGE_MESSAGES.signed_out); } });
   const getToken = () => session.getToken();
   let shown = null;
-  let mic = null;
+  const live = {}; // What a view that is open has to end: the microphone card, the pages How it works and About.
   // When this browser first saw each service down; kept for the session only.
   let statusMemory = null;
   // Bumped whenever the session ends or a new one starts. A status answer carries the mark of
   // the session that mounted the view, so one landing after that session is gone is dropped.
   let sessionMark = 0;
-  let running = false;
+  let running = false; let leaves = 0; // How often the page left its session.
   function say(text) { status.textContent = text; }
   function shownTheme() { const v = document.documentElement.getAttribute('data-theme'); return v === 'light' || v === 'dark' ? v : null; }
-  function showBanner(text) { banner.textContent = text; banner.hidden = text === ''; }
+  // Only a line that holds the warning has the warning colour; a notice is quiet.
+  function showBanner(text, stays = true) { if (stays) warning = text; banner.className = warning !== '' && text.startsWith(warning) ? 'banner' : 'banner is-notice'; banner.textContent = text; banner.hidden = text === ''; }
   function empty(root) { while (root.firstChild !== null) root.removeChild(root.firstChild); }
-  // Empties every root of one view; settings also holds the admin roots, and home ends its microphone take first.
+  // Ends what runs in one view, such as a microphone take, and empties its roots; settings also holds the admin roots.
   function clearView(name) {
-    if (name === 'home') { mic?.dispose?.(); mic = null; }
+    live[name]?.dispose?.(); delete live[name];
     for (const root of name === 'settings' ? [roots.settings, ...Object.values(adminRoots)] : [roots[name]]) { if (root !== null) empty(root); }
   }
 
   // A view's own 401 or 403: the server has ended the session, so the page drops it with no logout call. Each
   // callback acts only on the session whose token the view received at mount, so a late answer never ends a later one.
-  const onSignedOutFor = (token) => () => { if (getToken() === token) { session.drop(); leave(PAGE_MESSAGES.session_ended); } };
+  const onSignedOutFor = (token, text = PAGE_MESSAGES.session_ended) => () => { if (getToken() === token) { session.drop(); leave(text); } };
 
-  // A committed password change: the server keeps this session, so the page ends it with a logout for its token.
-  const onChangedFor = (token) => () => { if (getToken() === token) { session.end(); leave(PAGE_MESSAGES.session_ended); } };
+  // A committed password change: the server keeps this session, so the page ends it with a logout for its token. After a sign-out in between, only the line is written.
+  const onChangedFor = (token) => (lost, rowsLeft) => { if (getToken() === token) { session.end(); leave(changedText(lost, rowsLeft)); } else if (!session.signedIn()) say(changedText(lost, rowsLeft)); };
 
   // Forgets this page's view of the session and shows one sentence on the home view.
   function leave(text) {
-    sessionMark += 1;
+    sessionMark += 1; leaves += 1;
     if (keepBox !== null) keepBox.checked = false;
     statusMemory = null;
     showBanner('');
@@ -125,12 +125,12 @@ export function initSitePage({
 
   // The copy helper the history view receives; the paths it takes live in site-copy.js.
   const copy = createCopy({ window, document, clipboard });
-  const home = createHomeStatus({ document, host: location.host });
+  const home = createHomeStatus({ document, host: location.host, copy, now, getToken, net: createStatusNet({ baseUrl: '', fetchFn: (url, init) => fetchFn(url, withTimeout(init)) }) });
 
   // Each view is mounted fresh when it is opened, so it loads the current answer and carries nothing from before.
   const mounters = {
     history: (root) => mounts.transcriptions(root, {
-      getToken, onSignedOut: onSignedOutFor(getToken()), net: createTranscriptionsNet({ baseUrl: '', fetchFn }), dek: session.dek(), copy, format: formatStamp,
+      getToken, onSignedOut: onSignedOutFor(getToken()), net: createTranscriptionsNet({ baseUrl: '', fetchFn }), dek: session.dek(), copy, format: formatStamp, keyVersion: session.keyVersion(), refused: session.refusedRows(),
     }),
     devices: (root) => mounts.devices(root, {
       getToken, onSignedOut: onSignedOutFor(getToken()), net: createDevicesNet({ baseUrl: '', fetchFn }), format: formatStamp, kept: () => session.kept(),
@@ -144,7 +144,7 @@ export function initSitePage({
         },
         document,
       });
-      mounts.settingsSections(root, { session, fetchFn, crypto, onSignedOut: onSignedOutFor(getToken()), onChanged: onChangedFor(getToken()), document });
+      mounts.settingsSections(root, { session, fetchFn, crypto, onSignedOut: onSignedOutFor(getToken()), onNotChanged: onSignedOutFor(getToken(), PAGE_MESSAGES.not_changed), onChanged: onChangedFor(getToken()), document });
       if (session.isAdmin()) {
         const mark = sessionMark;
         // Once that session is gone or replaced, a late answer must not refill the memory of the next session.
@@ -155,9 +155,11 @@ export function initSitePage({
         }).refreshStatus();
       }
     },
-    download: (root) => mounts.download(root, { net: createDownloadNet({ baseUrl: '', fetchFn }), origin: location.origin }).load(),
+    download: (root) => mounts.download(root, { net: createDownloadNet({ baseUrl: '', fetchFn: (url, init) => fetchFn(url, withTimeout(init)) }), origin: location.origin }).load(),
     reset: (root) => mounts.reset(root, { reset: createReset({ random: randomBytes, derive: crypto.derive, completeReset: createResetNet({ baseUrl: '', fetchFn, getBrowserLabel: getCoarseBrowserLabel }).completeReset, bootstrap: createBootstrapCrypto().bootstrap, postKeys: createBootstrapNet({ baseUrl: '', fetchFn }).postKeys }).run, onReset: () => { go(HOME); say(PAGE_MESSAGES.reset_done); username.focus(); } }),
-    home: (root) => { const signedIn = session.signedIn(); home.setSignedIn(signedIn); if (signedIn) mic = mounts.mic(root, { getToken, copy, onSignedOut: onSignedOutFor(getToken()), onResult: home.showDictation, getUserMedia: (constraints) => window.navigator.mediaDevices.getUserMedia(constraints), AudioContext: window.AudioContext, AudioWorkletNode: window.AudioWorkletNode, isSecureContext: () => window.isSecureContext, fetchFn, baseUrl: '' }); },
+    home: (root) => { const signedIn = session.signedIn(); home.setSignedIn(signedIn); if (signedIn) live.home = mounts.mic(root, { getToken, copy, onSignedOut: onSignedOutFor(getToken()), onResult: home.showDictation, onSentence: home.showSentence, getUserMedia: (constraints) => window.navigator.mediaDevices.getUserMedia(constraints), AudioContext: window.AudioContext, AudioWorkletNode: window.AudioWorkletNode, isSecureContext: () => window.isSecureContext, fetchFn, baseUrl: '' }); },
+    how: (root) => { live.how = mountHowPage({ root, document }); },
+    about: (root) => { live.about = mountAboutPage({ root, document }); },
     // The setup screen carries the register form: the same form and the same calls the site makes for a
     // first account, mounted fresh each time the screen opens.
     setup: (root) => {
@@ -177,8 +179,8 @@ export function initSitePage({
         onRegistered: () => {
           if (session.signedIn()) {
             sessionMark += 1;
-            say('');
-            showBanner(signedUpText(session.username()));
+            home.setSignedIn(false); say('');
+            showBanner(signedUpText(session.username()), false);
             // A registration lands on home, not history.
             go(HOME);
             session.keepSettled().then(() => render());
@@ -194,11 +196,11 @@ export function initSitePage({
   function paintChrome(signedIn) {
     nav.history.hidden = nav.devices.hidden = nav.settings.hidden = !signedIn;
     $('admin-wrapper').hidden = !session.isAdmin();
-    loginLink.hidden = signedIn;
-    logoutButton.hidden = nav.signOut.hidden = !signedIn;
+    nav.signOut.hidden = !signedIn;
     if (keptLine !== null) keptLine.hidden = !session.kept();
     who.textContent = signedIn ? session.username() : '';
-    for (const card of signedOutCards) card.hidden = signedIn;
+    loginCard.hidden = signedIn;
+    if (homeApp !== null) homeApp.hidden = !signedIn;
   }
 
   function render() {
@@ -206,7 +208,7 @@ export function initSitePage({
     const route = resolve(location.hash, { signedIn, isAdmin: session.isAdmin() });
     if (location.hash !== hashFor(route)) history.replaceState(null, '', hashFor(route));
     paintChrome(signedIn);
-    for (const [name, view] of Object.entries(views)) view.hidden = name !== route;
+    for (const [name, view] of Object.entries(views)) if (view !== null) view.hidden = name !== route;
     document.title = TITLES[route];
     if (route !== shown || route === HOME) {
       for (const name of Object.keys(mounters)) if (name !== route) clearView(name);
@@ -234,19 +236,18 @@ export function initSitePage({
     if (running || crypto.available !== true) return;
     running = true;
     submit.disabled = true;
-    let typed = password.value;
+    let typed = password.value; const before = leaves;
     password.value = '';
     say(PAGE_MESSAGES.signing_in);
     try {
-      const result = await session.signIn(username.value, typed);
-      if (result.ok) {
-        sessionMark += 1;
-        say('');
-        showBanner(bannerText(result.info));
-        go(HOME);
-      } else {
-        say(result.message);
-      }
+      const result = await session.signIn(username.value, typed, signInWatch(say));
+      if (leaves !== before) return; // After a sign-out in between, the line about it stays.
+      if (!result.ok) { say(result.message); return; }
+      sessionMark += 1; say('');
+      showBanner(bannerText(result.info, formatStamp, seenDates)); const keys = keyChangeText(result.info, seenDates);
+      if (keys !== '') showBanner((warning + ' ' + keys).trim(), false);
+      for (const date of [result.info.resetAt, result.info.rekeyedAt]) if (date !== null) seenDates.add(date);
+      go(HOME);
     } finally {
       typed = '';
       running = false;
@@ -254,27 +255,24 @@ export function initSitePage({
     }
   });
 
-  loginLink.addEventListener('click', () => {
-    username.focus();
-  });
-  for (const button of [logoutButton, nav.signOut]) button.addEventListener('click', signOut);
-  window.addEventListener('hashchange', render);
+  nav.signOut.addEventListener('click', signOut);
+  // A notice that names nothing wrong belongs to the page it came up on. The warning it stood over shows again.
+  window.addEventListener('hashchange', () => { if (banner.textContent !== warning) showBanner(warning); render(); });
   // A back-forward-cache restore fires pageshow. The page drops its memory on pagehide, so the signed-out chrome
   // shows and the signed-in views stay hidden while the restore runs; a kept sign-in is restored again after it.
   window.addEventListener('pageshow', (event) => { if (store !== null && event.persisted === true && !session.signedIn()) { paintChrome(false); for (const [name, who] of Object.entries(ROUTES)) if (who === 'signed_in') { clearView(name); views[name].hidden = true; } shown = null; restoreThenRender(); } else render(); });
   window.addEventListener('pagehide', () => {
     password.value = '';
     session.suspend(); clearView('home');
+    // The browser may keep this page in memory, so it keeps no words and no name and shows no part of the signed-in Home.
+    home.setSignedIn(false); showBanner(''); paintChrome(false);
     sessionMark += 1;
   });
 
   if (crypto.available !== true) {
-    username.disabled = true;
-    password.disabled = true;
-    submit.disabled = true;
+    username.disabled = password.disabled = submit.disabled = true;
     say(PAGE_MESSAGES.not_available);
   }
-  hideWithoutRelease(fetchFn, location.origin, [$('nav-download'), $('download-card')]);
   // With a store, the first view waits for the restore, so a kept sign-in opens on its own view.
   const restorer = createSiteRestore({ session, store, say, showBanner, render, words: PAGE_MESSAGES, setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms) });
   const restoreThenRender = () => restorer.run().then(render);
@@ -293,7 +291,7 @@ if (typeof document === 'object' && document !== null) {
     fetch: (url, init) => fetch(url, init),
     crypto: cryptoModule,
     clipboard: navigator.clipboard,
-    store: createSessionStore(browserStoreDeps(globalThis)),
+    store: createSessionStore(browserStoreDeps(globalThis)), seenDates: createSeenDates(globalThis),
     channelFactory: typeof BroadcastChannel === 'function' ? (name) => new BroadcastChannel(name) : null,
   });
 }

@@ -12,6 +12,9 @@ internal object SignInStartTexts {
     /** The one control: it opens the website in the browser. */
     const val ACTION = "Sign in with the website"
 
+    /** The second control, drawn only while the website is awaited: it drops the sign-in that waits. */
+    const val CANCEL = "Cancel"
+
     /** The hint under the control, which says what happens next. */
     const val HINT = "You sign in on the website, then come back to Breaker."
 

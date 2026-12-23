@@ -15,16 +15,72 @@ sealed text or result text.
 """
 
 import argparse
+import datetime
 import json
 import secrets
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 import prove_account_lib as lib
 import prove_dictation_lib as dl
 
 VECTOR_REL = "shared/modules/api-contracts/examples/sealed_copy_vector.json"
+POLL_PREFIX = b'{"status":"done","result":'
+WRAP = lib.to_b64("00" * 60)
+PUB = lib.to_b64("00" * 32)
+
+
+def _j(obj):
+    return json.dumps(obj).encode()
+
+
+class SelfNet:
+    """The in-process model for --selftest: the same routes, no socket. Serves one vector row: the
+    poll answers the agent result, the owner gets the sealed copy."""
+
+    def __init__(self, helper, password, sealed_b64, agent_result_utf8):
+        self.sealed_b64, self.result = sealed_b64, agent_result_utf8.encode()
+        self.salt = secrets.token_bytes(16)
+        self.verifier = lib.to_b64(lib.kdf(helper, password, self.salt.hex())["verifier_hex"])
+        self.user, self.agent = secrets.token_urlsafe(32), None
+        self.rows, self.copies = [], []
+
+    def request(self, method, path, token=None, body=None, content_type=None):
+        body = body if isinstance(body, dict) else {}
+        if method == "POST" and path == "/v1/auth/salt":
+            return 200, _j({"salt": lib.to_b64(self.salt.hex()), "kdf_params": lib.KDF_PARAMS,
+                            "kdf_version": lib.KDF_VERSION})
+        if method == "POST" and path == "/v1/auth/login":
+            if body.get("auth_verifier") != self.verifier:
+                return 401, _j({"error": "unauthorized"})
+            return 200, _j({"token": self.user, "role": "admin", "wrapped_dek": WRAP,
+                            "wrapped_box_privkey": WRAP, "box_pubkey": PUB, "key_version": 1})
+        if method == "POST" and path == "/v1/admin/agent-tokens" and token == self.user:
+            self.agent = secrets.token_urlsafe(32)
+            row = {"id": len(self.rows) + 1, **{k: body.get(k) for k in ("name", "owner_username", "scope", "expires_at")}}
+            self.rows.append(row)
+            return 201, _j(dict(row, token=self.agent))
+        if method == "GET" and path == "/v1/admin/agent-tokens" and token == self.user:
+            return 200, _j(self.rows)
+        if method == "DELETE" and path.startswith("/v1/admin/agent-tokens/") and token == self.user:
+            self.rows = [r for r in self.rows if path != "/v1/admin/agent-tokens/%s" % r["id"]]
+            return 204, b""
+        if method == "GET" and path == "/v1/sync/pending-sealed" and token == self.user:
+            return 200, _j(self.copies)
+        if method == "POST" and path == "/v1/audio/transcriptions":
+            if self.agent is None or token != self.agent:
+                return 401, _j({"error": "unauthorized"})
+            return 202, _j({"job_id": "1", "status": "queued"})
+        if method == "GET" and path == "/v1/jobs/1":
+            if self.agent is None or token != self.agent:
+                return 401, _j({"error": "unauthorized"})
+            if not self.copies:
+                self.copies.append({"id": str(uuid.uuid4()), "sealed_box": self.sealed_b64,
+                                    "created_at": datetime.datetime.now(datetime.timezone.utc).strftime(dl.STAMP)})
+            return 200, POLL_PREFIX + self.result + b"}"
+        return 404, _j({"error": "not_found"})
 
 
 def _default_vectors():
@@ -157,12 +213,14 @@ def main(argv):
                 return 1
         try:
             row = _vector_row(vectors)
+            sealed, result = row["sealed_b64"], row["agent_result_utf8"]
+            owner = bytes.fromhex(row["recipient_private_hex"])
         except (OSError, ValueError, KeyError, IndexError):
             dl.emit("selftest-vectors", "FAIL", "cannot read the vector file")
             print("RESULT FAIL")
             return 1
-        net = dl.SelfNet(args.crypto_helper, password, row["sealed_b64"], row["plain_utf8"])
-        ctx["owner_priv"] = bytes.fromhex(row["recipient_private_hex"])
+        net = SelfNet(args.crypto_helper, password, sealed, result)
+        ctx["owner_priv"] = owner
     else:
         net = dl.Net(args.base)
     return run(net, ctx)

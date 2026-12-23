@@ -4,8 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /*
- * The sign-in start handler: a tap opens the website once, a tap while a sign-in is in flight opens
- * nothing, and the refusal and return mappings name the state each answer shows.
+ * The sign-in start handler: a tap opens the website once, also while the website is awaited, a tap while
+ * the browser is being opened opens nothing, Cancel leaves the waiting state, the finished state holds only
+ * while the session is live, and the refusal and return mappings name the state each answer shows.
  */
 class SignInStartIntentHandlerTest {
 
@@ -40,6 +41,7 @@ class SignInStartIntentHandlerTest {
     fun `a tap in each state that may start a sign-in calls onStart once and shows opening`() {
         val starting = listOf(
             SignInStartState.Idle,
+            SignInStartState.Waiting,
             SignInStartState.RefusedNoServer,
             SignInStartState.RefusedAddress,
             SignInStartState.ReturnedNotFinished,
@@ -56,19 +58,41 @@ class SignInStartIntentHandlerTest {
     }
 
     @Test
-    fun `a tap in opening or waiting calls nothing and keeps the state`() {
-        for (state in listOf(SignInStartState.Opening, SignInStartState.Waiting)) {
-            var calls = 0
-            val handler = SignInStartIntentHandler { calls++ }
+    fun `a cancel in waiting tells the app once and leaves the control ready`() {
+        var cancels = 0
+        val handler = SignInStartIntentHandler({ cancels++ }) { }
+        handler.change(SignInStartState.Waiting)
+        assertEquals(SignInStartState.Idle, handler.cancel())
+        assertEquals(SignInStartState.Idle, handler.cancel())
+        assertEquals("cancels told to the app", 1, cancels)
+    }
+
+    @Test
+    fun `a cancel in any other state tells nothing and keeps the state`() {
+        for (state in every - SignInStartState.Waiting) {
+            var cancels = 0
+            val handler = SignInStartIntentHandler({ cancels++ }) { }
             handler.change(state)
-            handler.tap()
-            assertEquals("calls after a tap in $state", 0, calls)
-            assertEquals("state after a tap in $state", state, handler.current())
+            assertEquals("state after a cancel in $state", state, handler.cancel())
+            assertEquals("cancels after a cancel in $state", 0, cancels)
         }
     }
 
     @Test
-    fun `a second tap while the first sign-in is in flight opens no second website`() {
+    fun `the finished state holds only while the session is live and no other state asks the session`() {
+        for (state in every) {
+            val handler = SignInStartIntentHandler { }
+            handler.change(state)
+            handler.settle(true)
+            assertEquals("state with a live session", state, handler.current())
+            handler.settle(false)
+            val left = if (state == SignInStartState.ReturnedFinished) SignInStartState.Idle else state
+            assertEquals("state of $state with no live session", left, handler.current())
+        }
+    }
+
+    @Test
+    fun `a second tap while the browser is being opened opens no second website`() {
         var calls = 0
         val handler = SignInStartIntentHandler { calls++ }
         handler.tap()

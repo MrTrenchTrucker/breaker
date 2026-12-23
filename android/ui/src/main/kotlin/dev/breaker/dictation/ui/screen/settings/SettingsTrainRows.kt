@@ -48,14 +48,14 @@ internal fun trainRow(row: Int, voiceOn: Boolean): List<Node> {
                     Action(
                         SettingsTrainIds.OPEN, TrainingTexts.TITLE, enabled = false,
                         intent = ScreenIntent.Setup(TrainingActions.OPEN),
-                        kit = KitLook.OUTLINED,
+                        kit = KitLook.RAISED,
                     ),
                     bodyLabel(SettingsTrainIds.LOCKED, TrainingTexts.LOCKED_HINT, PaletteSlot.TEXT_MUTED),
                 )
                 else -> buildList<Node> {
                     add(Action(
                         SettingsTrainIds.OPEN, TrainingTexts.TITLE, intent = ScreenIntent.Setup(TrainingActions.OPEN),
-                        kit = KitLook.OUTLINED,
+                        kit = KitLook.RAISED,
                     ))
                     add(bodyLabel(SettingsTrainIds.HELP, TrainingTexts.SETTINGS_HELP, PaletteSlot.TEXT_MUTED))
                     add(bodyLabel(SettingsTrainIds.USING, TrainingTexts.usingLine(row == TrainingControl.ROW_TRAINED), PaletteSlot.TEXT_MUTED))

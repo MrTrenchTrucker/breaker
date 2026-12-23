@@ -108,7 +108,8 @@ class TrainingEntryShapeTest {
             listOf(
                 TrainingControl.STEP_IDLE, TrainingControl.STEP_CHECKING_EARLIER, TrainingControl.STEP_UPLOADING,
                 TrainingControl.STEP_QUEUED, TrainingControl.STEP_RUNNING, TrainingControl.STEP_DONE,
-                TrainingControl.STEP_INSTALLING, TrainingControl.STEP_INSTALLED,
+                TrainingControl.STEP_INSTALLING, TrainingControl.STEP_INSTALLED, TrainingControl.STEP_DELETING,
+                TrainingControl.STEP_TO_STANDARD,
             ),
         )
         assertFamily(

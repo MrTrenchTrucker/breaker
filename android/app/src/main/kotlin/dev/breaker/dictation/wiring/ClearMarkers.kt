@@ -6,7 +6,8 @@ import java.io.File
 /**
  * The sign-out and sign-in clear markers: two plain files in the app's files directory. Each is set
  * before a clear and removed after; a start-up that finds a marker set finishes the interrupted
- * clear. The sign-out marker guards the queue, tombstones and cursor; the sign-in marker guards the
+ * clear. The sign-out marker guards the tombstones, the cursor, the installed model and a queue without
+ * an owner; the sign-in marker guards the
  * queue, cursor, history rows, tombstones and the owner file.
  */
 class ClearMarkers(private val filesDir: File) {

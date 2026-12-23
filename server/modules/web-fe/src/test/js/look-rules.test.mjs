@@ -131,60 +131,10 @@ test('the views of the four pages set only button look classes that controls.css
   }
 });
 
-test('the header logo is the small height by default and the large height from the tablet width up', () => {
+test('the header logo has one height at every width, the 30 units of the app', () => {
   const site = read('css/site.css');
-  assert.equal(valueOf(rulesOf(outsideMedia(site)), '.brand-logo', 'height'), '2.25rem', 'css/site.css: the base .brand-logo rule is 2.25rem');
-  assert.equal(valueOf(rulesOf(mediaInside(site, '@media (min-width: 640px)')), '.brand-logo', 'height'), '2.75rem', 'css/site.css: the 640px media rule sets .brand-logo to 2.75rem');
-});
-
-test('the hero logo width is a clamp from sixteen to twenty-eight rem and its height is automatic', () => {
-  const rules = rulesOf(outsideMedia(read('css/site.css')));
-  assert.equal(valueOf(rules, '.hero-logo', 'width'), 'clamp(16rem, 45vw, 28rem)', 'css/site.css: .hero-logo width is clamp(16rem, 45vw, 28rem)');
-  assert.equal(valueOf(rules, '.hero-logo', 'height'), 'auto', 'css/site.css: .hero-logo height is auto');
-});
-
-test('the hero logo dark image shows under a dark scheme or the dark theme and hides otherwise', () => {
-  const site = read('css/site.css');
-  const outside = rulesOf(outsideMedia(site));
-  const dark = rulesOf(mediaInside(site, '@media (prefers-color-scheme: dark)'));
-  assert.equal(valueOf(outside, '.hero-logo-dark', 'display'), 'none', 'css/site.css: .hero-logo-dark is hidden by default');
-  assert.equal(valueOf(dark, ':root:not([data-theme="light"]) .hero-logo-light', 'display'), 'none', 'css/site.css: the dark scheme hides .hero-logo-light');
-  assert.equal(valueOf(dark, ':root:not([data-theme="light"]) .hero-logo-dark', 'display'), 'block', 'css/site.css: the dark scheme shows .hero-logo-dark');
-  assert.equal(valueOf(outside, ':root[data-theme="dark"] .hero-logo-light', 'display'), 'none', 'css/site.css: the dark theme hides .hero-logo-light');
-  assert.equal(valueOf(outside, ':root[data-theme="dark"] .hero-logo-dark', 'display'), 'block', 'css/site.css: the dark theme shows .hero-logo-dark');
-  assert.equal(valueOf(outside, ':root[data-theme="light"] .hero-logo-dark', 'display'), 'none', 'css/site.css: the light theme hides .hero-logo-dark');
-});
-
-test('the Home hero holds the light and the dark logo before its heading', () => {
-  const html = read('index.html');
-  const hero = html.indexOf('<div class="hero card">');
-  const heading = html.indexOf('<h1>', hero);
-  const images = [...html.matchAll(/<img class="hero-logo hero-logo-(?:light|dark)"[^>]*>/g)];
-  assert.ok(hero >= 0, 'index.html: the hero card is missing');
-  assert.equal(images.length, 2, 'index.html: the hero card does not hold exactly the light and the dark hero logo images');
-  for (const image of images) {
-    assert.ok(image.index > hero && image.index < heading, 'index.html: a hero logo image is not above the hero heading');
-  }
-});
-
-test('the Home hero logo images use the logo files and the name Breaker as alt text', () => {
-  const images = [...read('index.html').matchAll(/<img class="hero-logo hero-logo-(light|dark)" src="([^"]*)" alt="([^"]*)">/g)];
-  assert.deepEqual(images.map((image) => [image[1], image[2], image[3]]), [
-    ['light', 'img/breaker-logo-light.svg', 'Breaker'],
-    ['dark', 'img/breaker-logo-dark.svg', 'Breaker'],
-  ], 'index.html: the hero logo pair is the light and the dark logo with the name as alt text');
-  for (const image of images) {
-    assert.match(read(image[2]), /<svg[\s>]/, `index.html: ${image[2]} is not an svg image`);
-  }
-});
-
-test('the Home hero card holds exactly one heading', () => {
-  const html = read('index.html');
-  const hero = html.indexOf('<div class="hero card">');
-  assert.ok(hero >= 0, 'index.html: the hero card is missing');
-  const card = html.slice(hero, html.indexOf('</div>', hero));
-  const headings = card.match(/<h1[\s>]/g) || [];
-  assert.equal(headings.length, 1, 'index.html: the hero card heading count is wrong');
+  assert.equal(valueOf(rulesOf(outsideMedia(site)), '.brand-logo', 'height'), 'calc(30 * var(--u, 1px))', 'css/site.css: the base .brand-logo rule is 30 units');
+  assert.equal(valueOf(rulesOf(mediaInside(site, '@media (min-width: 640px)')), '.brand-logo', 'height'), undefined, 'css/site.css: the 640px media rule changes the logo height');
 });
 
 test('site.css gives the source tag pill a small chip style from the tokens', () => {

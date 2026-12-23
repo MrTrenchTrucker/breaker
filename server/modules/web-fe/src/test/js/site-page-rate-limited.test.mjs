@@ -1,9 +1,9 @@
 // The website page driven through its real login form, with the record upload answering 429. The pending list
 // answers a pending row that the page's real unseal and encrypt accept, so only the answer to POST /v1/sync changes
-// between the cases. The observable is the sign-in banner, which carries the conversion counts.
+// between the cases. The observable is the sign-in banner, which names words that could not be saved.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initSitePage } from '../../main/resources/web/js/site-page.js';
+import { PAGE_MESSAGES, initSitePage } from '../../main/resources/web/js/site-page.js';
 import { encodeBase64Padded } from '../../main/resources/web/js/signin-link.js';
 import { seal } from '../../main/resources/web/js/signin-seal.js';
 import { x25519 } from '../../main/resources/web/js/vendor/noble-curves/ed25519.js';
@@ -15,14 +15,13 @@ import { fakeDocument } from './site-dom-fixtures.mjs';
 
 const IDS = [
   'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download',
-  'nav-history', 'nav-devices', 'nav-settings', 'nav-login', 'nav-logout', 'nav-signout', 'site-banner', 'site-who',
+  'nav-history', 'nav-devices', 'nav-settings', 'nav-signout', 'site-banner', 'site-who',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'view-setup',
   'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root', 'mic-root',
   'admin-wrapper', 'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',
 ];
 const ORIGIN = 'https://example.test';
-const CONVERTED_BANNER = 'Pending transcriptions: 1 converted, 0 skipped, 0 failed.';
-const NOT_CONFIRMED_BANNER = 'Pending transcriptions: 0 converted, 0 skipped, 1 failed.';
+const NOT_CONFIRMED_BANNER = PAGE_MESSAGES.not_saved;
 const PENDING_ROUTE = '/v1/sync/pending-sealed';
 const UPLOAD_ROUTE = '/v1/sync';
 
@@ -104,13 +103,13 @@ async function signIn(m) {
 const uploadCalls = (m) => m.calls.filter((call) => call.url === UPLOAD_ROUTE);
 const visible = (el) => ['home', 'history', 'devices', 'settings', 'download'].filter((n) => el['view-' + n].hidden === false);
 
-test('control: a 204 on the upload confirms the pending row and the banner counts it as converted', async () => {
+test('control: a 204 on the upload confirms the pending row and the page shows no banner', async () => {
   const m = mountPage(async () => reply(204));
   await signIn(m);
   assert.equal(uploadCalls(m).length, 1);
   assert.equal(uploadCalls(m)[0].body.client_id, PENDING_ID);
-  assert.equal(m.el['site-banner'].hidden, false);
-  assert.equal(m.el['site-banner'].text, CONVERTED_BANNER);
+  assert.equal(m.el['site-banner'].hidden, true);
+  assert.equal(m.el['site-banner'].text, '');
   assert.equal(m.page.session.signedIn(), true);
 });
 

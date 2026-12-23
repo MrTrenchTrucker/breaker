@@ -12,6 +12,12 @@ import kotlin.math.tan
  */
 internal object DownloadBarMath {
 
+    /** How much of the track the moving piece of the working state covers at most: a quarter. */
+    const val WORKING_PIECE_FRACTION: Float = 0.25f
+
+    /** How long the moving piece takes from before the track's left edge to past its right edge. */
+    const val WORKING_PASS_MS: Long = 1800L
+
     /** The bar's height: 36 px. */
     const val BAR_HEIGHT_DP: Float = 24f
 
@@ -97,7 +103,28 @@ internal object DownloadBarMath {
         return starts
     }
 
+    /**
+     * The part of a track [trackWidthDp] wide that the working state fills at [elapsedMs]. The piece
+     * enters at the left edge, leaves at the right edge and starts again; only its part on the track
+     * is given. With the phone's animations off it stands in the middle, away from both edges, so
+     * that it does not read as an amount done. Empty when the track is not a positive, finite width.
+     */
+    fun workingPiece(trackWidthDp: Float, elapsedMs: Long, animate: Boolean): WorkingPiece {
+        if (!trackWidthDp.isFinite() || trackWidthDp <= 0f) return WorkingPiece(0f, 0f)
+        val length = trackWidthDp * WORKING_PIECE_FRACTION
+        if (!animate) {
+            val margin = (trackWidthDp - length) / 2f
+            return WorkingPiece(margin, margin + length)
+        }
+        val intoPass = if (elapsedMs <= 0L) 0L else elapsedMs % WORKING_PASS_MS
+        val left = (trackWidthDp + length) * (intoPass.toFloat() / WORKING_PASS_MS.toFloat()) - length
+        return WorkingPiece(left.coerceIn(0f, trackWidthDp), (left + length).coerceIn(0f, trackWidthDp))
+    }
+
     /** The shift to the right that slants a stripe [heightDp] tall by the kit's own angle. */
     fun slantDp(heightDp: Float): Float =
         (tan(ControlsFactors.SLANT_DEG * PI / 180.0) * heightDp).toFloat()
 }
+
+/** The filled part of the working state's track, from [leftDp] to [rightDp]; empty when the two are equal. */
+internal data class WorkingPiece(val leftDp: Float, val rightDp: Float)

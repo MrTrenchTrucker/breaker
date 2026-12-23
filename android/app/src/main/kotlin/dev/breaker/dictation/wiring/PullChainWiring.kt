@@ -19,15 +19,17 @@ import dev.breaker.dictation.sync.PullTransport
  * 4 MiB of text; the cap adds margin and stays under CallLimits.MAX_BYTES_REPLY.
  *
  * The address comes from [serverUrl], read on every request, and the token from [addressedSession];
- * neither is kept.
+ * neither is kept. [onRefused] is told the session of a call answered with 401.
  */
 internal fun pullTransport(
     serverUrl: () -> String,
     addressedSession: () -> AddressedSession?,
     transport: HttpTransport? = null,
+    onRefused: (AddressedSession) -> Unit = {},
 ): PullTransport =
     PullHttpTransport(
         transport = transport ?: JdkHttpTransport(serverUrl),
         limits = CallLimits(10_000, 30_000, 5_242_880L),
         addressedSession = addressedSession,
+        onRefused = onRefused,
     )

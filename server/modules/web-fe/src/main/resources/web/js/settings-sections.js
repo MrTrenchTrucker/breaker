@@ -4,7 +4,7 @@
 import { mountPasswordChangeSection } from './password-change-mount.js';
 import { mountClearTranscriptions } from './clear-transcriptions-mount.js';
 
-export function mountSettingsSections(root, { session, fetchFn, crypto, onSignedOut, onChanged, document }) {
-  mountPasswordChangeSection(root, { session, fetchFn, crypto, onSignedOut, onChanged, document });
+export function mountSettingsSections(root, { session, fetchFn, crypto, onSignedOut, onNotChanged, onChanged, document }) {
+  mountPasswordChangeSection(root, { session, fetchFn, crypto, onSignedOut, onNotChanged, onChanged, document });
   mountClearTranscriptions(root, { session, fetchFn, onSignedOut, document });
 }

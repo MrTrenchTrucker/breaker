@@ -33,7 +33,8 @@ This module owns:
   cursor (since `ACTION_SET_TEXT` replaces the node's whole text, the merge is
   this module's own job), then `ACTION_SET_SELECTION` to place the cursor after
   the inserted text. `ACTION_PASTE` is not used (ADR-049).
-- The rules of the merge: hint text counts as empty text; a selection is
+- The rules of the merge: hint text counts as empty text, also when the field hands it out as
+  its text with the hint flag off (see Known Gotchas); a selection is
   replaced and a cursor is an insert point; a reported selection of -1 means
   the end of the text; selection values are clamped and a reversed selection is
   put in order; a surrogate pair is never split; a length limit refuses the
@@ -124,7 +125,8 @@ Production code in every build, not a probe. On every window-relevant event the 
   - Focused-field resolver: `NodeFocusedFieldInsertTest`, `NodeFocusedFieldRefusalTest`,
     `NodeFocusedFieldSetTextRefusalTest`, `NodeFocusedFieldReleaseTest`,
     `NodeFocusedFieldPrivacyTest`, `NodeFocusedFieldErrorTest`.
-  - Service config and hint text: `ConfigRequiredSetTest`, `ConfigUnionTest`, `HintTextNotReadTest`.
+  - Service config and hint text: `ConfigRequiredSetTest`, `ConfigUnionTest`, `HintTextNotReadTest`,
+    `HintReturnedAsTextTest`.
   - Gates that read the module's own files: `PureFilesScanTest`, `PrivacyScanTest`,
     `TestRulesScanTest`, `ManifestGateTest`, `ConfigGateTest`, `AdapterGateTest`,
     `AdapterMappingGateTest`, `FieldStateFlagsGateTest`, `ProbeReadGateTest`, `ProbeClockGateTest`, `ModuleFilesGateTest` (with the helpers `SourceFiles.kt`,
@@ -169,7 +171,18 @@ agents, not required: an outside contributor may write the code themselves
   has to walk that step, not just the permission grant.
 - Own-package fields are refused: a field of this app is never a target, and the
   commit then goes to the clipboard.
-- Hint text counts as empty text: the hint is dropped and the insert starts from nothing.
+- Hint text counts as empty text: the hint is dropped and the insert starts from nothing. With the
+  platform's hint flag on, neither the text nor the hint is read.
+- Some fields hand out their hint as text with the hint flag off. A text that equals the node's hint
+  text exactly counts as the hint when the field reports no selection, a cursor at 0, or a start or
+  an end greater than the length of the text. With any other cursor or selection, a cursor exactly
+  at the end included, the words are the user's own and stay. The hint text is read once, after
+  the refresh, and only when the text could be a hint; it is never logged, kept or put in a message.
+  - Tested by: `HintReturnedAsTextTest`, `ProbeReadGateTest` (the keyboard reading never reads it).
+- Accepted gap in that rule: in a field that gives no hint text, that words its hint differently from
+  the text it hands out, or that reports a cursor inside or exactly at the end of its hint, the hint
+  stays in the text. A user's own text that equals the hint,
+  in a field that reports one of the three cases above, is taken for the hint and replaced.
 - A selection of -1 (either value negative) means the end of the text.
 - A length limit refuses the insert; the text is never truncated to fit.
 - Surrogate pairs are never split by the cursor or by a selection.

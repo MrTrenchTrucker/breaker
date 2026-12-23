@@ -12,6 +12,13 @@ import { createDeleteAll } from './transcriptions-delete.js';
 
 // The one fixed string a row that cannot be decrypted is shown as. Never blank.
 export const UNREADABLE = 'cannot be read';
+// A good row the server refused to take under the new key at this sign-in.
+export const NOT_RENEWED = 'Could not be moved to the new password. It is not damaged, so do not delete it.';
+// A row below the key version in a session that cannot tell why, and what its delete question adds.
+export const UNREADABLE_HERE = 'cannot be read here';
+export const MAY_OPEN = 'Signing in again may make it readable.';
+// What the delete question adds when the previous key did not open at this sign-in.
+export const PHONE_MAY = 'Do not delete it if a phone is signed in to this account: it may bring it back.';
 
 export const MESSAGES = Object.freeze({
   signed_out: 'You are signed out. Sign in again to see your transcriptions.',
@@ -141,7 +148,17 @@ export function decryptRowText(row, cipher) {
 // and the empty string for a row that cannot be read, which sorts and shows by its stored time.
 // The source travels with the row too: source is the body's local or server for a readable
 // row and null for a row that cannot be read, so the view can draw its tag pill.
-function rowsFrom(items, cipher, format) {
+// refused is the ids the sign-in could not move; null when the previous key did not open, undefined when the session
+// does not know them. warning is what the delete question adds.
+function unreadableAs(item, { keyVersion, refused }) {
+  if (refused?.includes(item.client_id)) return { text: NOT_RENEWED };
+  if (!Array.isArray(refused) && item.key_version < keyVersion) {
+    return { text: UNREADABLE_HERE, warning: refused === null ? PHONE_MAY : MAY_OPEN };
+  }
+  return { text: UNREADABLE };
+}
+
+function rowsFrom(items, cipher, format, held) {
   const out = [];
   for (const item of items) {
     if (!isObject(item)) continue;
@@ -153,7 +170,7 @@ function rowsFrom(items, cipher, format) {
     const createdAt = unreadable || !isString(decoded.createdAtMs) ? '' : decoded.createdAtMs;
     out.push({
       id: item.client_id,
-      text: unreadable ? UNREADABLE : decoded.text,
+      ...(unreadable ? unreadableAs(item, held) : { text: decoded.text }),
       unreadable,
       source: unreadable === true ? null : decoded.source,
       change: Number.isInteger(item.change) ? item.change : 0,
@@ -193,8 +210,10 @@ function compareRows(a, b) {
   return cb - ca;
 }
 
-export function createTranscriptions({ getToken, net, dek, copy, format, render }) {
+// keyVersion and refused are optional: what the session knows about rows a password change left behind.
+export function createTranscriptions({ getToken, net, dek, copy, format, render, keyVersion, refused }) {
   let rows = [];
+  const held = { keyVersion, refused };
 
   async function tokenOrSignedOut() {
     const token = getToken();
@@ -268,7 +287,7 @@ export function createTranscriptions({ getToken, net, dek, copy, format, render 
     if (token === null) return 'signed_out';
     const pulled = await pull(token, net.listTranscriptions, null);
     if (pulled.status !== 'ok') { rows = []; return pulled.status; }
-    rows = sortRows(rowsFrom(pulled.items, makeCipher(), format));
+    rows = sortRows(rowsFrom(pulled.items, makeCipher(), format, held));
     render.showRows(rows);
     return 'ok';
   }
@@ -280,7 +299,7 @@ export function createTranscriptions({ getToken, net, dek, copy, format, render 
     if (token === null) return 'signed_out';
     const pulled = await pull(token, net.listOlder, olderThan);
     if (pulled.status !== 'ok') return pulled.status;
-    rows = sortRows(rows.concat(rowsFrom(pulled.items, makeCipher(), format)));
+    rows = sortRows(rows.concat(rowsFrom(pulled.items, makeCipher(), format, held)));
     render.showRows(rows);
     return 'ok';
   }

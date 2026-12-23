@@ -19,9 +19,13 @@ export function validSession(made) {
     && typeof field(made, 'role') === 'string' && typeof field(made, 'username') === 'string';
 }
 
-// The details a sign-in or a restore answers with for a session.
+// The details a sign-in or a restore answers with for a session. The rows that a re-seal left behind are named
+// only when there are any.
 export function infoOf(made) {
   return {
+    ...(made.unreadable > 0 ? { unreadable: made.unreadable } : {}),
+    ...(made.refused?.length > 0 ? { refused: made.refused } : {}),
+    ...(made.refused === null ? { keyLost: true } : {}),
     username: made.username,
     role: made.role,
     resetAt: made.resetAt,

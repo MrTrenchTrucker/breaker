@@ -35,7 +35,7 @@ test('the menu button controls the drawer nav', () => {
 
 test('the drawer rows are present in the app order', () => {
   const html = readHtml();
-  const order = ['nav-history', 'nav-settings', 'nav-how', 'nav-about', 'nav-signout', 'nav-devices', 'nav-download'];
+  const order = ['nav-home', 'nav-history', 'nav-settings', 'nav-how', 'nav-about', 'nav-signout', 'nav-devices', 'nav-download'];
   let lastIndex = -1;
   for (const id of order) {
     const index = html.indexOf('id="' + id + '"');
@@ -49,9 +49,12 @@ test('the import map pins the menu toggle module', () => {
   assert.match(html, /"\/js\/menu-toggle\.js":\s*"sha256-[^"]+"/, 'the import map has no pin for the menu toggle module');
 });
 
-test('the page wires the drawer rows that have no page to the notice', () => {
+test('the How it works and About rows lead to their pages, and no notice stands in for a page', () => {
+  const html = readHtml();
   const page = readFileSync(SITE_PAGE_PATH, 'utf8');
-  assert.match(page, /nav-how/, 'the page does not wire the How it works row');
-  assert.match(page, /nav-about/, 'the page does not wire the About row');
-  assert.match(page, /Not available yet\./, 'the drawer rows do not show the notice');
+  assert.ok(html.includes('<a id="nav-how" href="#how">How it works</a>'), 'the How it works row does not lead to its page');
+  assert.ok(html.includes('<a id="nav-about" href="#about">About</a>'), 'the About row does not lead to its page');
+  assert.match(page, /how: \(root\) => \{ live\.how = mountHowPage\(/, 'the page does not fill How it works');
+  assert.match(page, /about: \(root\) => \{ live\.about = mountAboutPage\(/, 'the page does not fill About');
+  assert.doesNotMatch(html + page, /Not available yet/i, 'the notice is on the site');
 });

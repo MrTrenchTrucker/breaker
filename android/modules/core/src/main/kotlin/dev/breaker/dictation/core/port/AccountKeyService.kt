@@ -121,6 +121,18 @@ interface AccountKeyService {
     ): CipherText
 
     /**
+     * Whether [unsealAndReencrypt] can take [sealed] with [boxPrivateKey]: true when the box opens
+     * and its body passes the checks of that member. False when it can never pass them: a box over
+     * the size cap, a box that does not open although the opener itself works, or a body of the
+     * wrong form or over the limit. The opened bytes are zeroed and never returned.
+     *
+     * Throws [dev.breaker.dictation.core.model.CryptoRefused] when this cannot be told: a crypto
+     * failure. The default body always throws it.
+     */
+    fun sealedConvertible(sealed: SealedAgentResult, boxPrivateKey: BoxPrivateKey): Boolean =
+        throw dev.breaker.dictation.core.model.CryptoRefused()
+
+    /**
      * Open [cipherText] under [oldDek] with [oldAad] and encrypt the SAME plaintext bytes again
      * under [newDek] with [newAad] and one fresh nonce. Nothing is turned into a String or
      * re-serialised, so any bytes survive. The associated data is opaque bytes.

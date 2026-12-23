@@ -40,3 +40,9 @@ dependencies {
 
     testImplementation(libs.junit)
 }
+
+// Test-read repo file declared as a Gradle input (helper: gradle/test-reads-repo-files.gradle.kts,
+// applied from the root build; paths are relative to the repository root).
+extra["repoFileInputs"] = listOf(
+    "shared/modules/api-contracts/examples/sealed_copy_vector.json",
+)

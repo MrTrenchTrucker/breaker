@@ -144,6 +144,7 @@ extra["repoFileInputs"] = listOf(
     "docs/brand/breaker-mic-tile.svg",
     "docs/brand/breaker-logo-dark.svg",
     "docs/brand/breaker-logo-light.svg",
+    "shared/modules/api-contracts/examples/training_sample_receipt.json",
 )
 extra["repoFolderInputs"] = listOf(
     "android/modules",
@@ -154,11 +155,19 @@ extra["repoFolderInputs"] = listOf(
 // a release build passes, copies no key and logs one warning. A named file that is missing, is a symbolic
 // link or is not a regular file, is empty, or has a line that is not a canonical base64 key of 32 bytes
 // fails the build with the sentence below.
+//
+// A public release holds no update key, because each server stamps its own key into the app it serves. That
+// build is asked for with the second property below, set to the exact text true: it passes by name without a
+// key file, copies no key and logs one note. A key file together with that property fails the build.
 val updateKeysProperty = "breakerUpdateKeysFile"
 val updateKeysVariable = "BREAKER_UPDATE_KEYS_FILE"
 val updateKeysSentence = "the release build needs the owner's update key file: set the Gradle property $updateKeysProperty or the environment variable $updateKeysVariable to a file with one base64 public key on a line"
 val updateKeysUnsetWarning = "no update key file is set, so this release build pins no update key and the app will refuse every update"
 val updateKeysRequiredSentence = "the release artifact was requested by name but no update key file is set: set the Gradle property $updateKeysProperty or the environment variable $updateKeysVariable to a file with one base64 public key on a line, or build through the lifecycle task instead"
+val serverStampsKeyProperty = "breakerServerStampsKey"
+val serverStampsKeyNote = "this release build holds no update key: each server stamps its own key into the app it serves"
+val serverStampsKeyBothSentence = "give an update key file or the property $serverStampsKeyProperty, not both"
+val serverStampsKey: Boolean = providers.gradleProperty(serverStampsKeyProperty).orNull?.trim() == "true"
 val updatePropertyValue: String? = providers.gradleProperty(updateKeysProperty).orNull?.trim()?.takeIf { it.isNotEmpty() }
 val updateVariableValue: String? = providers.environmentVariable(updateKeysVariable).orNull?.trim()?.takeIf { it.isNotEmpty() }
 val updateKeysSource: File? = (updatePropertyValue ?: updateVariableValue)?.let { File(it) }
@@ -174,7 +183,10 @@ val releaseArtifactRequested: Boolean = gradle.startParameter.taskNames.any { re
 val checkUpdateKeys by tasks.registering {
     doLast {
         val source: File? = updateKeysSource
-        if (source == null) {
+        if (serverStampsKey) {
+            if (source != null) throw GradleException(serverStampsKeyBothSentence)
+            logger.lifecycle(serverStampsKeyNote)
+        } else if (source == null) {
             if (releaseArtifactRequested) {
                 throw GradleException(updateKeysRequiredSentence)
             } else {

@@ -202,6 +202,11 @@ internal class InMemorySyncQueueDatabase(private val log: CallLog = CallLog()) :
         return true
     }
 
+    override fun saveRows(): List<SaveRow> =
+        entries.filter { it.kind == SyncQueueSql.KIND_SAVE }.map { SaveRow(it.clientId, parkedReasons[it.clientId]) }
+
+    override fun unparkRow(clientId: String): Boolean = parkedReasons.remove(clientId) != null
+
     override fun resaveRow(clientId: String, text: String, source: String, model: String, durationMs: Long, createdAtMs: Long): Boolean {
         val idx = entries.indexOfFirst { it.clientId == clientId }
         if (idx < 0 || clientId !in parkedReasons) return false

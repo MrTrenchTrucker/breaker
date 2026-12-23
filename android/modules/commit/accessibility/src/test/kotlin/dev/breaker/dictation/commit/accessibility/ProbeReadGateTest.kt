@@ -99,7 +99,7 @@ internal class ProbeReadGateTest : ProbeGateTestBase() {
     private val publishCall: Regex = Regex("""\bpublish\s*\(""")
     private val publishLatestCall: Regex = Regex("""\bpublishLatest\s*\(""")
     private val windowType: Regex = Regex("""\bAccessibilityWindowInfo\b""")
-    private val readsText: Regex = Regex("""\b(getText|text|getContentDescription|contentDescription|performAction)\b""")
+    private val readsText: Regex = Regex("""\b(getText|text|getHintText|hintText|getContentDescription|contentDescription|performAction)\b""")
 
     /** Any event member read outside the allowed two. */
     private val otherEventMembers: Regex = Regex("""\bevent\s*\.\s*\w+""")
@@ -268,6 +268,11 @@ internal class ProbeReadGateTest : ProbeGateTestBase() {
         assertTrue(
             "commit/accessibility: a text read in the probe function was not refused",
             count(readsText, probeText(sample)) > 0,
+        )
+        val hintSample: String = code(edit(real(serviceFile), "node.isEditable", "node.isEditable && node.hintText != null"))
+        assertTrue(
+            "commit/accessibility: a hint read in the probe function must be refused",
+            count(readsText, probeText(hintSample)) > 0,
         )
     }
 }

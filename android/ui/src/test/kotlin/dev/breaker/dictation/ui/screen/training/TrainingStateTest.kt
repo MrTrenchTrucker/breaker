@@ -80,12 +80,14 @@ class TrainingStateTest {
             TrainingControl.STEP_DONE to TrainStep.DONE,
             TrainingControl.STEP_INSTALLING to TrainStep.INSTALLING,
             TrainingControl.STEP_INSTALLED to TrainStep.INSTALLED,
+            TrainingControl.STEP_DELETING to TrainStep.DELETING,
+            TrainingControl.STEP_TO_STANDARD to TrainStep.TO_STANDARD,
         )
-        assertEquals(7, pairs.size)
+        assertEquals(9, pairs.size)
         for ((code, step) in pairs) {
             assertEquals("step code $code", step, trainFacts(step = code).toState().step)
         }
-        assertEquals(7, pairs.map { it.second }.distinct().size)
+        assertEquals(9, pairs.map { it.second }.distinct().size)
         assertEquals(TrainStep.IDLE, trainFacts(step = TrainingControl.STEP_IDLE).toState().step)
     }
 

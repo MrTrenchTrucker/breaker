@@ -2,12 +2,12 @@
 """Release build checks for the Breaker app (issue #719).
 
 The release-build workflow (.github/workflows/release-build.yml) runs this on
-the UNSIGNED release APK it builds. Signing is never done in CI: the owner
-signs on his own machine with server/modules/deploy/scripts/sign-apk.sh
+the UNSIGNED release APK it builds. Signing is never done in CI: each server
+signs the app it serves with server/modules/deploy/scripts/sign-apk.sh
 (docs/10-release-checklist.md).
 
     python3 tools/release_check.py version --tag app-vA.B.C.D --build-file android/app/build.gradle.kts
-    python3 tools/release_check.py apk --apk FILE --badging FILE --build-file FILE [--expect-keys]
+    python3 tools/release_check.py apk --apk FILE --badging FILE --build-file FILE [--expect-keys | --expect-no-keys]
 
 version: the tag is app-vA.B.C.D (four numeric parts, ADR-011 amendment
   2026-11-05); the build file assigns versionCode a whole number exactly once
@@ -20,9 +20,12 @@ apk: --badging is the text of `aapt2 dump badging FILE`. The package is
   file's; it is not debuggable; native code is arm64-v8a only (the badging and
   the lib/ folders agree); assets/update_keys.txt is present with one canonical
   base64 key of 32 bytes on each line when --expect-keys is given, and absent
-  otherwise; it is UNSIGNED (no META-INF/*.RSA, *.DSA, *.EC or *.SF file and no
-  APK Signing Block before the central directory); every stored entry's data
-  starts on a 4-byte boundary (what zipalign -c 4 checks).
+  otherwise (--expect-no-keys asks for that by name: the published release APK
+  holds no update key, each server stamps its own); it is UNSIGNED (no
+  META-INF/*.RSA, *.DSA, *.EC or *.SF file and no APK Signing Block before the
+  central directory); no name is there twice; every stored entry's data starts
+  on a 4-byte boundary, and that of a stored .so file on a 4096-byte page (what
+  zipalign -c -p 4 checks). A server refuses an APK that fails one of these.
 
 Exit 0 when every check passes (one "ok" line on stdout), 1 when any fails (one
 line per problem on stderr), 2 for a usage error. Stdlib only, Python 3.11+.
@@ -39,6 +42,7 @@ APPLICATION_ID = "dev.breaker.dictation"
 ABI = "arm64-v8a"
 KEY_ASSET = "assets/update_keys.txt"
 FIRST_VERSION_CODE = 2
+PAGE = 4096
 TAG_RE = re.compile(r"^app-v(\d{1,9}\.\d{1,9}\.\d{1,9}\.\d{1,9})$")
 NAME_RE = re.compile(r"^\d{1,9}\.\d{1,9}\.\d{1,9}\.\d{1,9}$")
 SIG_FILE_RE = re.compile(r"^META-INF/[^/]+\.(RSA|DSA|EC|SF)$", re.IGNORECASE)
@@ -150,7 +154,7 @@ def _key_line_ok(line):
     return len(raw) == 32 and base64.b64encode(raw).decode("ascii") == line
 
 
-def _zip_problems(path, expect_keys):
+def _zip_problems(path, expect_keys, expect_no_keys):
     problems = []
     with open(path, "rb") as fh:
         data = fh.read()
@@ -160,6 +164,9 @@ def _zip_problems(path, expect_keys):
         return ["the APK is not a readable zip"]
     with zf:
         names = zf.namelist()
+        for name in sorted(set(names)):
+            if names.count(name) > 1:
+                problems.append("the APK holds the name %s twice" % name)
         for info in zf.infolist():
             if SIG_FILE_RE.match(info.filename):
                 problems.append("the APK has a v1 (JAR) signature file %s" % info.filename)
@@ -178,6 +185,8 @@ def _zip_problems(path, expect_keys):
                 start = local + 30 + name_len + extra_len
                 if start % 4:
                     problems.append("stored entry %s is not 4-byte aligned" % info.filename)
+                elif start % PAGE and info.filename.endswith(".so"):
+                    problems.append("stored library %s is not on a %d-byte page" % (info.filename, PAGE))
         if expect_keys:
             if KEY_ASSET not in names:
                 problems.append("%s is missing, but a key file was given" % KEY_ASSET)
@@ -187,6 +196,8 @@ def _zip_problems(path, expect_keys):
                 lines = [l for l in lines if l and not l.startswith("#")]
                 if not lines or not all(_key_line_ok(l) for l in lines):
                     problems.append("%s has a line that is not a base64 key of 32 bytes" % KEY_ASSET)
+        elif expect_no_keys and KEY_ASSET in names:
+            problems.append("%s is present, but the release APK holds no update key" % KEY_ASSET)
         elif KEY_ASSET in names:
             problems.append("%s is present, but no key file was given" % KEY_ASSET)
     eocd = data.rfind(b"PK\x05\x06")
@@ -197,7 +208,7 @@ def _zip_problems(path, expect_keys):
     return problems
 
 
-def apk_problems(apk_path, badging, build_text, expect_keys):
+def apk_problems(apk_path, badging, build_text, expect_keys, expect_no_keys=False):
     """Problems with an unsigned release APK."""
     problems = []
     code, name = read_literals(build_text)
@@ -215,7 +226,7 @@ def apk_problems(apk_path, badging, build_text, expect_keys):
         problems.append("the APK is debuggable")
     if native is not None and native != "'%s'" % ABI:
         problems.append("native code is %s, expected only %s" % (native, ABI))
-    problems.extend(_zip_problems(apk_path, expect_keys))
+    problems.extend(_zip_problems(apk_path, expect_keys, expect_no_keys))
     return problems
 
 
@@ -229,7 +240,9 @@ def main(argv=None):
     a.add_argument("--apk", required=True)
     a.add_argument("--badging", required=True)
     a.add_argument("--build-file", required=True)
-    a.add_argument("--expect-keys", action="store_true")
+    keys = a.add_mutually_exclusive_group()
+    keys.add_argument("--expect-keys", action="store_true")
+    keys.add_argument("--expect-no-keys", action="store_true")
     args = parser.parse_args(argv)
 
     with open(args.build_file, encoding="utf-8") as fh:
@@ -240,10 +253,11 @@ def main(argv=None):
     else:
         with open(args.badging, encoding="utf-8") as fh:
             badging = fh.read()
-        problems = apk_problems(args.apk, badging, build_text, args.expect_keys)
+        problems = apk_problems(args.apk, badging, build_text, args.expect_keys, args.expect_no_keys)
         code, name = read_literals(build_text)
         ok = "apk ok: %s %s (versionCode %s), unsigned, %s only%s" % (
-            APPLICATION_ID, name, code, ABI, ", update keys present" if args.expect_keys else "")
+            APPLICATION_ID, name, code, ABI,
+            ", update keys present" if args.expect_keys else ", no update key" if args.expect_no_keys else "")
     for p in problems:
         print("release_check.py: %s" % p, file=sys.stderr)
     if problems:

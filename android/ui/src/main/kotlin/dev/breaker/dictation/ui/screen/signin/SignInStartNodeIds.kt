@@ -10,4 +10,5 @@ internal object SignInStartNodeIds {
     const val HINT = "signin.hint"
     const val HINT_SERVER = "signin.hint.server"
     const val STATE = "signin.state"
+    const val CANCEL = "signin.cancel"
 }

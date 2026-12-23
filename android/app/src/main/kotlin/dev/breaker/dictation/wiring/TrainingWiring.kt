@@ -16,6 +16,7 @@ import dev.breaker.dictation.training.client.PhraseRecorder
 import dev.breaker.dictation.training.client.PhraseTrainingAdapter
 import dev.breaker.dictation.training.client.SampleStore
 import dev.breaker.dictation.training.client.TrainingClient
+import dev.breaker.dictation.training.client.TrainingFailure
 import dev.breaker.dictation.training.client.TrainingServer
 import java.io.File
 import java.nio.file.Files
@@ -68,6 +69,9 @@ internal class TrainingWiring(
 ) {
     private val current: AtomicReference<TrainingSession?> = AtomicReference(null)
 
+    /** The delete that runs over this files folder, shared with every other wiring of the same folder. */
+    val deleteRun: TrainingDeleteRun = TrainingDeleteRun.of(filesDir)
+
     /**
      * The parts of the signed-in account, or null when nobody is signed in. A different account gets its own. The held
      * parts are swapped with a compare-and-set: a call that loses a race builds parts nobody keeps, which write nothing.
@@ -90,13 +94,32 @@ internal class TrainingWiring(
      * first (on the take worker), then the phone data and the server data (on [io]). Both parts always run, so a
      * busy model does not keep the server data. With nobody signed in only the model is removed. The account is
      * taken when this is called, not when the model is out: an account change in between never turns the delete onto
-     * the new account. [done] runs on [io].
+     * the new account. [done] runs on [io], also when a part of the delete throws; when [io] refuses the work it
+     * runs on the take worker. A throw before the model is taken out goes to the caller.
      */
     fun deleteEverything(done: (EverythingDeleted) -> Unit) {
-        val client: TrainingClient? = session()?.client
+        val held: TrainingSession? = session()
         install.remove { removal ->
-            io.submit { done(EverythingDeleted(client?.deleteAll(), removal)) }
+            try {
+                io.submit { done(EverythingDeleted(held?.let { deleteAllOf(it) }, removal)) }
+            } catch (e: Exception) {
+                done(EverythingDeleted(held?.let { DeleteResult.LocalFailed(null) }, removal))
+            }
         }
+    }
+
+    /** Deletes the data of [held] on the phone and on the server. After a throw the server delete is owed when the phone's part is done, else the phone's part failed. */
+    private fun deleteAllOf(held: TrainingSession): DeleteResult = try {
+        held.client.deleteAll()
+    } catch (e: Exception) {
+        if (onlyServerOwed(held.store)) DeleteResult.ServerDeletePending(TrainingFailure.UNAVAILABLE) else DeleteResult.LocalFailed(null)
+    }
+
+    /** Whether [store] holds no recording and has the mark of a server delete that is owed. */
+    private fun onlyServerOwed(store: SampleStore): Boolean = try {
+        store.serverDeletePending() && PhraseKind.entries.all { store.list(it).isEmpty() }
+    } catch (e: Exception) {
+        false
     }
 
     /** Takes the installed user model out so the standard one is used again; the recordings stay. [done] runs on the take worker. */

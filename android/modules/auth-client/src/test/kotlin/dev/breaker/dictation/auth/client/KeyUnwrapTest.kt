@@ -217,7 +217,7 @@ class KeyUnwrapTest {
     fun `a previous wrap that will not open leaves the stored previous key alone and the login completes`() {
         val kr = KeyRig()
         // The setup login gets its own token. Both logins in this rig must not carry the same one:
-        // revokePrevious revokes the session an earlier login stored, and that logout lands inside
+        // the sign-in revokes the session an earlier login stored, and that logout lands inside
         // the window the pin below watches, so with one shared token the rig's own revocation is
         // indistinguishable from the defect - no version of the code could pass it.
         queueKeyed(
@@ -250,7 +250,7 @@ class KeyUnwrapTest {
         )
         val service = kr.service()
         // Attribution, not absence. This rig logs in twice, and a later
-        // login revokes the session an earlier one stored (revokePrevious, after the reply), so a
+        // login revokes the session an earlier one stored (after its own is stored), so a
         // logout in the tail is the rig's design and not this defect. The defect would be a logout
         // of the token this caller was just handed, because then the session handed out is already
         // invalid - so the pin is that no logout in this login's own window carries tok-k.

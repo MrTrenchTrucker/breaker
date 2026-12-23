@@ -22,6 +22,15 @@ internal sealed class ChangePasswordState {
     /** The change is done. */
     object Done : ChangePasswordState()
 
+    /** The change is done, and [lostResults] agent results that cannot be saved are lost with it. */
+    data class DoneWithLostResults(val lostResults: Int) : ChangePasswordState()
+
+    /** The person is asked: [lostResults] agent results cannot be saved and a change would lose them. */
+    data class AskingLostResults(val lostResults: Int) : ChangePasswordState()
+
+    /** The person left the question, so no change is sent. */
+    object LeftUnchanged : ChangePasswordState()
+
     /** The change failed, and [text] is the line to show. */
     data class Failed(val text: String) : ChangePasswordState()
 
@@ -38,6 +47,9 @@ internal sealed class ChangePasswordState {
         is Mismatch -> ChangePasswordTexts.MISMATCH
         is Held -> ChangePasswordTexts.HELD
         is Done -> ChangePasswordTexts.DONE
+        is DoneWithLostResults -> "${ChangePasswordTexts.DONE} ${ChangePasswordTexts.lostResults(lostResults)}"
+        is AskingLostResults -> ChangePasswordTexts.lostQuestion(lostResults)
+        is LeftUnchanged -> ChangePasswordTexts.NOT_CHANGED
         is Failed -> text
         is WrongCurrent -> ChangePasswordTexts.WRONG_CURRENT
         is SignInAgain -> ChangePasswordTexts.SIGN_IN_AGAIN
@@ -50,6 +62,9 @@ internal sealed class ChangePasswordState {
         is Mismatch -> "Mismatch"
         is Held -> "Held"
         is Done -> "Done"
+        is DoneWithLostResults -> "DoneWithLostResults"
+        is AskingLostResults -> "AskingLostResults"
+        is LeftUnchanged -> "LeftUnchanged"
         is Failed -> "Failed"
         is WrongCurrent -> "WrongCurrent"
         is SignInAgain -> "SignInAgain"

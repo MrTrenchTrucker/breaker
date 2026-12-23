@@ -61,18 +61,19 @@ internal class UserModelInstall(
     private val busy: () -> Boolean = { false },
 ) {
 
-    /** Installs [model] and calls [done] with the answer. */
+    /** Installs [model] and calls [done] with the answer. When [busy] throws nothing is touched and the answer is Failed. */
     fun install(model: TrainedPhraseModel, done: (UserModelInstallResult) -> Unit) {
         background.submit { done(installNow(model)) }
     }
 
-    /** Removes the installed model and calls [done] with the answer. */
+    /** Removes the installed model and calls [done] with the answer. When [busy] throws nothing is touched and the answer is Failed. */
     fun remove(done: (UserModelRemoval) -> Unit) {
         background.submit { done(removeNow()) }
     }
 
     private fun installNow(model: TrainedPhraseModel): UserModelInstallResult {
-        if (busy()) return UserModelInstallResult.Busy
+        val takeRuns: Boolean = try { busy() } catch (e: Exception) { return UserModelInstallResult.Failed(null) }
+        if (takeRuns) return UserModelInstallResult.Busy
         return try {
             pauseIdle()
             when (val answer: UserInstall = slot.install(model)) {
@@ -88,7 +89,8 @@ internal class UserModelInstall(
     }
 
     private fun removeNow(): UserModelRemoval {
-        if (busy()) return UserModelRemoval.BUSY
+        val takeRuns: Boolean = try { busy() } catch (e: Exception) { return UserModelRemoval.FAILED }
+        if (takeRuns) return UserModelRemoval.BUSY
         return try {
             pauseIdle()
             if (slot.remove()) UserModelRemoval.REMOVED else UserModelRemoval.FAILED

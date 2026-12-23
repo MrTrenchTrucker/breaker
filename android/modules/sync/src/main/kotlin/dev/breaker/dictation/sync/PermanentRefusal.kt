@@ -21,7 +21,7 @@ class PermanentRefusalException(
         /** 413 body too large: the row itself is refused. Permanent. */
         const val PERMANENT_REFUSAL_413 = 413
 
-        /** 409 conflict: the server holds a newer key version; the row is parked permanently and the drain continues. */
+        /** 409 conflict: the key versions differ; the row is parked until the phone holds a newer one (KeyConflictRows.kt) and the drain continues. */
         const val CONFLICT_409 = 409
 
         /** 429 rate limited: not permanent; the drain stops and the report carries the Retry-After seconds. */

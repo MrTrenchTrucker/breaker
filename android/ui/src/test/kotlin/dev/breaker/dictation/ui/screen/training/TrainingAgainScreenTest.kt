@@ -50,7 +50,7 @@ class TrainingAgainScreenTest {
             val button = actionOf(s, TrainingIds.TRAIN_AGAIN)
             assertEquals(TrainingTexts.AGAIN_CONTROL, button.text)
             assertEquals(ScreenIntent.Setup(TrainingActions.AGAIN), button.intent)
-            assertEquals(KitLook.OUTLINED, button.kit)
+            assertEquals(KitLook.RAISED, button.kit)
             assertTrue("the button is disabled in $s", button.enabled)
         }
     }
@@ -59,6 +59,7 @@ class TrainingAgainScreenTest {
     fun `the train again button is absent in every other step and in idle without a trained model`() {
         for (step in listOf(
             TrainStep.CHECKING_EARLIER, TrainStep.UPLOADING, TrainStep.QUEUED, TrainStep.RUNNING, TrainStep.INSTALLING,
+            TrainStep.DELETING, TrainStep.TO_STANDARD,
         )) {
             assertNull("drawn in $step", nodeOf(state(step = step, usingTrained = true), TrainingIds.TRAIN_AGAIN))
         }

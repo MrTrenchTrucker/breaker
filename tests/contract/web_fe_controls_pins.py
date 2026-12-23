@@ -27,7 +27,7 @@ SIGNIN_LINK = '<link rel="stylesheet" href="css/controls.css">'
 
 # The selector lists the look is read from. A block is found only when its selector list is one of these.
 BUTTON_BASE = ["button", ".button"]
-BUTTON_PRIMARY = [".button-primary", ".header-button", ".toggle-on"]
+BUTTON_PRIMARY = [".button-primary", ".toggle-on"]
 FIELD_SIGNIN = ['input:not([type])', 'input[type="text"]', 'input[type="password"]']
 FIELD_CONTROLS = FIELD_SIGNIN + ['input[type="search"]', 'input[type="email"]', 'input[type="url"]',
                                  'input[type="number"]']
@@ -156,8 +156,7 @@ def served_list_has_controls_css(texts):
 
 MENU_IMPORT = "import { mountMenu } from './menu-toggle.js';\n"
 MENU_LINE = ("  if ($('nav-menu') !== null && $('site-nav') !== null) "
-             "mountMenu({ button: $('nav-menu'), nav: $('site-nav'), document, rows: [$('nav-how'), $('nav-about')], "
-             "onRow: () => showBanner('Not available yet.') });\n")
+             "mountMenu({ button: $('nav-menu'), nav: $('site-nav'), document });\n")
 MENU_IMPORT_RE = re.compile(r"import\s*\{\s*mountMenu\s*\}\s*from\s*['\"]\./menu-toggle\.js['\"]\s*;")
 MENU_CALL_RE = re.compile(r"\bmountMenu\s*\([^\n]*")
 MENU_BUTTON_RE = re.compile(r"\bbutton\s*:\s*\$\('nav-menu'\)")

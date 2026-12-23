@@ -1,5 +1,6 @@
 package dev.breaker.dictation.sync
 
+import dev.breaker.dictation.core.model.SealedRecord
 import dev.breaker.dictation.core.port.RecordKeys
 import dev.breaker.shared.api.SyncPush
 
@@ -27,7 +28,8 @@ internal class MigrationCounts(
  * only counted. Only a transient problem keeps it: a failed push, an exception or another status
  * stops the pass and marks the walk, so the walk starts again from the top at its end; an
  * unreachable server or a 429 stops the pass and the next drain goes on from the same record.
- * A pass runs only inside the drain lock, so this class needs no lock of its own.
+ * This class holds no lock: its owner lets one pass run at a time, the queue service through the
+ * drain lock and [AccountReseal] through a lock of its own.
  */
 internal class RecordMigration(
     private val transport: PullTransport,
@@ -61,10 +63,12 @@ internal class RecordMigration(
     }
 
     /**
-     * Re-seals every eligible record once and answers the numbers. It runs under the drain lock (see
-     * [QueuedSyncService.finishRekeyPass]) and never throws: null means the pass could not run (no
-     * key, a listing that did not answer, or an exception). It leaves [pending] and the cursor as
-     * they were, so the next ordinary [pass] walks as it would have.
+     * Re-seals the eligible records and answers the numbers. A record the port cannot seal is asked
+     * once and takes no place among the [MAX_ATTEMPTS] records sent, so such records never hide the
+     * ones behind them. It never throws: null means the pass could not run (no key, a listing that
+     * did not answer, or an exception). When it found eligible records, the next ordinary [pass]
+     * walks from the top again: an earlier walk may have finished while the port could not seal
+     * them. It leaves the walk mark as it found it.
      */
     fun rekeyPass(): RekeyPassCounts? {
         val savedWalkProblem = walkProblem
@@ -86,14 +90,19 @@ internal class RecordMigration(
             .filter { !it.deleted && (it.keyVersion ?: -1) in 0 until version && it.encrypted != null }
             .sortedBy { it.change }
         val before = replaced
-        var attempts = 0
+        var sent = 0
         for (record in eligible) {
             val recordVersion = record.keyVersion ?: continue
             val text = record.encrypted ?: continue
             if (queue.isQueued(record.clientId)) continue
-            if (attempts == MAX_ATTEMPTS) break
-            attempts++
-            if (!attempt(record.clientId, recordVersion, text)) break
+            val sealed = reseal(record.clientId, recordVersion, text) ?: continue
+            if (!upload(record.clientId, sealed)) break
+            sent++
+            if (sent == MAX_ATTEMPTS) break
+        }
+        if (eligible.isNotEmpty()) {
+            pending = true
+            cursor = 0L
         }
         val converted = replaced - before
         return RekeyPassCounts(converted, eligible.size - converted)
@@ -139,11 +148,19 @@ internal class RecordMigration(
 
     /** Re-seals and uploads one record. False means the pass stops at this record. */
     private fun attempt(clientId: String, recordVersion: Int, text: String): Boolean {
+        val sealed = reseal(clientId, recordVersion, text) ?: return true
+        return upload(clientId, sealed)
+    }
+
+    /** The record sealed again by the port, or null, counted, when the port cannot seal it. */
+    private fun reseal(clientId: String, recordVersion: Int, text: String): SealedRecord? {
         val sealed = keys.reseal(clientId, recordVersion, text)
-        if (sealed == null) {
-            unconvertible++
-            return true
-        }
+        if (sealed == null) unconvertible++
+        return sealed
+    }
+
+    /** Uploads one sealed record. False means the pass stops at this record. */
+    private fun upload(clientId: String, sealed: SealedRecord): Boolean {
         val outcome = try {
             uploader.upload(SyncPush(clientId, sealed.keyVersion, sealed.encrypted, null))
         } catch (e: PermanentRefusalException) {
@@ -182,7 +199,7 @@ internal class RecordMigration(
     }
 
     private companion object {
-        /** The most records one pass tries, so a drain never runs long. */
+        /** The most records one pass handles, so a drain never runs long. */
         const val MAX_ATTEMPTS = 50
     }
 }

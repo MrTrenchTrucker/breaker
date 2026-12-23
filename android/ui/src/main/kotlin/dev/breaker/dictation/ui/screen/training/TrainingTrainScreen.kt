@@ -64,11 +64,11 @@ internal class TrainingTrainScreen {
         failureLine(state)?.let { add(it) }
     }
 
-    /** The controls that train again, go back to the standard phrases or delete everything, and the confirmation of the one open. */
+    /** The controls that train again, go back to the standard phrases or delete everything, and the confirmation of the one open in the place of its control. */
     private fun controlNodes(state: TrainState): List<Node> = buildList<Node> {
         if (state.againOffered) add(Action(
             TrainingIds.TRAIN_AGAIN, TrainingTexts.AGAIN_CONTROL, intent = ScreenIntent.Setup(TrainingActions.AGAIN),
-            kit = KitLook.OUTLINED,
+            kit = KitLook.RAISED,
         ))
         if (state.standardOffered) add(Action(
             TrainingIds.TRAIN_STANDARD, TrainingTexts.STANDARD_CONTROL, intent = ScreenIntent.Setup(TrainingActions.STANDARD),
@@ -103,6 +103,7 @@ internal class TrainingTrainScreen {
             cancelId = TrainingIds.TRAIN_CONFIRM_CANCEL,
             cancelText = TrainingTexts.CANCEL,
             cancelIntent = ScreenIntent.Setup(TrainingActions.CANCEL),
+            confirmLook = KitLook.DANGER,
         ))
         if (state.againConfirmOpen) add(confirmBlock(
             blockId = TrainingIds.TRAIN_CONFIRM_BLOCK,
@@ -128,7 +129,9 @@ internal class TrainingTrainScreen {
         TrainStep.RUNNING -> mutedLine(TrainingIds.TRAIN_STEP_LINE, TrainingTexts.RUNNING)
         TrainStep.DONE -> noticeLine(TrainingIds.TRAIN_STEP_LINE, TrainingTexts.DONE, danger = false)
         TrainStep.INSTALLING -> mutedLine(TrainingIds.TRAIN_STEP_LINE, TrainingTexts.INSTALLING)
-        TrainStep.INSTALLED -> noticeLine(TrainingIds.TRAIN_STEP_LINE, TrainingTexts.INSTALLED, danger = false)
+        TrainStep.DELETING -> mutedLine(TrainingIds.TRAIN_STEP_LINE, TrainingTexts.DELETING)
+        TrainStep.TO_STANDARD -> mutedLine(TrainingIds.TRAIN_STEP_LINE, TrainingTexts.TO_STANDARD)
+        TrainStep.INSTALLED -> doneLine(TrainingIds.TRAIN_STEP_LINE, TrainingTexts.INSTALLED)
     }
 
     /** The line for the failure the job last reported, or null when there is none. */

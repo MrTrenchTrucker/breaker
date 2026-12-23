@@ -3,6 +3,7 @@ package dev.breaker.dictation.wiring
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -10,6 +11,7 @@ import dev.breaker.dictation.core.model.AccountKeys
 import dev.breaker.dictation.core.model.BoxPrivateKey
 import dev.breaker.dictation.core.model.DataEncryptionKey
 import java.io.File
+import java.io.IOException
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
 
@@ -67,5 +69,25 @@ class CredentialFileVaultWriteVerificationTest {
             "a refused write leaves no temporary file",
             File(tmp.root, file().name + ".tmp").exists(),
         )
+    }
+
+    @Test
+    fun `a temporary file that cannot be deleted fails the wipe and the record goes all the same`() {
+        vault().saveKeys(keysOf(), 4)
+        assertTrue(File(tmp.root, "credentials.vault.tmp/child").mkdirs())
+
+        assertThrows(IOException::class.java) { vault().wipeAll() }
+
+        assertFalse("the keys stay beside a temporary file that cannot be deleted", file().exists())
+    }
+
+    @Test
+    fun `a wipe deletes a temporary file that stands alone`() {
+        val temp = File(tmp.root, "credentials.vault.tmp")
+        temp.writeBytes(byteArrayOf(1))
+
+        vault().wipeAll()
+
+        assertFalse("the temporary file stays when no record is stored", temp.exists())
     }
 }

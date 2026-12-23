@@ -19,7 +19,7 @@
 > Built and tested with stand-ins; not yet run on a real server. Run on the
 > home server as root (the service key file must belong to uid 10001).
 
-1. Install git, Docker with Compose v2, curl and python3.
+1. Install git, Docker with Compose v2, curl, python3, openssl and Java 25 or newer (a JDK, for the build).
 2. Run the installer from a checkout of the deploy scripts:
    `server/modules/deploy/scripts/install.sh --remote <git URL of the Breaker repo>`.
    It picks the newest release tag, pulls it, builds the images and starts the stack.
@@ -60,6 +60,71 @@
    `BREAKER_TRAINING=off` in `stack.env`. Set it to `on` only for a release that
    includes the training service; the installer then also builds the two
    training images and starts them, and the proxy forwards `/v1/training/`.
+8. The app: install and update make two signing keys for your server when it has none, fetch the
+   unsigned app of the release, sign it with your keys and serve it on the page **Get the App**.
+   Copy the keys to a safe place right after the first install (see "The keys of your server" below).
+   The app comes from the GitHub releases of your `--remote`; for a remote that is not on GitHub set
+   `BREAKER_APP_RELEASE_BASE` in `stack.env`; the address must be readable without a sign-in. With no address or the
+   word `none` there (no key is made then), or with no app release for the
+   version, the installer says in one line that no app is published and why. When the app you serve is
+   newer than the one of the release, it stays, also with one line.
+   When phones reach the server by a name or by `https://`, give that address once with `--public-url`
+   (install or update); later runs keep it, and the app that is served gets the new address too when it is signed with your
+   server's keys. Without it the app's address is the server's own
+   address and port, and a phone that uses another address refuses the updates.
+   The app of a new version can be on GitHub up to two hours after the version itself. When the installer says that it
+   is not at the release address, run `update.sh --remote <git URL>` again later.
+   When the app cannot be fetched, signed or served, the run ends with exit 1, but the server is running and an app that
+   is served stays. Put right what the message names and run `update.sh --remote <git URL>` again.
+   Each run keeps its work in a folder `breaker-publish.…` beside the pulled release; it holds copies of the app and no key, and may be deleted.
+
+### The keys of your server
+
+Your server signs the app with two keys of its own, in `/etc/breaker/release-keys` (the folder
+`release-keys` beside your service key file, if you keep that file elsewhere). The project has
+no copy, and no other server has the same ones (ADR-063). Phones that install the app from your
+server accept updates only from your server.
+
+- **Back up, once, after the first install.** As root, with a medium you keep away from the server
+  (`/MEDIUM` is where it is mounted):
+  `(umask 077; tar -cpf /MEDIUM/release-keys.tar -C /etc/breaker release-keys)`.
+  Whoever has this file can sign updates that your phones accept, so keep it like a password. The database backup of `update.sh` does not hold these keys.
+- **Put the copy back** when the folder is gone, or on a new machine before the first install there.
+  As root, with no `/etc/breaker/release-keys` in place: `mkdir -p /etc/breaker`, then
+  `tar -xpf /MEDIUM/release-keys.tar -C /etc/breaker`. The phones notice nothing.
+- **A damaged folder.** When a file of the set is missing or empty, or `update_keys.txt` does not
+  belong to `manifest.key`, the server refuses to publish an app and says why; it makes no new key
+  beside the others. Move the folder aside (`mv`), never delete it, and put the copy back.
+- **Lost, with no copy.** The keys cannot be made again. Without a copy of the lost keys, every phone must uninstall Breaker and install it again from your server.
+  While an app is served, `update.sh` makes no new keys by itself: it stops with exit 1 and says what follows, and the stack and the served app stay.
+  Look for a copy first. If there is none, tell your users, then run
+  `update.sh --remote <git URL> --new-app-keys` with a release that brings a new app version.
+- **The app you serve is signed somewhere else** (you give install or update a finished APK with
+  `--apk`), or the key folder is the one of another server. The same stop applies, also when a key folder is
+  there: install and update compare it with the app that is served. Either go on with `--apk` and
+  the same keys, or change to your server's own keys with `--new-app-keys`: every phone then
+  uninstalls the app and installs it again, once.
+- **`/etc` is under git** (etckeeper, for example). No key is made below a `.git`, so the run ends with exit 1. Keep the
+  service key file in a folder outside it (`BREAKER_SYNC_API_SERVICE_KEY_HOST`; `release-keys` is always beside that
+  file, so move both), or set `BREAKER_APP_RELEASE_BASE=none` to publish no app.
+- **A run that is killed while it signs** can leave a folder `sign-apk.…` in `/tmp` with a copy of the keystore and its
+  password. Only root can read it. Delete it.
+- **"The manifest that is served cannot be read".** The message names the link `current`. Make it name a whole release
+  folder again, as root in the folder that holds it: `ln -sfn releases/<version>-<version code> current`. Then run update again.
+- **When someone else may have the keys,** treat them as lost: move the folder aside, use
+  `--new-app-keys`, and have every phone uninstall the app and install it again after the next app release.
+
+### Moving a phone to another server
+
+Each server signs with its own keys, so a phone changes servers by one new install:
+
+1. Uninstall Breaker. Uninstalling deletes what the app keeps on the phone: its settings, the speech model and every transcription that is not on the server.
+2. Open the page **Get the App** of the other server and install from there (Steps 2 and 3).
+3. Enter the other server's address and sign in with an account of that server. Accounts and
+   transcriptions do not move between servers.
+
+Changing only the server address in the app is not enough: the app refuses the other server's
+updates, and Android does not install that server's APK over yours.
 
 ## Step 2 — Enable sideloading (one time)
 1. Settings → Security & privacy → **Install unknown apps**.
@@ -72,8 +137,8 @@
 
 ## Step 3 — Download & install the APK
 
-> The release files are served once the admin has published a release on the
-> server (`serve-release.sh`). A Downloads page on the web FE is built (`#download`): it shows the latest release's version, notes and SHA-256, and a download link when the APK address is on the same origin as the page.
+> The release files are there once install or update has published the app on the
+> server (Step 1.8). A Downloads page on the web FE is built (`#download`): it shows the latest release's version, notes and SHA-256, and a download link when the APK address is on the same origin as the page.
 
 1. Ask the admin for the APK link and open it in the phone's browser. It has the form
    `http://<server address>:<port>/releases/<version>-<version code>/breaker.apk`
@@ -164,6 +229,7 @@
 | Settings shows a quiet notice with a way to sign in | You have not signed in yet, or your session ended (30 days without use, or an admin ended it). Sign in again from the notice; the app still works offline |
 | Registration says it is closed | The first account exists and the admin has not opened registration (Step 4.1) |
 | APK won't install | Enable "Install unknown apps" for your browser (Step 2) |
+| Android refuses the APK over the Breaker that is on the phone | The installed app is from another server, or the server has new keys. Uninstall and install again ("Moving a phone to another server") |
 | Wake phrase not responding | Train your phrases (Step 4.4); check mic permission |
 | Text goes to the clipboard instead of the field | The accessibility service is off or restricted (Step 4.5), or the field is a password field (never filled, by design) |
 | Sync stuck | Confirm VPN connectivity; sync retries automatically when sync is on. Sync is on in debug builds and off in release builds until the sync release gate passes |
