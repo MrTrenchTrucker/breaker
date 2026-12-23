@@ -52,7 +52,7 @@ A route or job marked Planned, not built below is not installed on main yet.
 - `POST /v1/auth/salt` — `{username} -> {salt, kdf_params, kdf_version}`.
   **No decoy**: an unknown username gets an honest "no such account" (ADR-006
   — account discovery sits inside the VPN perimeter, docs/01/05).
-- `POST /v1/auth/login` — `{username, auth_verifier} -> {token, role,
+- `POST /v1/auth/login` — `{username, auth_verifier, device_name (optional)} -> {token, role,
   wrapped_dek, wrapped_box_privkey, box_pubkey, key_version, prev_wrapped_dek,
   reset_at, rekeyed_at}` (the three key fields (one of them, `box_pubkey`,
   plain rather than wrapped) are `null` together for a keyless account;
@@ -66,7 +66,7 @@ A route or job marked Planned, not built below is not installed on main yet.
   (`2026-11-04T08:47:41.000Z`). The
   client shows "this account was reset on \<date\>" when `reset_at` is new to
   that device and "keys last changed on \<date\>" when `rekeyed_at` is new,
-  each on its own, ADR-006/ADR-018). Token required on all APIs. The raw `auth_verifier` this
+  each on its own, ADR-006/ADR-018). Token required on all APIs. The optional `device_name` is checked as sent: a string of at most 64 code points with no ISO control and no unpaired surrogate, or null for no name. Surrounding whitespace is removed after that check, and a name that is blank after that is refused as the bad-request 400 before any check of the credentials. The session the login makes stores the trimmed name. Every caller of `TokenStore.issueSession` must check the raw name with `isValidDeviceName` first and store the trimmed name, because the store writes the name as given. The raw `auth_verifier` this
   endpoint receives is a login credential in its own right — never logged
   (F32) — not merely guessing-bait; see the honest limit below.
   Sign-in is rate limited per source address before the body is read (20 a minute per address,
@@ -152,7 +152,7 @@ A route or job marked Planned, not built below is not installed on main yet.
   writes nothing and moves no expiry); a token of kind agent is 403 (the same body as `POST
   /v1/sync`) before the body is read, a failed check is 503, and any other header, a session token
   included, is ignored. (2) A body over 4096 bytes is 413. (3) The body is read by a strict reader:
-  exactly the six members, each once, `kdf_params` with exactly its three whole-number members,
+  exactly the six members, each once, and `device_name` when it is given (checked as sent, then trimmed, as at login), `kdf_params` with exactly its three whole-number members,
   every text member a JSON string, nothing after the object; any shape fault is 400. Only the shape
   and the types are checked here. (4) A user name that is not valid, an unknown name, an account that
   is not waiting for a reset, no live code (a code is dead AT its expiry instant), a malformed code
@@ -563,7 +563,7 @@ A route or job marked Planned, not built below is not installed on main yet.
   account's hand-off codes are left alone and agent
   tokens are never revoked by this route. A store failure answers the fixed 503 and a cancellation is
   rethrown, never answered.
-- A device list for an account, BUILT on the server: `GET /v1/auth/devices` lists the caller's live sessions, oldest first, at most 50 rows; each row holds `id`, a nullable `name`, `last_seen` in the feed time form and `current` (true only for the presented token). There is no devices table. Rename one device: `PUT /v1/auth/devices/{id}` accepts a body `{"name": "..."}` (trimmed, 1 to 64 code points, no ISO controls, no unpaired surrogates — the same rule as the sign-in device name), answers 204 on a live own session, 400 on a malformed body or invalid name, 413 over 4096 bytes (the shared bounded body reader), 404 on a bad/unknown/foreign/agent/revoked/expired/cap id, 401 without a live user session, 403 on an agent token, 503 on a store failure; the calling device may be renamed and its token stays alive. Sign-out for each device and "sign out all my devices" are BUILT on the server as the two user routes `DELETE /v1/auth/devices/{id}` and `POST /v1/auth/devices/sign-out-all`, both 204 with no body, bearer user session token only, an agent token refused 403, a missing or dead token 401 and a store failure the fixed 503. The one-device route proves the id in one UPDATE that carries the account, the kind and the liveness rule, so another account's id, an agent token id, an already revoked, expired or past-the-cap id all answer one fixed 404 with no part of the id in the body; the account's hand-off codes are left alone. The sign-out-all route uses `revokeOtherSessionsOn` with a keep id that cannot be a live session, so it revokes every live session of the account including the caller's and deletes the account's hand-off codes; agent tokens are never touched by either route. The app's rename call is not built.
+- A device list for an account, BUILT on the server: `GET /v1/auth/devices` lists the caller's live sessions, oldest first, at most 50 rows; each row holds `id`, a nullable `name`, `last_seen` in the feed time form and `current` (true only for the presented token). There is no devices table. Rename one device: `PUT /v1/auth/devices/{id}` accepts a body `{"name": "..."}` (checked as sent: at most 64 code points, no ISO control and no unpaired surrogate; then stored trimmed, and a name that is blank after that is refused: the same rule as the sign-in device name), answers 204 on a live own session, 400 on a malformed body or invalid name, 413 over 4096 bytes (the shared bounded body reader), 404 on a bad/unknown/foreign/agent/revoked/expired/cap id, 401 without a live user session, 403 on an agent token, 503 on a store failure; the calling device may be renamed and its token stays alive. Sign-out for each device and "sign out all my devices" are BUILT on the server as the two user routes `DELETE /v1/auth/devices/{id}` and `POST /v1/auth/devices/sign-out-all`, both 204 with no body, bearer user session token only, an agent token refused 403, a missing or dead token 401 and a store failure the fixed 503. The one-device route proves the id in one UPDATE that carries the account, the kind and the liveness rule, so another account's id, an agent token id, an already revoked, expired or past-the-cap id all answer one fixed 404 with no part of the id in the body; the account's hand-off codes are left alone. The sign-out-all route uses `revokeOtherSessionsOn` with a keep id that cannot be a live session, so it revokes every live session of the account including the caller's and deletes the account's hand-off codes; agent tokens are never touched by either route. The app's rename call is not built.
 
 **Roles (F22, T16):**
 - `admin` — first registered account; can assign/revoke admin, force update

@@ -68,6 +68,15 @@ internal fun Application.authLoginRoute(
                 )
                 return@post
             }
+            // The name is checked as sent, before any check of the credentials, by the one rule the rename uses.
+            // A refused name answers the one bad-request body, as the complete reset and the hand-off do for the
+            // same refusal. The session stores the trimmed name.
+            val sentName = request.deviceName
+            if (sentName != null && !isValidDeviceName(sentName)) {
+                call.respondBadRequest()
+                return@post
+            }
+            val sessionName = sentName?.trim()
 
             val verifierBytes = try {
                 Base64.getDecoder().decode(request.authVerifier)
@@ -113,7 +122,7 @@ internal fun Application.authLoginRoute(
                         return@post
                     }
                     val issued = try {
-                        tokenStore.issueSession(result.accountId)
+                        tokenStore.issueSession(result.accountId, sessionName)
                     } catch (cancellation: CancellationException) {
                         throw cancellation
                     } catch (_: Exception) {
@@ -169,6 +178,8 @@ internal suspend fun ApplicationCall.respondLocked() {
 internal data class LoginRequest(
     val username: String,
     val authVerifier: String,
+    // The optional device name as sent, before the route checks it; null means no name.
+    val deviceName: String? = null,
 ) {
     override fun toString(): String =
         "LoginRequest(username=$username, authVerifier=<redacted>)"
@@ -177,9 +188,10 @@ internal data class LoginRequest(
 /**
  * Parses a login request body.
  *
- * Returns null unless the body is a valid JSON object with exactly two fields
- * "username" and "auth_verifier", both strings. Rejects malformed JSON, missing
- * fields, wrong types, and extra unknown fields.
+ * Returns null unless the body is a valid JSON object whose fields are "username" and
+ * "auth_verifier", both strings, and optionally "device_name": a string, or null for no name.
+ * Rejects malformed JSON, missing fields, wrong types, and extra unknown fields. The route
+ * checks the device name.
  */
 private fun parseLoginRequest(body: String): LoginRequest? {
     val trimmed = body.trim()
@@ -194,6 +206,8 @@ private fun parseLoginRequest(body: String): LoginRequest? {
     var username: String? = null
     var authVerifier: String? = null
     var fieldCount = 0
+    var deviceNameSeen = false
+    var deviceName: String? = null
 
     while (pos < inner.length) {
         // Skip whitespace and commas between fields
@@ -216,12 +230,27 @@ private fun parseLoginRequest(body: String): LoginRequest? {
         // Skip whitespace after colon
         while (pos < inner.length && inner[pos].isWhitespace()) pos++
 
+        fieldCount++
+        if (key == "device_name") {
+            // The optional name: a JSON string, or the literal null for no name. Any other value is refused.
+            if (deviceNameSeen) return null
+            deviceNameSeen = true
+            if (inner.startsWith("null", pos)) {
+                pos += 4
+            } else {
+                if (pos >= inner.length || inner[pos] != '"') return null
+                val nameResult = parseJsonString(inner, pos) ?: return null
+                deviceName = nameResult.first
+                pos = nameResult.second
+            }
+            continue
+        }
+
         // Value must be a JSON string (rejects numbers, booleans, null, objects, arrays)
         if (pos >= inner.length || inner[pos] != '"') return null
         val valueResult = parseJsonString(inner, pos) ?: return null
         val (value, valueEnd) = valueResult
         pos = valueEnd
-        fieldCount++
 
         when (key) {
             "username" -> username = value
@@ -230,8 +259,9 @@ private fun parseLoginRequest(body: String): LoginRequest? {
         }
     }
 
-    if (fieldCount != 2) return null
-    return LoginRequest(username ?: return null, authVerifier ?: return null)
+    // The device name is one of the fields only when it is present; a duplicate or a missing member is refused.
+    if (fieldCount != (if (deviceNameSeen) 3 else 2)) return null
+    return LoginRequest(username ?: return null, authVerifier ?: return null, deviceName)
 }
 
 /**
