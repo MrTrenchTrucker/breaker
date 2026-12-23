@@ -18,7 +18,7 @@ internal enum class TrainFailure {
 }
 
 /** Which confirmation block is open on the training page. */
-internal enum class Confirm { NONE, STANDARD, EVERYTHING }
+internal enum class Confirm { NONE, STANDARD, EVERYTHING, AGAIN }
 
 /**
  * The recording page as the screen draws it. The conditions that decide which
@@ -98,6 +98,13 @@ internal data class TrainState(
 
     /** The delete-everything confirmation is open. */
     val everythingConfirmOpen: Boolean get() = deleteEverythingOffered && confirm == Confirm.EVERYTHING
+
+    /** The train-again control is drawn once the job is done or installed, and while it is idle with a trained model. */
+    val againOffered: Boolean
+        get() = step == TrainStep.DONE || step == TrainStep.INSTALLED || (step == TrainStep.IDLE && usingTrained)
+
+    /** The train-again confirmation is open. */
+    val againConfirmOpen: Boolean get() = againOffered && confirm == Confirm.AGAIN
 }
 
 /** The recording facts as the page state; a phrase number of 1 or less is the wake phrase, a larger one is the send phrase. */
@@ -173,5 +180,6 @@ private fun failureOf(code: Int): TrainFailure = when (code) {
 private fun confirmOf(code: Int): Confirm = when (code) {
     TrainingControl.CONFIRM_STANDARD -> Confirm.STANDARD
     TrainingControl.CONFIRM_EVERYTHING -> Confirm.EVERYTHING
+    TrainingControl.CONFIRM_AGAIN -> Confirm.AGAIN
     else -> Confirm.NONE
 }

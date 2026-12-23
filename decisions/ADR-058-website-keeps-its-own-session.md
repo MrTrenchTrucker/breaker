@@ -46,7 +46,7 @@ Rules out: keeping the data key in any browser storage; serving a script without
 **Decision.**
 1. Point 1 is changed. After sign-in the website keeps the session in this browser, not in one tab only. The session token and the data key are stored encrypted under a non-extractable AES-GCM key held in IndexedDB. The key is made at sign-in.
 2. On load the page restores the session after the server accepts the token. A token the server refuses is wiped, and the page shows the signed-out home. The stored copy and the key are wiped by Sign out, by a rejected token, by a password change and by a retry of a wipe that failed.
-3. The keep applies only when "Keep me signed in" is ticked at sign-in, the page is on a secure context (https, or localhost), and the browser can hold the key. In every other case the data key stays in memory only, as before, and a refresh signs out. Plain http, an unticked box and a browser without a key store all keep memory only.
+3. The keep applies only when "Keep me signed in" is ticked at sign-in, the browser exposes crypto.subtle with generateKey, encrypt and decrypt (browsers expose it only in a secure context: https, or localhost), and the browser has an IndexedDB factory with an open function. In every other case the data key stays in memory only, as before, and a refresh signs out. Plain http, an unticked box and a browser without a key store all keep memory only.
 4. For a kept sign-in, closing a tab does not log the server session out. For a kept sign-in, the session stays live until Sign out or its idle end (ADR-031), and the device list shows it until then. An unkept sign-in (the box unticked, plain http, or a browser that cannot hold the key) logs out at page hide, as before.
 5. When the server cannot be reached at restore, the page keeps the session and says it is offline. The first call the server refuses ends the session as it does today.
 6. Points 2 to 6 of the Decision stay as they are. After a password change the page logs the current token out once; a logout that fails (offline, or an error) is not retried, the stored copy is wiped anyway, and that server session lives until its idle end (ADR-031).
@@ -61,6 +61,8 @@ Rules out: keeping the data key in any browser storage; serving a script without
 - The keep box is unticked by default, so a shared browser keeps nothing unless the person asks. The default is the project leader's call under the owner's delegation.
 - Every store operation (opening, reading, writing, deleting, key creation, encrypt and decrypt) and the drop of the whole database is bounded by a timeout of 2000 ms; a timed-out operation counts as a failure, so a hung browser store cannot block Sign out: a hung delete ends as a failed wipe, a hung write falls back to memory only, and a hung read or decrypt answers no stored session; a failed wipe leaves a marker so the next load wipes before it trusts anything.
 - A sign-in counts as kept only when its encrypted copy is written to IndexedDB; when the store cannot open or a write fails or times out, the session stays in memory only, is not kept, and the page logs it out at page hide like an unkept sign-in.
+- A decrypt that does not settle within the store bound answers no stored session and keeps the stored copy; a decrypt that rejects, or a record that does not parse, wipes it.
+- A registration that takes its session hands the keep write to the store; the page redraws when that write answers, so the signed in on this browser line shows for a kept registration.
 - A sign-in running in one tab can store its session after another tab has signed out, because each tab orders its own store operations; the next Sign out or the next sign-in replaces it.
 - The wipe-pending marker is not cleared by a new store; a sign-in after a failed sign-out is wiped at the next reload (it fails closed).
 - A password change ends the session in this tab with a logout of the current token, because the server keeps the presenting session on a password change and ends only the others.
@@ -68,9 +70,8 @@ Rules out: keeping the data key in any browser storage; serving a script without
 **Rules out (changed).** Keeping the data key or the token unencrypted in any browser storage; keeping the stored copy on plain http; keeping the stored copy when "Keep me signed in" is not ticked.
 
 Known limits, kept for a later change:
-- a decrypt that takes longer than the store bound counts as a failure and wipes the stored copy;
 - a wipe whose store is hung takes up to two store bounds before it answers;
 - restore and wipe touch the store even for a person who never ticked the box, and the first view waits for that;
-- right after a registration the keep line can stay hidden until the next view, because the sign-in does not wait for the store;
-- the data key copy handed to the store is zero-filled in pieces, not as one buffer;
-- the page needs a secure context (crypto.subtle) to keep a sign-in.
+- the token bytes inside the serialized record are not zero-filled on their own (the data key copy is);
+- the page needs crypto.subtle with generateKey, encrypt and decrypt, and an IndexedDB factory with an open function, to keep a sign-in (browsers expose crypto.subtle only in a secure context);
+- a failed sign-out is wiped at the next load only while its wipe-pending marker stays in localStorage; if localStorage is cleared, blocked or full, the next load can restore the session token and data key that the failed sign-out left in IndexedDB.

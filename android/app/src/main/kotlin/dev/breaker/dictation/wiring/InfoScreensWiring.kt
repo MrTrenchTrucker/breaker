@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Build
 import android.view.View
 import dev.breaker.dictation.BreakerApp
+import dev.breaker.dictation.core.model.ReleaseInfo
 import dev.breaker.dictation.core.port.SettingsStore
 import dev.breaker.dictation.core.port.UpdateChecker
 import dev.breaker.dictation.host.MainLooperPost
@@ -35,6 +36,7 @@ internal class InfoScreensWiring(
     private val aboutIsAdmin: () -> Boolean,
     private val aboutInstallAnswers: InstallAnswerRelay,
     private val aboutInstalledBuild: () -> InstalledBuild?,
+    private val aboutHeldRelease: () -> ReleaseInfo?,
 ) {
     private var aboutRows: AboutControlWiring? = null
     private var howItWorksShown: Boolean = false
@@ -58,7 +60,7 @@ internal class InfoScreensWiring(
         val build = aboutInstalledBuild()
         val view = createAboutView(activity, settings, ModelCatalog.all().mapNotNull { it.notice }, build?.name, build?.code)
         (view as? AboutControl)?.let { control ->
-            aboutRows = AboutControlWiring(control, aboutBackground, aboutMain, aboutChecker, aboutIsAdmin, aboutInstallAnswers)
+            aboutRows = AboutControlWiring(control, aboutBackground, aboutMain, aboutChecker, aboutIsAdmin, aboutInstallAnswers, aboutHeldRelease)
                 .also { it.bind() }
         }
         activity.setContentView(view)
@@ -117,4 +119,5 @@ internal fun infoScreensFor(
     { appIsAdmin(app.compositionRoot.addressedSession) },
     AppUpdater.installAnswers,
     { AppUpdater.installedBuild(app) },
+    { AppUpdater.updater(app).heldOffer() },
 )

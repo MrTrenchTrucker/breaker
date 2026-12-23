@@ -66,7 +66,7 @@ internal class DeviceSessionTest : TempDatabaseTest() {
         val id = freshSession(accountId)
         val now = TokenFixtures.START.toEpochMilli()
         val rows = runBlocking { store.deviceSessions(accountId) }
-        assertEquals("one live row", listOf(DeviceSession(id, null, now)), rows)
+        assertEquals("one live row", listOf(DeviceSession(id, null, now, now)), rows)
     }
 
     @Test
@@ -92,7 +92,7 @@ internal class DeviceSessionTest : TempDatabaseTest() {
         val id = freshSession(accountId)
         insertRow(accountId, now, now + Duration.ofDays(180).toMillis() + 1, null)
         val rows = runBlocking { store.deviceSessions(accountId) }
-        assertEquals("only the live row", listOf(DeviceSession(id, null, now)), rows)
+        assertEquals("only the live row", listOf(DeviceSession(id, null, now, now)), rows)
     }
 
     @Test
@@ -104,8 +104,8 @@ internal class DeviceSessionTest : TempDatabaseTest() {
         val now = TokenFixtures.START.toEpochMilli()
         val aliceRows = runBlocking { store.deviceSessions(alice) }
         val bobRows = runBlocking { store.deviceSessions(bob) }
-        assertEquals("alice sees her own row only", listOf(DeviceSession(aliceId, null, now)), aliceRows)
-        assertEquals("bob sees his own row only", listOf(DeviceSession(bobId, null, now)), bobRows)
+        assertEquals("alice sees her own row only", listOf(DeviceSession(aliceId, null, now, now)), aliceRows)
+        assertEquals("bob sees his own row only", listOf(DeviceSession(bobId, null, now, now)), bobRows)
     }
 
     @Test
@@ -124,8 +124,8 @@ internal class DeviceSessionTest : TempDatabaseTest() {
         assertEquals(
             "last seen follows the rule",
             listOf(
-                DeviceSession(late, null, now + Duration.ofDays(60).toMillis()),
-                DeviceSession(early, null, now + Duration.ofDays(30).toMillis()),
+                DeviceSession(late, null, now + Duration.ofDays(60).toMillis(), now + Duration.ofDays(60).toMillis()),
+                DeviceSession(early, null, now + Duration.ofDays(30).toMillis(), now),
             ),
             rows,
         )
@@ -137,7 +137,7 @@ internal class DeviceSessionTest : TempDatabaseTest() {
         val now = TokenFixtures.START.toEpochMilli()
         val id = insertRow(accountId, now, null, null)
         val rows = runBlocking { store.deviceSessions(accountId) }
-        assertEquals("creation time", listOf(DeviceSession(id, null, now)), rows)
+        assertEquals("creation time", listOf(DeviceSession(id, null, now, now)), rows)
     }
 
     @Test
@@ -161,9 +161,9 @@ internal class DeviceSessionTest : TempDatabaseTest() {
         assertEquals(
             "newest first",
             listOf(
-                DeviceSession(third, null, now),
-                DeviceSession(second, null, now),
-                DeviceSession(first, null, now),
+                DeviceSession(third, null, now, now),
+                DeviceSession(second, null, now, now),
+                DeviceSession(first, null, now, now),
             ),
             rows,
         )

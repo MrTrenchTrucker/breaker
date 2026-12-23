@@ -1,0 +1,16 @@
+/* The register face: the create-account look of the app. The captions sit in the muted text token, the note under
+   the install code keeps its spacing, and the status line sits under the button in the same muted token. Colours
+   and spacing come from css/tokens.css as custom properties. */
+
+.register-form .field label {
+  color: var(--color-text-muted);
+}
+
+.register-form .field .note {
+  margin-top: var(--space-xs);
+}
+
+.register-status {
+  margin-top: var(--space-m);
+  color: var(--color-text-muted);
+}

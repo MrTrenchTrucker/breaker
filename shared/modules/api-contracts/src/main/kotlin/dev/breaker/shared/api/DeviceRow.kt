@@ -11,5 +11,6 @@ data class DeviceRow(
     val id: Long,
     val name: String?,
     val lastSeen: String,
+    val createdAt: String,
     val current: Boolean,
 )

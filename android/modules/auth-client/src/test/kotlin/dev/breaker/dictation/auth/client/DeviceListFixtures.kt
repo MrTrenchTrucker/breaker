@@ -9,12 +9,14 @@ internal object DeviceListFixtures {
         name: String? = "\"Pixel\"",
         lastSeen: String? = "\"$GOOD_TIME\"",
         current: String? = "true",
+        createdAt: String? = null,
     ): String {
         val parts = ArrayList<String>()
         if (id != null) parts.add("\"id\":" + id)
         if (name != null) parts.add("\"name\":" + name)
         if (lastSeen != null) parts.add("\"last_seen\":" + lastSeen)
         if (current != null) parts.add("\"current\":" + current)
+        if (createdAt != null) parts.add("\"created_at\":" + createdAt)
         return "{" + parts.joinToString(",") + "}"
     }
 

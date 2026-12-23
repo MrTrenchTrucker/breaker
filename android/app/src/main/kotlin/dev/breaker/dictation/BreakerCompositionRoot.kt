@@ -209,7 +209,7 @@ class BreakerCompositionRoot(
 
     /** The one auth service, built on first use over the stored address provider and the factories. */
     private val serverAuth: ServerAuthService by lazy {
-        buildAuthService(serverUrl, sessionVault, authHttp(serverUrl), keyDerivation(), accountKeyPorts(credentialVault, rekey.crypto, rekey.converter), accountChangeGuard = guardDelegate)
+        buildAuthService(serverUrl, sessionVault, authHttp(serverUrl), keyDerivation(), accountKeyPorts(credentialVault, rekey.crypto, rekey.converter), accountChangeGuard = guardDelegate, deviceName = ::appDeviceName)
     }
 
     /** The hand-off finish, built on the first return over its own exchange and logout transports. */

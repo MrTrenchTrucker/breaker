@@ -141,6 +141,12 @@ interface TrainingControl {
         /** The action a tap on the confirmation of Delete everything sends. */
         const val ACTION_EVERYTHING_YES = "training-everything-yes"
 
+        /** The action a tap on Train again sends. */
+        const val ACTION_AGAIN = "training-again"
+
+        /** The action a tap on the confirmation of Train again sends. */
+        const val ACTION_AGAIN_YES = "training-again-yes"
+
         /** No note is shown. */
         const val NOTE_NONE = 0
 
@@ -242,6 +248,9 @@ interface TrainingControl {
 
         /** The confirmation for deleting everything is shown. */
         const val CONFIRM_EVERYTHING = 2
+
+        /** The confirmation for training again is shown. */
+        const val CONFIRM_AGAIN = 3
 
         /** The Settings training row is not shown. */
         const val ROW_HIDDEN = 0

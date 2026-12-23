@@ -13,15 +13,26 @@ import { createAdminTokens, ADMIN_TOKENS_TEXTS } from './admin-tokens.js';
 const NAME_LABEL = 'Unnamed token';
 const OWNER_LABEL = 'Unknown owner';
 
+function fieldLook(field, label) {
+  field.className = 'admin-tokens-field';
+  field.ariaLabel = label;
+}
+
 export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
   const list = document.createElement('div');
+  list.className = 'admin-tokens-list';
   const message = document.createElement('div');
+  message.className = 'admin-tokens-message';
+  message.ariaLive = 'polite';
 
-  // The one-time panel: a fixed label, the token value, and the dismiss control.
+  // The one-time panel: a set label, the token value, and the dismiss control.
   const secretPanel = document.createElement('div');
+  secretPanel.className = 'admin-tokens-secret';
   secretPanel.hidden = true;
   const secretLabel = document.createElement('span');
+  secretLabel.className = 'admin-tokens-secret-label';
   const secretValue = document.createElement('span');
+  secretValue.className = 'admin-tokens-secret-value';
   const dismissButton = document.createElement('button');
   dismissButton.type = 'button';
   dismissButton.textContent = 'Dismiss';
@@ -40,6 +51,10 @@ export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
   scopeField.appendChild(transcribeOption);
   scopeField.appendChild(adminOption);
   const expiresField = document.createElement('input');
+  fieldLook(nameField, 'Token name');
+  fieldLook(ownerField, 'Token owner');
+  fieldLook(scopeField, 'Token scope');
+  fieldLook(expiresField, 'Token expiry, optional');
   const createButton = document.createElement('button');
   createButton.type = 'button';
   createButton.textContent = 'Create agent token';
@@ -62,8 +77,10 @@ export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
   // Nothing is sent before the confirm button is clicked, and the confirm text
   // names the token it will revoke.
   const confirm = document.createElement('div');
+  confirm.className = 'actions';
   confirm.hidden = true;
   const confirmWords = document.createElement('span');
+  confirmWords.className = 'admin-tokens-confirm-text';
   const confirmButton = document.createElement('button');
   confirmButton.type = 'button';
   confirmButton.textContent = 'Revoke this token';
@@ -96,13 +113,16 @@ export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
     message.textContent = '';
     for (const row of rows) {
       const rowEl = document.createElement('div');
+      rowEl.className = 'admin-tokens-row';
 
       const name = document.createElement('span');
+      name.className = 'admin-tokens-name';
       name.textContent =
         typeof row.name === 'string' && row.name !== '' ? row.name : NAME_LABEL;
       rowEl.appendChild(name);
 
       const owner = document.createElement('span');
+      owner.className = 'admin-tokens-meta';
       owner.textContent =
         typeof row.owner_username === 'string' && row.owner_username !== ''
           ? row.owner_username
@@ -110,10 +130,12 @@ export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
       rowEl.appendChild(owner);
 
       const scope = document.createElement('span');
+      scope.className = 'admin-tokens-meta';
       scope.textContent = typeof row.scope === 'string' ? row.scope : '';
       rowEl.appendChild(scope);
 
       const expires = document.createElement('span');
+      expires.className = 'admin-tokens-meta';
       expires.textContent = row.expires_text;
       rowEl.appendChild(expires);
 

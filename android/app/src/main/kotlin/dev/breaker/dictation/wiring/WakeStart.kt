@@ -37,7 +37,7 @@ internal fun startWakeGuard(app: BreakerApp, clock: () -> Long) {
         timer = MainLooperPost(),
         voiceOn = { app.settingsStore.load().wakeListening },
         turnVoiceOff = { app.settingsStore.save(app.settingsStore.load().copy(wakeListening = false)) },
-        writeLog = { name, text -> File(app.getExternalFilesDir(null) ?: app.filesDir, name).writeText(text, Charsets.UTF_8) },
+        writeLog = { name, text -> File(app.filesDir, name).writeText(text, Charsets.UTF_8) },
         previousExit = { launchedAt -> previousExitFor(Build.VERSION.SDK_INT, { CrashReporter.exitRecords(app) }, launchedAt, clock()) },
     )
     try {

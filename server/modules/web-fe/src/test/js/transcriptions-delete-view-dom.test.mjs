@@ -113,9 +113,9 @@ async function settle() {
   for (let i = 0; i < 300; i += 1) await Promise.resolve();
 }
 
-// root.children: 0 the list, 1 the message line, 2 the search field, 3 the delete-all box.
-function listOf(root) { return root.children[0]; }
-function messageOf(root) { return root.children[1]; }
+// root.children: 0 the message line, 1 the list, 2 the search field, 3 the delete-all box.
+function listOf(root) { return root.children[1]; }
+function messageOf(root) { return root.children[0]; }
 function searchOf(root) { return root.children[2]; }
 function allBox(root) { return root.children[3]; }
 function allButton(root) { return allBox(root).children[0]; }

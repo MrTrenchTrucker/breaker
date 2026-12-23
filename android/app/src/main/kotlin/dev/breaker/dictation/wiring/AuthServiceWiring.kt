@@ -80,6 +80,7 @@ internal fun credentialsFile(filesDir: File): File = File(filesDir, "credentials
  * Builds the auth service over the given address provider, session vault, transport, key
  * derivation and account key ports. The address provider is read by the service on every call.
  * The account-change guard is handed on when given; the service runs it before the keys are stored.
+ * The device name provider is read by the service at each sign-in; a null answer sends no device name.
  */
 internal fun buildAuthService(
     baseUrl: () -> String,
@@ -88,6 +89,7 @@ internal fun buildAuthService(
     keyDerivation: KeyDerivation,
     keyPorts: AccountKeyPorts?,
     accountChangeGuard: AccountChangeGuard? = null,
+    deviceName: () -> String? = { null },
 ): ServerAuthService = ServerAuthService(
     baseUrl,
     http,
@@ -95,6 +97,7 @@ internal fun buildAuthService(
     vault,
     keyPorts,
     guard = accountChangeGuard,
+    deviceName = deviceName,
 )
 
 /** The sealed account keys file, built on first use: the credential vault over the keystore key. */

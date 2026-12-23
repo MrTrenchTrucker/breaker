@@ -11,8 +11,8 @@ input[type="url"],
 input[type="number"] {
   width: 100%;
   min-height: var(--touch-target-min);
-  padding: var(--space-s) var(--space-m);
-  border: 1px solid var(--color-accent);
+  padding: var(--space-s);
+  border: var(--stroke) solid var(--color-accent);
   border-radius: var(--radius);
   background: var(--color-surface);
   color: var(--color-text);
@@ -45,7 +45,7 @@ button,
   cursor: pointer;
   background: var(--color-bg);
   color: var(--color-accent);
-  box-shadow: inset 0 0 0 1px var(--color-accent), 0 4px 0 0 color-mix(in srgb, var(--color-accent) 65%, black);
+  box-shadow: inset 0 0 0 var(--stroke) var(--color-accent), 0 4px 0 0 color-mix(in srgb, var(--color-accent) 65%, black);
 }
 
 button:focus-visible,
@@ -65,7 +65,7 @@ button:focus-visible,
 /* Pressed: an enabled button moves down 4px and its lip goes. The variant rules below set its face. */
 button:active:not(:disabled):not([aria-disabled="true"]),
 .button:active:not(:disabled):not([aria-disabled="true"]) {
-  box-shadow: inset 0 0 0 1px var(--color-accent);
+  box-shadow: inset 0 0 0 var(--stroke) var(--color-accent);
   transform: translateY(4px);
 }
 
@@ -98,7 +98,7 @@ button:active:not(:disabled):not([aria-disabled="true"]),
 .toggle-off {
   background: var(--color-bg);
   color: var(--color-accent);
-  box-shadow: inset 0 0 0 1px var(--color-accent), 0 4px 0 0 color-mix(in srgb, var(--color-accent) 65%, black);
+  box-shadow: inset 0 0 0 var(--stroke) var(--color-accent), 0 4px 0 0 color-mix(in srgb, var(--color-accent) 65%, black);
 }
 
 .button-outline:hover:not(:disabled):not([aria-disabled="true"]),
@@ -108,7 +108,7 @@ button:active:not(:disabled):not([aria-disabled="true"]),
 
 .button-outline:active:not(:disabled):not([aria-disabled="true"]),
 .toggle-off:active:not(:disabled):not([aria-disabled="true"]) {
-  box-shadow: inset 0 0 0 1px var(--color-accent);
+  box-shadow: inset 0 0 0 var(--stroke) var(--color-accent);
   transform: translateY(4px);
 }
 
@@ -142,7 +142,7 @@ button:disabled,
 .toggle-unknown {
   background: var(--color-surface);
   color: var(--color-text-muted);
-  border: 1px solid var(--color-text-muted);
+  border: var(--stroke) solid var(--color-text-muted);
   box-shadow: none;
   transform: none;
   cursor: not-allowed;

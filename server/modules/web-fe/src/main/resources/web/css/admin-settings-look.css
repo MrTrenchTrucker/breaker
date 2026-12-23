@@ -1,0 +1,45 @@
+/* The look of the admin settings rows: each row sits flat on the page background, the label on the left, the switch
+   and its state word on the right, and a hairline under the row. The message line under the rows is muted body text.
+   Colours and spacing come from css/tokens.css; the switch keeps the look that css/controls.css gives it. */
+
+.admin-settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-m);
+  min-height: var(--touch-target-min);
+  padding: var(--space-s) 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-text-muted) 40%, var(--color-bg));
+}
+
+.admin-settings-row > span:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.admin-settings-row > .toggle {
+  flex: 0 0 auto;
+}
+
+.admin-settings-row > span:last-child {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.admin-settings-row .toggle:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.admin-settings-message {
+  padding: var(--space-s) 0;
+  color: var(--color-text-muted);
+}
+
+.admin-settings-message:empty {
+  padding: 0;
+}

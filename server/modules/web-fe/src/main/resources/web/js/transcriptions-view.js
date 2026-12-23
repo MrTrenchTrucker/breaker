@@ -5,6 +5,7 @@
 // runs behind a type-to-confirm step. Both confirms are built in the view.
 
 import { createTranscriptions, MESSAGES } from './transcriptions.js';
+import { applyFold, isLong } from './transcript-fold.js';
 
 // The word the delete-all confirm must match exactly (case and spaces count).
 const CONFIRM_WORD = 'DELETE ALL';
@@ -29,9 +30,12 @@ export function mountTranscriptions(root, {
   // been drawn for a signed-in account, so the view does not read the token here.
   const deleteAllBox = document.createElement('div');
   deleteAllBox.hidden = true;
+  // The rows held open, by id, and the measured fold of each row, by id.
+  const opened = new Set();
+  const longRows = new Map();
 
-  root.appendChild(list);
   root.appendChild(message);
+  root.appendChild(list);
   root.appendChild(search);
   root.appendChild(deleteAllBox);
 
@@ -42,6 +46,8 @@ export function mountTranscriptions(root, {
   function showRows(rows) {
     clearList();
     deleteAllBox.hidden = false;
+    // A drawn list carries no notice: the notice box look goes with a notice only.
+    message.className = '';
     if (rows.length === 0) {
       message.textContent = MESSAGES.empty;
       return;
@@ -49,14 +55,22 @@ export function mountTranscriptions(root, {
     message.textContent = '';
     for (const row of rows) {
       const rowEl = document.createElement('div');
+      rowEl.className = 'history-row';
 
       const text = document.createElement('span');
-      text.textContent = row.text;
+      text.className = 'history-text';
+      if (row.text.trim() === '') {
+        text.textContent = MESSAGES.blank_text;
+        text.className = 'history-text is-blank';
+      } else {
+        text.textContent = row.text;
+      }
 
       // The row time is the take time. A row without one (a row that cannot be read,
       // or a body without a stamp) draws its stored time, as before.
       const hasTakeTime = typeof row.created_at_text === 'string' && row.created_at_text !== '';
       const time = document.createElement('span');
+      time.className = 'history-time';
       time.textContent = hasTakeTime ? row.created_at_text : row.stored_at_text;
       time.title = hasTakeTime ? row.created_at : row.stored_at;
 
@@ -72,10 +86,17 @@ export function mountTranscriptions(root, {
 
       const copyButton = document.createElement('button');
       copyButton.type = 'button';
-      copyButton.textContent = 'Copy text';
-      copyButton.className = 'button-outline';
+      copyButton.textContent = 'Copy';
+      copyButton.className = 'button-primary';
       // A row that cannot be decrypted has no text to copy.
       if (row.unreadable === true) copyButton.disabled = true;
+
+      // The middle button: Show all while the row is closed, Hide while it is open. It is
+      // hidden until applyFold has measured the row after the list has drawn it.
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'button-outline';
+      toggle.hidden = true;
 
       const deleteButton = document.createElement('button');
       deleteButton.type = 'button';
@@ -83,6 +104,7 @@ export function mountTranscriptions(root, {
       deleteButton.className = 'button-danger';
 
       const confirm = document.createElement('div');
+      confirm.className = 'actions';
       confirm.hidden = true;
       const confirmWords = document.createElement('span');
       confirmWords.textContent = 'Delete this transcription?';
@@ -102,9 +124,14 @@ export function mountTranscriptions(root, {
       rowEl.appendChild(time);
       if (sourceTag !== null) rowEl.appendChild(sourceTag);
       rowEl.appendChild(copyButton);
+      rowEl.appendChild(toggle);
       rowEl.appendChild(deleteButton);
       rowEl.appendChild(confirm);
       list.appendChild(rowEl);
+      // The fold is measured once the row is in the list, then applied in place.
+      const long = isLong(text);
+      longRows.set(row.id, long);
+      applyFold(text, toggle, long, opened.has(row.id));
 
       copyButton.addEventListener('click', async () => {
         if (copyButton.disabled) return;
@@ -114,6 +141,13 @@ export function mountTranscriptions(root, {
         } finally {
           copyButton.disabled = row.unreadable === true;
         }
+      });
+
+      // Show all opens the row in place and Hide folds it again: no list is drawn again.
+      toggle.addEventListener('click', () => {
+        if (opened.has(row.id)) opened.delete(row.id);
+        else opened.add(row.id);
+        applyFold(text, toggle, longRows.get(row.id) === true, opened.has(row.id));
       });
 
       let deleteBusy = false;
@@ -144,8 +178,14 @@ export function mountTranscriptions(root, {
     }
   }
 
-  function showMessage(text) {
+  // The notice sits above the rows in a box and is brought into view, as the app does. The tone
+  // sets its colour: is-sent, or is-danger for every failure, which is the default. No text and
+  // the empty sentence carry no box.
+  function showMessage(text, tone = 'is-danger') {
+    const boxed = text !== '' && text !== MESSAGES.empty;
     message.textContent = text;
+    message.className = boxed ? `history-notice ${tone}` : '';
+    if (boxed) message.scrollIntoView?.({ block: 'nearest' });
   }
 
   function showSignedOut() {
@@ -188,6 +228,7 @@ export function mountDeleteAll(box, { getToken, showSignedOut, deleteAll, reappl
   button.className = 'button-danger';
 
   const confirm = document.createElement('div');
+  confirm.className = 'actions';
   confirm.hidden = true;
   const words = document.createElement('span');
   words.textContent = 'This deletes every transcription in your account, not only the rows the search shows. This cannot be undone. Type DELETE ALL to confirm.';

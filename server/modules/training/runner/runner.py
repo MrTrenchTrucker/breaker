@@ -408,15 +408,18 @@ class ArchiveRefused(Exception):
     """The trainer's archive is not a regular, non-empty, capped file. The job ends failed."""
 
 
-def publish_archive(scratch_out, out_job, on_tick=None):
-    """Copies the trainer's archive from scratch into out_job, mode 0640, then renames it into place.
+def publish_archive(out_fd, out_job, on_tick=None):
+    """Copies the trainer's archive from the scratch out folder into out_job, mode 0640, then renames it.
 
-    Only a regular file of 1..cap bytes is accepted; it is opened without following links and
-    without blocking. Raises ArchiveRefused on any refusal, and leaves no partial file behind.
+    out_fd is a descriptor of that scratch out folder, taken by the supervisor before the trainer
+    starts. The archive is looked up by name inside that folder, so a path the trainer renamed or
+    linked cannot redirect the copy. Only a regular file of 1..cap bytes is accepted; it is opened
+    without following links and without blocking. Raises ArchiveRefused on any refusal, and leaves
+    no partial file behind.
     """
     limit = int(os.environ.get(ARCHIVE_MAX_ENV, ARCHIVE_MAX_DEFAULT))
     try:
-        st = os.lstat(scratch_out)
+        st = os.stat(ARCHIVE, dir_fd=out_fd, follow_symlinks=False)
     except FileNotFoundError:
         raise ArchiveRefused("the trainer wrote no archive")
     if not stat.S_ISREG(st.st_mode):
@@ -425,7 +428,7 @@ def publish_archive(scratch_out, out_job, on_tick=None):
         raise ArchiveRefused("the archive is empty or larger than the cap")
     part = os.path.join(out_job, PARTIAL)
     try:
-        fd = os.open(scratch_out, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        fd = os.open(ARCHIVE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=out_fd)
         with os.fdopen(fd, "rb") as src:
             if not stat.S_ISREG(os.fstat(src.fileno()).st_mode):
                 raise ArchiveRefused("the archive is not a regular file at open")
@@ -515,15 +518,23 @@ def run_job(job_id, in_dir, out_dir, command, clock=time.monotonic, sleeper=time
     os.chmod(out_job, 0o770)
     scratch = make_scratch(job_id, popen)
     try:
-        return _run_in_scratch(job_id, job_dir, out_job, scratch, timeout_s, command, clock, sleeper,
-                               on_tick, killer, popen)
+        # The out folder is held open before the trainer can run, so publish reads the folder made here.
+        out_fd = os.open(os.path.join(scratch, "out"), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        try:
+            return _run_in_scratch(job_id, job_dir, out_job, scratch, out_fd, timeout_s, command, clock,
+                                   sleeper, on_tick, killer, popen)
+        finally:
+            os.close(out_fd)
     finally:
         scrub_scratch(scratch, popen)
 
 
-def _run_in_scratch(job_id, job_dir, out_job, scratch, timeout_s, command, clock, sleeper, on_tick,
+def _run_in_scratch(job_id, job_dir, out_job, scratch, out_fd, timeout_s, command, clock, sleeper, on_tick,
                     killer, popen):
-    """The job's body, run inside its scratch folder. run_job removes the folder afterwards."""
+    """The job's body, run inside its scratch folder. out_fd is the descriptor of that folder's out folder.
+
+    run_job removes the scratch folder afterwards.
+    """
     input_dir = os.path.join(scratch, "input")
     scratch_out = os.path.join(scratch, "out", ARCHIVE)
     cancel_path = os.path.join(job_dir, "cancel")
@@ -593,7 +604,7 @@ def _run_in_scratch(job_id, job_dir, out_job, scratch, timeout_s, command, clock
         state = "failed"
         if exit_code == 0:
             try:
-                publish_archive(scratch_out, out_job, on_tick)
+                publish_archive(out_fd, out_job, on_tick)
                 state = "done"
             except ArchiveRefused as exc:
                 log.error("job %s: archive refused: %s", job_id, exc)

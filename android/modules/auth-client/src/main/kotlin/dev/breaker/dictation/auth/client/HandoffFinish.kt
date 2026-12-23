@@ -185,18 +185,18 @@ class HandoffFinish(
             // a failed revoke does not change the receipt
         }
     }
+}
 
-    /** True for 1 to [MAX_NAME_POINTS] code points, none an ISO control character or a surrogate. */
-    private fun isValidDeviceName(name: String): Boolean {
-        val count = name.codePointCount(0, name.length)
-        if (count < 1 || count > MAX_NAME_POINTS) return false
-        var i = 0
-        while (i < name.length) {
-            val point = name.codePointAt(i)
-            if (Character.isISOControl(point)) return false
-            if (point in Character.MIN_SURROGATE.code..Character.MAX_SURROGATE.code) return false
-            i += Character.charCount(point)
-        }
-        return true
+/** True for 1 to [MAX_NAME_POINTS] code points, none an ISO control character or a surrogate. */
+internal fun isValidDeviceName(name: String): Boolean {
+    val count = name.codePointCount(0, name.length)
+    if (count < 1 || count > MAX_NAME_POINTS) return false
+    var i = 0
+    while (i < name.length) {
+        val point = name.codePointAt(i)
+        if (Character.isISOControl(point)) return false
+        if (point in Character.MIN_SURROGATE.code..Character.MAX_SURROGATE.code) return false
+        i += Character.charCount(point)
     }
+    return true
 }

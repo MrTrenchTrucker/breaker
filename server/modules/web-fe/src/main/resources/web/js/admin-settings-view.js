@@ -17,10 +17,12 @@ const ROWS = [
 
 export function mountAdminSettings(root, { getToken, onSignedOut, net }) {
   const message = document.createElement('div');
+  message.className = 'admin-settings-message';
   const rows = {};
 
   for (const row of ROWS) {
     const box = document.createElement('div');
+    box.className = 'admin-settings-row';
     const label = document.createElement('span');
     label.textContent = ADMIN_SETTINGS_TEXTS[row.label];
     // The switch draws On or Off. Before the first answer it draws no text, so the span after it draws the Unknown word.

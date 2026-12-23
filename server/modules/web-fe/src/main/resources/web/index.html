@@ -3,61 +3,83 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-0rW+pwao1z6S0+KO6dEaUq8RDFE6XUIK/uiEQbR6hWs='; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-BgY6/AkavbJe7QZiGBWOQUSD5FnVWUDtK5VtrAenD60='; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Breaker</title>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/site.css">
 <link rel="stylesheet" href="css/controls.css">
+<link rel="stylesheet" href="css/admin-store-look.css">
+<link rel="stylesheet" href="css/register-look.css">
+<link rel="stylesheet" href="css/title-look.css">
+<link rel="stylesheet" href="css/admin-users-look.css">
+<link rel="stylesheet" href="css/admin-updates-look.css">
+<link rel="stylesheet" href="css/admin-settings-look.css">
+<link rel="stylesheet" href="css/admin-service-look.css">
+<link rel="stylesheet" href="css/admin-health-look.css">
+<link rel="stylesheet" href="css/home-shell-look.css">
+<link rel="stylesheet" href="css/settings-look.css">
+<link rel="stylesheet" href="css/admin-tokens-look.css">
+<link rel="stylesheet" href="css/chrome-look.css">
+<link rel="stylesheet" href="css/devices-look.css">
+<link rel="stylesheet" href="css/reset-look.css">
+<link rel="stylesheet" href="css/history-look.css">
+<link rel="stylesheet" href="css/setup-look.css">
 <link rel="icon" type="image/svg+xml" href="img/breaker-icon.svg">
 <script type="importmap">
 {"integrity": {
   "/js/admin-health-net.js": "sha256-dDMq6CVInUkraHEZvmr/SCKAkyhogrXW/rmNN3ZPKh0=",
-  "/js/admin-health-view.js": "sha256-DA/90MBBEOuX4qJr4Cqcx1QElr1AkDKjjnBYty/FlZM=",
+  "/js/admin-health-view.js": "sha256-rIxtodetUgx6AjHh8mGAdpZ+JpkBOx1Eb8Cwg+4vnEw=",
   "/js/admin-health.js": "sha256-9g8CdMjXf3Ml2TvL4z8j0Xmr1qE07zpa4bnq12KYtEM=",
   "/js/admin-panel.js": "sha256-ht3lOghZsNEk1kWZRM+RtlGsj7C3zfgGeIzZ8s/lAVA=",
   "/js/admin-service-net.js": "sha256-7bjcn5bDtf7VJAWQklFWmp5CRFuSGm7CTpgVAweNlAQ=",
-  "/js/admin-service-view.js": "sha256-7pEx4VKsfWkW3ulb9EKYCaouHYHI6lryF7vx5s1pVOY=",
+  "/js/admin-service-view.js": "sha256-tyHtaGUNQsgFTg4Ls4hTu1jpG1KgZZPkofKMpB5QMbI=",
   "/js/admin-settings-net.js": "sha256-uM04OdnaeBFHLuWrC8ZUmp6T5JAvwwR60B+7JAAWcD4=",
-  "/js/admin-settings-view.js": "sha256-FUMwVboe84Pht6raOAdqnBEt4F+jbZLQfZdctYp1FT0=",
+  "/js/admin-settings-view.js": "sha256-ZZM/tzFCK+otp+G26Qo0/rjL8IlfkJMzGoY1U1rcNBQ=",
   "/js/admin-settings.js": "sha256-5meG2j2yHPudlsE9iL2F6h8HpZVZBXcr+2Jt5ztyUtY=",
   "/js/admin-store-net.js": "sha256-E6Ggqh2c77uG1Hk0Cb5OV7PSJIxPpdyvff4/MOTNpI8=",
-  "/js/admin-store-view.js": "sha256-LgVWqcEkOEAw2s5wdiHgaHX8HSyntq0S2Utw+ARaznA=",
+  "/js/admin-store-view.js": "sha256-0maevR5VX2DB/uwjhRv4kuFyN18Qg+F/3A7Nhj7PyRU=",
   "/js/admin-store.js": "sha256-mV7c0OlSVIVAue8eInouxnPl2uNuAUetP9+9qTfk+pU=",
   "/js/admin-tokens-net.js": "sha256-ux6HTiv2yGKwLF1dkAazCSH+xKz1AyKAjqldqb+a8A0=",
-  "/js/admin-tokens-view.js": "sha256-+LN4wbBvJH/hjBuJ6ByZBxv2z5cIUGTavpRGsH1lm2s=",
+  "/js/admin-tokens-view.js": "sha256-V/K8qLq9ZOKs8Eb9YTA2nSZGgb9pfwyWDrHscxQmiYo=",
   "/js/admin-tokens.js": "sha256-u/uW6sXFK1tM8ved1SLVzOcSTlTILzmoqPZvxXrL0Ic=",
   "/js/admin-updates-net.js": "sha256-L9Vo2JwOb6uuWKPE/HfN8nb1oeBjPMfuwf5KdgCcYp8=",
-  "/js/admin-updates-view.js": "sha256-w/uEzZo9J323ZK1Ph1+BgVD4EzntiD+WbJTnTw59jxY=",
+  "/js/admin-updates-view.js": "sha256-pOJ4f/Gtac5GicAtmNlDkQoYIRGDeIYohs29rq8dI7I=",
   "/js/admin-updates.js": "sha256-tUNGkEv0MDobF4DMSUhP8zPO43wofmNJKzZJypG7t9I=",
   "/js/admin-users-net.js": "sha256-KlderTouaiDiYaCGLscSWKfXvbUzf55gcNss5NBv6qc=",
-  "/js/admin-users-view.js": "sha256-D38wKMAY3+HBiJmDPmkRaJnyHxi8IMGpRkhX19R/m48=",
+  "/js/admin-users-view.js": "sha256-CjO31d+QselUePfOJ3P5LCzSml4mUB0iAOvahEC11XY=",
   "/js/admin-users.js": "sha256-ZMJKcaUGEJx1cBF/+nbcUb6Kj1BzU0G8OGbDYEHcSiw=",
   "/js/aesgcm.js": "sha256-eOigSIuq08A9VfhdMJgnFgK0KwRUwC+aQ9zf1rTaGzc=",
   "/js/bootstrap-crypto.js": "sha256-KDzS164UmAVIpxSBzTxyfG4iy5yaOxuzM9nBZJ9qGGQ=",
   "/js/bootstrap-net.js": "sha256-2aDPfupYgAHEObnzGW/UQrDfKcXfm+5oBXsII0ielNY=",
+  "/js/browser-label.js": "sha256-1+cggMGQk3xxD/SkaJWauhdw25a7FxUuxqXxk7AP/lI=",
   "/js/clear-transcriptions-mount.js": "sha256-moAtqtyA6BFIYOUpoB3QKNdACSVNlkwAI+XtpDvJPbQ=",
   "/js/connect-panel.js": "sha256-m5i/1Yos0fJmjfFdcObBtDuiQwa9a3xk/vo1T+d3iiE=",
   "/js/conversion-encrypt.js": "sha256-9hKwdUhqYE3K3oKy2IeZ4L3Ib/SmdXBrzTWSr8yyDls=",
   "/js/conversion-upload.js": "sha256-90HhKZRl9y89wjgCHpGZBgnWlvMGba6DNOdvdmTQbaw=",
   "/js/devices-net.js": "sha256-jGkTKP7Dgvt9hdyPSwSw+0wmGRniIpub1zJJiVuwSSU=",
-  "/js/devices-view.js": "sha256-7F1wqnk4G/d5vUPhKHaT1/AGAQbUHGlUFHwFy2Dtvfo=",
-  "/js/devices.js": "sha256-ErtVZvjUTC3aUamzQSv0s5PnGOJSl92cKzmUaByIu3s=",
+  "/js/devices-view.js": "sha256-bxfGIbpieRAa2vh+/6BSm54gfXb299FHYVjBr7IJeuI=",
+  "/js/devices.js": "sha256-nTUj8ee8s6Me4Dn/aqv7xYf/+PfrSxf9I6BUVbm6dl8=",
   "/js/download-view.js": "sha256-h0skQVh84KZp0aaFBEFRxDH0AfUh7l3VAerP4z9SxJI=",
   "/js/download.js": "sha256-HtF5rflLog4H0D4nxNPBckOzvpxyhYwU8ROMsB7IfX8=",
   "/js/fetch-timeout.js": "sha256-8W7lWpxUs54EbHKuKc7Hm7oW/0fhuheMzJq9PeszXas=",
   "/js/home-status.js": "sha256-tqsL0oTqyB/BqMyfa6nmozshTFrQR8OdyQnKBWqlTus=",
   "/js/login-steps.js": "sha256-XTvx4oYBQFarXp5FEZK0So8uyqNn7aAtM6koAuUb+BA=",
   "/js/menu-toggle.js": "sha256-vHKWt6+CMXSZ/20rMT3vIKGYIGxYk5ZLMdoxOgZNWgc=",
-  "/js/mic-capture.js": "sha256-KY07Do9w60UId4lg8SJb+P6orQ1+mvBmGKDnVrV09+s=",
-  "/js/mic-flow.js": "sha256-0z7KwKWTRCHuxdPO7KGbX7J1eRerid3DHl2KWKEqULU=",
-  "/js/mic-view.js": "sha256-p3StZ3rGev190p6Z/9pj7DlRjRVNlhwbUI6Z3Rf5fT4=",
+  "/js/mic-cancel.js": "sha256-wHhPL9It52FN4DToG0rO5sPXhBLvqIBpx5g0iMbmKJw=",
+  "/js/mic-capture.js": "sha256-fWYcOe2yvWztmRZ5QOTTEGe+sONtPAG2iAHTEPiZU+M=",
+  "/js/mic-flow.js": "sha256-GaEfgVI+yx++5oWMRW5zq1hbbCGevw/1Myj+ykBa11A=",
+  "/js/mic-level.js": "sha256-IPerBfLycs11KbcmS4iL7/rUY6kXMwuldHO0IQHfHtM=",
+  "/js/mic-send.js": "sha256-8u02JLENADbtUZMctXLXb2H75I81ueG63bzfr1mTStY=",
+  "/js/mic-shapes.js": "sha256-h1PZ6IAy9qbEciYZsJfjvp8+4GF4DSf0p+nDeZ1Nzm4=",
+  "/js/mic-texts.js": "sha256-aeWhSaKuAtieOg/eiXhQAzXtVksGC8wGP5XPI54DWkw=",
+  "/js/mic-view.js": "sha256-Bl6qXVqNjYW2OViBsfWWIQ6YjDWDUdNwKvX45xehckI=",
   "/js/mic-wav.js": "sha256-VzsFgMF7TRT7Q5xv8+JLX0UvBe/D3cEsjANN9ZwYNKA=",
   "/js/mic-worklet.js": "sha256-V2csf4rCD8tr0bN1dK+k8fiEQ1zbPkTfXjSWN8LPZA0=",
   "/js/password-change-backoff.js": "sha256-Xc+uKyfxM8VnVq7ynM77DWxvpk/rdpHWsmjtu9buh9k=",
-  "/js/password-change-mount.js": "sha256-XhSW+5FtGjop6KgfKwFQ21F6IpwjX/I3Bw2a+0PCZ9I=",
+  "/js/password-change-mount.js": "sha256-ICLsoRTyRhNCJiD0pg4fW8mdyQtkkFyEN5xqMgAR0zY=",
   "/js/password-change-net.js": "sha256-QKww5WqbpGrjn5WMyl280LREYYJqgQ3F4aP2X6nQ/q0=",
   "/js/password-change-rows.js": "sha256-qRGF2JUzwxJ3CW2qfkJNgHfiKuzJ2BFQQ+RXxpVVKSw=",
-  "/js/password-change-view.js": "sha256-7SnRkyXNXzTQjVvrvxivdtCF+mo1LgaUjdlQjr7FTbU=",
+  "/js/password-change-view.js": "sha256-hT2QhIYEBPLnnlSGnJ+I3m1GZgocFd7qN7sLLeODago=",
   "/js/password-change-words.js": "sha256-vKXcUI+1m9rqhb9SlaoueKnPa7PgF5dEm+pmgq757Sw=",
   "/js/password-change-wrap.js": "sha256-QwsgDyMoGRj0IcCb7V81kncewx7CzLaVVJJDA7b0VNE=",
   "/js/password-change.js": "sha256-fAMuLoHr6670pcd6PvetHbzCUd58TSYHTS2QsWWSZ0o=",
@@ -65,39 +87,41 @@
   "/js/pending-sealed.js": "sha256-YJ1wHPtMiK5kOa/YRa1Q64MZNkja2RJDl2G14ngfdV0=",
   "/js/register-net.js": "sha256-P24tLNehc7ONBVj88SvQ2rgGs9LUQPRLoC6s2qRMpD8=",
   "/js/register-policy.js": "sha256-8iH8DoNPtaE+HruQdLdK3fonby2sth3caXoNk13GRfw=",
-  "/js/register-view.js": "sha256-DagQU+5B12UPf+k+DzPisS1s+u5nsGXrB4oZXzwFvug=",
+  "/js/register-view.js": "sha256-QNpzMpeWfACyghDf9aScM1jAMoWR9JRe2dzWasgkK4g=",
   "/js/register.js": "sha256-AR4uXdVGJ6K05s1bzBEzfxzhK2TXobHxMCd7Dbw+wY4=",
-  "/js/reset-net.js": "sha256-CYunmNgyZ3mm63Tlcjj4Uh37zQV07QKSiWR+d8I8jQw=",
-  "/js/reset-view.js": "sha256-L8sci3lPoZxC3jcddSe7mijaIL3koORQQs3X+mBc8/Y=",
-  "/js/reset.js": "sha256-CeeENud+ZJBIqpBO/vTQArGWR5RxlE9ZaTmxDdHICAY=",
+  "/js/reset-net.js": "sha256-oqCeCAKoBzVmyKh6LucaNS8dntuSlmX2+lnOVs6hXSE=",
+  "/js/reset-view.js": "sha256-lY0vwHeft9f2oqR+bJ0Cr2Mmoxtq9W4pCPDCD3KdklY=",
+  "/js/reset.js": "sha256-jAAKJbqDJeazS0GBDOO34aRLqWSCR4y0qqEa8YEytg8=",
   "/js/session-adapter.js": "sha256-gULTL6Ex6Gw7Pl9SgjITLYeDjmD846U1BewUa0YTQus=",
-  "/js/session-deps.js": "sha256-R0foS4e1yhyq5BcgC2p5V8+p06D8DRAwfmOeneQ2QIE=",
-  "/js/session-keep.js": "sha256-cl5fbXgZE/ARdrKRxvvvE2iYxbbMAiwqgMvCGrjMrtw=",
+  "/js/session-deps.js": "sha256-MXYHDmQaUkYrjR1QXSVORQOHVFi8DMh6I/GoZNfBPM8=",
+  "/js/session-keep.js": "sha256-pD4o8OkSyql6iUTY9GAO5Kq5SJxZZbqRg7iLRh49HEo=",
   "/js/session-probe.js": "sha256-A56RpW6WXFuds41Fn2KdfScFQw1DHf4cRE65dZNbDBY=",
-  "/js/session-store.js": "sha256-oCfG+aUD01ytMlprt2ZBTCg+X1pjR1zISAwCdBNA8pE=",
+  "/js/session-record.js": "sha256-YTrhtUUtvlG+EmdrCVGShwPwM8mSDsJriCi1lPbnmUU=",
+  "/js/session-store.js": "sha256-tn3c3vRTiI8cg7DV0n36IwZcmpfEkG4NBIySgoRVUUk=",
   "/js/session-sync.js": "sha256-2bNz/w8Ze0V1+eVK7tlFDkHw8O4sqFd2ifpuTv90slk=",
   "/js/settings-sections.js": "sha256-ip8XXvVbEMzUbgtsrN8AvkkFgEhcS4onUrSlfWIldhc=",
-  "/js/settings-view.js": "sha256-iANUyRaqslSprgtPWGX3G8zm2n6MIpxWXqpNSQQfE24=",
+  "/js/settings-view.js": "sha256-GqROz1lJMw0Nf8hg+hlXx3ALIZCZMa8U8Vqe1dnO3As=",
   "/js/settings.js": "sha256-HrA5yRTZsWb0URad54MMh9MGy8EDhe4ww2k1MpQvc/4=",
   "/js/signin-crypto.js": "sha256-MdPV6sKYojqpRwR/OLiIBRVLVT3HFwLttdvwPczP+Ck=",
   "/js/signin-kdf.js": "sha256-K78c0KGrbuXdy/BBtgv3sjSvuh2R5uN67862r7Qx5Mg=",
   "/js/signin-link.js": "sha256-qr5d++7EExzjhl7+CAxJCxUDNwyzaLoY7debw90PC3M=",
-  "/js/signin-net.js": "sha256-Rn/lo/SCv24j7heuFzk2KcDQTUYbIHZK6cHtffgU0IY=",
+  "/js/signin-net.js": "sha256-1wFcOHOYzCKZHdb3Lf5rjpFKIQ+WrJjCdGtoQ86ZRrY=",
   "/js/signin-page.js": "sha256-q3QIF4VDMF4QIepNN+AjNpTXHVLX0iEK+Qgmv9IMohk=",
   "/js/signin-seal.js": "sha256-IXpBkDeHIOpmELkc4LTRzEIaDOsM+a36QLllri5ISHA=",
   "/js/signin.js": "sha256-WIc8OYvi4OvTWV853P3ffJlZPHHcj7wvUL8yL+ufBsA=",
   "/js/site-copy.js": "sha256-mQ+Aju2mQwusgn1Sd/H8i7VXohRkEFY06XFm9V3nN/s=",
-  "/js/site-page.js": "sha256-keaLjQ+K88zRBS0S633+MslJ41x2w//S01vcOOo2BDw=",
+  "/js/site-page.js": "sha256-1aEjmoLQLoijvEaEbVI2z4L3ZA3F4BxQFEpMPXbOad4=",
   "/js/site-restore.js": "sha256-D1qpswXbxvaB+Q9ngBY2T2T5Ce9SWAqUTMFHEfTIfeE=",
   "/js/site-text.js": "sha256-bz4F38jlXpcMG/Di58JqsPbLIPFTu/TePpEvN+L03BM=",
   "/js/status-banner.js": "sha256-cy1UIYN6m7OK3Va3RIDE+j3+k6EABPU83sPV17C93rM=",
   "/js/status-net.js": "sha256-osHtbvIdAiopUNWKU367S3k803qk091TsAllxsXtcbY=",
   "/js/toggle-button.js": "sha256-yGxsKLMFUXPC6ZObu2KXrPA1ZEuqjQcFRgfp6O8s2Fo=",
+  "/js/transcript-fold.js": "sha256-xwvY2TgCrXHbYgAshJh8dYqv1P5Y+RK67NPMzjkO9t8=",
   "/js/transcriptions-delete.js": "sha256-kxK5/KXC3FxxcAb3uts3/2VhybnNU28aufSjiwdvky0=",
   "/js/transcriptions-net.js": "sha256-3C4E09QEmL01ofRAaxVGljZEDy1s6ZDmFZ4qVRr38KE=",
-  "/js/transcriptions-upload.js": "sha256-yTAraSFEV5ecbc6SUGnvWG0tSTcS7XAICswOKPnQERk=",
-  "/js/transcriptions-view.js": "sha256-AoZhRL56wk8eANSSTBfkNXvSjoe+sEopIuATVAEiUsM=",
-  "/js/transcriptions.js": "sha256-4bTttG6HYaulOSm9AoU7fePeQTEma6MjFVx69nFHEe8=",
+  "/js/transcriptions-upload.js": "sha256-Lh3cnCfrAEcEizKPLDx0onU1Xq9WvzrjBNCz7L30VQ8=",
+  "/js/transcriptions-view.js": "sha256-+MZ7wiodHI9twmEhdS3Tl473NWcECVU76f01qbOG+/s=",
+  "/js/transcriptions.js": "sha256-4Ns/Ncv2ICcU4/CzxSXcp+D0wABwooO0ztY1YsiJnXU=",
   "/js/unseal.js": "sha256-gmOdHDEPXv20VQo76wlwtV/Q7h/3pEoSf50KtJt/mnw=",
   "/js/vendor/noble-ciphers/_arx.js": "sha256-6tFCukEEBMBpi7gODW93eAeZu3ep47CYzw+fyhxIbjc=",
   "/js/vendor/noble-ciphers/_poly1305.js": "sha256-XSr9c7QNuvt7Z0DG5jiOcSPHmk5XMGhhsoxXNJJfqE0=",
@@ -124,11 +148,11 @@
   "/js/vendor/noble-hashes/hmac.js": "sha256-/sn4867aeF6i3pHMTAWdVO+YGWJhwCbEP0g0EAeuUsk=",
   "/js/vendor/noble-hashes/sha2.js": "sha256-RxdGu6bsTGI4ykE1jR07QLb/Mc8zY/C01VDGScGo6Ds=",
   "/js/vendor/noble-hashes/utils.js": "sha256-A3rUmtt4FotraZWY/TP4X3h3RWsdKLTQMuKhoWgHlHw=",
-  "/js/web-router.js": "sha256-1DP3OqjuwzhIFaYjrLOdxdCwtpo7aPRC+MwKauKvpbo=",
-  "/js/web-session.js": "sha256-7YIZlB2+JivhnHS9HyUahnOnJEQLkdd3dK6xbOilSC8="
+  "/js/web-router.js": "sha256-ShZ/gcfpl4b9rjHKOaL7fyb9JJ5ATp19jmFO2TB+JA4=",
+  "/js/web-session.js": "sha256-Y1+OrLZBMuebkvRv7R43+OsJPk5XPdjTftmIGqfDT2M="
 }}
 </script>
-<script type="module" src="js/site-page.js" integrity="sha256-keaLjQ+K88zRBS0S633+MslJ41x2w//S01vcOOo2BDw="></script>
+<script type="module" src="js/site-page.js" integrity="sha256-1aEjmoLQLoijvEaEbVI2z4L3ZA3F4BxQFEpMPXbOad4="></script>
 </head>
 <body>
 <header class="site-header">
@@ -166,16 +190,15 @@
 <p>Breaker turns your voice into text on your phone and keeps your transcriptions on your own server, encrypted with a key only you hold. Sign in here to read, search and copy them from any device on your network.</p>
 </div>
 <section class="card status-card" aria-label="Status">
-<div class="status-row"><span class="status-label">Server</span><span class="status-dash" aria-hidden="true"></span><span class="status-value" id="server-value"></span></div>
+<div class="status-row"><span class="status-label">Server</span><span class="status-cell"><span class="status-dash" aria-hidden="true"></span><span class="status-value" id="server-value"></span></span></div>
 <div class="status-row" id="last-dictation-row" hidden><span class="status-label">Last dictation</span><span class="status-value" id="last-dictation-value"></span></div>
 </section>
 <section class="card mic-card" id="mic-card" hidden>
-<img class="mic-art" src="img/breaker-icon.svg" alt="Breaker microphone">
 <div id="mic-root" class="mic-controls"></div>
 <p class="tap-hint">Tap to talk, tap again to send. Copy the words when they show up.</p>
 </section>
 <section class="card transcript-card" id="transcript-card" hidden>
-<h2 class="transcript-title">Last transcript</h2>
+<div class="transcript-head"><h2 class="transcript-title">Last transcript</h2></div>
 <p class="transcript-text" id="last-transcript"></p>
 </section>
 <div class="paths">
@@ -191,7 +214,7 @@
 <input id="login-password" name="password" type="password" autocomplete="current-password" required>
 </div>
 <div class="field">
-<input id="login-keep" name="keep" type="checkbox">
+<input id="login-keep" name="keep" type="checkbox" autocomplete="off">
 <label for="login-keep">Keep me signed in</label>
 </div>
 <button id="login-submit" class="button-primary" type="submit">Log In</button>
@@ -219,6 +242,7 @@
 <div id="register-root" class="register"></div>
 </section>
 <section id="view-history" class="view" hidden>
+<a class="title-back" href="#home" aria-label="Back"><svg class="title-back-mark" viewBox="0 0 48 48" aria-hidden="true"><path d="M36 12 L12 24 L36 36" fill="none" stroke="currentColor" stroke-width="3.33"/></svg></a>
 <h1>History</h1>
 <p class="note">Your transcriptions are decrypted and searched in this browser. The search never leaves it.</p>
 <div id="history-root" class="history"></div>
@@ -229,34 +253,35 @@
 <div id="devices-root" class="devices"></div>
 </section>
 <section id="view-settings" class="view" hidden>
+<a class="title-back" href="#home" aria-label="Back"><svg class="title-back-mark" viewBox="0 0 48 48" aria-hidden="true"><path d="M36 12 L12 24 L36 36" fill="none" stroke="currentColor" stroke-width="3.33"/></svg></a>
 <h1>Settings</h1>
 <div id="settings-root" class="settings"></div>
 <section id="admin-wrapper" class="admin-wrapper" hidden>
 <h2>Admin</h2>
 <section class="card">
-<h2>Services</h2>
+<h2 class="admin-section-title">Services</h2>
 <div id="admin-status" class="admin-status"></div>
 <div id="admin-git-tag-root" class="admin-git-tag"></div>
 </section>
 <section class="card">
-<h2>Users</h2>
+<h2 class="admin-section-title">Users</h2>
 <p class="note">Type a username, then give or take away the admin role, or reset the account. A reset deletes the account's keys, password check, sessions, agent tokens and all stored transcriptions, then shows a one-time code once: hand it to the person yourself.</p>
 <div id="admin-users-root" class="admin-users"></div>
 </section>
 <section class="card">
-<h2>Agent tokens</h2>
+<h2 class="admin-section-title">Agent tokens</h2>
 <div id="admin-tokens-root" class="admin-tokens"></div>
 </section>
 <section class="card">
-<h2>Transcription store</h2>
+<h2 class="admin-section-title">Transcription store</h2>
 <div id="admin-store-root" class="admin-store"></div>
 </section>
 <section class="card">
-<h2>Settings</h2>
+<h2 class="admin-section-title">Settings</h2>
 <div id="admin-settings-root" class="admin-settings"></div>
 </section>
 <section class="card">
-<h2>Transcription service</h2>
+<h2 class="admin-section-title">Transcription service</h2>
 <div id="admin-service-root" class="admin-service"></div>
 </section>
 <section class="card">

@@ -10,6 +10,8 @@ import dev.breaker.server.whisper.http.WhisperEngine
 import dev.breaker.server.whisper.jobs.JobStore
 import dev.breaker.server.whisper.jobs.SealedOutbox
 import dev.breaker.server.whisper.worker.DownstreamConfig
+import dev.breaker.server.whisper.worker.ForwarderHealthCheck
+import dev.breaker.server.whisper.worker.ForwarderHealthState
 import dev.breaker.server.whisper.worker.HttpSealedHandOff
 import dev.breaker.server.whisper.worker.HttpTranscriptionForwarder
 import dev.breaker.server.whisper.worker.Pause
@@ -92,6 +94,7 @@ internal fun buildTranscriptionApi(
     wakeWorker: () -> Unit,
     config: WhisperConfig,
     monotonicNanos: () -> Long,
+    forwarderHealth: (suspend () -> ForwarderHealthState)? = null,
 ): TranscriptionApi {
     val uptime = startupUptime(monotonicNanos)
     // The token check is the one place this module talks to the token service: the enqueue
@@ -119,6 +122,8 @@ internal fun buildTranscriptionApi(
         limit = rateLimit,
         userLimit = userRateLimit,
         pollLimit = pollRateLimit,
+        maxRequestBodyBytes = config.maxRequestBodyBytes.toLong(),
+        forwarderHealth = forwarderHealth,
     )
 }
 
@@ -132,7 +137,14 @@ internal fun buildJobStore(
     db: SqliteDatabase,
     config: WhisperConfig,
     clock: Clock = Clock.systemUTC(),
-): JobStore = JobStore(db, clock, resultTtlMs = config.resultTtlSeconds * 1000L, maxProcessing = config.workers)
+): JobStore = JobStore(
+    db,
+    clock,
+    resultTtlMs = config.resultTtlSeconds * 1000L,
+    maxProcessing = config.workers,
+    maxQueuedJobs = config.maxQueuedJobs,
+    maxQueuedJobsPerAccount = config.maxQueuedJobsPerAccount,
+)
 
 /**
  * Wires the purge loop main() runs beside the worker: it deletes the store's finished rows past their
@@ -181,16 +193,16 @@ fun main() {
     val config = WhisperConfig.fromEnv()
     val db = SqliteDatabase.open(config.databasePath)
     val store = buildJobStore(db, config)
-    val forwarder = HttpTranscriptionForwarder(
-        DownstreamConfig(
-            baseUrl = config.forwarderBaseUrl,
-            wordTimestamps = config.wordTimestamps,
-        )
+    val downstream = DownstreamConfig(
+        baseUrl = config.forwarderBaseUrl,
+        wordTimestamps = config.wordTimestamps,
     )
+    val forwarder = HttpTranscriptionForwarder(downstream)
+    val healthCheck = ForwarderHealthCheck(downstream)
     val worker = QueueWorker(store, forwarder, workers = config.workers)
     val purgeLoop = buildPurgeLoop(store)
     val sealedForwardLoop = buildSealedForwardLoop(db, config)
-    val api = buildTranscriptionApi(store, worker::wake, config, System::nanoTime)
+    val api = buildTranscriptionApi(store, worker::wake, config, System::nanoTime, forwarderHealth = { healthCheck.check() })
 
     val workerScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     val workerJob = workerScope.launch {

@@ -1,5 +1,6 @@
 package dev.breaker.dictation.updater
 
+import dev.breaker.dictation.core.model.ReleaseInfo
 import dev.breaker.dictation.core.model.UpdateCheckResult
 import dev.breaker.dictation.core.port.UpdateChecker
 import java.io.File
@@ -9,13 +10,18 @@ private const val APK_FILE_NAME = "update.apk"
 
 /**
  * What the app holds of the updater: the checker it calls, the one immediate check the app wiring
- * calls, and the start and the stop of the daily timer.
+ * calls, the start and the stop of the daily timer, and the kept offer.
+ *
+ * [heldOffer] answers the release of the last offer while it is newer than the installed build and its
+ * address is the configured server's, after a restart too, and null otherwise. It reads the app's store, so
+ * the caller runs it off the main thread. It never throws.
  */
 public class Updater(
     val checker: UpdateChecker,
     val immediate: ImmediateUpdateCheck,
     val start: () -> Unit,
     val stop: () -> Unit,
+    val heldOffer: () -> ReleaseInfo? = { null },
 )
 
 /**
@@ -104,12 +110,23 @@ public class ImmediateUpdateCheck(
  */
 public fun buildUpdater(config: UpdaterConfig): Updater {
     val fetch = ManifestFetch(config.transport, config.serverUrl)
+    val apkDownload = ApkDownload(config.transport, config.serverUrl) {
+        File(config.apkFolder(), APK_FILE_NAME)
+    }
     val offers = OfferedVersionCodes()
+    val keeper = OfferKeeper(
+        offers,
+        config.heldOffers,
+        config.installedVersionCode,
+        apkDownload::isOwnAddress,
+        config.onOfferDropped,
+    )
     val check = UpdateCheck(
         fetch,
         config.installedVersionCode,
         config.installedVersionName,
-        onOffer = { release, code -> offers.record(release.version, release.sha256, release.apkUrl, code) },
+        onOffer = keeper::offered,
+        onNoOffer = keeper::withdrawn,
     )
     val scheduled = ScheduledUpdateCheck(
         runCheck = check::check,
@@ -118,9 +135,6 @@ public fun buildUpdater(config: UpdaterConfig): Updater {
         nowMs = config.nowMs,
         onUpdateAvailable = config.onUpdateAvailable,
     )
-    val apkDownload = ApkDownload(config.transport, config.serverUrl) {
-        File(config.apkFolder(), APK_FILE_NAME)
-    }
     val signatureCheck = SignatureCheck(config.pinnedKeys)
     val verification = UpdateVerification(
         download = apkDownload::download,
@@ -156,5 +170,6 @@ public fun buildUpdater(config: UpdaterConfig): Updater {
         immediate = immediate,
         start = timer::start,
         stop = timer::stop,
+        heldOffer = keeper::held,
     )
 }

@@ -89,6 +89,13 @@ internal object RequestEncoder {
             append(jsonStr(req.username))
             append(",\"auth_verifier\":")
             append(jsonStr(req.authVerifier))
+            // The optional device name is appended last, only when present, so a sign-in without one
+            // keeps its bytes. It is read once into a local: the DTO lives in another module.
+            val name = req.deviceName
+            if (name != null) {
+                append(",\"device_name\":")
+                append(jsonStr(name))
+            }
             append("}")
         }
         return body.encodeToByteArray()
@@ -188,9 +195,9 @@ internal object RequestEncoder {
 
     /**
      * The body of completing an admin reset: the six required members in the order the server's
-     * parse code names them. The salt and the verifier travel as their standard padded base64
-     * texts, the username and the reset code as escaped strings, the KDF counts as plain
-     * integers. kdf_version passes the same guard as registration. The reset code belongs to the
+     * parse code names them, then device_name only when [deviceName] is not null. The salt and
+     * the verifier travel as their standard padded base64 texts, the username, the reset code
+     * and the device name as escaped strings, the KDF counts as plain integers. kdf_version passes the same guard as registration. The reset code belongs to the
      * caller, which zeroes the array it came from; the texts here are Strings and cannot be
      * zeroed. Callers validate the values; this function formats.
      */
@@ -203,6 +210,7 @@ internal object RequestEncoder {
         parallelism: Int,
         kdfVersion: Int,
         authVerifierText: String,
+        deviceName: String? = null,
     ): ByteArray {
         val body = buildString {
             append("{")
@@ -222,6 +230,10 @@ internal object RequestEncoder {
             append(refuseInvalidVersion(kdfVersion))
             append(",\"auth_verifier\":")
             append(jsonStr(authVerifierText))
+            if (deviceName != null) {
+                append(",\"device_name\":")
+                append(jsonStr(deviceName))
+            }
             append("}")
         }
         return body.encodeToByteArray()

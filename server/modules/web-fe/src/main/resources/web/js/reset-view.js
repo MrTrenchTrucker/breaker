@@ -17,6 +17,7 @@ export const VIEW_TEXTS = Object.freeze({
   confirm_password_label: 'Confirm new password',
   submit: 'Reset password',
   done: 'Your password is reset, and your keys are stored.',
+  busy: 'Completing the reset. This takes a few seconds.',
 });
 
 const FIELD_IDS = Object.freeze({
@@ -82,6 +83,7 @@ export function mountReset(root, { reset, onReset }) {
     if (busy) return;
     busy = true;
     submit.disabled = true;
+    message.textContent = VIEW_TEXTS.busy;
     try {
       const result = await reset({
         username: username.value,

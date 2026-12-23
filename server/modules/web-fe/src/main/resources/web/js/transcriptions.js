@@ -3,7 +3,7 @@
 // one row. Everything is injected: getToken() -> token string or null; net is the
 // transcriptions-calls object ({ listTranscriptions, listOlder, deleteTranscription }); dek is the
 // 32-byte data-encryption key; copy(text) answers 'COPIED' or 'FAILED'; format(iso) turns a
-// stored_at stamp into display text; render is { showRows(rows), showMessage(text), showSignedOut() }.
+// stored_at stamp into display text; render is { showRows(rows), showMessage(text, tone), showSignedOut() }.
 // No DOM, no network and no storage of its own: the view owns the DOM, the net module owns the HTTP.
 
 import { createCipher } from './aesgcm.js';
@@ -18,10 +18,11 @@ export const MESSAGES = Object.freeze({
   retry: 'The server is unavailable. Try again in a moment.',
   list_failed: 'The list could not be loaded. Try again in a moment.',
   empty: 'No transcriptions to show. Rows appear when the phone app dictates them or an agent token sends them in.',
-  copied: 'Copied to the clipboard.',
-  copy_failed: 'The text could not be copied.',
+  copied: 'Copied.',
+  copy_failed: 'Could not copy.',
   partial: 'Some transcriptions were deleted, but not all. Try again in a moment.',
   none_deleted: 'The transcriptions could not be deleted. Try again in a moment.',
+  blank_text: '(nothing was heard)',
 });
 
 // A page is at most 100 rows. This cap only stops a server that answers more = true
@@ -297,7 +298,7 @@ export function createTranscriptions({ getToken, net, dek, copy, format, render 
   // Copies the text of one row through the injected clipboard. No server call.
   async function copyText(text) {
     if (!isString(text) || text === '') {
-      render.showMessage(MESSAGES.copy_failed);
+      render.showMessage(MESSAGES.copy_failed, 'is-danger');
       return 'copy_failed';
     }
     let answer;
@@ -307,10 +308,10 @@ export function createTranscriptions({ getToken, net, dek, copy, format, render 
       answer = 'FAILED';
     }
     if (answer === 'COPIED') {
-      render.showMessage(MESSAGES.copied);
+      render.showMessage(MESSAGES.copied, 'is-sent');
       return 'copied';
     }
-    render.showMessage(MESSAGES.copy_failed);
+    render.showMessage(MESSAGES.copy_failed, 'is-danger');
     return 'copy_failed';
   }
 

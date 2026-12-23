@@ -50,6 +50,7 @@ internal object TrainingIds {
     const val TRAIN_PRIVACY = "training.train.privacy"
     const val TRAIN_GAP_CONTROLS = "training.train.gap.controls"
     const val TRAIN_CONTROLS = "training.train.controls"
+    const val TRAIN_AGAIN = "training.train.again"
     const val TRAIN_STANDARD = "training.train.standard"
     const val TRAIN_EVERYTHING = "training.train.everything"
     const val TRAIN_CONFIRM_BLOCK = "training.train.confirm.block"
@@ -77,4 +78,6 @@ internal object TrainingActions {
     const val STANDARD_YES = TrainingControl.ACTION_STANDARD_YES
     const val EVERYTHING = TrainingControl.ACTION_EVERYTHING
     const val EVERYTHING_YES = TrainingControl.ACTION_EVERYTHING_YES
+    const val AGAIN = TrainingControl.ACTION_AGAIN
+    const val AGAIN_YES = TrainingControl.ACTION_AGAIN_YES
 }

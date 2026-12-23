@@ -2,8 +2,10 @@ package dev.breaker.server.whisper.http
 
 import dev.breaker.server.whisper.jobs.JobPoll
 import dev.breaker.server.whisper.jobs.JobStore
+import dev.breaker.server.whisper.jobs.QueueFullException
 import dev.breaker.server.whisper.jobs.SealTargetKey
 import dev.breaker.server.whisper.json.escapeJsonString
+import dev.breaker.server.whisper.worker.ForwarderHealthState
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.MultiPartData
@@ -43,6 +45,8 @@ internal fun Route.transcriptionRoutes(
     limit: AgentRateLimit? = null,
     userLimit: UserRateLimit? = null,
     pollLimit: UserRateLimit? = null,
+    maxRequestBodyBytes: Long = MAX_REQUEST_BODY_BYTES_DEFAULT,
+    forwarderHealth: (suspend () -> ForwarderHealthState)? = null,
 ) {
     post("/v1/audio/transcriptions") {
         // Auth first, before the upload is read: a refused token costs nothing but the header.
@@ -83,6 +87,10 @@ internal fun Route.transcriptionRoutes(
                 return@post
             }
         }
+        // The framing headers are checked before any of the body is read (UploadGate.kt).
+        val sent = call.request.headers
+        uploadHeaderRefusal(sent.getAll("Content-Length").orEmpty(), sent.getAll("Transfer-Encoding").orEmpty(), maxRequestBodyBytes)
+            ?.let { respondError(call, it.status, it.error); return@post }
         var readAudio: ByteArray? = null
         var tooLarge = false
         var rawLanguage: String? = null
@@ -133,7 +141,13 @@ internal fun Route.transcriptionRoutes(
                     }
                     else -> null
                 }
-                val jobId = store.enqueue(account.accountId, audio, code, sealTarget)
+                val jobId = try {
+                    store.enqueue(account.accountId, audio, code, sealTarget)
+                } catch (full: QueueFullException) {
+                    call.response.headers.append("Retry-After", QUEUE_FULL_RETRY_AFTER_SECONDS.toString())
+                    respondError(call, queueFullStatus(full.cap), full.message.orEmpty().removePrefix("whisper-server: "))
+                    return@post
+                }
                 wakeWorker()
                 call.respondText(
                     "{\"job_id\":\"$jobId\",\"status\":\"queued\"}",
@@ -241,6 +255,19 @@ internal fun Route.transcriptionRoutes(
             ContentType.Application.Json,
             HttpStatusCode.OK,
         )
+    }
+
+    // The forwarder check, read by sync-api through its health URL. The body holds one state word and
+    // nothing else: never the forwarder URL, host, port or key. Like /health it needs no token, and the
+    // proxy publishes exact health paths only, so this path is not published.
+    get("/health/forwarder") {
+        val check = forwarderHealth
+        if (check == null) {
+            respondError(call, HttpStatusCode.NotFound, "not_found")
+            return@get
+        }
+        val state = check()
+        call.respondText("{\"forwarder\":\"${state.wire}\"}", ContentType.Application.Json, HttpStatusCode.OK)
     }
 }
 

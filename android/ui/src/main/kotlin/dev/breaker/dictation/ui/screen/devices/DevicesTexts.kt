@@ -1,5 +1,7 @@
 package dev.breaker.dictation.ui.screen.devices
 
+import dev.breaker.dictation.ui.DeviceItem
+
 /*
  * The fixed words of the Devices screen. The screen shows these and no other sentence of its own. A
  * failed sign-out shows the module's own sentence instead, and the date text on a row arrives already
@@ -13,6 +15,9 @@ internal object DevicesTexts {
 
     /** The words before the date text on each row. */
     const val LAST_SEEN_PREFIX = "Last seen "
+
+    /** The words before the created date text on a row that has one. */
+    const val CREATED_PREFIX = "Signed in on "
 
     /** The words on the row of this phone. */
     const val THIS_PHONE = "This phone"
@@ -38,3 +43,7 @@ internal object DevicesTexts {
     /** The line shown when this phone is the only device signed in. */
     const val EMPTY = "No other device is signed in."
 }
+
+/** The created line of [item]: the created words and its date text, or null when the row has no created text. */
+internal fun createdLineOf(item: DeviceItem): String? =
+    item.createdText?.takeIf { it.isNotEmpty() }?.let { DevicesTexts.CREATED_PREFIX + it }

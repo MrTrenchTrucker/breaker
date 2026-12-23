@@ -29,13 +29,17 @@ object AppUpdater {
     private val starting: AtomicBoolean = AtomicBoolean(false)
     private val lock: Any = Any()
     private var built: Updater? = null
+    private var held: UpdateHooks? = null
 
     /** The answer of the last install request, or null when no install was answered yet. */
     @Volatile
     var lastInstallResult: InstallResult? = null
 
+    /** The app-wide mark of a running install call; every About screen reaches it through [installAnswers]. */
+    private val installRunning: InstallRunningMark = InstallRunningMark()
+
     /** The one holder that carries an install answer to the About screen, handed over on the main thread. */
-    internal val installAnswers: InstallAnswerRelay = InstallAnswerRelay(MainLooperPost())
+    internal val installAnswers: InstallAnswerRelay = InstallAnswerRelay(MainLooperPost(), installRunning)
 
     /** The app's updater, built on first use and kept for the life of the process. */
     fun updater(app: BreakerApp): Updater =
@@ -43,7 +47,10 @@ object AppUpdater {
             built ?: build(app).also { built = it }
         }
 
-    /** Runs the updater's start (the first check and the daily timer) once per process, off the main thread. */
+    /**
+     * Reads the kept offer, so an installed update takes its notice down, then runs the updater's start and the
+     * on-open check. Once per process, off the main thread.
+     */
     fun start(app: BreakerApp) {
         if (!starting.compareAndSet(false, true)) return
         Thread(Runnable { runStart(app) }, UPDATE_START_THREAD).start()
@@ -51,11 +58,23 @@ object AppUpdater {
 
     private fun runStart(app: BreakerApp) {
         try {
-            updater(app).start()
+            val appUpdater: Updater = updater(app)
+            appUpdater.heldOffer()
+            appUpdater.start()
+            onOpenCheck(appUpdater, hooks(app).isAdmin, hooks(app).onUpdateAvailable)
         } catch (e: Exception) {
             // best effort: the next app start tries again
         }
     }
+
+    /** The admin answer and the update notice, made once and given to the build and to the on-open check. */
+    private fun hooks(app: BreakerApp): UpdateHooks =
+        synchronized(lock) {
+            held ?: UpdateHooks(
+                isAdmin = { appIsAdmin(app.compositionRoot.addressedSession) },
+                onUpdateAvailable = { release -> UpdaterNotifications(app).post(release) },
+            ).also { held = it }
+        }
 
     private fun build(app: BreakerApp): Updater =
         buildAppUpdater(
@@ -63,7 +82,7 @@ object AppUpdater {
             serverUrl = app.compositionRoot.serverUrl,
             apkFolder = { File(app.cacheDir, "updates").also { it.mkdirs() } },
             pinnedKeys = UpdateKeyList.parse(keyListText(app)),
-            isAdmin = { appIsAdmin(app.compositionRoot.addressedSession) },
+            isAdmin = hooks(app).isAdmin,
             installedVersionCode = { installedInfo(app).longVersionCode },
             installedVersionName = { installedInfo(app).versionName ?: "" },
             installer = AndroidApkInstaller(app, onSessionFinished = { code -> installAnswers.reportFinished(code) }),
@@ -74,8 +93,10 @@ object AppUpdater {
                 lastInstallResult = result
                 installAnswers.report(result)
             },
-            onUpdateAvailable = { release -> UpdaterNotifications(app).post(release) },
+            onUpdateAvailable = hooks(app).onUpdateAvailable,
             apkVersionCode = AndroidApkVersionCodeReader(app),
+            heldOffers = HeldOfferFile(File(app.filesDir, "updater")),
+            onOfferDropped = { UpdaterNotifications(app).cancel() },
         )
 
     private fun installedInfo(app: BreakerApp): PackageInfo {

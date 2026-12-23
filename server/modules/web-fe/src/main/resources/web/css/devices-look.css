@@ -1,0 +1,39 @@
+/* The Devices page, drawn as the app's Devices screen draws it. Each row shows the name in the text colour, and the
+   last seen line and the this-device mark in the muted colour. The empty and state lines are muted body text. The
+   sign-out-all confirm block sits on the surface fill with the large page padding, and the rename editor sits under
+   its row with the small spacing. Every colour and distance is a token from css/tokens.css. */
+
+.devices > div > div > span {
+  color: var(--color-text);
+}
+
+.devices > div > div > span[title] {
+  color: var(--color-text-muted);
+}
+
+.devices > div > div > .current {
+  color: var(--color-text-muted);
+}
+
+.devices > div:nth-child(2) {
+  color: var(--color-text-muted);
+}
+
+.devices > .actions {
+  background: var(--color-surface);
+  padding: var(--space-l);
+  border-radius: var(--radius);
+  margin-bottom: var(--space-l);
+}
+
+.devices > div > div > .actions {
+  margin-top: var(--space-s);
+}
+
+.devices > div > div {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  row-gap: var(--space-s);
+}

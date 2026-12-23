@@ -83,6 +83,13 @@ class DevicesViewMappingTest {
     }
 
     @Test
+    fun `the row draws its created line only when createdLineOf gives one`() {
+        val body = bodyOf(viewSource(), "private fun rowBox(")
+        assertTrue("the row does not take its created line from createdLineOf: $body", body.contains("createdLineOf(item)?.let {"))
+        assertTrue("the created line is not drawn under the row id: $body", body.contains("\"\$row.created\""))
+    }
+
+    @Test
     fun `each row is drawn under an id made from its device id`() {
         val body = bodyOf(viewSource(), "private fun rowBox(")
         assertTrue("the row id is not made from the device id: $body", body.contains("\"devices.row.\${item.id}\""))

@@ -3,6 +3,7 @@ package dev.breaker.dictation.wiring
 import dev.breaker.dictation.audio.Pcm16WavEncoder
 import dev.breaker.dictation.auth.client.AddressedSession
 import dev.breaker.dictation.auth.client.PreviousIdentity
+import dev.breaker.dictation.core.model.PhraseKind
 import dev.breaker.dictation.core.port.AudioSource
 import dev.breaker.dictation.core.port.IdSource
 import dev.breaker.dictation.core.port.PhraseTraining
@@ -125,6 +126,18 @@ internal class TrainingWiring(
 
     /** The failure the last capture ended with, or null when it ended cleanly. */
     fun lastEndFailure(): Throwable? = mic.lastEndFailure()
+
+    /** The stored counts and whether a trained model is installed. Read on the take worker through the signed-in parts. */
+    fun counts(usingTrained: () -> Boolean): TrainingCounts {
+        val guided: GuidedRecording? = session()?.guided
+        return TrainingCounts(
+            guided?.progress(PhraseKind.WAKE)?.have ?: 0,
+            guided?.progress(PhraseKind.SEND)?.have ?: 0,
+            usingTrained(),
+            guided?.storedIds(PhraseKind.WAKE)?.size ?: 0,
+            guided?.storedIds(PhraseKind.SEND)?.size ?: 0,
+        )
+    }
 
     private fun build(id: Long): TrainingSession {
         val store = SampleStore(File(File(filesDir, TRAINING_FOLDER), id.toString()), ids(), wav())

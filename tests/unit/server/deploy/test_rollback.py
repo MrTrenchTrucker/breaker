@@ -192,10 +192,9 @@ exit "${STUB_PYTHON3_RC:-0}"
 
 STUB_STAT = r"""#!/bin/sh
 printf 'stat %s\n' "$*" >> "$STUB_LOG"
-# %u is intercepted so the owner check is testable without a privilege:
-# STUB_STAT_UID defaults to the required 10001. %a (mode) stays real.
+# %u of the key file answers STUB_STAT_UID (default 10001); a directory answers its real owner.
 case "$*" in
-    *"%u"*) printf '%s\n' "${STUB_STAT_UID:-10001}"; exit 0 ;;
+    *"%u"*"service-key"*) printf '%s\n' "${STUB_STAT_UID:-10001}"; exit 0 ;;
 esac
 exec "$STUB_REAL_STAT" "$@"
 """
@@ -407,6 +406,19 @@ class RollbackTest(unittest.TestCase):
         return self.log.read_text(encoding="utf-8") if self.log.exists() else ""
 
     # -- usage --------------------------------------------------------------
+
+    def test_a_planted_staging_link_stops_the_run_before_the_pull(self):
+        target = self.tmp / "planted-target"
+        target.mkdir()
+        os.chmod(str(target), 0o700)
+        link = self.tmp / "planted-link"
+        os.symlink(str(target), str(link))
+        r = self.invoke(self.base_args(staging=link))
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("--staging", r.stderr)
+        self.assertNotIn(" clone ", self.log_text())
+        self.assertEqual(list(target.iterdir()), [])
+        self.assertTrue(link.is_symlink())
 
     def test_usage_errors_exit_two(self):
         cases = [

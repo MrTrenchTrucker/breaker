@@ -221,7 +221,7 @@ test('a refused reset writes its sentence as literal text', async () => {
   view.submit.click();
   await flush();
   assert.equal(view.message.textContent, HOSTILE);
-  assert.deepEqual(view.message.writes, [HOSTILE]);
+  assert.deepEqual(view.message.writes, [VIEW_TEXTS.busy, HOSTILE]);
 });
 
 test('a refused run with an empty message writes the empty string', async () => {
@@ -229,7 +229,7 @@ test('a refused run with an empty message writes the empty string', async () => 
   view.submit.click();
   await flush();
   assert.equal(view.message.textContent, '');
-  assert.deepEqual(view.message.writes, ['']);
+  assert.deepEqual(view.message.writes, [VIEW_TEXTS.busy, '']);
 });
 
 test('a successful reset writes the done sentence and reports the hand-off once', async () => {

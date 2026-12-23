@@ -113,7 +113,7 @@ internal fun Application.authHandoffRoutes(handoffStore: HandoffStore, tokenStor
                         return@post
                     }
                     val redeemed = when (val guarded = call.guardedStoreCall {
-                        handoffStore.redeem(code, secret, deviceName)
+                        handoffStore.redeem(code, secret, deviceName?.trim())
                     }) {
                         is StoreCall.Done -> guarded.value
                         StoreCall.Failed -> return@post
@@ -331,13 +331,18 @@ private fun parseJsonString(text: String, start: Int): Pair<String, Int>? {
     return null
 }
 
-// Shared device name validation (1-64 code points, no ISO controls, no unpaired surrogates).
+/**
+ * The one device name rule, for the sign-in, the complete reset, the rename and the hand-off. The name is checked as
+ * the client sent it: at most 64 code points before any trimming, with no ISO control code point and no unpaired
+ * surrogate. It must also hold at least one character that is not whitespace, so a blank name is refused. The
+ * caller stores the trimmed name.
+ */
 internal fun isValidDeviceName(name: String): Boolean {
-    val length = name.codePointCount(0, name.length)
-    if (length < 1 || length > MAX_DEVICE_NAME_CODE_POINTS) return false
-    return name.codePoints().noneMatch { codePoint: Int ->
+    if (name.codePointCount(0, name.length) > MAX_DEVICE_NAME_CODE_POINTS) return false
+    val clean = name.codePoints().noneMatch { codePoint: Int ->
         Character.isISOControl(codePoint) || codePoint in Character.MIN_SURROGATE.code..Character.MAX_SURROGATE.code
     }
+    return clean && name.isNotBlank()
 }
 
 private fun buildExchangeResponse(result: RedeemResult.Redeemed): String {

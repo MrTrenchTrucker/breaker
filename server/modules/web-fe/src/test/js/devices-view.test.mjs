@@ -121,13 +121,13 @@ function mount(options = {}) {
   const net = options.net ?? netOf();
   const signedOut = [];
   const root = fakeElement('root');
-  mountDevices(root, {
+  const handle = mountDevices(root, {
     getToken: options.getToken ?? (() => 'tok-abc'),
     onSignedOut: () => { signedOut.push(undefined); },
     net,
     format: options.format ?? ((iso) => iso),
   });
-  return { root, net, signedOut };
+  return { root, net, signedOut, devices: handle.devices };
 }
 
 test('a hostile name renders as literal text and the markup setters are never called', async () => {
@@ -173,7 +173,7 @@ test('the current marker appears only on the row with current === true', async (
 test('401 on one-device sign-out signs out the view and calls onSignedOut once', async () => {
   const { root, net, signedOut } = mount({
     net: netOf({
-      list: { status: 200, body: { devices: [{ id: 'd-1', name: 'Phone', last_seen: null, current: true }] } },
+      list: { status: 200, body: { devices: [{ id: 'd-1', name: 'Phone', last_seen: null, current: false }] } },
       one: { status: 401, body: null },
     }),
   });
@@ -283,14 +283,15 @@ test('a double click sends one call', async () => {
 });
 
 test('204 signing out the current device clears the list and calls onSignedOut once', async () => {
-  const { root, net, signedOut } = mount({
+  const { root, net, signedOut, devices } = mount({
     net: netOf({
       list: { status: 200, body: { devices: [{ id: 'd-1', name: 'Phone', last_seen: null, current: true }] } },
       one: { status: 204, body: null },
     }),
   });
   await flush();
-  signOutButton(listOf(root).children[0]).click();
+  // The device in use has no Sign out button, so its sign-out goes through the devices handle.
+  await devices.signOutOne('d-1');
   await flush();
   assert.equal(signedOut.length, 1);
   assert.equal(listOf(root).children.length, 0);

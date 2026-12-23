@@ -1,7 +1,9 @@
 package dev.breaker.server.syncapi.admin
 
+import dev.breaker.server.syncapi.accounts.UsernameRules
 import dev.breaker.server.syncapi.auth.ResetRouteTestBase
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -76,6 +78,9 @@ internal class AdminResetAccountRouteBodyTest : ResetRouteTestBase() {
     @Test
     fun `an admin who resets their own account gets 200 and loses their own tokens`() {
         val adminText = startAdmin()
+        // A second admin remains, so the self reset is allowed: the last admin resetting itself gets 409.
+        register("Carol", 3)
+        runBlocking { accountStore.setAdminRole(UsernameRules.fold("Carol"), true) }
         val alice = register("Alice", 2)
         val aliceText = sessionToken(alice)
         val adminAgent = adminAgentText(adminId)

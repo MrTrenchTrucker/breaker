@@ -9,19 +9,29 @@
 import { createMicFlow, STATES } from './mic-flow.js';
 import { createCapture } from './mic-capture.js';
 import { createTranscriptionsUpload } from './transcriptions-upload.js';
+import { litCount, meterSegments } from './mic-level.js';
+import { createCancelButton } from './mic-cancel.js';
+import { createSendButton } from './mic-send.js';
+import { buildMicSvg } from './mic-shapes.js';
+import { MIC_TEXT } from './mic-texts.js';
 
-// The one label of the mic button per flow state. The button is a role switch:
-// it starts a take from idle and stops it from recording.
-const BUTTON_TEXT = Object.freeze({
-  idle: 'Tap to talk',
+// The words of the live status line per flow state. The button carries the talk
+// word as its label; the status line repeats the state words for screen readers.
+// The word for the recording state is not in the app's strings, so it is written here.
+const STATUS_TEXT = Object.freeze({
+  idle: MIC_TEXT.talk,
   recording: 'Recording',
-  sending: 'Sending',
+  sending: MIC_TEXT.sending,
 });
 
 export function mountMic(root, deps) {
   const options = deps && typeof deps === 'object' ? deps : {};
   const getToken = options.getToken;
   const copy = options.copy;
+  const requestFrame = typeof options.requestAnimationFrame === 'function'
+    ? options.requestAnimationFrame : globalThis.requestAnimationFrame;
+  const cancelFrame = typeof options.cancelAnimationFrame === 'function'
+    ? options.cancelAnimationFrame : globalThis.cancelAnimationFrame;
 
   // The browser pieces the capture is built from and the seams of the net. Both
   // are read on the first tap, when the flow is built.
@@ -33,18 +43,43 @@ export function mountMic(root, deps) {
   };
   const netOptions = { baseUrl: options.baseUrl, fetchFn: options.fetchFn, getToken };
 
-  // The card, built once inside the root.
+  // The count of gain bars inside the mic, read once from the token sheet.
+  const segments = meterSegments(document);
+
+  // The card, built once inside the root. The button holds the art and the meter.
   const micButton = document.createElement('button');
   micButton.type = 'button';
-  micButton.className = 'button button-primary';
-  micButton.setAttribute('role', 'switch');
-  micButton.setAttribute('aria-checked', 'false');
+  micButton.className = 'cb-mic-button';
+  micButton.setAttribute('data-mic', 'talk');
+  micButton.setAttribute('aria-label', MIC_TEXT.talk);
+  micButton.setAttribute('aria-pressed', 'false');
 
-  const cancelButton = document.createElement('button');
-  cancelButton.type = 'button';
-  cancelButton.className = 'button button-outline';
-  cancelButton.textContent = 'Cancel';
-  cancelButton.hidden = true;
+  // The art is an inline svg picture: its shapes come from the picture data and its colours from the card's style sheet.
+  const art = buildMicSvg(document, 'art', 'cb-mic-art');
+
+  const meter = document.createElement('span');
+  meter.className = 'cb-mic-meter';
+  meter.setAttribute('data-mic', 'meter');
+  meter.setAttribute('aria-hidden', 'true');
+  const bars = [];
+  for (let i = 0; i < segments; i += 1) {
+    const bar = document.createElement('span');
+    bar.className = 'cb-mic-seg';
+    bar.setAttribute('data-lit', 'false');
+    meter.appendChild(bar);
+    bars.push(bar);
+  }
+  micButton.appendChild(art);
+  micButton.appendChild(meter);
+
+  // X drops the take without sending it; check sends it through the same stop path as a second tap.
+  const cancelButton = createCancelButton(document, cancelTake, MIC_TEXT.cancel);
+  const sendButton = createSendButton(document, stopTake, MIC_TEXT.send);
+
+  const statusLine = document.createElement('span');
+  statusLine.className = 'cb-mic-status';
+  statusLine.setAttribute('data-mic', 'status');
+  statusLine.setAttribute('aria-live', 'polite');
 
   const resultArea = document.createElement('div');
   resultArea.className = 'note';
@@ -67,19 +102,49 @@ export function mountMic(root, deps) {
   root.appendChild(cancelButton);
   root.appendChild(resultArea);
   root.appendChild(sentenceArea);
+  root.appendChild(sendButton);
+  root.appendChild(statusLine);
 
   let flow = null;
+  let capture = null;
   let starting = false;
   let detail = Object.freeze({ state: STATES.IDLE });
 
-  // Draws one state of the flow. The button label, the Cancel control, the result
-  // area and the sentence area follow the state; the markup setters are never used.
+  // Paints the gain bars from the take's level on each animation frame while recording.
+  let meterOn = false;
+  let frame = null;
+  function paint() {
+    frame = null;
+    if (!meterOn) return;
+    const level = capture && typeof capture.level === 'function' ? capture.level() : 0;
+    const lit = litCount(level, segments);
+    for (let i = 0; i < bars.length; i += 1) bars[i].setAttribute('data-lit', i < lit ? 'true' : 'false');
+    if (typeof requestFrame === 'function') frame = requestFrame(paint);
+  }
+  function setMeter(on) {
+    meterOn = on;
+    if (on) {
+      paint();
+      return;
+    }
+    if (frame !== null && typeof cancelFrame === 'function') cancelFrame(frame);
+    frame = null;
+    for (let i = 0; i < bars.length; i += 1) bars[i].setAttribute('data-lit', 'false');
+  }
+
+  // Draws one state of the flow. The button state, the controls, the status line, the
+  // result area and the sentence area follow the state; the markup setters are never used.
   function setState(state, nextDetail) {
     detail = nextDetail || detail;
-    micButton.textContent = Object.hasOwn(BUTTON_TEXT, state) ? BUTTON_TEXT[state] : BUTTON_TEXT.idle;
-    micButton.setAttribute('aria-checked', state === STATES.RECORDING ? 'true' : 'false');
+    const recording = state === STATES.RECORDING;
+    micButton.setAttribute('aria-pressed', recording ? 'true' : 'false');
     micButton.disabled = starting || state === STATES.SENDING;
-    cancelButton.hidden = !(starting || state === STATES.RECORDING);
+    // The Cancel control stays in reach while the take is sent: pressing it drops the take.
+    cancelButton.hidden = !(starting || recording || state === STATES.SENDING);
+    sendButton.hidden = !recording;
+    // The result, error and refusal looks are ready for a new take, so the status line shows the talk word.
+    statusLine.textContent = Object.hasOwn(STATUS_TEXT, state) ? STATUS_TEXT[state] : MIC_TEXT.talk;
+    setMeter(recording);
     const showResult = state === STATES.RESULT;
     resultArea.hidden = !showResult;
     if (showResult) {
@@ -100,7 +165,7 @@ export function mountMic(root, deps) {
   // page load makes no permission request, no audio context and no network call.
   function ensureFlow() {
     if (flow) return flow;
-    const capture = options.capture ? options.capture : createCapture(captureOptions);
+    capture = options.capture ? options.capture : createCapture(captureOptions);
     const net = options.net ? options.net : createTranscriptionsUpload(netOptions);
     flow = createMicFlow({
       capture,
@@ -112,6 +177,7 @@ export function mountMic(root, deps) {
       clearTimeout: options.clearTimeout,
       wait: options.wait,
       onStateChange: (state, nextDetail) => { setState(state, nextDetail); },
+      onSignedOut: options.onSignedOut,
     });
     return flow;
   }
@@ -154,21 +220,26 @@ export function mountMic(root, deps) {
   // Ends the card's take without sending it, for a card that is leaving the page: the flow drops the
   // take, clears the cap timer and releases the capture. With no flow built there is nothing to end.
   function dispose() {
+    micButton.removeEventListener('click', onMicClick);
+    copyButton.removeEventListener('click', onCopyClick);
+    setMeter(false);
     if (flow !== null) flow.cancel();
   }
 
-  micButton.addEventListener('click', () => {
+  // The two click handlers are named, so dispose can remove them from their buttons.
+  function onMicClick() {
     const state = flow ? flow.getState() : STATES.IDLE;
     if (state === STATES.RECORDING) stopTake();
     else startTake();
-  });
-  cancelButton.addEventListener('click', cancelTake);
-  copyButton.addEventListener('click', async () => {
+  }
+  async function onCopyClick() {
     if (typeof copy !== 'function') return;
     const result = detail.result;
     const text = result && typeof result.text === 'string' ? result.text : '';
     await copy(text);
-  });
+  }
+  micButton.addEventListener('click', onMicClick);
+  copyButton.addEventListener('click', onCopyClick);
 
   setState(STATES.IDLE, detail);
   return { element: micButton, setState, getState: () => (flow ? flow.getState() : STATES.IDLE), dispose };

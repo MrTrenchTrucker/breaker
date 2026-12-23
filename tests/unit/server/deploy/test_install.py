@@ -841,6 +841,21 @@ class InstallTest(unittest.TestCase):
         self.assertIn(str(self.staging / "gradlew"), r.stderr)
         self.assertNotIn("gradlew", self.log_text())
 
+    def test_a_planted_staging_link_stops_the_run_before_the_pull(self):
+        target = self.tmp / "planted-target"
+        target.mkdir()
+        os.chmod(str(target), 0o700)
+        link = self.tmp / "planted-link"
+        os.symlink(str(target), str(link))
+        r = self.run_default(args=[
+            "--remote", REMOTE, "--env-file", str(self.env_file),
+            "--staging", str(link)])
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("--staging", r.stderr)
+        self.assertNotIn(" clone ", self.log_text())
+        self.assertEqual(list(target.iterdir()), [])
+        self.assertTrue(link.is_symlink())
+
     def test_an_unwritable_staging_parent_exits_1(self):
         parent = self.tmp / "ro"
         parent.mkdir()

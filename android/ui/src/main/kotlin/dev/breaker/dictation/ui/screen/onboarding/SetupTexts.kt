@@ -101,6 +101,9 @@ internal object SetupTexts {
     const val RESTRICTED_STEP_2 =
         "Open Breaker's app info, tap the three dots at the top right, " +
             "and choose \"Allow restricted settings\"."
+
+    /** The note under step two: the menu entry that step names appears only after step one. */
+    const val RESTRICTED_STEP_2_NOTE = "This choice shows up only after you have done step 1."
     const val RESTRICTED_STEP_3 =
         "Go back to accessibility settings and turn on Breaker's accessibility access. " +
             "Android asks you to confirm; press Allow. Then come back here."

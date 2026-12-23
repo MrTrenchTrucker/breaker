@@ -53,7 +53,7 @@ internal class TrainingFlow(
         if (recording) { recording = false; mic.setState(TileState.IDLE); work.submit { wiring.session()?.guided?.cancel() } }
         work.submit {
             val job: Boolean = wiring.session()?.store?.loadJob() != null
-            val snapshot: TrainingCounts = counts()
+            val snapshot: TrainingCounts = wiring.counts(usingTrained)
             main.post {
                 lastCounts = snapshot
                 training = job
@@ -155,6 +155,8 @@ internal class TrainingFlow(
             TrainingControl.ACTION_STANDARD_YES -> backToDefault()
             TrainingControl.ACTION_EVERYTHING -> { confirm = TrainingControl.CONFIRM_EVERYTHING; publish() }
             TrainingControl.ACTION_EVERYTHING_YES -> deleteEverything()
+            TrainingControl.ACTION_AGAIN -> { if (!serverBusy) { confirm = TrainingControl.CONFIRM_AGAIN; publish() } }
+            TrainingControl.ACTION_AGAIN_YES -> trainAgain()
             else -> Unit
         }
     }
@@ -228,12 +230,7 @@ internal class TrainingFlow(
     private fun backToDefault() {
         if (serverBusy) return
         confirm = TrainingControl.CONFIRM_NONE
-        work.submit {
-            wiring.backToDefault { removal ->
-                val failed: Int = if (removal == UserModelRemoval.REMOVED) TrainingControl.FAIL_NONE else TrainingControl.FAIL_NOT_TURNED_ON
-                main.post { showStep(TrainingControl.STEP_IDLE, failed) }
-            }
-        }
+        deletes.backToDefault { failed -> showStep(TrainingControl.STEP_IDLE, failed) }
     }
 
     /** The training page's delete everything: the phone data, the server data and the installed model all go. */
@@ -242,6 +239,22 @@ internal class TrainingFlow(
         confirm = TrainingControl.CONFIRM_NONE
         serverBusy = true
         deletes.everything { deleted -> settle(TrainingControl.STEP_IDLE, everythingFailureOf(deleted)) }
+    }
+
+    /** Train again, confirmed: one delete everything. A clean delete opens the recording page at phrase one; a failed one stays on the training page. */
+    private fun trainAgain() {
+        if (serverBusy) return
+        confirm = TrainingControl.CONFIRM_NONE
+        serverBusy = true
+        deletes.everything { deleted ->
+            val failed: Int = everythingFailureOf(deleted)
+            if (failed == TrainingControl.FAIL_NONE) {
+                training = false; phrase = 1; kept = false; note = TrainingControl.NOTE_NONE; lastKept = null
+                settle(TrainingControl.STEP_IDLE, failed)
+            } else {
+                settle(if (step == TrainingControl.STEP_IDLE) TrainingControl.STEP_IDLE else TrainingControl.STEP_DONE, failed)
+            }
+        }
     }
 
     /** Ends a server call: clears the busy flag, then shows the step. A job that is queued or running is checked again at the interval. */
@@ -269,7 +282,7 @@ internal class TrainingFlow(
         val shownFailure: Int = failure
         if (serverBusy) { main.post { draw(lastCounts, shownStep, shownFailure) }; return }
         work.submit {
-            val snapshot: TrainingCounts = counts()
+            val snapshot: TrainingCounts = wiring.counts(usingTrained)
             main.post { lastCounts = snapshot; draw(snapshot, shownStep, shownFailure) }
         }
     }
@@ -280,18 +293,6 @@ internal class TrainingFlow(
         } else {
             control.showRecord(recordFactsOf(phrase, snapshot, recording, kept, note))
         }
-    }
-
-    /** The stored counts and whether a trained model is installed. Read on the take worker. */
-    private fun counts(): TrainingCounts {
-        val guided = wiring.session()?.guided
-        return TrainingCounts(
-            guided?.progress(PhraseKind.WAKE)?.have ?: 0,
-            guided?.progress(PhraseKind.SEND)?.have ?: 0,
-            usingTrained(),
-            guided?.storedIds(PhraseKind.WAKE)?.size ?: 0,
-            guided?.storedIds(PhraseKind.SEND)?.size ?: 0,
-        )
     }
 
     private fun kindOf(phrase: Int): PhraseKind = if (phrase == 2) PhraseKind.SEND else PhraseKind.WAKE

@@ -91,8 +91,8 @@ function netOf(answers = {}) {
 async function flush() {
   for (let i = 0; i < 30; i += 1) await Promise.resolve();
 }
-// root.children[0] is the list, root.children[2] the search field.
-function listOf(root) { return root.children[0]; }
+// root.children[1] is the list, root.children[2] the search field.
+function listOf(root) { return root.children[1]; }
 function searchOf(root) { return root.children[2]; }
 
 const WORD = 'DELETE ALL';

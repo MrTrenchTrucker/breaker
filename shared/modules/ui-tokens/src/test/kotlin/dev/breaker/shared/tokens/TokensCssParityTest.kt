@@ -123,7 +123,12 @@ class TokensCssParityTest {
         "color-warning" to palette.warning.hex,
     )
 
-    private fun upper(block: Map<String, String>) = block.mapValues { it.value.uppercase() }
+    // Hex values are compared in upper case. A var() reference is compared as written, because
+    // uppercasing it would change the custom-property name it refers to.
+    private fun upper(block: Map<String, String>) = block.mapValues { if (it.value.startsWith("var(")) it.value else it.value.uppercase() }
+
+    /** The Home mic well and art body roles the dark blocks redefine, as the css writes them. */
+    private val micDarkRoles = mapOf("mic-well" to "var(--color-surface)", "mic-art-body" to "var(--color-surface)")
 
     @Test
     fun lightColorsMatchTheRootBlock() {
@@ -133,13 +138,13 @@ class TokensCssParityTest {
 
     @Test
     fun darkColorsMatchTheSystemPreferenceBlock() {
-        // The dark blocks hold the colors and nothing else, so the whole block is compared.
-        assertEquals(colors(TruckingTokens.DARK), upper(sheet().darkMedia))
+        // The dark blocks hold the colors and the Home mic well and art body roles, so the whole block is compared.
+        assertEquals(colors(TruckingTokens.DARK) + micDarkRoles, upper(sheet().darkMedia))
     }
 
     @Test
     fun darkColorsMatchTheExplicitThemeBlock() {
-        assertEquals(colors(TruckingTokens.DARK), upper(sheet().darkAttr))
+        assertEquals(colors(TruckingTokens.DARK) + micDarkRoles, upper(sheet().darkAttr))
     }
 
     @Test
@@ -150,6 +155,14 @@ class TokensCssParityTest {
         assertEquals("${m.minTouchTargetDp}px", root["touch-target-min"])
         assertEquals("${m.mobileBreakpointDp}px", root["breakpoint-mobile"])
         assertEquals("${m.tabletBreakpointDp}px", root["breakpoint-tablet"])
+    }
+
+    // The second assert pins the length itself, so the two files cannot drift together.
+    @Test
+    fun theStrokeWidthMatches() {
+        val root = sheet().root
+        assertEquals("${TruckingTokens.strokeDp}px", root["stroke"])
+        assertEquals("1.33px", root["stroke"])
     }
 
     @Test
@@ -179,6 +192,41 @@ class TokensCssParityTest {
         assertEquals(TruckingTokens.ledBar.maxSegments.toString(), root["led-segments-max"])
     }
 
+    // Pins the Home mic block: the segment count and the art size equal the Kotlin source. Each mic colour
+    // names its palette role in the CSS, and each mode's mic colour is the palette field that role names.
+    @Test
+    fun micMeterAndColoursMatch() {
+        val root = sheet().root
+        assertEquals(TruckingTokens.micMeter.segments.toString(), root["mic-meter-segments"])
+        assertEquals("var(--color-primary)", root["mic-meter-lit"])
+        assertEquals("var(--color-bg)", root["mic-meter-unlit"])
+        assertEquals("var(--color-primary)", root["mic-recording"])
+        assertEquals("var(--color-danger)", root["mic-cancel"])
+        assertEquals("var(--color-primary)", root["mic-send"])
+        assertEquals("var(--color-text)", root["mic-well"])
+        assertEquals("var(--color-text)", root["mic-art-body"])
+        assertEquals("var(--color-trim)", root["mic-art-ring"])
+        val light = TruckingTokens.micLight
+        assertEquals(TruckingTokens.LIGHT.primary, light.lit)
+        assertEquals(TruckingTokens.LIGHT.bg, light.unlit)
+        assertEquals(TruckingTokens.LIGHT.primary, light.recording)
+        assertEquals(TruckingTokens.LIGHT.danger, light.cancel)
+        assertEquals(TruckingTokens.LIGHT.primary, light.send)
+        assertEquals(TruckingTokens.LIGHT.text, light.well)
+        assertEquals(TruckingTokens.LIGHT.text, light.artBody)
+        assertEquals(TruckingTokens.LIGHT.trim, light.artRing)
+        val dark = TruckingTokens.micDark
+        assertEquals(TruckingTokens.DARK.primary, dark.lit)
+        assertEquals(TruckingTokens.DARK.bg, dark.unlit)
+        assertEquals(TruckingTokens.DARK.primary, dark.recording)
+        assertEquals(TruckingTokens.DARK.danger, dark.cancel)
+        assertEquals(TruckingTokens.DARK.primary, dark.send)
+        assertEquals(TruckingTokens.DARK.surface, dark.well)
+        assertEquals(TruckingTokens.DARK.surface, dark.artBody)
+        assertEquals(TruckingTokens.DARK.trim, dark.artRing)
+        assertEquals(TruckingTokens.micArt.sizeCss, root["mic-art-size"])
+    }
+
     @Test
     fun fontFamiliesMatch() {
         val root = sheet().root
@@ -193,8 +241,10 @@ class TokensCssParityTest {
         val expected = colors(TruckingTokens.LIGHT).keys +
             setOf(
                 "font-display", "font-body", "font-mono", "radius", "touch-target-min",
-                "breakpoint-mobile", "breakpoint-tablet", "led-segments-min", "led-segments-max",
+                "breakpoint-mobile", "breakpoint-tablet", "stroke", "led-segments-min", "led-segments-max",
                 "space-xs", "space-s", "space-m", "space-l", "space-xl",
+                "mic-meter-segments", "mic-meter-lit", "mic-meter-unlit", "mic-recording", "mic-cancel", "mic-send", "mic-art-size",
+                "mic-well", "mic-art-body", "mic-art-ring",
             )
         assertEquals(expected, sheet().root.keys)
     }

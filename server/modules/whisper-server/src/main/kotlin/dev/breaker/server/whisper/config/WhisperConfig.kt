@@ -34,6 +34,12 @@ package dev.breaker.server.whisper.config
  *   zero, negative, non-number or above 16 refuses at start naming the variable
  * - BREAKER_WHISPER_SEALED_RETENTION_S: optional, default 86400 (seconds), range 60..604800; outside it refuses
  * - BREAKER_WHISPER_SEALED_RETRY_S: optional, default 30 (seconds), range 1..3600; outside it refuses
+ * - BREAKER_WHISPER_MAX_BODY_BYTES: optional, default 27262976 (26 MiB), a whole number in
+ *   1..67108864 (trimmed): the largest declared length of an upload request
+ * - BREAKER_WHISPER_MAX_QUEUED_JOBS: optional, default 200, a whole number in 1..100000
+ *   (trimmed): how many jobs of all accounts may be queued
+ * - BREAKER_WHISPER_MAX_QUEUED_JOBS_PER_ACCOUNT: optional, default 20, a whole number in
+ *   1..100000 (trimmed): how many jobs of one account may be queued
  *
  * Parsing rules:
  * - Missing/bad BREAKER_WHISPER_PORT refuses with a message naming BREAKER_WHISPER_PORT
@@ -56,6 +62,9 @@ package dev.breaker.server.whisper.config
  *   false refuses with a message naming BREAKER_WHISPER_WORD_TIMESTAMPS
  * - Missing BREAKER_WHISPER_SEALED_RETENTION_S defaults to 86400; a blank, non-number or out-of-range value refuses naming it
  * - Missing BREAKER_WHISPER_SEALED_RETRY_S defaults to 30; a blank, non-number or out-of-range value refuses naming it
+ * - Missing BREAKER_WHISPER_MAX_BODY_BYTES, BREAKER_WHISPER_MAX_QUEUED_JOBS or
+ *   BREAKER_WHISPER_MAX_QUEUED_JOBS_PER_ACCOUNT takes its default; a blank, non-number or
+ *   out-of-range value refuses with a message naming the variable
  */
 data class WhisperConfig(
     val bindAddress: String,
@@ -72,6 +81,9 @@ data class WhisperConfig(
     val pollRateLimitPerMin: Int = DEFAULT_POLL_RATE_LIMIT,
     val sealedRetentionSeconds: Int = DEFAULT_SEALED_RETENTION_SECONDS,
     val sealedRetrySeconds: Int = DEFAULT_SEALED_RETRY_SECONDS,
+    val maxRequestBodyBytes: Int = DEFAULT_MAX_REQUEST_BODY_BYTES,
+    val maxQueuedJobs: Int = DEFAULT_MAX_QUEUED_JOBS,
+    val maxQueuedJobsPerAccount: Int = DEFAULT_MAX_QUEUED_JOBS_PER_ACCOUNT,
 ) {
     // The generated data-class toString would print the service key: it never appears in text.
     override fun toString(): String =
@@ -80,7 +92,9 @@ data class WhisperConfig(
             "agentRateLimitPerMin=$agentRateLimitPerMin, userRateLimitPerMin=$userRateLimitPerMin, " +
             "syncApiBaseUrl=$syncApiBaseUrl, syncApiServiceKey=<redacted>, wordTimestamps=$wordTimestamps, " +
             "workers=$workers, pollRateLimitPerMin=$pollRateLimitPerMin, " +
-            "sealedRetentionSeconds=$sealedRetentionSeconds, sealedRetrySeconds=$sealedRetrySeconds)"
+            "sealedRetentionSeconds=$sealedRetentionSeconds, sealedRetrySeconds=$sealedRetrySeconds, " +
+            "maxRequestBodyBytes=$maxRequestBodyBytes, maxQueuedJobs=$maxQueuedJobs, " +
+            "maxQueuedJobsPerAccount=$maxQueuedJobsPerAccount)"
 
     companion object {
         const val ENV_HOST = "BREAKER_WHISPER_HOST"
@@ -98,6 +112,16 @@ data class WhisperConfig(
         const val ENV_POLL_RATE_LIMIT = "BREAKER_WHISPER_POLL_RATE_LIMIT_PER_MIN"
         const val ENV_SEALED_RETENTION = "BREAKER_WHISPER_SEALED_RETENTION_S"
         const val ENV_SEALED_RETRY = "BREAKER_WHISPER_SEALED_RETRY_S"
+        const val ENV_MAX_REQUEST_BODY = "BREAKER_WHISPER_MAX_BODY_BYTES"
+        const val ENV_MAX_QUEUED_JOBS = "BREAKER_WHISPER_MAX_QUEUED_JOBS"
+        const val ENV_MAX_QUEUED_JOBS_PER_ACCOUNT = "BREAKER_WHISPER_MAX_QUEUED_JOBS_PER_ACCOUNT"
+        const val DEFAULT_MAX_REQUEST_BODY_BYTES = 26 * 1024 * 1024
+        const val DEFAULT_MAX_QUEUED_JOBS = 200
+        const val DEFAULT_MAX_QUEUED_JOBS_PER_ACCOUNT = 20
+        private const val MIN_MAX_REQUEST_BODY_BYTES = 1
+        private const val MAX_MAX_REQUEST_BODY_BYTES = 64 * 1024 * 1024
+        private const val MIN_MAX_QUEUED_JOBS = 1
+        private const val MAX_MAX_QUEUED_JOBS = 100_000
         const val DEFAULT_HOST = "127.0.0.1"
         const val DEFAULT_RESULT_TTL_SECONDS = 600
         const val DEFAULT_SEALED_RETENTION_SECONDS = 86_400
@@ -345,6 +369,19 @@ data class WhisperConfig(
 
             val syncApiServiceKey = readServiceKey(env)
 
+            val maxRequestBodyBytes = readBounded(
+                env, ENV_MAX_REQUEST_BODY, DEFAULT_MAX_REQUEST_BODY_BYTES,
+                MIN_MAX_REQUEST_BODY_BYTES, MAX_MAX_REQUEST_BODY_BYTES,
+            )
+            val maxQueuedJobs = readBounded(
+                env, ENV_MAX_QUEUED_JOBS, DEFAULT_MAX_QUEUED_JOBS,
+                MIN_MAX_QUEUED_JOBS, MAX_MAX_QUEUED_JOBS,
+            )
+            val maxQueuedJobsPerAccount = readBounded(
+                env, ENV_MAX_QUEUED_JOBS_PER_ACCOUNT, DEFAULT_MAX_QUEUED_JOBS_PER_ACCOUNT,
+                MIN_MAX_QUEUED_JOBS, MAX_MAX_QUEUED_JOBS,
+            )
+
             return WhisperConfig(
                 bindAddress,
                 port,
@@ -360,7 +397,21 @@ data class WhisperConfig(
                 pollRateLimitPerMin = pollRateLimitPerMin,
                 sealedRetentionSeconds = sealedRetentionSeconds,
                 sealedRetrySeconds = sealedRetrySeconds,
+                maxRequestBodyBytes = maxRequestBodyBytes,
+                maxQueuedJobs = maxQueuedJobs,
+                maxQueuedJobsPerAccount = maxQueuedJobsPerAccount,
             )
+        }
+
+        /** An optional whole number from [min] to [max]; absent means [default]. Any other value names [name]. */
+        private fun readBounded(env: Map<String, String>, name: String, default: Int, min: Int, max: Int): Int {
+            val raw = env[name] ?: return default
+            val parsed = raw.trim().toIntOrNull()
+                ?: throw IllegalStateException("$name is not a whole number: $raw")
+            if (parsed !in min..max) {
+                throw IllegalStateException("$name must be from $min to $max: $raw")
+            }
+            return parsed
         }
     }
 }

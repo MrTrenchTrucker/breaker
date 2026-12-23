@@ -6,6 +6,8 @@ the card, so it still catches drift in a value the card does not hold. It reads
 them with the CSS and Kotlin readers in tokens_support, the same readers the card
 comparison uses; those readers have their own refusal tests in
 test_tokens_card_conformance.
+HomeMicRoleValuesTest is the exception: it reads tokens.css alone and pins
+which palette role each mic value takes.
 
 Run: python3 -m unittest discover -s tests/unit/shared/ui-tokens -p 'test_*.py'
 """
@@ -15,6 +17,14 @@ import unittest
 import tokens_support as ts
 
 CARD = ts.CARD_POINTER
+
+
+def kotlin_stroke_dp(text):
+    """The number of the one `val strokeDp: Float = <number>f` in tokens.kt, as written, comments excluded."""
+    found = re.findall(r"\bval\s+strokeDp\s*:\s*Float\s*=\s*([0-9]+\.[0-9]+)f[ \t]*$", ts._strip_kotlin_comments(text), flags=re.M)
+    if len(found) != 1:
+        raise AssertionError(f"ui-tokens: tokens.kt has {len(found)} 'val strokeDp: Float = <number>f' lines, expected one ({CARD})")
+    return found[0]
 
 
 class ParityTest(unittest.TestCase):
@@ -76,6 +86,12 @@ class ParityTest(unittest.TestCase):
                     f"tokens.kt ({CARD})",
                 )
 
+    def test_stroke_width_matches(self):
+        stroke = self.css["root"].get("stroke")
+        kotlin = kotlin_stroke_dp(ts.read_text(ts.KOTLIN)) + "px"
+        self.assertEqual(stroke, kotlin, f"ui-tokens: the stroke width is {stroke} in tokens.css and {kotlin} in tokens.kt ({CARD})")
+        self.assertEqual(stroke, "1.33px", f"ui-tokens: the stroke width is {stroke}, the app draws its outlines at 4/3 dp ({CARD})")
+
     def test_led_segment_range_matches(self):
         root = self.css["root"]
         self.assertEqual(ts.css_int(root["led-segments-min"]), self.kotlin["led"]["minSegments"])
@@ -133,6 +149,13 @@ class ParityInstrumentTest(unittest.TestCase):
         kt = ts.parse_kotlin(text[:match.start(2)] + edited + text[match.end(2):])
         self.assertEqual(differences(css, kt), [ts.kebab(match.group(1))])
 
+    def test_the_stroke_reader_refuses_what_is_not_one_float_literal(self):
+        line = "    val strokeDp: Float = 1.33f\n"
+        self.assertEqual(kotlin_stroke_dp(line), "1.33")
+        for text in ("", "// " + line, line + line, "val strokeDp: Float = 4f / 3f\n", "val strokeDp = 1\n"):
+            with self.subTest(text=text), self.assertRaises(AssertionError):
+                kotlin_stroke_dp(text)
+
     def test_a_one_sided_css_edit_is_a_mismatch(self):
         text = ts.read_text(ts.CSS)
         match = re.search(r"--color-([a-z-]+):\s*#([0-9A-Fa-f]{6});", text)
@@ -141,6 +164,50 @@ class ParityInstrumentTest(unittest.TestCase):
         edited = digits[:-1] + ("1" if digits[-1] != "1" else "0")
         css = ts.parse_css(text[:match.start(2)] + edited + text[match.end(2):])
         self.assertEqual(differences(css, ts.read_kotlin()), [match.group(1)])
+
+
+class HomeMicRoleValuesTest(unittest.TestCase):
+    """The Home mic roles are palette roles. The well and the art body take the text role
+    in :root and the surface role in both dark blocks; the art ring takes the trim role."""
+
+    def setUp(self):
+        self.css = ts.read_css()
+
+    def test_root_mic_well_is_the_text_role(self):
+        self.assertEqual(
+            self.css["root"].get("mic-well"), "var(--color-text)",
+            "ui-tokens: tokens.css :root --mic-well must be var(--color-text), not a literal or another role",
+        )
+
+    def test_root_mic_art_body_is_the_text_role(self):
+        self.assertEqual(
+            self.css["root"].get("mic-art-body"), "var(--color-text)",
+            "ui-tokens: tokens.css :root --mic-art-body must be var(--color-text), not a literal or another role",
+        )
+
+    def test_root_mic_art_ring_is_the_trim_role(self):
+        self.assertEqual(
+            self.css["root"].get("mic-art-ring"), "var(--color-trim)",
+            "ui-tokens: tokens.css :root --mic-art-ring must be var(--color-trim), the trim role of the mark outline",
+        )
+
+    def test_dark_mic_well_is_the_surface_role_in_both_dark_blocks(self):
+        for block in ("dark_media", "dark_attr"):
+            with self.subTest(block=block):
+                self.assertEqual(
+                    self.css[block].get("mic-well"), "var(--color-surface)",
+                    f"ui-tokens: tokens.css {block} --mic-well must be var(--color-surface), "
+                    f"not a literal or another role",
+                )
+
+    def test_dark_mic_art_body_is_the_surface_role_in_both_dark_blocks(self):
+        for block in ("dark_media", "dark_attr"):
+            with self.subTest(block=block):
+                self.assertEqual(
+                    self.css[block].get("mic-art-body"), "var(--color-surface)",
+                    f"ui-tokens: tokens.css {block} --mic-art-body must be var(--color-surface), "
+                    f"not a literal or another role",
+                )
 
 
 class FontOrderTest(unittest.TestCase):

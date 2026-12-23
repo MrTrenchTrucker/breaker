@@ -31,6 +31,7 @@ function createField(spec, document) {
     toggle.setState(false);
     // The switch sits in a row with its visible name, as the Settings rows do.
     const row = document.createElement('div');
+    row.className = 'service-row';
     const name = document.createElement('span');
     name.textContent = spec.label;
     row.appendChild(name);
@@ -38,7 +39,7 @@ function createField(spec, document) {
     return { wrapper: row, input: toggle.element, toggle };
   }
   const wrapper = document.createElement('div');
-  wrapper.className = 'form-field';
+  wrapper.className = 'form-field service-row';
   const label = document.createElement('label');
   label.htmlFor = 'svc-' + spec.key;
   label.textContent = spec.label;

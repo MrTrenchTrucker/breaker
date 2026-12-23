@@ -30,4 +30,11 @@ public class UpdaterConfig(
      * until the app passes a reader.
      */
     val apkVersionCode: ApkVersionCodeReader = ApkVersionCodeReader { null },
+    /** Keeps the last offer for the next process. The default keeps it in memory only. */
+    val heldOffers: HeldOfferStore = InMemoryHeldOffers(),
+    /**
+     * Told when the kept offer is dropped: a check is up to date, or the installed build is equal or newer.
+     * It can be told with nothing kept. The default does nothing.
+     */
+    val onOfferDropped: () -> Unit = { },
 )

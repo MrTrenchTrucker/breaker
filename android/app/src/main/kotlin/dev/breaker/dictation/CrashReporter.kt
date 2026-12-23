@@ -3,9 +3,7 @@ package dev.breaker.dictation
 import android.app.ActivityManager
 import android.app.Application
 import android.app.ApplicationExitInfo
-import android.content.ContentValues
 import android.os.Build
-import android.provider.MediaStore
 import android.system.Os
 import android.system.OsConstants
 import dev.breaker.dictation.host.OneShotBackground
@@ -18,14 +16,11 @@ import java.time.Instant
  * The Android side of the crash reporter. [install] runs first in the application's attachBaseContext: it
  * installs the uncaught-exception handler, which writes a report and then hands the crash to the handler
  * installed before it, and it starts a background write of the process exit reasons the system kept for the app.
- * Each report goes to the app's external files folder and to the public Downloads folder, so the file can be
- * found and shared without a storage permission. Threads are not named here: the host layer owns them. Every
+ * Each report goes to the app's private files folder and nowhere else, so no other app can reach it. Threads are
+ * not named here: the host layer owns them. Every
  * step is wrapped, because a failure to report must never be the reason an app fails to start.
  */
 object CrashReporter {
-
-    /** The public folder the reports are written into, through MediaStore. */
-    private const val DOWNLOAD_FOLDER = "Download/Breaker"
 
     /** The file that holds the time of the newest exit record written so far. */
     private const val MARKER_FILE = "crash-reporter-marker.txt"
@@ -57,28 +52,13 @@ object CrashReporter {
         }
     }
 
-    /** The two places a report goes: the app's external files folder (or its internal folder), and public Downloads. */
+    /** Where a report goes: the app's private files folder. */
     private fun sinks(app: Application): List<CrashSink> = listOf(
-        CrashSink { name, text -> writeFile(app.getExternalFilesDir(null) ?: app.filesDir, name, text) },
-        CrashSink { name, text -> writeDownload(app, name, text) },
+        CrashSink { name, text -> writeFile(app.filesDir, name, text) },
     )
 
     private fun writeFile(dir: File, name: String, text: String): Boolean {
         File(dir, name).writeText(text, Charsets.UTF_8)
-        return true
-    }
-
-    /** Inserts a text file into public Downloads. Own files need no storage permission on API 29 and later. */
-    private fun writeDownload(app: Application, name: String, text: String): Boolean {
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, name)
-            put(MediaStore.Downloads.MIME_TYPE, "text/plain")
-            put(MediaStore.Downloads.RELATIVE_PATH, DOWNLOAD_FOLDER)
-        }
-        val resolver = app.contentResolver
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
-        val out = resolver.openOutputStream(uri) ?: return false
-        out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
         return true
     }
 

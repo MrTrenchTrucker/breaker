@@ -22,6 +22,9 @@ internal object JobSql {
 
     const val COUNT_WITH_STATUS = "SELECT count(*) FROM jobs WHERE status = ?"
 
+    // The queued jobs of one account, for the per-account queue cap. Bound: status, owner.
+    const val COUNT_WITH_STATUS_FOR_ACCOUNT = "SELECT count(*) FROM jobs WHERE status = ? AND owner_account_id = ?"
+
     // The oldest queued job whose account has no job processing (ADR-052). Bound: queued, processing.
     // With nothing processing this is simply the oldest queued job.
     const val SELECT_OLDEST_CLAIMABLE_ID =

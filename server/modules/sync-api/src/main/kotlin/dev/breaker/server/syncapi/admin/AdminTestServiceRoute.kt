@@ -1,7 +1,5 @@
 package dev.breaker.server.syncapi.admin
 
-import dev.breaker.server.syncapi.settings.StoredTranscriptionService
-import dev.breaker.server.syncapi.settings.TranscriptionServiceStore
 import dev.breaker.server.syncapi.tokens.ResolvedToken
 import dev.breaker.server.syncapi.tokens.TokenStore
 import io.ktor.http.ContentType
@@ -17,26 +15,24 @@ import kotlinx.coroutines.CancellationException
 /**
  * Installs `POST /v1/admin/test-service` on this application.
  *
- * Probes the stored transcription service base URL and answers whether it is reachable.
- * The probe is only called when the stored row exists, is enabled, and its base_url
- * passes the base URL validator.
+ * Asks whisper-server whether the forwarder it really uses answers its health check, sent with the key
+ * whisper-server holds. The only address is the configured [whisperHealthUrl]; the request body and the
+ * admin supply none.
  *
- * Order: bearer header, token resolve (throw -> 503), no live token 401,
- * non-admin 403, store.read() (throw -> 503). Then:
- * - no stored row, or enabled false, or base_url refused by validator: 200 {"reachable":false}
- *   and the probe is NOT called.
- * - otherwise call probe(baseUrl) with the exact stored string:
- *   true -> 200 {"reachable":true}
- *   false -> 200 {"reachable":false}
- *   any exception except CancellationException -> 200 {"reachable":false} (no exception text)
- *   CancellationException -> rethrown.
+ * Order: bearer header, token resolve (throw -> 503), no live token 401, non-admin 403. Then:
+ * - blank or non-health [whisperHealthUrl]: 200 {"reachable":false} and the probe is NOT called.
+ * - REACHABLE: 200 {"reachable":true}
+ * - KEY_REFUSED: 200 {"reachable":false,"state":"key_refused"}
+ * - NOT_REACHABLE: 200 {"reachable":false}
+ * - any exception except CancellationException -> 200 {"reachable":false} (no exception text)
+ * - CancellationException -> rethrown.
  *
  * No request body is read. NO logging anywhere.
  */
 internal fun Application.adminTestServiceRoute(
     tokenStore: TokenStore,
-    store: TranscriptionServiceStore,
-    probe: suspend (String) -> Boolean = { probeServiceBaseUrl(it) }
+    whisperHealthUrl: String,
+    probe: suspend (String) -> ForwarderState = { probeForwarder(it) },
 ) {
     routing {
         post("/v1/admin/test-service") {
@@ -57,30 +53,27 @@ internal fun Application.adminTestServiceRoute(
                 call.respondText(FORBIDDEN_BODY, ContentType.Application.Json, HttpStatusCode.Forbidden)
                 return@post
             }
-            val stored: StoredTranscriptionService? = try {
-                store.read()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                call.respondText(SERVICE_UNAVAILABLE_BODY, ContentType.Application.Json, HttpStatusCode.ServiceUnavailable)
-                return@post
-            }
 
-            // No stored row, disabled, or validator refuses base_url -> false without calling probe
-            if (stored == null || !stored.enabled || !isAcceptableServiceBaseUrl(stored.baseUrl)) {
-                call.respondText("""{"reachable":false}""", ContentType.Application.Json, HttpStatusCode.OK)
-                return@post
+            val target: String? = forwarderHealthUrl(whisperHealthUrl)
+            val state: ForwarderState = if (target == null) {
+                ForwarderState.NOT_REACHABLE
+            } else {
+                try {
+                    probe(target)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    ForwarderState.NOT_REACHABLE
+                }
             }
-
-            val reachable: Boolean = try {
-                probe(stored.baseUrl)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                false
-            }
-
-            call.respondText("""{"reachable":$reachable}""", ContentType.Application.Json, HttpStatusCode.OK)
+            call.respondText(testServiceBody(state), ContentType.Application.Json, HttpStatusCode.OK)
         }
     }
+}
+
+/** The answer body. `reachable` is true only for REACHABLE; KEY_REFUSED also names its state. */
+internal fun testServiceBody(state: ForwarderState): String = when (state) {
+    ForwarderState.REACHABLE -> """{"reachable":true}"""
+    ForwarderState.KEY_REFUSED -> """{"reachable":false,"state":"key_refused"}"""
+    ForwarderState.NOT_REACHABLE -> """{"reachable":false}"""
 }

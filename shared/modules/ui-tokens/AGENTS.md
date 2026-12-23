@@ -70,6 +70,24 @@ language (F25). Consumed by the web FE (CSS variables) and the Android app
 - **Android:** directly above the floating mic when awake and recording.
 - Colors follow the state table: green recording/sent · orange fallback · red failure.
 
+## Home mic tokens (CB mic)
+
+The Home mic colours are aliases of palette roles, not colours of their own. `tokens.css` declares each one in `:root` as a `var(--color-…)` reference. The two dark blocks also redefine `mic-well` and `mic-art-body`, both to the surface role; every other Home mic colour takes its dark value from the palette role it names. `tokens.kt` declares `micLight` and `micDark` from the LIGHT and DARK palette fields, with `well`, `artBody` and `artRing` alongside `lit`, `unlit`, `recording`, `cancel` and `send`.
+
+| Token | `:root` | Dark blocks |
+|-------|---------|-------------|
+| `mic-meter-lit` | `var(--color-primary)` | not redefined |
+| `mic-meter-unlit` | `var(--color-bg)` | not redefined |
+| `mic-recording` | `var(--color-primary)` | not redefined |
+| `mic-cancel` | `var(--color-danger)` | not redefined |
+| `mic-send` | `var(--color-primary)` | not redefined |
+| `mic-well` | `var(--color-text)` | `var(--color-surface)` |
+| `mic-art-body` | `var(--color-text)` | `var(--color-surface)` |
+| `mic-art-ring` | `var(--color-trim)` | not redefined |
+
+- `mic-meter-segments`: `6`, the same in both modes.
+- `mic-art-size`: `clamp(8rem, 40vw, 11.25rem)`, the mic art width, clamped to the viewport.
+
 ## Responsive (F35)
 - Breakpoints: **mobile** (< 640 px, portrait) · **tablet** (640–1024 px) ·
   **desktop** (> 1024 px, landscape).

@@ -146,6 +146,7 @@ export function createMicFlow(deps) {
         else globalThis.setTimeout(resolve, ms);
       });
   const onStateChange = typeof options.onStateChange === 'function' ? options.onStateChange : null;
+  const onSignedOut = typeof options.onSignedOut === 'function' ? options.onSignedOut : null;
 
   const net = netOf(options);
   const getToken = options.getToken;
@@ -199,8 +200,16 @@ export function createMicFlow(deps) {
     emit(STATES.ERROR, Object.assign({ reason, sentence: SENTENCES[reason] || '' }, extra || {}));
   }
 
+  // A signed-out answer ends the take with no further call: the flow answers idle, and the
+  // view is told the session has ended.
+  function signedOut() {
+    run += 1;
+    emit(STATES.IDLE, {});
+    if (onSignedOut) onSignedOut();
+  }
+
   // The upload of one take, with a bounded rate-limit retry. Answers the frozen QUEUED
-  // answer of the net, or null when the take could not be queued.
+  // answer of the net, the SIGNED_OUT answer, or null when the take could not be queued.
   async function uploadTake(wav, myRun) {
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
       let answer;
@@ -211,6 +220,7 @@ export function createMicFlow(deps) {
       }
       if (myRun !== run) return null;
       if (isObject(answer) && answer.outcome === 'QUEUED') return answer;
+      if (isObject(answer) && answer.outcome === 'SIGNED_OUT') return answer;
       if (isObject(answer) && answer.outcome === 'RATE_LIMITED') {
         if (attempt >= MAX_ATTEMPTS) return null;
         try {
@@ -242,6 +252,7 @@ export function createMicFlow(deps) {
       }
       if (myRun !== run) return null;
       if (isObject(answer) && answer.outcome === 'DONE') return answer;
+      if (isObject(answer) && answer.outcome === 'SIGNED_OUT') return { terminal: 'signed-out', answer };
       if (isObject(answer) && answer.outcome === 'QUEUED') {
         if (answer.processing === true) processingPolls += 1;
         if (processingPolls >= MAX_PROCESSING_POLLS) return { terminal: 'failed', answer };
@@ -283,6 +294,10 @@ export function createMicFlow(deps) {
     }
     const queued = await uploadTake(wav, myRun);
     if (myRun !== run) return;
+    if (isObject(queued) && queued.outcome === 'SIGNED_OUT') {
+      signedOut();
+      return;
+    }
     if (queued === null) {
       failure(REASONS.FAILED, { capped: takeCapped });
       return;
@@ -290,6 +305,10 @@ export function createMicFlow(deps) {
     const polled = await pollTake(queued.jobId, myRun);
     if (myRun !== run) return;
     if (polled === null) return;
+    if (polled.terminal === 'signed-out') {
+      signedOut();
+      return;
+    }
     if (polled.terminal === undefined) {
       emit(STATES.RESULT, { capped: takeCapped, result: isObject(polled.result) && isObject(polled.result.result) ? polled.result.result : polled.result });
       return;

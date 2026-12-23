@@ -10,8 +10,8 @@ import dev.breaker.dictation.updater.InstallResult
  * The About screen's check and install rows, wired to the app's updater.
  *
  * The class holds the control's interface, never a view, so a plain JVM test drives it with a fake.
- * It holds the check facts ([checking], [failed], [upToDate] and [updateAvailable]), the release that the
- * last available check gave ([held]) and whether an install is running ([installing]). The control's seven
+ * It holds the check facts ([checking], [failed], [upToDate] and [updateAvailable]), the release on offer
+ * ([held]), which the last available check gave or [heldRelease] kept, and whether an install is running ([installing]). The control's seven
  * facts come from those. The install row is offered only when a release is held and nothing is running.
  * The refusal flag ([refused]) also reaches the control, through its setter, before each draw; the seven facts are unchanged.
  *
@@ -21,6 +21,15 @@ import dev.breaker.dictation.updater.InstallResult
  * thread, and its result comes back on [main]. The updater's answer to an install, and the end of its
  * session, arrive through [installAnswers] while the screen is open; [release] stops that listening when
  * the screen closes. A cancelled session frees the install row, so the row is offered again.
+ *
+ * After the first draw, [bind] asks [heldRelease] on [background] for the release the updater keeps, so any
+ * user sees the install row with no check. A refused install asks again: a check may have kept a newer release
+ * than the one on the screen, and the next tap then takes that one. The answer is dropped after a check starts
+ * on this screen, while an install of this screen runs, or after [release]. Without [heldRelease] nothing is asked.
+ *
+ * The mark in [installAnswers] is held while an install call of any screen runs. A tap or a check does nothing
+ * then. A screen that opens then shows installing and is [watching]: it takes that install's answer, finish or
+ * throw. When the call ends without one, the row is free, and a finish that follows is shown.
  */
 internal class AboutControlWiring(
     private val control: AboutControl,
@@ -29,6 +38,7 @@ internal class AboutControlWiring(
     private val checker: () -> UpdateChecker,
     private val isAdmin: () -> Boolean,
     private val installAnswers: InstallAnswerRelay,
+    private val heldRelease: (() -> ReleaseInfo?)? = null,
 ) {
     private companion object {
         /** The installer's status for a session that succeeded: the process is replaced, so nothing is drawn. */
@@ -45,29 +55,67 @@ internal class AboutControlWiring(
     private var upToDate: Boolean = false
     private var updateAvailable: Boolean = false
     private var installing: Boolean = false
+    /** Whether this screen waits for the outcome of an install that another screen started. */
+    private var watching: Boolean = false
     private var held: ReleaseInfo? = null
     private var bound: Boolean = false
+    /** Whether a check started on this screen after the last request for the kept release. */
+    private var checkStarted: Boolean = false
+    private var released: Boolean = false
 
-    /** Holds the row callbacks, the install answers and the finished session, and draws the first screen. Nothing draws before this call. */
+    /** Holds the row callbacks, the install answers and the finished session, draws the first screen and asks for the kept release. Nothing draws before this call. */
     fun bind() {
         bound = true
         installAnswers.listen(::onInstallAnswer)
         installAnswers.listenFinished(::onInstallFinished)
+        installAnswers.listenEnded(::onInstallEnded)
+        watching = installAnswers.running.watch()
+        installing = watching
         control.bind(::onCheck, ::onInstall)
+        show()
+        readHeldRelease()
+    }
+
+    /** Asks for the kept release on [background]. A read or a submit that throws, and an answer of nothing, leave the screen as it is. */
+    private fun readHeldRelease() {
+        val read: () -> ReleaseInfo? = heldRelease ?: return
+        checkStarted = false
+        try {
+            background.submit {
+                val kept: ReleaseInfo? = try {
+                    read()
+                } catch (e: Exception) {
+                    null
+                }
+                if (kept != null) main.post { offerKept(kept) }
+            }
+        } catch (e: Exception) {
+            // the screen stays without the row; an admin can ask with the Check row
+        }
+    }
+
+    /** Runs on the main thread: offers [kept], unless the screen is closed, a check started on it or its own install runs. */
+    private fun offerKept(kept: ReleaseInfo) {
+        if (released || checkStarted || (installing && !watching)) return
+        held = kept
+        updateAvailable = true
         show()
     }
 
-    /** Stops listening for the install answer and the finished session. The screen calls this when it closes; an answer or a finish after that is dropped. */
+    /** Stops listening for the install answer and the finished session. The screen calls this when it closes; an answer, a finish or a kept release after that is dropped. */
     fun release() {
+        released = true
         installAnswers.release()
     }
 
-    /** Runs one forced check, unless the screen is unbound or a check is already running. */
+    /** Runs one forced check, unless the screen is unbound or a check or an install call runs. */
     fun onCheck() {
-        if (!bound || checking) return
+        if (!bound || checking || installAnswers.running.held) return
         checking = true
+        checkStarted = true
         held = null
         installing = false
+        watching = false
         updateAvailable = false
         failed = false
         refused = false
@@ -101,25 +149,51 @@ internal class AboutControlWiring(
         }
     }
 
-    /** Starts the install of the held release on [background]. A no-op while unbound, with nothing held, or while a check or an install runs. */
+    /** Starts the install of the held release on [background]. A no-op while unbound, with nothing held, while a check runs, or while an install runs on any screen. */
     fun onInstall() {
         val offer: ReleaseInfo = held ?: return
         if (!bound || checking || installing) return
+        if (!installAnswers.running.take()) return
+        watching = false
         installing = true
         show()
         try {
             background.submit { runInstall(offer) }
         } catch (e: Exception) {
+            installAnswers.running.free()
             installFailed()
         }
     }
 
-    /** Runs on [background]: hands the release to the checker, and posts a failure back if the checker throws. */
+    /**
+     * Runs on [background]: hands the release to the checker and frees the mark on every path. The end is
+     * reported after the free, so a tap that follows it can take the mark. It goes to the screen that is open
+     * then, and only when the checker threw or a screen watches the call.
+     */
     private fun runInstall(offer: ReleaseInfo) {
+        var threw = true
         try {
             checker().install(offer)
+            threw = false
         } catch (e: Exception) {
-            main.post { installFailed() }
+            // the report below carries the failure to the open screen
+        } finally {
+            val watched: Boolean = installAnswers.running.free()
+            if (threw || watched) installAnswers.reportEnded(threw)
+        }
+    }
+
+    /**
+     * Runs on the main thread when an install call ended. While another call runs, this screen waits for that
+     * one's end instead. A throw is a failure. A watching screen frees its row, and keeps watching for a finish.
+     */
+    private fun onInstallEnded(threw: Boolean) {
+        if (!installing || installAnswers.running.watch()) return
+        if (threw) {
+            installFailed()
+        } else if (watching) {
+            installing = false
+            show()
         }
     }
 
@@ -134,10 +208,11 @@ internal class AboutControlWiring(
      * a cancel frees the row and offers it again without a failure or a refusal line; any other status is a failure.
      */
     fun onInstallFinished(status: Int) {
-        if (!installing) { return }
+        if (!installing && !watching) { return }
         if (status == STATUS_SUCCESS) return
         if (status == STATUS_ABORTED) {
             installing = false
+            watching = false
             failed = false
             refused = false
             show()
@@ -149,17 +224,20 @@ internal class AboutControlWiring(
     /** Ends a failed install: the row is free again and shows the failure; any refusal line is cleared. */
     private fun installFailed() {
         installing = false
+        watching = false
         failed = true
         refused = false
         show()
     }
 
-    /** Ends a refused install: the row is free again and shows the refusal line instead of the failure. */
+    /** Ends a refused install: the row is free again and shows the refusal line instead of the failure. Asks for the kept release again. */
     private fun installRefused() {
         installing = false
+        watching = false
         refused = true
         failed = false
         show()
+        readHeldRelease()
     }
 
     private fun show() {

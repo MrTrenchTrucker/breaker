@@ -997,11 +997,11 @@ class HandoffDeviceNameTest(unittest.TestCase):
             self.assertEqual(low <= length <= high, ok, f"device_name of {length} characters: bounds {low}..{high}")
 
     def test_device_name_description_states_the_rule(self):
-        """Catches the field description losing a part of the rule: may be left out, may be null, both mean no name, no trimming."""
+        """Catches the field description losing a part of the rule: may be left out, may be null, both mean no name, and the name is stored trimmed."""
         prop = _prop("HandoffExchangeRequest", "device_name")
         text = _flat(prop.get("description"))
         self.assertTrue(text, "HandoffExchangeRequest.device_name has no description")
-        for phrase in ("left out", "null", "no name", "1 to 64 characters", "no trimming"):
+        for phrase in ("left out", "null", "no name", "1 to 64 characters", "stored trimmed"):
             self.assertTrue(_has_phrase(text, phrase),
                             f"HandoffExchangeRequest.device_name description alone must say {phrase!r}")
 

@@ -103,6 +103,14 @@ while [ $# -gt 0 ]; do
                 echo "rollback.sh: --staging requires a value" >&2
                 exit 2
             fi
+            # A relative path would hide a link in its middle from the checks.
+            case "$2" in
+                /*) ;;
+                *)
+                    echo "rollback.sh: --staging must be an absolute path (it starts with /)" >&2
+                    exit 2
+                    ;;
+            esac
             STAGING=$2
             shift 2
             ;;
@@ -194,13 +202,14 @@ if [ "$KEEP" -lt 1 ]; then
     exit 2
 fi
 
+# Empty when --staging is left out: a refusal then speaks of the default folder.
+STAGING_GIVEN=$STAGING
 if [ -z "$STAGING" ]; then
-    STAGING=/var/tmp/breaker-deploy/$(date -u +%Y%m%dT%H%M%SZ)-$$
+    STAGING=$(deploy_staging_default) || {
+        deploy_fail "cannot create the default staging directory" || exit 1
+    }
 fi
-case "$STAGING" in
-    */*) STAGING_PARENT=${STAGING%/*} ;;
-    *) STAGING_PARENT=. ;;
-esac
+STAGING_PARENT=$(deploy_staging_parent "$STAGING")
 
 # ---- 1. preflight part 1: needs no env or compose file ------------------
 echo "rollback: preflight part 1"
@@ -209,6 +218,9 @@ for tool in git docker curl python3; do
         deploy_fail "required tool missing: $tool" || exit 1
     fi
 done
+# Before a given --staging or its parent is created, and before the pull: whose
+# folders hold the staging folder.
+deploy_staging_above_ok "$STAGING_PARENT" "$STAGING_GIVEN" || exit 1
 if [ ! -d "$STAGING_PARENT" ]; then
     mkdir -p "$STAGING_PARENT" || {
         deploy_fail "cannot create STAGING_PARENT" || exit 1
@@ -216,6 +228,12 @@ if [ ! -d "$STAGING_PARENT" ]; then
 fi
 if ! deploy_dir_writable "$STAGING_PARENT"; then
     deploy_fail "STAGING_PARENT is not a writable directory" || exit 1
+fi
+if ! deploy_staging_ok "$STAGING"; then
+    deploy_fail "--staging must be absent or a real folder of the running user: no link, not writable by group or others" || exit 1
+fi
+if ! deploy_staging_make "$STAGING"; then
+    deploy_fail "--staging cannot be created as a private folder of the running user" || exit 1
 fi
 if ! compose_version=$(docker compose version 2>/dev/null); then
     deploy_fail "docker compose version is not available (compose v2 is required)" || exit 1

@@ -43,8 +43,9 @@ class HeartbeatTest(unittest.TestCase):
         self.assertGreaterEqual(len(ticks), 3, ticks)
 
     def test_publish_archive_calls_on_tick_after_each_chunk(self):
-        scratch_out = self.root / "scratch_out.tar.bz2"
-        scratch_out.write_bytes(PAYLOAD)
+        scratch_out = self.root / "scratch_out"
+        scratch_out.mkdir()
+        (scratch_out / runner.ARCHIVE).write_bytes(PAYLOAD)
         out_job = self.out_dir / "job"
         out_job.mkdir()
         ticks = []
@@ -53,7 +54,11 @@ class HeartbeatTest(unittest.TestCase):
             ticks.append((out_job / runner.PARTIAL).exists())
 
         with mock.patch.object(runner, "COPY_CHUNK", 4):
-            runner.publish_archive(str(scratch_out), str(out_job), on_tick=on_tick)
+            out_fd = os.open(scratch_out, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                runner.publish_archive(out_fd, str(out_job), on_tick=on_tick)
+            finally:
+                os.close(out_fd)
         self.assertEqual((out_job / runner.ARCHIVE).read_bytes(), PAYLOAD)
         self.assertEqual(ticks, [True, True, True], ticks)
 

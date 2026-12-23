@@ -46,6 +46,7 @@ function newRequest() {
 // transaction on the payloads store never fires, so the payload write does not settle. openThrows makes open throw.
 function fakeIdb({ hangPayloadWrite = false, openThrows = false } = {}) {
   let database = null;
+  let attempts = 0;
   function connect(current) {
     return {
       objectStoreNames: { contains: (name) => current.stores.has(name) },
@@ -98,6 +99,7 @@ function fakeIdb({ hangPayloadWrite = false, openThrows = false } = {}) {
   }
   return {
     open() {
+      attempts += 1;
       if (openThrows) throw new Error('storage open refused');
       const handle = newRequest();
       queueMicrotask(() => {
@@ -108,6 +110,9 @@ function fakeIdb({ hangPayloadWrite = false, openThrows = false } = {}) {
         if (handle.onsuccess !== null) handle.onsuccess({ target: handle });
       });
       return handle;
+    },
+    opens() {
+      return attempts;
     },
     rows(storeName) {
       return database === null || !database.stores.has(storeName) ? 0 : database.stores.get(storeName).rows.size;
@@ -126,7 +131,8 @@ function keeperOver(store) {
 test('a store whose indexedDB.open throws answers persist false', async () => {
   const idb = fakeIdb({ openThrows: true });
   assert.equal(await storeOver(idb).persist(record()), false);
-  assert.equal(idb.rows('payloads'), 0);
+  // The store attempts the open once; the refused open creates no database, so no payload row can be written.
+  assert.equal(idb.opens(), 1);
 });
 
 test('a session whose store cannot open is not kept', async () => {

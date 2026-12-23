@@ -13,6 +13,12 @@ internal sealed class ResetAccountResult {
     class Reset(val code: String) : ResetAccountResult()
 
     object NoSuchAccount : ResetAccountResult()
+
+    /**
+     * The account is an admin that is not waiting for a reset, no other usable admin exists, and the
+     * caller asked to keep one. Nothing is written.
+     */
+    object LastAdmin : ResetAccountResult()
 }
 
 internal sealed class CompleteResetResult {

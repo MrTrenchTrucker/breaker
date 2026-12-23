@@ -17,8 +17,8 @@ import dev.breaker.dictation.ui.screen.titleBar
 
 /*
  * The training page: which model is in use, the start control and the state of the job, the
- * privacy line, and the controls that go back to the standard phrases or delete everything,
- * with the confirmation block of whichever one is open.
+ * privacy line, and the controls that train again, go back to the standard phrases or delete
+ * everything, with the confirmation block of whichever one is open.
  */
 internal class TrainingTrainScreen {
 
@@ -64,8 +64,12 @@ internal class TrainingTrainScreen {
         failureLine(state)?.let { add(it) }
     }
 
-    /** The controls that go back to the standard phrases or delete everything, and the confirmation of the one open. */
+    /** The controls that train again, go back to the standard phrases or delete everything, and the confirmation of the one open. */
     private fun controlNodes(state: TrainState): List<Node> = buildList<Node> {
+        if (state.againOffered) add(Action(
+            TrainingIds.TRAIN_AGAIN, TrainingTexts.AGAIN_CONTROL, intent = ScreenIntent.Setup(TrainingActions.AGAIN),
+            kit = KitLook.OUTLINED,
+        ))
         if (state.standardOffered) add(Action(
             TrainingIds.TRAIN_STANDARD, TrainingTexts.STANDARD_CONTROL, intent = ScreenIntent.Setup(TrainingActions.STANDARD),
             kit = KitLook.OUTLINED,
@@ -96,6 +100,19 @@ internal class TrainingTrainScreen {
             confirmId = TrainingIds.TRAIN_CONFIRM_YES,
             confirmText = TrainingTexts.DELETE,
             confirmIntent = ScreenIntent.Setup(TrainingActions.EVERYTHING_YES),
+            cancelId = TrainingIds.TRAIN_CONFIRM_CANCEL,
+            cancelText = TrainingTexts.CANCEL,
+            cancelIntent = ScreenIntent.Setup(TrainingActions.CANCEL),
+        ))
+        if (state.againConfirmOpen) add(confirmBlock(
+            blockId = TrainingIds.TRAIN_CONFIRM_BLOCK,
+            questionId = TrainingIds.TRAIN_CONFIRM_QUESTION,
+            question = TrainingTexts.AGAIN_ASK,
+            noteId = TrainingIds.TRAIN_CONFIRM_NOTE,
+            note = TrainingTexts.AGAIN_NOTE,
+            confirmId = TrainingIds.TRAIN_CONFIRM_YES,
+            confirmText = TrainingTexts.AGAIN_CONTROL,
+            confirmIntent = ScreenIntent.Setup(TrainingActions.AGAIN_YES),
             cancelId = TrainingIds.TRAIN_CONFIRM_CANCEL,
             cancelText = TrainingTexts.CANCEL,
             cancelIntent = ScreenIntent.Setup(TrainingActions.CANCEL),

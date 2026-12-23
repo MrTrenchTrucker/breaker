@@ -88,7 +88,7 @@ internal fun Application.syncApiModule(
         adminRegistrationOpenRoute(tokenStore, accountStore.settings)
         adminListUsersRoute(tokenStore, accountStore)
         adminTranscriptionServiceRoute(tokenStore, TranscriptionServiceStore(accountStore.db))
-        adminTestServiceRoute(tokenStore, TranscriptionServiceStore(accountStore.db))
+        adminTestServiceRoute(tokenStore, whisperHealthUrl)
         adminHealthRoute(tokenStore, gitTag)
         statusRoute(tokenStore, whisperStatus)
         syncRoutes(tokenStore, transcriptionStore, counterStore, accountStore.settings)

@@ -1,0 +1,77 @@
+/* The History page, drawn as the app's History screen draws it: each saved transcription is one card with an accent
+   outline on the surface fill. The time and the source tag sit on the first line, the time in the mono face, then the
+   text takes the line under them, and the buttons come last. Every colour and gap comes from css/tokens.css;
+   the button floor and the notice bar width are the app's own lengths. */
+
+.history > div > .history-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-s);
+  margin: 0 0 var(--space-m);
+  padding: var(--space-l);
+  padding-inline: calc(var(--space-l) - var(--stroke));
+  border: var(--stroke) solid var(--color-accent);
+  background: var(--color-surface);
+  overflow-wrap: anywhere;
+}
+
+.history > div > .history-row > .history-text {
+  order: 2;
+  flex-basis: 100%;
+  margin: 0;
+  white-space: pre-wrap;
+  color: var(--color-text);
+}
+
+.history > div > .history-row > .history-time {
+  order: 1;
+  flex: 1 1 auto;
+  margin: 0;
+  font-family: var(--font-mono);
+  color: var(--color-text-muted);
+}
+
+.history > div > .history-row > .source-tag {
+  order: 1;
+}
+
+/* The entry buttons keep the compact floor of the app's History entry buttons, 93.33px. */
+.history > div > .history-row > button {
+  order: 3;
+  flex: 0 0 auto;
+  min-width: 93.33px;
+  padding: var(--space-xs) var(--space-m);
+}
+
+.history > div > .history-row > .actions {
+  order: 3;
+}
+
+.history > div > .history-row > .history-text.is-blank {
+  color: var(--color-text-muted);
+}
+
+/* Six lines, the same fold as the app: the clamp is COLLAPSE_LINES in the app's History. */
+.history > div > .history-row > .history-text.history-text-clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.history > div.history-notice {
+  margin: 0 0 var(--space-m);
+  background: var(--color-surface);
+  border-left: 4px solid var(--color-accent);
+  padding: var(--space-m);
+}
+
+.history > div.history-notice.is-sent {
+  color: var(--color-sent);
+}
+
+.history > div.history-notice.is-danger {
+  color: var(--color-danger);
+}

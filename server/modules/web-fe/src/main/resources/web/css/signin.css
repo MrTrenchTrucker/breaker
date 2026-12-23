@@ -51,7 +51,7 @@ body {
 .field label {
   display: block;
   margin-bottom: var(--space-xs);
-  font-weight: 700;
+  font-weight: 400;
   color: var(--color-text);
 }
 
