@@ -104,7 +104,13 @@ public class ImmediateUpdateCheck(
  */
 public fun buildUpdater(config: UpdaterConfig): Updater {
     val fetch = ManifestFetch(config.transport, config.serverUrl)
-    val check = UpdateCheck(fetch, config.installedVersionCode, config.installedVersionName)
+    val offers = OfferedVersionCodes()
+    val check = UpdateCheck(
+        fetch,
+        config.installedVersionCode,
+        config.installedVersionName,
+        onOffer = { release, code -> offers.record(release.version, release.sha256, release.apkUrl, code) },
+    )
     val scheduled = ScheduledUpdateCheck(
         runCheck = check::check,
         lastCheckAtMs = config.times::lastCheckAtMs,
@@ -120,12 +126,21 @@ public fun buildUpdater(config: UpdaterConfig): Updater {
         download = apkDownload::download,
         checkSignature = signatureCheck::verify,
     )
+    val codeCheck = ApkVersionCodeCheck(
+        offeredCode = offers::codeFor,
+        readOwnCode = { apk -> config.apkVersionCode.read(apk) },
+    )
     val installer = UpdateInstaller(config.installer, config.times::recordUpdateAtMs, config.nowMs)
     val impl = UpdateCheckerImpl(
         runScheduled = { force -> scheduled.check(force) },
         isAdmin = config.isAdmin,
         verifyRelease = { release ->
-            verification.verify(release.version, release.apkUrl, release.sha256, release.signature)
+            val verified = verification.verify(release.version, release.apkUrl, release.sha256, release.signature)
+            when (verified) {
+                is UpdateVerificationResult.Ready ->
+                    codeCheck.check(verified, release.version, release.apkUrl, release.sha256)
+                is UpdateVerificationResult.Refused -> verified
+            }
         },
         installReady = installer::install,
         onInstallResult = config.onInstallResult,

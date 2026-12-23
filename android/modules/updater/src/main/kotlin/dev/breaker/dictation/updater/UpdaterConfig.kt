@@ -25,4 +25,9 @@ public class UpdaterConfig(
     val scheduler: TimerScheduler,
     val onInstallResult: (InstallResult) -> Unit,
     val onUpdateAvailable: (ReleaseInfo) -> Unit,
+    /**
+     * Reads the version code inside a downloaded APK. The default reads nothing, so every install refuses
+     * until the app passes a reader.
+     */
+    val apkVersionCode: ApkVersionCodeReader = ApkVersionCodeReader { null },
 )

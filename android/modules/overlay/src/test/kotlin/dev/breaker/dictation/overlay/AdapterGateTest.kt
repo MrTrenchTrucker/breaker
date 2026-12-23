@@ -181,6 +181,19 @@ class AdapterGateTest {
         assertEquals("android_overlay: $view must call setFilterTouchesWhenObscured(true) and not touch onFilterTouchEventForSecurity", emptyList<String>(), inFile(ModuleFiles.mainTexts(), view, this::touchFilterProblems))
     }
 
+    /** A failure here means the Home mic can take touches that a window laid over it has drawn, while the tile drops them. */
+    @Test
+    fun `the Home mic view drops touches when it is covered`() {
+        val mic = "ScreenMic.kt"
+        assertFires("no call", touchFilterProblems("init { }\n"), "is not called")
+        assertFires("a call in a comment", touchFilterProblems("// setFilterTouchesWhenObscured(true)\n"), "is not called")
+        assertFires("a false call", touchFilterProblems("init { setFilterTouchesWhenObscured(false) }\n"), "switched off")
+        assertFires("an override of the security filter", touchFilterProblems("init { setFilterTouchesWhenObscured(true) }\noverride fun onFilterTouchEventForSecurity(e: MotionEvent): Boolean = true\n"), "onFilterTouchEventForSecurity is named")
+        assertQuiet("a true call", touchFilterProblems("init { setFilterTouchesWhenObscured(true) }\n"))
+
+        assertEquals("android_overlay: $mic must call setFilterTouchesWhenObscured(true) and not touch onFilterTouchEventForSecurity", emptyList<String>(), inFile(ModuleFiles.mainTexts(), mic, this::touchFilterProblems))
+    }
+
     /** A failure here means the tile grew a text input, which an overlay window cannot serve and which would pull focus. */
     @Test
     fun `the tile takes no text input`() {

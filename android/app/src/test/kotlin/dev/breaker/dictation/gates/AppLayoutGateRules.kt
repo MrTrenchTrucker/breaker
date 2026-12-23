@@ -79,6 +79,7 @@ open class AppLayoutGateRules {
         "wiring/UpdateTimerAndroid.kt",
         "wiring/UpdateInstallerAndroid.kt",
         "wiring/AppUpdater.kt",
+        "wiring/AndroidApkVersionCodeReader.kt",
     )
 
     private val softCap: Int = 300

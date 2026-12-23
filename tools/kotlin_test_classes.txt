@@ -323,6 +323,7 @@ dev.breaker.dictation.gates.AccountChangeGuardSupplyGateTest
 dev.breaker.dictation.gates.AccountKeyWiringSourceGateTest
 dev.breaker.dictation.gates.AccountNoticeJointsSourceGateTest
 dev.breaker.dictation.gates.ActivityUnwatchSwitchGateTest
+dev.breaker.dictation.gates.ApkVersionCodeReaderGateTest
 dev.breaker.dictation.gates.AppClipboardSensitiveGateTest
 dev.breaker.dictation.gates.AppCommitGateTest
 dev.breaker.dictation.gates.AppHostingGateTest
@@ -1306,9 +1307,11 @@ dev.breaker.dictation.updater.ApkDigestTest
 dev.breaker.dictation.updater.ApkDownloadAnnouncedLengthTest
 dev.breaker.dictation.updater.ApkDownloadKelvinHostTest
 dev.breaker.dictation.updater.ApkDownloadTest
+dev.breaker.dictation.updater.ApkVersionCodeCheckTest
 dev.breaker.dictation.updater.ManifestFetchTest
 dev.breaker.dictation.updater.ManifestJsonTest
 dev.breaker.dictation.updater.NoPinnedKeyChainTest
+dev.breaker.dictation.updater.OfferedVersionCodesTest
 dev.breaker.dictation.updater.ReleaseMapperTest
 dev.breaker.dictation.updater.ScheduledUpdateCheckTest
 dev.breaker.dictation.updater.SignatureCheckTest
@@ -1651,6 +1654,7 @@ dev.breaker.dictation.wiring.UnavailableSlotsTest
 dev.breaker.dictation.wiring.UpdateKeyListEdgeTest
 dev.breaker.dictation.wiring.UpdateKeyListTest
 dev.breaker.dictation.wiring.UpdateTimesStoreTest
+dev.breaker.dictation.wiring.UpdaterWiringCodeTest
 dev.breaker.dictation.wiring.UpdaterWiringTest
 dev.breaker.dictation.wiring.UserModelInstallPinsTest
 dev.breaker.dictation.wiring.UserModelInstallTest
@@ -1905,6 +1909,7 @@ dev.breaker.server.syncapi.tokens.TokenStoreSessionExpiryTest
 dev.breaker.server.syncapi.tokens.TokenStoreSessionLiveTest
 dev.breaker.server.syncapi.tokens.TokenStoreSessionPurgeTest
 dev.breaker.server.syncapi.tokens.TokenStoreSignOutTest
+dev.breaker.server.syncapi.tokens.TokenStoredHashOnlyTest
 dev.breaker.server.syncapi.tokens.TokensSourceScanTest
 dev.breaker.server.syncapi.transcriptions.ExpirySchedulerTest
 dev.breaker.server.syncapi.transcriptions.FeedCursorTest
@@ -1916,6 +1921,7 @@ dev.breaker.server.syncapi.transcriptions.OlderRoutePageTest
 dev.breaker.server.syncapi.transcriptions.OlderRouteTest
 dev.breaker.server.syncapi.transcriptions.PendingSealedCancellationTest
 dev.breaker.server.syncapi.transcriptions.PendingSealedRouteTest
+dev.breaker.server.syncapi.transcriptions.PushKeyVersionConflictTest
 dev.breaker.server.syncapi.transcriptions.ReaderGapPullRouteTest
 dev.breaker.server.syncapi.transcriptions.ReaderGapPurgeRulesTest
 dev.breaker.server.syncapi.transcriptions.ReaderSyncRoutesPullGuardTest
@@ -1924,6 +1930,7 @@ dev.breaker.server.syncapi.transcriptions.ReaderTranscriptionPurgeRecordsTest
 dev.breaker.server.syncapi.transcriptions.ReaderTranscriptionStorePullTest
 dev.breaker.server.syncapi.transcriptions.RespondSyncErrorEscapeTest
 dev.breaker.server.syncapi.transcriptions.SealedRowsFlowTest
+dev.breaker.server.syncapi.transcriptions.SealedTextNeverOpenedTest
 dev.breaker.server.syncapi.transcriptions.SyncApiModuleRoutesTest
 dev.breaker.server.syncapi.transcriptions.SyncApiPullEndToEndTest
 dev.breaker.server.syncapi.transcriptions.SyncPushBodyResaveTest
