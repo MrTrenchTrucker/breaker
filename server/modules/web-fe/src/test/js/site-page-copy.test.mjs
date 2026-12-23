@@ -13,7 +13,7 @@ const IDS = [
   'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download',
   'nav-history', 'nav-devices', 'nav-settings', 'nav-login', 'nav-logout', 'nav-signout', 'site-banner', 'site-who',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'view-setup',
-  'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root',
+  'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root', 'mic-root',
   'admin-wrapper', 'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',
 ];
 
@@ -55,7 +55,7 @@ function mountCopyPage({ secure, clipboard = clipboardFake(), document = null } 
   const mounts = {
     register: record('register'), reset: record('reset'), transcriptions: record('history'),
     devices: record('devices'), settings: record('settings'), download: record('download'),
-    settingsSections: record('settingsSections'),
+    settingsSections: record('settingsSections'), mic: record('mic'),
     admin: (roots) => { rec.mounted.push({ name: 'admin', root: roots }); return { refreshStatus: async () => {} }; },
   };
   const page = initSitePage({ document: doc, window: win, location, history: hist, fetch, crypto, clipboard, mounts });
@@ -64,13 +64,16 @@ function mountCopyPage({ secure, clipboard = clipboardFake(), document = null } 
     doc.getElementById('login-password').value = 'typed sample text';
     await doc.getElementById('login-form').fire('submit');
   }
-  return { page, document: doc, win, rec, signIn };
+  return { page, document: doc, win, rec, signIn, location };
 }
 
 // The copy helper the page hands to the history view, once a sign-in lands there.
 async function copyOf(options) {
   const mounted = mountCopyPage(options);
   await mounted.signIn();
+  // A sign-in lands on home; the history view is opened by its link first.
+  mounted.location.hash = '#history';
+  for (const l of mounted.win.listeners) if (l.type === 'hashchange') l.fn();
   const entry = mounted.rec.mounted.find((item) => item.name === 'history');
   assert.ok(entry, 'the history view is mounted after the sign-in');
   return { ...mounted, copy: entry.deps.copy };

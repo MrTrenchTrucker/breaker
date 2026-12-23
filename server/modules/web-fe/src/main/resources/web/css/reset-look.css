@@ -1,0 +1,6 @@
+/* Complete-reset form: the status line in the muted text token, the colour the app draws its state line in.
+   The reset code box is shown as typed text, so the code stays readable to the person typing it. */
+
+#reset-root > [role="status"] {
+  color: var(--color-text-muted);
+}

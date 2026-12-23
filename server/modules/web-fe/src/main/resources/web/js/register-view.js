@@ -66,10 +66,12 @@ export function mountRegister(root, { register, onRegistered, installCodeField =
   submit.className = 'button button-primary';
 
   const message = document.createElement('div');
+  message.className = 'register-status';
   message.setAttribute('role', 'status');
   message.setAttribute('aria-live', 'polite');
 
   const form = document.createElement('form');
+  form.className = 'register-form';
   form.appendChild(labelled(username, FIELD_IDS.username, VIEW_TEXTS.username_label));
   form.appendChild(labelled(password, FIELD_IDS.password, VIEW_TEXTS.password_label));
   if (installCode !== null) {

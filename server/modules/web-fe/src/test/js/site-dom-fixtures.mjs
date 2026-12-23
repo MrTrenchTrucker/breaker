@@ -33,6 +33,7 @@ export function fakeElement(tag, id = null) {
     if (/^on/i.test(name)) throw new Error('an event attribute was set');
     element.attributes[name] = String(value);
     if (name === 'name') element.name = String(value);
+    if (name === 'class') element.className = String(value);
   };
   element.getAttribute = (name) => (Object.hasOwn(element.attributes, name) ? element.attributes[name] : null);
   element.removeAttribute = (name) => { delete element.attributes[name]; if (name === 'name') element.name = ''; };
@@ -85,6 +86,10 @@ export function fakeElement(tag, id = null) {
     return child;
   };
   element.addEventListener = (type, fn) => { element.listeners.push({ type, fn }); };
+  element.removeEventListener = (type, fn) => {
+    const index = element.listeners.findIndex((listener) => listener.type === type && listener.fn === fn);
+    if (index >= 0) element.listeners.splice(index, 1);
+  };
   element.fire = async (type, event = {}) => {
     const full = { preventDefault() { full.prevented = true; }, prevented: false, ...event };
     for (const listener of element.listeners) {
@@ -117,6 +122,7 @@ export function fakeDocument(ids = []) {
     elements,
     title: '',
     createElement: (tag) => fakeElement(tag),
+    createElementNS: (ns, tag) => fakeElement(tag),
     getElementById: (id) => (Object.hasOwn(elements, id) ? elements[id] : null),
   };
 }

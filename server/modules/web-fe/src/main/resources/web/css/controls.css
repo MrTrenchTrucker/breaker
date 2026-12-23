@@ -11,7 +11,7 @@ input[type="url"],
 input[type="number"] {
   width: 100%;
   min-height: var(--touch-target-min);
-  padding: var(--space-s) var(--space-m);
+  padding: var(--space-s);
   border: 1px solid var(--color-accent);
   border-radius: var(--radius);
   background: var(--color-surface);

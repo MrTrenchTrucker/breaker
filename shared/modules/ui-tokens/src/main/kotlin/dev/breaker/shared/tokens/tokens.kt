@@ -157,6 +157,35 @@ data class TruckingLedBar(
         get() = minSegments..maxSegments
 }
 
+/**
+ * The Home mic meter: [segments] gain bars inside the mic button. The count is a single
+ * value shared with --mic-meter-segments in tokens.css.
+ */
+data class TruckingMicMeter(
+    val segments: Int,
+) {
+    init {
+        require(segments >= 1) { "the mic meter needs at least 1 segment, not $segments" }
+    }
+}
+
+/** The Home mic colours, one palette per mode. */
+data class TruckingMicColors(
+    val lit: TokenColor,
+    val unlit: TokenColor,
+    val recording: TokenColor,
+    val cancel: TokenColor,
+    val send: TokenColor,
+    val well: TokenColor,
+    val artBody: TokenColor,
+    val artRing: TokenColor,
+)
+
+/** The Home mic art width, as the CSS length of --mic-art-size in tokens.css. */
+data class TruckingMicArt(
+    val sizeCss: String,
+)
+
 /** The Trucking token values the module card publishes. */
 object TruckingTokens {
     val LIGHT = TruckingPalette(
@@ -220,4 +249,34 @@ object TruckingTokens {
     )
 
     val ledBar = TruckingLedBar(minSegments = 12, maxSegments = 16)
+
+    /** The Home mic meter segment count (the app's LedMeter.SEGMENTS). */
+    val micMeter = TruckingMicMeter(segments = 6)
+
+    /** The Home mic colours in light mode. */
+    val micLight = TruckingMicColors(
+        lit = LIGHT.primary,
+        unlit = LIGHT.bg,
+        recording = LIGHT.primary,
+        cancel = LIGHT.danger,
+        send = LIGHT.primary,
+        well = LIGHT.text,
+        artBody = LIGHT.text,
+        artRing = LIGHT.trim,
+    )
+
+    /** The Home mic colours in dark mode. */
+    val micDark = TruckingMicColors(
+        lit = DARK.primary,
+        unlit = DARK.bg,
+        recording = DARK.primary,
+        cancel = DARK.danger,
+        send = DARK.primary,
+        well = DARK.surface,
+        artBody = DARK.surface,
+        artRing = DARK.trim,
+    )
+
+    /** The Home mic art width, the same CSS length as --mic-art-size in tokens.css. */
+    val micArt = TruckingMicArt(sizeCss = "clamp(8rem, 40vw, 11.25rem)")
 }

@@ -20,6 +20,7 @@ export function mountDevices(root, { getToken, onSignedOut, net, format, kept = 
   // The confirm control: shown only after the first click on "Sign out all my
   // devices". Nothing is sent before the confirm button is clicked.
   const confirm = document.createElement('div');
+  confirm.className = 'actions';
   confirm.hidden = true;
   const confirmWords = document.createElement('span');
   confirmWords.textContent = 'Sign out all my devices?';
@@ -112,6 +113,7 @@ export function mountDevices(root, { getToken, onSignedOut, net, format, kept = 
       renameButton.textContent = 'Rename';
       renameButton.className = 'button-outline';
       const editor = document.createElement('div');
+      editor.className = 'actions';
       editor.hidden = true;
       const label = document.createElement('label');
       const labelText = document.createElement('span');

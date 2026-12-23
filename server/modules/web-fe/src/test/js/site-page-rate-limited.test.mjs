@@ -17,7 +17,7 @@ const IDS = [
   'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download',
   'nav-history', 'nav-devices', 'nav-settings', 'nav-login', 'nav-logout', 'nav-signout', 'site-banner', 'site-who',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'view-setup',
-  'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root',
+  'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root', 'mic-root',
   'admin-wrapper', 'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',
 ];
 const ORIGIN = 'https://example.test';
@@ -86,6 +86,7 @@ function mountPage(uploadAnswer) {
     devices: drawn,
     download: drawn,
     settings: drawn,
+    mic: drawn,
     passwordChange: drawn,
     admin: () => ({ refreshStatus: async () => {} }),
   };
@@ -120,7 +121,8 @@ test('a 429 with Retry-After 7 leaves the pending row unconfirmed and the sign-i
   assert.equal(m.el['site-banner'].hidden, false);
   assert.equal(m.el['site-banner'].text, NOT_CONFIRMED_BANNER);
   assert.equal(m.page.session.signedIn(), true);
-  assert.deepEqual(visible(m.el), ['history']);
+  // A sign-in lands on the home view.
+  assert.deepEqual(visible(m.el), ['home']);
   assert.equal(m.el['login-status'].text, '');
 });
 
@@ -131,6 +133,7 @@ test('a 429 with no Retry-After leaves the pending row unconfirmed and the sign-
   assert.equal(m.el['site-banner'].hidden, false);
   assert.equal(m.el['site-banner'].text, NOT_CONFIRMED_BANNER);
   assert.equal(m.page.session.signedIn(), true);
-  assert.deepEqual(visible(m.el), ['history']);
+  // A sign-in lands on the home view.
+  assert.deepEqual(visible(m.el), ['home']);
   assert.equal(m.el['login-status'].text, '');
 });

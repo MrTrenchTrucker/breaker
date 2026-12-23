@@ -36,11 +36,16 @@ STATE_TOKENS = ["sent", "warning", "danger"]
 # the palette table does not already give (danger is in both tables).
 COLOR_TOKENS = PALETTE_TOKENS + ["sent", "warning"]
 
-EXPECTED_CSS_COLOR_VARS = {"color-" + t for t in COLOR_TOKENS}
+# Every colour a dark block may hold: the palette roles, and the Home mic well and art body roles,
+# which the dark blocks redefine. The dark-block check reads this set, so they join it here.
+EXPECTED_CSS_COLOR_VARS = {"color-" + t for t in COLOR_TOKENS} | {"mic-well", "mic-art-body"}
 EXPECTED_CSS_OTHER_VARS = {
     "font-display", "font-body", "font-mono",
     "radius", "touch-target-min", "breakpoint-mobile", "breakpoint-tablet",
     "led-segments-min", "led-segments-max", "space-xs", "space-s", "space-m", "space-l", "space-xl",
+    # Home mic tokens: the meter, the two color pairs and the art width.
+    "mic-meter-segments", "mic-meter-lit", "mic-meter-unlit", "mic-recording", "mic-cancel", "mic-send", "mic-art-size",
+    "mic-art-ring",
 }
 EXPECTED_CSS_VARS = EXPECTED_CSS_COLOR_VARS | EXPECTED_CSS_OTHER_VARS
 
@@ -62,10 +67,13 @@ EXPECTED_KOTLIN_LED_FIELDS = {"minSegments", "maxSegments"}
 EXPECTED_KOTLIN_TYPES = {
     "TokenColor", "ThemeMode", "TruckingPalette", "TruckingType",
     "LayoutBand", "TruckingMetrics", "TruckingLedBar", "TruckingTokens",
+    "TruckingMicMeter", "TruckingMicColors", "TruckingMicArt",
 }
 EXPECTED_KOTLIN_NAMES = (
     {"argb", "hex", "toString", "bandFor", "segmentRange", "palette", "toggled",
-     "LIGHT", "DARK", "type", "metrics", "ledBar"}
+     "LIGHT", "DARK", "type", "metrics", "ledBar",
+     "micMeter", "micLight", "micDark", "micArt", "segments", "lit", "unlit", "recording", "cancel", "send", "sizeCss",
+     "well", "artBody", "artRing"}
     | EXPECTED_KOTLIN_PALETTE_FIELDS
     | EXPECTED_KOTLIN_METRICS_FIELDS
     | EXPECTED_KOTLIN_TYPE_FIELDS

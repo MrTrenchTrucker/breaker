@@ -52,10 +52,11 @@ test('the settings route is signed_in and opens for signed-in users', () => {
   assert.equal(resolve('#settings', { signedIn: false }), HOME);
 });
 
-test('an empty fragment is home signed out and the history view signed in', () => {
+test('an empty fragment is home signed out and the home view signed in', () => {
   assert.equal(resolve('', { signedIn: false }), HOME);
   assert.equal(resolve('', { signedIn: true }), SIGNED_IN_HOME);
-  assert.equal(SIGNED_IN_HOME, 'history');
+  // A signed-in visitor with no view named lands on home.
+  assert.equal(SIGNED_IN_HOME, 'home');
 });
 
 test('hashFor writes a known view and falls back to home', () => {

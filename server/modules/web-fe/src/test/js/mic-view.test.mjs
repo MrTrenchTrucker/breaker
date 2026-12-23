@@ -23,6 +23,9 @@ globalThis.document = {
   createElement(tag) {
     return fakeElement(tag);
   },
+  createElementNS(ns, tag) {
+    return fakeElement(tag);
+  },
 };
 
 // A plain element: textContent records every write, the markup setters throw, so a
@@ -55,7 +58,10 @@ function fakeElement(tag) {
     set: () => { throw new Error('outerHTML set'); },
   });
   element.insertAdjacentHTML = () => { throw new Error('insertAdjacentHTML called'); };
-  element.setAttribute = (name, value) => { element.attributes[name] = String(value); };
+  element.setAttribute = (name, value) => {
+    element.attributes[name] = String(value);
+    if (name === 'class') element.className = String(value);
+  };
   element.getAttribute = (name) => (Object.hasOwn(element.attributes, name) ? element.attributes[name] : null);
   element.appendChild = (child) => { element.children.push(child); return child; }
   Object.defineProperty(element, 'firstChild', { get() { return element.children[0] ?? null; } });
@@ -215,6 +221,8 @@ function mount(options = {}) {
 
 // The card children, in the order the view builds them.
 function micButtonOf(root) { return root.children[0]; }
+// The live status line carries the state words; the button holds the art and the meter.
+function statusLineOf(root) { return root.children[5]; }
 function cancelButtonOf(root) { return root.children[1]; }
 function resultAreaOf(root) { return root.children[2]; }
 function sentenceAreaOf(root) { return root.children[3]; }
@@ -227,9 +235,12 @@ function sentenceTextOf(root) { return sentenceAreaOf(root).children[0]; }
 test('the card starts in idle with the tap-to-talk button and no result or sentence', () => {
   const { root } = mount();
   const micButton = micButtonOf(root);
-  assert.equal(micButton.textContent, 'Tap to talk');
-  assert.equal(micButton.getAttribute('role'), 'switch');
-  assert.equal(micButton.getAttribute('aria-checked'), 'false');
+  // The talk word is the button's aria-label; the textContent check moved to the label.
+  assert.equal(micButton.getAttribute('aria-label'), 'Tap to talk');
+  // The state word is read from the live status line, which the view writes on every state.
+  assert.equal(statusLineOf(root).textContent, 'Tap to talk');
+  // The switch role moved to aria-pressed: the button is a plain button with a pressed state.
+  assert.equal(micButton.getAttribute('aria-pressed'), 'false');
   assert.equal(micButton.disabled, false);
   assert.equal(resultAreaOf(root).hidden, true);
   assert.equal(sentenceAreaOf(root).hidden, true);
@@ -241,8 +252,9 @@ test('the record button starts the take and the card shows recording', async () 
   micButtonOf(root).click();
   await drain();
   assert.equal(capture.calls.start, 1);
-  assert.equal(micButtonOf(root).textContent, 'Recording');
-  assert.equal(micButtonOf(root).getAttribute('aria-checked'), 'true');
+  // The Recording word is written to the live status line; the button holds the art.
+  assert.equal(statusLineOf(root).textContent, 'Recording');
+  assert.equal(micButtonOf(root).getAttribute('aria-pressed'), 'true');
   assert.equal(cancelButtonOf(root).hidden, false);
 });
 
@@ -266,10 +278,12 @@ test('stopping the take shows sending while the take is sent', async () => {
   const { root } = mount({ net });
   micButtonOf(root).click();
   await drain();
-  assert.equal(micButtonOf(root).textContent, 'Recording');
+  // The Recording word is written to the live status line; the button holds the art.
+  assert.equal(statusLineOf(root).textContent, 'Recording');
   micButtonOf(root).click();
   await drain();
-  assert.equal(micButtonOf(root).textContent, 'Sending');
+  // The Sending word is written to the live status line; the button holds the art.
+  assert.equal(statusLineOf(root).textContent, 'Sending');
   assert.equal(micButtonOf(root).disabled, true);
   assert.equal(resultAreaOf(root).hidden, true);
   assert.equal(sentenceAreaOf(root).hidden, true);
@@ -335,9 +349,15 @@ test('the card writes every sentence with textContent and never markup', async (
   // result text is the literal string, never an element.
   assert.equal(resultTextOf(root).textContent, '<img src=x onerror=alert(1)>');
   assert.equal(resultTextOf(root).children.length, 0);
-  for (const element of [micButtonOf(root), cancelButtonOf(root), resultAreaOf(root), sentenceAreaOf(root), resultTextOf(root), copyButtonOf(root), sentenceTextOf(root)]) {
+  for (const element of [resultAreaOf(root), sentenceAreaOf(root), resultTextOf(root), copyButtonOf(root), sentenceTextOf(root)]) {
     assert.equal(element.children.filter((child) => child.tag === 'img').length, 0);
   }
+  // The talk button and the cancel control each hold one svg by design: their art and their mark.
+  // Each must hold exactly that svg and no img.
+  assert.deepEqual(micButtonOf(root).children.filter((child) => child.tag === 'svg').map((child) => child.className), ['cb-mic-art']);
+  assert.equal(micButtonOf(root).children.filter((child) => child.tag === 'img').length, 0);
+  assert.deepEqual(cancelButtonOf(root).children.filter((child) => child.tag === 'svg').map((child) => child.className), ['cb-mic-mark']);
+  assert.equal(cancelButtonOf(root).children.filter((child) => child.tag === 'img').length, 0);
 });
 
 // -- signed out --
@@ -385,14 +405,22 @@ test('cancel during the prompt keeps the idle look', async () => {
   assert.equal(cancelButton.hidden, false, 'the Cancel control is out of reach while the prompt is open');
   cancelButton.click();
   await drain();
-  assert.equal(micButton.textContent, 'Tap to talk');
-  assert.equal(micButton.getAttribute('aria-checked'), 'false');
+  // The talk word is the button's aria-label; the textContent check moved to the label.
+  assert.equal(micButton.getAttribute('aria-label'), 'Tap to talk');
+  // The state word is read from the live status line, which the view writes on every state.
+  assert.equal(statusLineOf(root).textContent, 'Tap to talk');
+  assert.equal(micButton.getAttribute('aria-pressed'), 'false');
   assert.equal(cancelButton.hidden, true);
-  assert.equal(micButton.writes.includes('Recording'), false, 'the card showed recording when the flow never emitted it');
+  // The state words are written to the status line; the button writes none.
+  assert.equal(statusLineOf(root).writes.includes('Recording'), false, 'the card showed recording when the flow never emitted it');
   capture.release();
   await drain();
-  assert.equal(micButton.textContent, 'Tap to talk');
-  assert.equal(micButton.writes.includes('Recording'), false, 'a dropped start showed recording');
+  // The talk word is the button's aria-label; the textContent check moved to the label.
+  assert.equal(micButton.getAttribute('aria-label'), 'Tap to talk');
+  // The state word is read from the live status line, which the view writes on every state.
+  assert.equal(statusLineOf(root).textContent, 'Tap to talk');
+  // The state words are written to the status line; the button writes none.
+  assert.equal(statusLineOf(root).writes.includes('Recording'), false, 'a dropped start showed recording');
 });
 
 // -- the flow is built on the first tap --

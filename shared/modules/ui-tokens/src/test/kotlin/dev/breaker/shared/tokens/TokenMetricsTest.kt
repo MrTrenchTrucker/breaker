@@ -199,7 +199,8 @@ class TokenMetricsTest {
             .filter { !it.isSynthetic && it.name != "INSTANCE" }
             .map { it.name }
             .toSet()
-        assertEquals(setOf("LIGHT", "DARK", "type", "metrics", "ledBar"), held)
+        // The Home mic holders are part of the token object, so they are listed with the other groups.
+        assertEquals(setOf("LIGHT", "DARK", "type", "metrics", "ledBar", "micMeter", "micLight", "micDark", "micArt"), held)
     }
 
     @Test

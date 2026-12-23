@@ -65,6 +65,17 @@ function settle() {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+// Zero-delay timers run as usual. A timer with a delay is recorded and never run, so a retry with any delay is seen.
+function recordTimers() {
+  const real = globalThis.setTimeout;
+  const scheduled = [];
+  globalThis.setTimeout = (fn, ms = 0, ...args) => {
+    scheduled.push(Number(ms));
+    return Number(ms) === 0 ? real(fn, 0, ...args) : 0;
+  };
+  return { scheduled, restore: () => { globalThis.setTimeout = real; } };
+}
+
 // A page on fakes. The settings section is the real password change section, so a committed change reaches the
 // page's own handler.
 async function mountPage({ store, server = serverFor() } = {}) {
@@ -127,11 +138,14 @@ async function submitChange(p) {
   await settle();
 }
 
-test('a committed password change whose logout is rejected sends one logout, never retries it, empties the store and shows signed out', async () => {
+test('a committed password change whose logout is rejected sends one logout, never retries it, empties the store and shows signed out', async (t) => {
   const store = mapStore();
+  const timers = recordTimers();
+  t.after(timers.restore);
   const page = await mountPage({ store, server: serverFor({ logoutRejects: true }) });
   await signIn(page);
   await openSettings(page);
+  const mark = timers.scheduled.length;
   await submitChange(page);
   const change = page.server.calls.find((call) => call.path === '/v1/auth/change-password');
   assert.ok(change, 'the password change did not reach the server');
@@ -140,6 +154,7 @@ test('a committed password change whose logout is rejected sends one logout, nev
   await settle();
   await settle();
   await settle();
+  assert.deepEqual(timers.scheduled.slice(mark).filter((ms) => ms > 0), [], 'the password change or its logout scheduled a timer with a delay');
   const logouts = page.server.calls.filter((call) => call.path === '/v1/auth/logout');
   assert.equal(logouts.length, 1, 'the logout call count after a rejected logout is not exactly one');
   assert.equal(logouts[0].method, 'POST', 'the logout is not a POST');

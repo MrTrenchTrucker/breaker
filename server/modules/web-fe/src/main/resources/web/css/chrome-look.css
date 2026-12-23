@@ -1,0 +1,10 @@
+/* The website chrome on the app's title bar: the header bar is the app's 72dp bar, built from the touch-size token;
+   the accent rule under it is the app's 1.33dp rule in the accent colour; the Get the App title is the app's italic
+   display title. Colours come from css/tokens.css. */
+
+.site-header {
+  min-height: calc(var(--touch-target-min) * 1.5);
+  border-bottom: 1.33px solid var(--color-accent);
+}
+
+#view-download > h1 { font-style: italic; }

@@ -13,12 +13,16 @@ const CONFIRM_BUTTON = 'Clear';
 const CANCEL_BUTTON = 'Cancel';
 
 export function mountAdminStore(root, { getToken, onSignedOut, net }) {
+  root.className = root.className === '' ? 'store-section' : root.className + ' store-section';
   const form = document.createElement('div');
+  form.className = 'store-row';
   const nameLabel = document.createElement('span');
+  nameLabel.className = 'store-label';
   nameLabel.textContent = NAME_LABEL;
   const nameInput = document.createElement('input');
   nameInput.type = 'text';
   nameInput.value = '';
+  nameInput.ariaLabel = NAME_LABEL;
   const oneButton = document.createElement('button');
   oneButton.type = 'button';
   oneButton.textContent = ONE_BUTTON;
@@ -30,10 +34,12 @@ export function mountAdminStore(root, { getToken, onSignedOut, net }) {
   allButton.className = 'button-danger';
 
   const message = document.createElement('div');
+  message.className = 'store-status';
 
   // The confirm control: shown only after a click on one of the two clear
   // buttons. Nothing is sent before the confirm button is clicked.
   const confirm = document.createElement('div');
+  confirm.className = 'actions';
   confirm.hidden = true;
   const confirmWords = document.createElement('span');
   const confirmButton = document.createElement('button');

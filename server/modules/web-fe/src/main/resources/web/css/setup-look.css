@@ -1,0 +1,21 @@
+/* The setup page, drawn as the app's first-run page draws its heading: the title in the text colour with no capitals
+   and no extra letter-spacing, the explanatory line under it, and the column of buttons below it with one step S
+   between the rows. The site sheet gives the title its display face and the line its muted colour. Every colour,
+   size and space is a token from css/tokens.css. */
+
+#view-setup > h1 {
+  margin: 0 0 var(--space-s);
+  color: var(--color-text);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+#view-setup > .note {
+  margin: 0 0 var(--space-m);
+}
+
+#view-setup .register {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-s);
+}
