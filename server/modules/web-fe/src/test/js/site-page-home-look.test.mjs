@@ -6,7 +6,7 @@ import { mountRegister } from '../../main/resources/web/js/register-view.js';
 
 const IDS = [
   'view-home', 'view-reset', 'view-history', 'view-devices', 'view-settings', 'view-download',
-  'nav-history', 'nav-devices', 'nav-settings', 'nav-login', 'nav-logout', 'site-banner', 'site-who',
+  'nav-history', 'nav-devices', 'nav-settings', 'nav-login', 'nav-logout', 'nav-signout', 'site-banner', 'site-who',
   'login-form', 'login-username', 'login-password', 'login-submit', 'login-status', 'login-card', 'view-setup',
   'history-root', 'devices-root', 'settings-root', 'download-root', 'register-root', 'reset-root',
   'admin-wrapper', 'admin-status', 'admin-users-root', 'admin-tokens-root', 'admin-store-root', 'admin-settings-root', 'admin-service-root', 'admin-git-tag-root', 'admin-updates-root',

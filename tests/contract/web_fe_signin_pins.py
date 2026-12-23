@@ -181,6 +181,8 @@ RUNNER_FILES = sorted([
     "site-page-register.test.mjs",
     "web-session-adopt.test.mjs",
     "admin-service-panel.test.mjs",
+    "menu-drawer-html.test.mjs",
+    "menu-drawer-look.test.mjs",
     "menu-toggle.test.mjs",
     "mic-capture.test.mjs",
     "mic-flow.test.mjs",
