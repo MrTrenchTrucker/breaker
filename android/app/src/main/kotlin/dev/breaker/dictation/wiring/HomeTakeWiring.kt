@@ -40,6 +40,8 @@ internal class HomeTakeWiring(
     private val onFinishResult: (FinishResult?) -> Unit = {},
     /** The app's spoken-send handler; null leaves the Home take without a spoken send. */
     private val phrase: PhraseSendHandler? = null,
+    /** Hands a kept take that failed here to the tile; null leaves Home with the plain failure line. */
+    private val keptOffer: KeptOffer? = null,
 ) {
     private var home: HomeControl? = null
 
@@ -73,15 +75,18 @@ internal class HomeTakeWiring(
         onLine = { line -> main.post { home?.showLine(line) } },
         onState = { state -> main.post { sending = state == DictationState.SENDING; rePushState(state) } },
         onFinishResult = onFinishResult,
+        keptOffer = keptOffer,
+        onOffered = { reason, tileOffers -> main.post { home?.showFailedTake(reason, tileOffers) } },
     )
 
     /**
-     * Registers the two listeners: a flip of the shared busy flag and a flip of the armed switch each
-     * re-push the current state, repainting the mic.
+     * Registers the listeners: a flip of the shared busy flag and a flip of the armed switch each
+     * re-push the current state, repainting the mic. A change of the tile's offer draws Home again.
      */
     init {
         busy.setBusyListener { rePushState(port.sessionState) }
         switch.addSwitchListener(switchListener)
+        keptOffer?.onChange { home?.refresh() }
     }
 
     /**

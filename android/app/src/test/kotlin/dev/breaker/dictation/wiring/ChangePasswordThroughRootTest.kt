@@ -149,7 +149,7 @@ class ChangePasswordThroughRootTest {
         )
         handler.control = RootControl(events)
         val current = "old-pw".toCharArray()
-        val replacement = "new-pw".toCharArray()
+        val replacement = "new-password".toCharArray()
         handler.submit(current, replacement)
 
         assertEquals(
@@ -174,7 +174,7 @@ class ChangePasswordThroughRootTest {
             background = InlineBackground(),
         )
         handler.control = RootControl(events)
-        handler.submit("pw".toCharArray(), "new-pw".toCharArray())
+        handler.submit("pw".toCharArray(), "new-password".toCharArray())
 
         assertEquals(
             "wiring: change password: a done change must answer done, then run the finish once",
@@ -196,7 +196,7 @@ class ChangePasswordThroughRootTest {
             background = InlineBackground(),
         )
         handler.control = RootControl(events)
-        handler.submit("pw".toCharArray(), "new-pw".toCharArray())
+        handler.submit("pw".toCharArray(), "new-password".toCharArray())
 
         assertEquals(
             "wiring: change password: a held previous key must answer held and never run the finish",
@@ -217,7 +217,7 @@ class ChangePasswordThroughRootTest {
             background = InlineBackground(),
         )
         handler.control = RootControl(events)
-        handler.submit("wrong-pw".toCharArray(), "new-pw".toCharArray())
+        handler.submit("wrong-pw".toCharArray(), "new-password".toCharArray())
 
         assertEquals(
             "wiring: change password: a wrong current password must answer wrong current and never run the finish",

@@ -67,10 +67,7 @@ internal class ServerAuthServiceOps(
         lastPreviousKey = state
     }
 
-    internal fun doRegister(username: String, password: CharArray): AuthSession =
-        doRegister(username, password, null)
-
-    internal fun doRegister(username: String, password: CharArray, installCode: String?): AuthSession {
+    internal fun doRegister(username: String, password: CharArray): AuthSession {
         val base = baseUrl()
         val registerUrl = resolve(base, AccountRules.REGISTER_PATH)
         val sender = LoginSender(resolve(base, AccountRules.LOGIN_PATH), deviceName, this::jsonPost)
@@ -80,7 +77,7 @@ internal class ServerAuthServiceOps(
         if (salt.size != AccountRules.SALT_BYTES) throw KdfRefused(KdfRefusal.BAD_SALT_LENGTH)
         val session = try {
             withDerived(password, salt, registerParams) { verifier, kek ->
-                postRegister(registerUrl, username, salt, verifier, installCode)
+                postRegister(registerUrl, username, salt, verifier)
                 settleKeys(base, username, verifier, kek, salt, sender.login(username, verifier), sender)
             }
         } catch (settleFailure: Exception) {
@@ -308,13 +305,12 @@ internal class ServerAuthServiceOps(
         return ServerAuthReplies.salt(jsonPost(url, body))
     }
 
-    private fun postRegister(url: String, username: String, salt: ByteArray, verifier: String, installCode: String?) {
+    private fun postRegister(url: String, username: String, salt: ByteArray, verifier: String) {
         val sharedParams = dev.breaker.shared.api.KdfParams(
             AccountRules.MEMORY_KIB, AccountRules.ITERATIONS, AccountRules.PARALLELISM,
         )
         val request = RegisterRequest(
             username, Base64.getEncoder().encodeToString(salt), sharedParams, AccountRules.KDF_VERSION, verifier,
-            installCode,
         )
         val reply = jsonPost(url, RequestEncoder.encodeRegister(request))
         when (reply.status) {
@@ -416,7 +412,8 @@ internal class ServerAuthServiceOps(
     }
 
     /**
-     * The password change: re-keys every time. The stored record and the address are read once,
+     * The password change: re-keys every time. A new password that is too short is refused before
+     * anything is read or sent. The stored record and the address are read once,
      * inside the caller's lock; nothing is sent unless a readable record exists, the stored
      * address is one of the configured server addresses and the stored keys open, because the
      * request must carry the old DEK wrapped under the new one. The old verifier is re-derived
@@ -433,6 +430,7 @@ internal class ServerAuthServiceOps(
      * A result that arrives after that step is deleted by the change.
      */
     internal fun doChangePassword(oldPassword: CharArray, newPassword: CharArray, acceptedLosses: Int): Int? {
+        if (!AccountRules.isLongEnough(newPassword)) throw AuthFailure(AuthFailureReason.WEAK_PASSWORD)
         lastLostResults = 0
         val ports = keyPorts ?: throw AuthFailure(AuthFailureReason.KEYS_UNREADABLE)
         val storedRecord = loadOrNull() ?: return null

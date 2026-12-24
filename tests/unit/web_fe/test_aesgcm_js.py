@@ -202,7 +202,11 @@ NODE_MIN_MINOR = 19
 # 3037 = 3030 + 7: what Home says and copies, and what a sign-out leaves; measured on the assembled whole set.
 # 3087 = 3037 + 50: the tests of the pages How it works and About and of the way to them; measured on the assembled whole set.
 # 3085 = 3087 - 2: app-card-hidden without the tests of a check that no page makes; measured on the assembled whole set.
-PASSED_COUNT = 3085
+# 3071 = 3085 - 14: the registration form asks for no code (15 tests less, 1 more); measured on the assembled whole set.
+# 3107 = 3071 + 36: the page asks who may sign up and follows the answer; measured on the assembled whole set.
+# 3165 = 3107 + 58: admin-service-in-use.test.mjs, the speech service in use and the way back to the server's own setting.
+# 3173 = 3165 + 8: the size of the logo, logo-size.test.mjs; measured on the assembled whole set.
+PASSED_COUNT = 3173
 
 
 def _run(args, env=None):

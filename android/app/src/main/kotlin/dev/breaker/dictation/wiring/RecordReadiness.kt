@@ -62,9 +62,16 @@ class RecordReady(
     fun noPhoneModelInAuto(): Boolean =
         ask(SttMode.LOCAL) { mode() } == SttMode.AUTO && !ask(false) { model.isReady() }
 
-    /** True in Auto or Server mode when the phone has no model: a failed take is then kept for one retry. */
-    fun noPhoneModelOutsideLocal(): Boolean =
-        ask(SttMode.LOCAL) { mode() } != SttMode.LOCAL && !ask(false) { model.isReady() }
+    /**
+     * The one rule that says whether the audio of a failed take is kept for one retry. Server mode keeps it
+     * always, because the phone never takes over there. Auto mode keeps it only when the phone has no model to
+     * take over. Local mode keeps nothing, because nothing may go from there to the server (N8).
+     */
+    fun keepsFailedServerTake(): Boolean = when (ask(SttMode.LOCAL) { mode() }) {
+        SttMode.SERVER -> true
+        SttMode.AUTO -> !ask(false) { model.isReady() }
+        SttMode.LOCAL -> false
+    }
 
     private inline fun <T> ask(safe: T, read: () -> T): T =
         try {

@@ -5,7 +5,7 @@
 // login(username, verifierBase64), bootstrap(kek), postKeys(token, members) and the optional adopt(made).
 // No DOM, no network of its own, no storage. Secret arrays are zero-filled on every path, except the copy
 // handed to adopt, which adopt wipes.
-import { cleanUsername, encodeBase64Padded, isUrlSafe43, passwordToBytes, wipeBytes } from './signin-link.js';
+import { cleanUsername, encodeBase64Padded, passwordToBytes, wipeBytes } from './signin-link.js';
 import { checkPassword, MESSAGES as POLICY_MESSAGES } from './register-policy.js';
 
 // The cost the Android app uses and the floor signin-kdf.js accepts, so a registration derives at the
@@ -19,8 +19,6 @@ const USERNAME_RE = /^[A-Za-z0-9._-]{1,64}$/;
 export const MESSAGES = Object.freeze({
   password_too_short: POLICY_MESSAGES.too_short,
   bad_username: 'That username is not allowed, so nothing was sent.',
-  bad_install_code: 'That install code is not a code this server accepts, so nothing was sent.',
-  install_code_needed: 'This server needs its install code for the first account.',
   bad_credentials: 'The username or the password is not right.',
   locked: 'The account is locked after too many wrong tries, so try again later.',
   unavailable: 'The service is unavailable, try again later.',
@@ -129,15 +127,10 @@ export function createRegister(deps) {
     const typedText = field(input, 'typedText');
     if (!checkPassword(typedText).ok) return failure('password_too_short');
 
-    // The cheap shapes before the expensive one. The server is the authority, but a name or a code it
-    // would refuse costs a 64 MiB stretch first, so the flow refuses here with one fixed sentence each
-    // and sends nothing. A blank install code is absent, not malformed: a blank box is sent without the
-    // member, and the server decides whether the code is needed.
+    // The cheap shape before the expensive one. The server is the authority, but a name it would refuse
+    // costs a 64 MiB stretch first, so the flow refuses here with one fixed sentence and sends nothing.
     const typedName = cleanUsername(field(input, 'username'));
     if (typeof typedName !== 'string' || !USERNAME_RE.test(typedName)) return failure('bad_username');
-    const typedCode = field(input, 'installCode');
-    const installCode = typeof typedCode === 'string' && typedCode !== '' ? typedCode : undefined;
-    if (installCode !== undefined && !isUrlSafe43(installCode)) return failure('bad_install_code');
 
     const keep = (value) => {
       if (value instanceof Uint8Array) secrets.push(value);
@@ -178,15 +171,12 @@ export function createRegister(deps) {
         },
         kdfVersion: KDF_VERSION,
         verifier,
-        installCode,
       });
     } catch {
       return failure('network');
     }
     if (!isObject(answer) || answer.ok !== true) {
       const code = field(answer, 'code');
-      // With no install code sent, a refusal of the install code means the server needs one.
-      if (code === 'invalid_field' && installCode === undefined) return failure('install_code_needed');
       const message = field(answer, 'message');
       return failure(typeof code === 'string' ? code : 'unknown',
         typeof message === 'string' ? message : MESSAGES.unknown);

@@ -81,9 +81,9 @@ private suspend fun handleRegisterBody(
 
     val expectedKeys = setOf("username", "salt", "kdf_params", "kdf_version", "auth_verifier")
     val actualKeys = json.entries.keys
-    // All five required keys must be present. An extra field is rejected unless it is
-    // exactly "install_code": the field is tolerated (and ignored) after the first
-    // account exists, so a client that always sends it must not get "unknown field".
+    // All five required keys must be present. Any other member is refused, with one exception:
+    // "install_code" is accepted and its value is never looked at, because an app that sends
+    // it must be able to register.
     val extra = actualKeys - expectedKeys - setOf("install_code")
     if (extra.isNotEmpty()) {
         return RegisterResponse.BadRequest("unknown field")
@@ -182,28 +182,15 @@ private suspend fun handleRegisterBody(
         return null
     }
 
-    // The install code is only required when zero accounts exist. Extract it from the
-    // body (tolerated and ignored otherwise). Nothing about it is logged and it never
-    // appears in an error body.
-    val installCode = when (val v = json.entries["install_code"]) {
-        is Json.Str -> v.value
-        else -> null
-    }
-
     val result = when (val guarded = call.guardedStoreCall {
-        store.registerIfOpen(username, saltBytes, kdf, kdfVersion, verifier, installCode)
+        store.registerIfOpen(username, saltBytes, kdf, kdfVersion, verifier)
     }) {
         is StoreCall.Done -> guarded.value
         StoreCall.Failed -> return null
     }
 
     return when (result) {
-        is RegisterIfOpenResult.Registered -> {
-            // The install code is consumed by the first account existing; delete the
-            // file best-effort after the commit (outside the transaction).
-            store.deleteInstallCodeFile()
-            RegisterResponse.Created(username, result.role.dbValue)
-        }
+        is RegisterIfOpenResult.Registered -> RegisterResponse.Created(username, result.role.dbValue)
         RegisterIfOpenResult.UsernameTaken -> RegisterResponse.Conflict
         RegisterIfOpenResult.KdfOutOfBounds -> RegisterResponse.BadRequest("kdf_params out of bounds")
         is RegisterIfOpenResult.InvalidField -> RegisterResponse.BadRequest("invalid field: ${result.field}")
@@ -211,7 +198,6 @@ private suspend fun handleRegisterBody(
             call.respondText(REGISTRATION_CLOSED_BODY, ContentType.Application.Json, HttpStatusCode.Forbidden)
             return null
         }
-        RegisterIfOpenResult.InstallCodeInvalid -> RegisterResponse.BadRequest("invalid field")
     }
 }
 

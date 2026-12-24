@@ -110,12 +110,15 @@ class HandoffFinish(
 
     /** Writes the keys and then the session. The caller runs it inside [exclusively]; it sends nothing. */
     private fun store(base: String, answer: ExchangeAnswer, keys: AccountKeys): StoreOutcome {
-        // The second writer carries the same bound as the login path. A record already on
-        // disk at a version above the answer means the server went backwards: the exchange is
-        // refused, the session the server issued is logged out best effort, nothing is stored and
-        // nothing is wiped, because refusing destroys nothing. A record below it is stale: it is
-        // dropped best effort before this one is stored. The record's format is never the bound,
-        // only its version.
+        // The second writer carries the same bound as the login path, and it compares the versions
+        // of one account. A record on disk at a version above the answer means the server went
+        // backwards: the exchange is refused, the session the server issued is logged out best
+        // effort, nothing is stored and nothing is wiped, because refusing destroys nothing. The
+        // versions of another, known account say nothing about this server going back, so its
+        // record does not refuse: the store below replaces it. A stored session that names no
+        // account is refused, because nobody can say whose keys they are; signing out clears them.
+        // A record below the answer is stale: it is dropped best effort before this one is stored.
+        // The record's format is never the bound, only its version.
         val stored = try {
             credentials.readKeys()
         } catch (e: Exception) {
@@ -123,7 +126,11 @@ class HandoffFinish(
         }
         if (stored != null) {
             try {
-                if (stored.keyVersion > answer.keyVersion) return StoreOutcome.REFUSED
+                if (stored.keyVersion > answer.keyVersion &&
+                    !replacesKnownOther(guard, answer.session.accountId) { readPreviousIdentity(sessions) }
+                ) {
+                    return StoreOutcome.REFUSED
+                }
                 if (stored.keyVersion < answer.keyVersion) {
                     try {
                         credentials.wipeAll()

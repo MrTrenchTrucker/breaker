@@ -19,6 +19,14 @@ import java.util.logging.Logger
  * store's claim rule keeps two jobs of one account from ever running together, so each account's
  * jobs still start in order. Recovery runs once, before any loop claims.
  *
+ * A failed call is made again after [JobPolicy.RETRY_DELAY], up to [JobPolicy.MAX_ATTEMPTS] calls; a
+ * failure that is not [ForwardOutcome.Failure.retryable] (a request timeout) ends the job at once.
+ *
+ * Before each claim [setting] says which service the next job goes to. While the service is switched off, or no
+ * setting is known, nothing is claimed: a claim counts an attempt and holds a slot, so the wait has to come first.
+ * The jobs stay queued with their audio, and the setting is asked for again after [ServiceSetting.KEEP], since no
+ * wake-up tells of a changed setting. A job keeps the service it started with for all of its attempts.
+ *
  * Every store call is wrapped by [retryingStoreCall]: a store that throws is retried after
  * [JobPolicy.RETRY_DELAY], so a store outage stalls the worker instead of killing its loop,
  * and an interrupted job is never abandoned. A cancellation always breaks out (it is
@@ -32,6 +40,8 @@ class QueueWorker internal constructor(
     private val sealer: ResultSealer = BoxResultSealer(),
     /** Runs once after a job's result and its sealed copy are stored; it must not block. */
     private val onSealedCopyStored: () -> Unit = {},
+    /** The service for the next job; null means there is no setting to ask and the forwarder uses its own config. */
+    private val setting: suspend () -> ServiceAnswer? = { null },
 ) {
     init {
         require(workers in 1..MAX_WORKERS) { "whisper-server: the worker count must be 1..$MAX_WORKERS, was $workers" }
@@ -41,8 +51,19 @@ class QueueWorker internal constructor(
     // between the last empty claim and the wait is never lost, and many wake-ups cost one.
     private val wakeUps: Channel<Unit> = Channel(Channel.CONFLATED)
 
-    /** Takes the oldest queued job and carries it to done or failed; false when none was queued. */
+    /**
+     * Takes the oldest queued job and carries it to done or failed; false when none was queued. While no service may
+     * be used it waits once instead and answers true, so that the loop asks again.
+     */
     suspend fun runOnce(): Boolean {
+        val target: DownstreamConfig? = when (val answer = setting()) {
+            null -> null
+            is ServiceAnswer.Use -> answer.target
+            is ServiceAnswer.SwitchedOff, is ServiceAnswer.Unknown -> {
+                pause.pause(ServiceSetting.KEEP)
+                return true
+            }
+        }
         val claimed = try {
             retryingStoreCall("claimNext", null) { store.claimNext() }
         } catch (exhausted: StoreExhausted) {
@@ -53,7 +74,7 @@ class QueueWorker internal constructor(
         // tries the next job instead of waiting for the next enqueue. One loop never needs this.
         if (workers > 1) wake()
         return try {
-            carryJob(claimed, claimed.job.id)
+            carryJob(claimed, claimed.job.id, target)
         } catch (exhausted: StoreExhausted) {
             // A store seam gave up mid-job: the job is already failed by failJobOnExhaustion and
             // the slot is free.
@@ -61,8 +82,8 @@ class QueueWorker internal constructor(
         }
     }
 
-    /** Carries a claimed job to done or failed; a [StoreExhausted] escapes to [runOnce]. */
-    private suspend fun carryJob(claimed: ClaimedJob, jobId: Long): Boolean {
+    /** Carries a claimed job to done or failed, every attempt at [target]; a [StoreExhausted] escapes to [runOnce]. */
+    private suspend fun carryJob(claimed: ClaimedJob, jobId: Long, target: DownstreamConfig?): Boolean {
         var attempt = claimed.job.attempts
         var isFirst = true
         // The seal target is read once per job, before the first forward, so a store outage fails the
@@ -74,8 +95,8 @@ class QueueWorker internal constructor(
                 retryingStoreCall("beginRetryAttempt", jobId) { store.beginRetryAttempt(jobId) }
             }
             isFirst = false
-            val outcome: ForwardOutcome = forwardOnce(ForwardRequest(jobId, claimed.audio, attempt, claimed.language))
-            val failureText: String = when (outcome) {
+            val outcome: ForwardOutcome = forwardOnce(ForwardRequest(jobId, claimed.audio, attempt, claimed.language, target))
+            val failure: ForwardOutcome.Failure = when (outcome) {
                 is ForwardOutcome.Success -> {
                     // Hold the result and retry only the write: a re-forward would run the service
                     // again, so the outcome is captured and the write alone is retried until it lands.
@@ -90,15 +111,12 @@ class QueueWorker internal constructor(
                     reportCapRefusals()
                     return true
                 }
-                is ForwardOutcome.Failure -> failureTextOf(outcome)
+                is ForwardOutcome.Failure -> outcome
             }
-            if (attempt >= JobPolicy.MAX_ATTEMPTS) {
-                retryingStoreCall("fail", jobId) {
-                    store.fail(
-                        jobId,
-                        "failed after ${JobPolicy.MAX_ATTEMPTS} attempts: $failureText".take(JobPolicy.ERROR_TEXT_LIMIT),
-                    )
-                }
+            if (attempt >= JobPolicy.MAX_ATTEMPTS || !failure.retryable) {
+                val count = if (attempt == 1) "1 attempt" else "$attempt attempts"
+                val text = "failed after $count: ${failureTextOf(failure)}".take(JobPolicy.ERROR_TEXT_LIMIT)
+                retryingStoreCall("fail", jobId) { store.fail(jobId, text) }
                 return true
             }
             // The job stays processing during the wait, so the next job cannot start.

@@ -2,7 +2,7 @@
 
 **Status:** on main. Session and agent token auth is wired into the transcription routes (enqueue uses `use`, poll uses `peek`, a refused token is one plain 401, an unreachable token check a plain 503); the card lists the module's surface.
 
-Breaker's own transcription service on the server. The phone sends audio to it, it queues each job in order, and it forwards the audio to whichever speech-to-text service the operator has set up (the address is required, there is no default). It never runs a speech model itself. Callers get a job id and poll for the result.
+Breaker's own transcription service on the server. The phone sends audio to it, it queues each job in order, and it forwards the audio to the speech-to-text service that an admin saved on the website, or to the one in `BREAKER_WHISPER_FORWARDER_URL` while none is saved (that line is required, there is no default). It never runs a speech model itself. Callers get a job id and poll for the result.
 
 The job store, the queue worker, the forwarder, the HTTP front and the runnable entry point (`WhisperServer.kt`, `WhisperConfig.kt`) are all on main. See the card.
 
@@ -18,9 +18,9 @@ unknown id gives the same `404`. A purge runs at start and every 60 s and delete
 row (done or failed) past its window, so a failed job also answers `404` once its window has passed
 and the purge has run, and nothing piles up in the job store. Audio is erased on completion (ADR-010). The erased bytes stay in the write-ahead log until a checkpoint finishes, and an unfinished checkpoint is retried on the next purge tick.
 
-These routes require a caller session or agent token in the `Authorization: Bearer` header. A missing, not-live or foreign-scheme token is refused with one plain 401; an unavailable token check answers 503. Each job is owned by the account the token resolves to. The `model` part is optional and ignored; the fixed downstream model `whisper-1` serves every job today. Per-request model selection is a later schema change.
+These routes require a caller session or agent token in the `Authorization: Bearer` header. A missing, not-live or foreign-scheme token is refused with one plain 401; an unavailable token check answers 503. Each job is owned by the account the token resolves to. The `model` part is optional and ignored; one fixed downstream model, `BREAKER_WHISPER_FORWARDER_MODEL` or `whisper-1` when unset, serves every job. Per-request model selection is a later schema change. While an admin has switched the transcription service off, an upload is refused with 503 `{"error":"transcription is switched off"}` before it is read; jobs that wait stay queued with their audio.
 
-**Forwarder check.** `GET /health/forwarder` answers `{"forwarder":"reachable"}`, `{"forwarder":"key_refused"}` or `{"forwarder":"not_reachable"}`. It makes one GET of the forwarder's `/health` path, sent with the key this module holds (the production wiring holds none), and sync-api reads it for its admin test route. Like `GET /health` it needs no token and is not a published proxy path. The body never holds the forwarder address or key. It answers 404 when no check is wired.
+**Forwarder check.** `GET /health/forwarder` answers `{"forwarder":"<word>"}` with one of `reachable`, `key_refused`, `not_reachable`, `switched_off` and `setting_unknown`. It reads the saved setting fresh. It makes one GET of `/health` at the service in use, and after a 404 one GET of `/v1/models`, sent with the key saved with that service; sync-api reads it for its admin test route and for `GET /v1/status`. Like `GET /health` it needs no token and is not a published proxy path. The body never holds the forwarder address or key. It answers 404 when no check is wired.
 
 **Service key.** The key whisper-server shows sync-api comes from exactly one of
 `BREAKER_WHISPER_SYNC_API_SERVICE_KEY` (the key) or `BREAKER_WHISPER_SYNC_API_SERVICE_KEY_FILE` (the
@@ -75,5 +75,13 @@ A value of these variables that is not a whole number in its range refuses the s
 set to a whole number from 1 to 16. With more than one, up to that many jobs are forwarded at once,
 but never two jobs of one account, so each account's jobs still start in the order they were sent.
 Keep it at 1 for a CPU-bound downstream such as the default WhisperX container.
+
+**Forward timeout and retries (built).** One call to the transcription service may take
+`BREAKER_WHISPER_FORWARD_TIMEOUT_S` seconds, a whole number from 10 to 3600, 300 when unset; any other value
+refuses the start. A failed call is tried up to three more times, 10 seconds apart. A call that ran into this
+timeout is not: the service is busy with it, and the job is `failed` at once. A higher value lets a slow
+service finish longer dictations, but one job then holds a worker for that long. The phone does not wait
+that long: it gives up after its own server wait, 10 seconds unless changed, 60 at most. The time is for
+the website, for other clients and for the job itself.
 
 Breaker serves plain HTTP; TLS is the admin's choice through a reverse proxy in front of it (ADR-034).

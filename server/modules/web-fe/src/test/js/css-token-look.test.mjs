@@ -33,7 +33,7 @@ const GEOMETRY = new Map([
   ['.menu-button|gap|calc(4.67 * var(--u, 1px))', 'the gap of the menu lines, 7 px of the art: HomeGeometry.kt (ScreenRenderer.kt menuIconOf)'],
   ['.menu-bar|width|calc(22.67 * var(--u, 1px))', 'the menu line, 34 px of the art: HomeGeometry.kt topBar'],
   ['.menu-bar|height|calc(3.33 * var(--u, 1px))', 'the menu line, 5 px of the art: HomeGeometry.kt topBar'],
-  ['.brand-logo|height|calc(30 * var(--u, 1px))', 'the logo of the top bar: HomeGeometry.kt LOGO_H_DP'],
+  ['.brand-logo|height|calc(48 * 640 / 516 * var(--u, 1px))', 'the logo of the top bar and of the menu, 59.53 dp with the empty edges of the picture: HomeGeometry.kt LOGO_H_DP'],
   ['#login-keep|width|1.25rem', 'the box Keep me signed in: as big as its words, so it grows with them; tokens.css has no control-size token'],
   ['#login-keep|height|1.25rem', 'the box Keep me signed in: a square, see its width'],
   ['#view-home|max-width|calc(480 * var(--u))', 'the reading width of Home on a wide screen; the app fills its phone'],

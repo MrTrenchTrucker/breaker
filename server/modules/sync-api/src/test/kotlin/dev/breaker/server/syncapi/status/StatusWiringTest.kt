@@ -87,7 +87,7 @@ internal class StatusWiringTest : TempDatabaseTest() {
         val hits = AtomicInteger(0)
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/health") { exchange ->
-            hits.incrementAndGet()
+            if (exchange.requestURI.path == "/health") hits.incrementAndGet()
             exchange.sendResponseHeaders(200, -1)
             exchange.close()
         }

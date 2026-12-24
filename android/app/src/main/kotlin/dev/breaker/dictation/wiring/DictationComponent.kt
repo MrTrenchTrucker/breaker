@@ -70,8 +70,8 @@ class DictationComponent(
     serverWait: ServerWaitHolder = ServerWaitHolder { 0L },
     /** True in Auto mode with no phone model to take over; the runner adds it to a failed take's line. */
     private val noPhoneModel: () -> Boolean = { false },
-    /** True when a take that fails with no phone model (Auto or Server mode) is kept in memory for one retry. */
-    private val keepNoModelTake: () -> Boolean = { false },
+    /** True when the audio of a failed take is kept in memory for one retry: the answer of the record gate's one rule. */
+    private val keepFailedServerTake: () -> Boolean = { false },
     /** The server address in use, read when a take begins; a kept take belongs to it. */
     serverAddress: () -> String = { "" },
 ) : AutoCloseable {
@@ -100,7 +100,7 @@ class DictationComponent(
             localFormatter = localFormatter,
             remainingPhoneMs = serverWait::remainingMs,
         )
-        dictate.onFailedAudio = { audio -> if (keepNoModelTake()) kept.keep(audio) }
+        dictate.onFailedAudio = { audio -> if (keepFailedServerTake()) kept.keep(audio) }
         val built = DictationRunner(
             dictate,
             SendUseCase(committer, history),

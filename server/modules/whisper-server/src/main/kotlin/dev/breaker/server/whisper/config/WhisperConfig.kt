@@ -8,6 +8,8 @@ package dev.breaker.server.whisper.config
  * - BREAKER_WHISPER_PORT: required, must parse to Int in 1..65535
  * - BREAKER_WHISPER_DB: required, must be non-blank
  * - BREAKER_WHISPER_FORWARDER_URL: required, must be non-blank, http/https + host
+ * - BREAKER_WHISPER_FORWARDER_MODEL: optional, default "whisper-1": the model name sent with every job, for the
+ *   saved service too; 1 to 128 printable ASCII characters (trimmed)
  * - BREAKER_WHISPER_RESULT_TTL_S: optional, default 600 (seconds), accepted range 1..86400; a
  *   present but blank/negative/unparseable value refuses
  * - BREAKER_WHISPER_SYNC_API_URL: required, must be non-blank, http/https + host
@@ -40,11 +42,17 @@ package dev.breaker.server.whisper.config
  *   (trimmed): how many jobs of all accounts may be queued
  * - BREAKER_WHISPER_MAX_QUEUED_JOBS_PER_ACCOUNT: optional, default 20, a whole number in
  *   1..100000 (trimmed): how many jobs of one account may be queued
+ * - BREAKER_WHISPER_FORWARD_TIMEOUT_S: optional, default 300 (seconds), a whole number in 10..3600
+ *   (trimmed): how long one call to the transcription service may take. The phone does not wait
+ *   that long: it gives up after its own server wait, 10 seconds unless changed, 60 at most. The time is for
+ *   the website, for other clients and for the job itself.
  *
  * Parsing rules:
  * - Missing/bad BREAKER_WHISPER_PORT refuses with a message naming BREAKER_WHISPER_PORT
  * - Missing/bad BREAKER_WHISPER_DB refuses with a message naming BREAKER_WHISPER_DB
  * - Missing/bad BREAKER_WHISPER_FORWARDER_URL refuses with a message naming BREAKER_WHISPER_FORWARDER_URL
+ * - Missing BREAKER_WHISPER_FORWARDER_MODEL defaults to "whisper-1"; a blank or too long value, or one with
+ *   another character, refuses with a message naming the variable and not the value
  * - Missing BREAKER_WHISPER_HOST defaults to "127.0.0.1"
  * - Missing BREAKER_WHISPER_RESULT_TTL_S defaults to 600; a present but blank/negative/unparseable
  *   value, or one outside 1..86400, refuses with a message naming BREAKER_WHISPER_RESULT_TTL_S
@@ -65,6 +73,7 @@ package dev.breaker.server.whisper.config
  * - Missing BREAKER_WHISPER_MAX_BODY_BYTES, BREAKER_WHISPER_MAX_QUEUED_JOBS or
  *   BREAKER_WHISPER_MAX_QUEUED_JOBS_PER_ACCOUNT takes its default; a blank, non-number or
  *   out-of-range value refuses with a message naming the variable
+ * - Missing BREAKER_WHISPER_FORWARD_TIMEOUT_S defaults to 300; a blank, non-number or out-of-range value refuses naming it
  */
 data class WhisperConfig(
     val bindAddress: String,
@@ -84,6 +93,8 @@ data class WhisperConfig(
     val maxRequestBodyBytes: Int = DEFAULT_MAX_REQUEST_BODY_BYTES,
     val maxQueuedJobs: Int = DEFAULT_MAX_QUEUED_JOBS,
     val maxQueuedJobsPerAccount: Int = DEFAULT_MAX_QUEUED_JOBS_PER_ACCOUNT,
+    val forwardTimeoutSeconds: Int = DEFAULT_FORWARD_TIMEOUT_SECONDS,
+    val forwarderModel: String = DEFAULT_FORWARDER_MODEL,
 ) {
     // The generated data-class toString would print the service key: it never appears in text.
     override fun toString(): String =
@@ -94,13 +105,15 @@ data class WhisperConfig(
             "workers=$workers, pollRateLimitPerMin=$pollRateLimitPerMin, " +
             "sealedRetentionSeconds=$sealedRetentionSeconds, sealedRetrySeconds=$sealedRetrySeconds, " +
             "maxRequestBodyBytes=$maxRequestBodyBytes, maxQueuedJobs=$maxQueuedJobs, " +
-            "maxQueuedJobsPerAccount=$maxQueuedJobsPerAccount)"
+            "maxQueuedJobsPerAccount=$maxQueuedJobsPerAccount, forwardTimeoutSeconds=$forwardTimeoutSeconds, " +
+            "forwarderModel=$forwarderModel)"
 
     companion object {
         const val ENV_HOST = "BREAKER_WHISPER_HOST"
         const val ENV_PORT = "BREAKER_WHISPER_PORT"
         const val ENV_DB = "BREAKER_WHISPER_DB"
         const val ENV_FORWARDER_URL = "BREAKER_WHISPER_FORWARDER_URL"
+        const val ENV_FORWARDER_MODEL = "BREAKER_WHISPER_FORWARDER_MODEL"
         const val ENV_RESULT_TTL = "BREAKER_WHISPER_RESULT_TTL_S"
         const val ENV_SYNC_API_URL = "BREAKER_WHISPER_SYNC_API_URL"
         const val ENV_SYNC_API_SERVICE_KEY = "BREAKER_WHISPER_SYNC_API_SERVICE_KEY"
@@ -115,6 +128,7 @@ data class WhisperConfig(
         const val ENV_MAX_REQUEST_BODY = "BREAKER_WHISPER_MAX_BODY_BYTES"
         const val ENV_MAX_QUEUED_JOBS = "BREAKER_WHISPER_MAX_QUEUED_JOBS"
         const val ENV_MAX_QUEUED_JOBS_PER_ACCOUNT = "BREAKER_WHISPER_MAX_QUEUED_JOBS_PER_ACCOUNT"
+        const val ENV_FORWARD_TIMEOUT = "BREAKER_WHISPER_FORWARD_TIMEOUT_S"
         const val DEFAULT_MAX_REQUEST_BODY_BYTES = 26 * 1024 * 1024
         const val DEFAULT_MAX_QUEUED_JOBS = 200
         const val DEFAULT_MAX_QUEUED_JOBS_PER_ACCOUNT = 20
@@ -123,9 +137,14 @@ data class WhisperConfig(
         private const val MIN_MAX_QUEUED_JOBS = 1
         private const val MAX_MAX_QUEUED_JOBS = 100_000
         const val DEFAULT_HOST = "127.0.0.1"
+        const val DEFAULT_FORWARDER_MODEL = "whisper-1"
+        private const val MAX_FORWARDER_MODEL_LENGTH = 128
         const val DEFAULT_RESULT_TTL_SECONDS = 600
         const val DEFAULT_SEALED_RETENTION_SECONDS = 86_400
         const val DEFAULT_SEALED_RETRY_SECONDS = 30
+        const val DEFAULT_FORWARD_TIMEOUT_SECONDS = 300
+        private const val MIN_FORWARD_TIMEOUT_SECONDS = 10
+        private const val MAX_FORWARD_TIMEOUT_SECONDS = 3_600
         private const val MIN_RESULT_TTL_SECONDS = 1
         private const val MAX_RESULT_TTL_SECONDS = 86_400
         private const val MIN_AGENT_RATE_LIMIT = 1
@@ -381,6 +400,10 @@ data class WhisperConfig(
                 env, ENV_MAX_QUEUED_JOBS_PER_ACCOUNT, DEFAULT_MAX_QUEUED_JOBS_PER_ACCOUNT,
                 MIN_MAX_QUEUED_JOBS, MAX_MAX_QUEUED_JOBS,
             )
+            val forwardTimeoutSeconds = readBounded(
+                env, ENV_FORWARD_TIMEOUT, DEFAULT_FORWARD_TIMEOUT_SECONDS,
+                MIN_FORWARD_TIMEOUT_SECONDS, MAX_FORWARD_TIMEOUT_SECONDS,
+            )
 
             return WhisperConfig(
                 bindAddress,
@@ -400,7 +423,23 @@ data class WhisperConfig(
                 maxRequestBodyBytes = maxRequestBodyBytes,
                 maxQueuedJobs = maxQueuedJobs,
                 maxQueuedJobsPerAccount = maxQueuedJobsPerAccount,
+                forwardTimeoutSeconds = forwardTimeoutSeconds,
+                forwarderModel = readForwarderModel(env),
             )
+        }
+
+        /**
+         * The model name. It is written as it is into the body of each upload, where a line break could forge another
+         * part, so only printable ASCII is taken. The refusal leaves the value out: it may be a key set in the wrong line.
+         */
+        private fun readForwarderModel(env: Map<String, String>): String {
+            val model = (env[ENV_FORWARDER_MODEL] ?: return DEFAULT_FORWARDER_MODEL).trim()
+            if (model.length !in 1..MAX_FORWARDER_MODEL_LENGTH || model.any { it.code !in 0x20..0x7E }) {
+                throw IllegalStateException(
+                    "$ENV_FORWARDER_MODEL must be 1 to $MAX_FORWARDER_MODEL_LENGTH printable ASCII characters",
+                )
+            }
+            return model
         }
 
         /** An optional whole number from [min] to [max]; absent means [default]. Any other value names [name]. */

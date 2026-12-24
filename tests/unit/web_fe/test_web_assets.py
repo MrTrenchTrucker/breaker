@@ -13,6 +13,7 @@ PAGES = ["index.html", "signin.html"]
 # The class prefix of the logo images on each page, and of the switch rules in each stylesheet.
 LOGO_PREFIX = {"index.html": "brand-logo", "signin.html": "signin-logo"}
 CSS_PREFIX = {"site.css": "brand-logo", "signin.css": "signin-logo"}
+LOGO_COUNT = {"index.html": 2, "signin.html": 1}
 
 
 class TagCollector(HTMLParser):
@@ -109,8 +110,9 @@ class PageAssetsTest(unittest.TestCase):
             for scheme in ("light", "dark"):
                 wanted = LOGO_PREFIX[page] + "-" + scheme
                 found = [attributes for attributes in images if wanted in attributes.get("class", "").split()]
-                self.assertEqual(len(found), 1, "%s: img class %s count is %d, expected 1" % (page, wanted, len(found)))
-                self.assertTrue(found[0].get("alt", "").strip(), "%s: img class %s has no alt text" % (page, wanted))
+                self.assertEqual(len(found), LOGO_COUNT[page], "%s: img class %s count is %d, expected %d" % (page, wanted, len(found), LOGO_COUNT[page]))
+                for picture in found:
+                    self.assertTrue(picture.get("alt", "").strip(), "%s: img class %s has no alt text" % (page, wanted))
 
     def test_every_img_src_on_each_page_is_a_file_under_web_img(self):
         for page in PAGES:
@@ -137,12 +139,12 @@ class PageAssetsTest(unittest.TestCase):
             ]
             self.assertEqual(sources, [["'self'"]], "%s: img-src must be 'self' only, found %r" % (page, sources))
 
-    def test_the_site_page_carries_the_logo_once_in_the_header_and_no_hero_logo(self):
+    def test_the_site_page_carries_the_logo_in_the_header_and_the_menu_and_no_hero_logo(self):
         classes = [attributes.get("class", "").split() for tag, attributes in page_tags("index.html") if tag == "img"]
         for scheme in ("light", "dark"):
             wanted = "brand-logo-" + scheme
             found = [names for names in classes if wanted in names]
-            self.assertEqual(len(found), 1, "index.html: img class %s count is %d, expected 1" % (wanted, len(found)))
+            self.assertEqual(len(found), 2, "index.html: img class %s count is %d, expected 2" % (wanted, len(found)))
         heroes = [names for names in classes if any(name.startswith("hero-logo") for name in names)]
         self.assertEqual(heroes, [], "index.html: a second logo is on the page")
 

@@ -2,7 +2,7 @@
 manifest before the swap (install.sh step 7b, update.sh step 6b).
 
 One fixture, three users: test_install.py, test_update.py and
-test_install_code.py. Inside the caller's temp dir it builds:
+test_rollback.py. Inside the caller's temp dir it builds:
 
   - a throwaway Ed25519 signing key pair, generated AT TEST RUN TIME in a
     private 0700 dir, mode 600, never printed and never committed;

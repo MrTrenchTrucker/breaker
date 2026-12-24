@@ -8,8 +8,11 @@ import dev.breaker.dictation.core.model.PreviousKeySlot
  * [PreviousIdentity.Unknown]; an empty vault gives [PreviousIdentity.None]. A vault that cannot
  * be read throws, and the sign-in is refused - a database error is not absence. The
  * account-change guard compares this identity. It writes nothing and sends no request.
+ *
+ * It takes no lock. The app calls it for a drawing on the main thread, which must not wait for a
+ * sign-in on the network; `ServerAuthService.previousIdentity()` reads the same under the service lock.
  */
-internal fun readPreviousIdentity(vault: SessionVault): PreviousIdentity {
+fun readPreviousIdentity(vault: SessionVault): PreviousIdentity {
     val text = vault.load() ?: return PreviousIdentity.None
     return when (val outcome = SessionRecord.decodeOutcome(text)) {
         is DecodedRecord.Session -> PreviousIdentity.Known(outcome.stored.session.accountId)

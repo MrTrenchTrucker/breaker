@@ -18,14 +18,14 @@ internal class SyncAllowedTest {
     }
 
     @Test
-    fun `no flags is not allowed`() {
-        assertFalse("syncAllowed(0) must be false", syncAllowed(0))
+    fun `no flags is a release build and is allowed since the gate is passed`() {
+        assertTrue("syncAllowed(0) must be true", syncAllowed(0))
     }
 
     @Test
-    fun `a non debuggable flag bit alone is not allowed`() {
+    fun `a non debuggable flag bit alone is allowed since the gate is passed`() {
         // 1 = FLAG_SYSTEM, not FLAG_DEBUGGABLE
-        assertFalse("syncAllowed(FLAG_SYSTEM) must be false", syncAllowed(1))
+        assertTrue("syncAllowed(FLAG_SYSTEM) must be true", syncAllowed(1))
     }
 
     @Test
@@ -52,10 +52,10 @@ internal class SyncAllowedTest {
     }
 
     @Test
-    fun `the release switch is off until the project owner signs off the Phase 19 gate`() {
+    fun `the release switch is on since the project owner signed off the Phase 19 gate`() {
         assertEquals(
-            "SYNC_RELEASE_GATE_PASSED must stay false until docs/04-build-order.md marks the Phase 19 gate passed",
-            false,
+            "SYNC_RELEASE_GATE_PASSED must be true: docs/04-build-order.md marks the Phase 19 gate passed",
+            true,
             SYNC_RELEASE_GATE_PASSED,
         )
     }

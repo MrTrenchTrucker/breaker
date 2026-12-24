@@ -59,8 +59,8 @@ lost because the server keeps the row). The check and the write are one transact
 store reads a tombstone only for that refusal.
 
 Built and wired (ADR-035, #521): the sync module's `PullApplier` calls `applyRemoteRow` and
-`applyRemoteDelete` after each pull; the app starts a pull after each push drain when sync is on (release
-builds have sync off); an id waiting unsent in the sync push queue is skipped by sync before it calls, because the queue is sync's and history cannot see it.
+`applyRemoteDelete` after each pull; the app starts a pull after each push drain, in every
+build; an id waiting unsent in the sync push queue is skipped by sync before it calls, because the queue is sync's and history cannot see it.
 Both parts of the delete merge are built: a local delete followed by a local save of the same id
 clears the local tombstone, so the row is live again; and a remote delete is applied even if this device
 saved the same id again, and a remote tombstone is held across a local re-save, because the server wins
@@ -100,7 +100,7 @@ has to ask for it to be opened up when it needs it.
 - They use real SQLite through `sqlite-jdbc`, a test-only dependency that is
   never shipped in the app.
 - That is the desktop SQLite, not the phone's, so the SQL stays in the common
-  subset; the on-device proof comes with the Phase 1 launch test.
+  subset; History itself ran on a phone.
 - `SqliteHistoryDatabase` is never run by a JVM test because it needs Android
   APIs, and the database file's mode (private to the app) needs a device to
   verify.

@@ -29,8 +29,13 @@ internal sealed interface OwnerState {
  * the account id and nothing else. Writes go to a temporary file beside the target and are renamed
  * over it in one atomic step, so a reader never sees a half-written owner and a failed write leaves
  * the old owner and no temporary file behind. The owner is never logged and never put in a message.
+ *
+ * Beside it can lie the mark of a sign-out that found no owner: an empty file, which names nobody. The history of that
+ * person stays on the phone and nobody can tell whose it is, so the next sign-in clears it. The owner reads as absent
+ * meanwhile.
  */
 internal class LocalOwnerFile(private val file: File) {
+    private val unownedMark: File = File(file.absoluteFile.parentFile, UNOWNED_FILE_NAME)
 
     /** The current owner: [OwnerState.None] when the file is absent, [OwnerState.Unknown] when it
      * cannot be read as an account id. */
@@ -68,6 +73,17 @@ internal class LocalOwnerFile(private val file: File) {
         }
     }
 
+    /** Marks the data of this phone as the data of a person nobody can name. Throws when the mark cannot be written. */
+    fun markUnowned() = unownedMark.writeText("")
+
+    /** Whether the data of this phone is marked as nobody's. */
+    fun unownedIsMarked(): Boolean = unownedMark.isFile
+
+    /** Takes the mark away. A mark that stays makes the next sign-in clear once more. */
+    fun dropUnownedMark() {
+        unownedMark.delete()
+    }
+
     /** Drops a leftover temporary file; safe to call when it was never created. */
     private fun discard(temp: File) {
         try {
@@ -80,6 +96,7 @@ internal class LocalOwnerFile(private val file: File) {
     companion object {
         /** The owner file name, in the same directory the sign-out marker uses. */
         const val FILE_NAME: String = "local-owner"
+        private const val UNOWNED_FILE_NAME: String = "unowned-data"
         private const val TEMP_SUFFIX: String = ".tmp"
 
         /** An account id is at most 20 characters; anything larger is garbled, not an owner. */

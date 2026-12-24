@@ -50,12 +50,17 @@ h3 { font-size: 1.1rem; margin: 0 0 var(--space-s); }
   text-decoration: none;
 }
 
-/* The logo comes in a light and a dark image; the rules below show the dark image under a dark colour scheme. */
+/* The logo of the header and of the menu head, as high as in the app: the drawn part of the picture and the height of its
+   capitals under it, 516 of 640, fill the row of 48. It comes in a light and a dark image; the rules below show the dark
+   image under a dark colour scheme. */
 .brand-logo {
   display: block;
-  height: calc(30 * var(--u, 1px));
+  height: calc(48 * 640 / 516 * var(--u, 1px));
   width: auto;
 }
+/* In the header it is moved up by its empty edge, 146 of 640: that lies over the gap above the row, and the row keeps its
+   height. */
+.brand .brand-logo { transform: translateY(-22.8125%); }
 
 .brand-logo-dark { display: none; }
 
@@ -68,7 +73,7 @@ h3 { font-size: 1.1rem; margin: 0 0 var(--space-s); }
 :root[data-theme="dark"] .brand-logo-dark { display: block; }
 :root[data-theme="light"] .brand-logo-dark { display: none; }
 
-/* The person in the menu head: the user name and the kept line under the icon and the word. A long name wraps. */
+/* The person in the menu head: the user name and the kept line under the logo. A long name wraps. */
 .nav-person { flex: 1 0 100%; min-width: 0; color: var(--color-text-muted); overflow-wrap: anywhere; }
 .nav-person span { display: block; }
 .site-who:not(:empty) { padding-top: var(--space-s); color: var(--color-text); }
@@ -202,8 +207,13 @@ button.is-busy {
   background: var(--color-surface);
 }
 .nav-head { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-s); padding: var(--space-l); }
-.nav-art { width: var(--space-xl); height: auto; }
-.nav-word { font-size: 1.375rem; font-family: var(--font-display); text-transform: uppercase; letter-spacing: 0.02em; color: var(--color-text); }
+/* The box of the logo is lower than the picture, whose empty edges reach over what is above and below it: the head stays
+   as high as its padding and one XL step. */
+.nav-logo { display: flex; align-items: center; height: var(--space-xl); }
+/* The picture has a filled ground. Blended with the surface of the menu, white falls away in the light and near-black in
+   the dark, so the ground is not seen as a box. The rules go with the picture, so a chosen theme takes the right one. */
+.nav-logo .brand-logo-light { mix-blend-mode: multiply; }
+.nav-logo .brand-logo-dark { mix-blend-mode: lighten; }
 .nav-rule { height: var(--stroke); background: var(--color-accent); }
 .nav-items { flex: 1; overflow-y: auto; }
 .nav-items a, .nav-row {

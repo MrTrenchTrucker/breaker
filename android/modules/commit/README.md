@@ -62,8 +62,8 @@ accessibility service every commit goes to the clipboard. The card lists what th
 ## Tests
 
 JVM tests: `./gradlew :android:modules:commit:test`. They use hand-written fakes
-and scan the source text. No JVM test runs an adapter file, and nothing here has
-been tried on a device. Files: `CommitServiceFocusedFieldTest` (was
+and scan the source text. No JVM test runs an adapter file. The text commit has
+run on a phone in test builds. Files: `CommitServiceFocusedFieldTest` (was
 `CommitServiceImeTest` before the ADR-022 restructure; test bodies unchanged),
 `CommitServiceClipboardTest`, `CommitServiceFailureTest`,
 `CommitServiceRedactionTest` with `Fakes.kt`; `CommitServiceThreadHopTest`,

@@ -140,12 +140,15 @@ paths:
           description: >-
             A failed token check (the token service cannot be reached) gets this answer,
             before the upload is read. The body is fixed and no part of the failure is
-            echoed. Also a full server queue ("the queue is full"), after the upload is
-            read, with Retry-After, nothing stored.
+            echoed. Also while the saved transcription service is switched off
+            ("transcription is switched off"), after the token check and before the limits,
+            with nothing of the upload read. Also a full server queue ("the queue is
+            full"), after the upload is read, with Retry-After, nothing stored.
           headers:
             Retry-After:
               description: >-
-                Full queue: 30. A failed token check sends no Retry-After.
+                Full queue: 30. A failed token check sends no Retry-After, and a
+                switched-off service sends none either.
               schema:
                 type: integer
                 minimum: 1
@@ -391,6 +394,55 @@ paths:
               example:
                 error: "registration_closed"
                 message: "Registration is closed."
+  /v1/auth/setup:
+    get:
+      summary: Tell a visitor whether the server takes a sign-up
+      description: >-
+        Needs no sign-in. Says whether the server waits for its first account,
+        which becomes the admin, and whether the admin has opened registration.
+        The answer is these two booleans and nothing else: no number of
+        accounts and no name.
+      operationId: getSetupState
+      security: []
+      responses:
+        "200":
+          description: The two answers
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SetupState"
+              example:
+                needs_first_account: true
+                registration_open: false
+        "429":
+          description: >-
+            Too many requests from this source address (or too many from all
+            addresses together) inside the fixed 60 second window. The body is
+            fixed and holds no number, key or address; Retry-After says how
+            long to wait. A refused request is not counted.
+          headers:
+            Retry-After:
+              description: Whole seconds left in the window, rounded up, minimum 1, at most 3600
+              schema:
+                type: integer
+                minimum: 1
+                maximum: 3600
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "rate_limited"
+                message: "Too many requests."
+        "503":
+          description: "A storage failure while the two answers are read gets this answer. The body is fixed and no part of the failure is echoed. A rate-limit store that cannot be checked gets it too (the limits fail closed), before anything else is done."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "unavailable"
+                message: "The service is unavailable, try again later"
   /v1/auth/salt:
     post:
       summary: Get account salt and KDF parameters
@@ -1781,9 +1833,10 @@ paths:
 
         The encrypted field of a SyncPush holds one transcription body. At
         key_version 0 it is the standard base64 (RFC 4648, padded, no line wrap)
-        of an R1 body, and no cryptography is applied. A key_version 0 body is
-        development-only until Phase 19. At key_version 1 or higher the field is
-        the Phase 19 form, which is not built.
+        of an R1 body, and no cryptography is applied: a key_version 0 body is
+        not sealed. The app and the website never send one, and the server
+        stores a new one only while the account's key_version is 0. At
+        key_version 1 or higher the field is the sealed form (ADR-006).
 
         An R1 body is one UTF-8 JSON object. Its keys are written in this fixed
         order: v, text, source, model, duration_ms, created_at. No other key is
@@ -2229,7 +2282,8 @@ paths:
       description: >-
         Admin-only. Reports the configured name, base_url and enabled flag, plus
         api_key_set — a boolean reporting whether an API key is stored. The key
-        value itself is never returned here.
+        value itself is never returned here. A saved service that is not in use
+        answers in_use false and api_key_set false until it is saved once more.
       operationId: adminGetTranscriptionService
       security:
         - bearerAuth: []
@@ -2276,8 +2330,14 @@ paths:
       summary: Configure the transcription service
       description: >-
         Admin-only, last-write-wins. Updates name/base_url/enabled; api_key is
-        optional and write-only — omit it or send null to leave the stored key
-        unchanged. The returned resource never echoes the key.
+        optional and write-only. Omitted or null, it keeps the stored key only
+        when scheme, host and port of base_url stay the same; a change of any of
+        them drops it, so the key of one service is never sent to another. The key
+        of a saved service that is not in use is dropped too. An api_key is 1 to
+        512 visible ASCII characters (0x21 to 0x7E); any other api_key answers 400.
+        The returned resource never echoes the key. The saved service gets the next
+        dictation without a restart; whisper-server keeps the setting for up to 10
+        seconds.
       operationId: adminPutTranscriptionService
       security:
         - bearerAuth: []
@@ -2349,15 +2409,66 @@ paths:
               example:
                 error: "unavailable"
                 message: "The service is unavailable, try again later"
+    delete:
+      summary: Remove the saved transcription service
+      description: >-
+        Admin-only. Deletes the saved service together with its API key, so the
+        address in whisper-server's own environment counts. The answer is the
+        empty service, also when nothing is saved.
+      operationId: adminDeleteTranscriptionService
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: No service is saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranscriptionService"
+              example:
+                name: ""
+                base_url: ""
+                api_key_set: false
+                enabled: false
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "unauthorized"
+                message: "Invalid or missing token"
+        "403":
+          description: Forbidden (non-admin)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "forbidden"
+                message: "Admin role required"
+        "503":
+          description: "A storage failure while the caller is checked or the saved service is deleted gets this answer. The body is fixed and no part of the failure is echoed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "unavailable"
+                message: "The service is unavailable, try again later"
   /v1/admin/test-service:
     post:
       summary: Probe the transcription service connectivity
       description: >-
-        Admin-only. Runs a connectivity probe against the configured
-        transcription service (a GET against base_url) and reports whether it is
-        reachable. The URL is validated before any
-        network attempt, so an unparseable or disallowed base_url fails fast
-        without contacting hostnames the admin did not intend to reach.
+        Admin-only. Lets whisper-server check the service in use (the saved one, or
+        the one of its own environment while none is saved) and reports whether it is
+        reachable. The setting is read fresh for each check. The service is asked for
+        /health under its URL, and only after a 404 for /v1/models. A saved URL that
+        leads to a link-local or 0.0.0.0/8 address is refused before any network
+        attempt to that address. When reachable is false, state names the cause if it
+        is key_refused, switched_off or setting_unknown; without state the service
+        gave no good answer. No address and no key is part of the answer.
       operationId: adminTestService
       security:
         - bearerAuth: []
@@ -2868,8 +2979,9 @@ paths:
     get:
       summary: Read whether the rate limits are on
       description: >-
-        Admin-only. Reports whether the rate limits on POST /v1/auth/register
-        and POST /v1/auth/salt are on (default on). One switch for all of them.
+        Admin-only. Reports whether the rate limits are on (default on), those
+        on POST /v1/auth/register, POST /v1/auth/salt, POST /v1/auth/login and
+        GET /v1/auth/setup among them. One switch for all of them.
         With the limits turned off nothing is counted and nothing is refused;
         the stored counters are kept. The switch is read live on every
         request. The numbers are fixed in the server and are not set here.
@@ -4102,8 +4214,12 @@ paths:
       responses:
         "200":
           description: >-
-            The check ran. reachable: the forwarder answered 2xx. key_refused: it
-            answered 401 or 403. not_reachable: any other answer, or none.
+            The check ran; the setting is read fresh for it. reachable: the forwarder
+            answered 2xx. key_refused: it answered 401 or 403. not_reachable: any other
+            answer, or none, or a saved address that is refused. switched_off: the saved
+            service is switched off, and nothing is asked. setting_unknown: sync-api has
+            not said which service to use, and nothing is asked. A 404 for /health is
+            followed by one question for /v1/models, and that answer counts.
           content:
             application/json:
               schema:
@@ -4114,7 +4230,7 @@ paths:
                 properties:
                   forwarder:
                     type: string
-                    enum: [reachable, key_refused, not_reachable]
+                    enum: [reachable, key_refused, not_reachable, switched_off, setting_unknown]
                     description: The state of the forwarder
               example:
                 forwarder: "reachable"
@@ -4132,9 +4248,17 @@ paths:
       summary: Report which services are up
       description: >-
         Readable by any signed-in user. Lists each known service by name with
-        an up/down boolean. names and booleans only -- no versions, addresses
-        or errors. whisper-server appears only when its health URL is
-        configured (BREAKER_WHISPER_HEALTH_URL); unset means it is not listed.
+        an up/down boolean; an entry that is down may add one fixed reason word.
+        No versions, addresses, keys or error texts. whisper-server appears only when
+        its health URL is configured (BREAKER_WHISPER_HEALTH_URL); unset means it is
+        not listed. speech-service is the service whisper-server sends the audio to.
+        It is the last entry, listed only while whisper-server is up, and its answer
+        is kept for 10 seconds. Without an answer within 3
+        seconds it is listed all the same, with up false and the reason not_reachable,
+        so a service that hangs does not look fine. Its reason is not_reachable (no
+        good answer, or none in time), key_refused (it refuses the key), switched_off
+        (an admin switched it off) or setting_unknown (whisper-server does not know
+        which service to use). With the last two, queued dictations wait.
       operationId: serviceStatus
       security:
         - bearerAuth: []
@@ -4150,7 +4274,10 @@ paths:
                   - name: sync-api
                     up: true
                   - name: whisper-server
+                    up: true
+                  - name: speech-service
                     up: false
+                    reason: switched_off
         "401":
           description: Unauthorized
           content:
@@ -4370,9 +4497,8 @@ components:
           type: string
           pattern: "^[A-Za-z0-9_-]{43}$"
           description: >-
-            Optional. The first-admin install code (ADR-043 slice C): required while no account
-            exists, ignored once one does. A missing or a wrong code answers the same 400
-            invalid_field as a bad field.
+            Optional. Accepted and ignored: no account needs it, and the server does not look at the
+            value. It is declared because a client may send it and this schema is closed.
     RegisterResponse:
       type: object
       required:
@@ -4385,6 +4511,19 @@ components:
         role:
           type: string
           description: The account role ("admin" or "user")
+    SetupState:
+      type: object
+      required:
+        - needs_first_account
+        - registration_open
+      additionalProperties: false
+      properties:
+        needs_first_account:
+          type: boolean
+          description: Whether no account exists yet; the first sign-up is then taken and becomes the admin
+        registration_open:
+          type: boolean
+          description: Whether the admin has opened registration; it decides once an account exists
     SaltRequest:
       type: object
       required:
@@ -4663,9 +4802,10 @@ components:
           description: >-
             At key_version 0 this is the standard base64 (RFC 4648, padded, no
             line wrap) of the R1 body described in the /v1/sync operation, and
-            no cryptography is applied: a key_version 0 body is development-only
-            until Phase 19. At key_version 1 or higher it is the Phase 19 form,
-            which is not built.
+            no cryptography is applied: a key_version 0 body is not sealed. The
+            app and the website never send one, and the server stores a new one
+            only while the account's key_version is 0. At key_version 1 or
+            higher it is the sealed form (ADR-006).
         resave:
           type: boolean
           description: "The re-save mark: absent or false means no mark; true means the mark (first push of an id the phone itself deleted, never a retry). The server parser reads this field."
@@ -4716,9 +4856,10 @@ components:
           description: >-
             At key_version 0 this is the standard base64 (RFC 4648, padded, no
             line wrap) of the R1 body described in the /v1/sync operation, and
-            no cryptography is applied: a key_version 0 body is development-only
-            until Phase 19. At key_version 1 or higher it is the Phase 19 form,
-            which is not built. Absent on delete records.
+            no cryptography is applied: a key_version 0 body is not sealed. The
+            app and the website never send one, and the server stores a new one
+            only while the account's key_version is 0. At key_version 1 or
+            higher it is the sealed form (ADR-006). Absent on delete records.
         stored_at:
           type: string
           description: When the server stored the row (UTC, always three millisecond digits, same form as created_at); for a delete record, the time of the delete write
@@ -4932,6 +5073,11 @@ components:
           type: boolean
         enabled:
           type: boolean
+        in_use:
+          type: boolean
+          description: >-
+            Sent only as false: the service is saved but whisper-server does not use it
+            until it is saved once more. Absent in every other case.
     TranscriptionServiceUpdate:
       type: object
       required:
@@ -4955,6 +5101,12 @@ components:
       properties:
         reachable:
           type: boolean
+        state:
+          type: string
+          enum: [key_refused, switched_off, setting_unknown]
+          description: >-
+            The cause, only when reachable is false and the cause is one of these words.
+            Absent in every other case.
     ServiceStatus:
       type: object
       required:
@@ -4967,6 +5119,12 @@ components:
         up:
           type: boolean
           description: Whether the service is up
+        reason:
+          type: string
+          enum: [not_reachable, key_refused, switched_off, setting_unknown]
+          description: >-
+            Only when up is false, and only for speech-service: why it is down, one fixed
+            word. Absent in every other case.
     ServiceStatusReply:
       type: object
       required:
@@ -5033,7 +5191,7 @@ components:
       properties:
         enabled:
           type: boolean
-          description: Whether the rate limits on register and salt are on (default on)
+          description: Whether the rate limits are on (default on), those on register, salt, login and setup among them
     UpdateManifest:
       type: object
       required:

@@ -42,7 +42,7 @@ SENTENCES = {
     ),
     "readme_model": (
         "server/modules/whisper-server/README.md",
-        "The `model` part is optional and ignored; the fixed downstream model `whisper-1` serves every job today.",
+        "The `model` part is optional and ignored; one fixed downstream model, `BREAKER_WHISPER_FORWARDER_MODEL` or `whisper-1` when unset, serves every job.",
         ("the configured downstream model serves every job today",),
         "fixed", "configured",
     ),
@@ -104,15 +104,15 @@ SENTENCES = {
     ),
     "decisions_d21_hardcoded": (
         "docs/05-decisions-and-risks.md",
-        "The transcription endpoint is not hardcoded: in 1.0 it is set by `BREAKER_WHISPER_FORWARDER_URL` in the "
-        "server's environment.",
+        "The transcription endpoint is not hardcoded: admins save it in the web FE, and "
+        "`BREAKER_WHISPER_FORWARDER_URL` in the server's environment counts while none is saved.",
         ("The transcription endpoint is not hardcoded: admins configure it in the web FE",),
         "endpoint", "address",
     ),
     "decisions_d21_service_row": (
         "docs/05-decisions-and-risks.md",
-        "The web FE also lets admins store a service row (Docker network, IP, or external URL) with a connectivity "
-        "test; `whisper-server` does not read that row yet.",
+        "The saved service is a container on the same Docker network, an IP or an external URL, with a connectivity "
+        "test; `whisper-server` reads it through sync-api before each job.",
         ("(Docker network, IP, or external URL) with a connectivity test. The server",),
         "connectivity", "reachability",
     ),
@@ -132,16 +132,17 @@ SENTENCES = {
     ),
     "glossary_entry_address": (
         "docs/08-glossary.md",
-        "In 1.0 its address is `BREAKER_WHISPER_FORWARDER_URL` in the server's environment; the default target is the "
-        "existing Whisper X container (`docs/01-requirements.md` F26).",
+        "Its address is the one an admin saved in the web FE, or `BREAKER_WHISPER_FORWARDER_URL` in the server's "
+        "environment while none is saved; the default target is the existing Whisper X container "
+        "(`docs/01-requirements.md` F26).",
         ("the default configured target is the existing Whisper X",),
         "existing", "other",
     ),
     "glossary_entry_admin_row": (
         "docs/08-glossary.md",
-        "The web FE also has an admin row for it (name, base URL, optional API key, enabled) with a connectivity "
-        "test; sync-api stores that row, and `whisper-server` does not read it yet "
-        "(`ADR-008-configurable-service.md`).",
+        "The web FE has an admin form for it (name, base URL, optional API key, enabled) with a connectivity "
+        "test; sync-api stores it, and `whisper-server` reads it before each job, so a change does not need a "
+        "restart (`ADR-008-configurable-service.md`).",
         ("(name,\nbase URL, optional API key, enabled) with a connectivity test — never",
          "hardcoded; the default configured target"),
         "does", "did",

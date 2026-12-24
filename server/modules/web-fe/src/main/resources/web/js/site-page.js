@@ -19,13 +19,13 @@ import { createSessionStore } from './session-store.js';
 import { browserStoreDeps } from './session-adapter.js';
 import { createSessionSync } from './session-sync.js';
 import { createSiteRestore } from './site-restore.js';
-import { HOME, ROUTES, TITLES, hashFor, resolve } from './web-router.js';
+import { HOME, ROUTES, hashFor, onAnswer, resolve, titleOf } from './web-router.js';
 import { createRegister } from './register.js';
-import { createRegisterNet } from './register-net.js';
+import { createRegisterNet, createSignUp } from './register-net.js';
 import { createReset } from './reset.js';
 import { createResetNet } from './reset-net.js';
 import { randomBytes } from './vendor/noble-ciphers/utils.js';
-import { mountRegister } from './register-view.js';
+import { mountRegister, paintSignUp } from './register-view.js';
 import { mountReset } from './reset-view.js';
 import { mountTranscriptions } from './transcriptions-view.js';
 import { createCopy } from './site-copy.js';
@@ -81,6 +81,8 @@ export function initSitePage({
   if ($('nav-menu') !== null && $('site-nav') !== null) mountMenu({ button: $('nav-menu'), nav: $('site-nav'), document });
 
   const fetchFn = (url, init) => fetch(url, init);
+  // What the server says about sign-up. An answer waits for the first view and leaves a signed-in page alone; onAnswer says what it does to any other.
+  const signUp = createSignUp({ net: createRegisterNet({ baseUrl: '', fetchFn }), changed: (after, was) => { if (shown === null || session.signedIn()) return; const next = onAnswer(shown, { was, signUp: signUp.state(), held: after || live.setup?.submit?.disabled === true }); if (next === 'home') go(HOME); else if (next === 'draw') render(); } });
   const keepBox = $('login-keep');
   const keptLine = $('site-kept');
   const session = createWebSession({ ...createSessionDeps(fetchFn, crypto), store, probe: createSessionProbe({ fetchFn }), wantKeep: () => keepBox !== null && keepBox.checked === true });
@@ -88,7 +90,7 @@ export function initSitePage({
   const sync = createSessionSync({ factory: channelFactory, name: 'breaker-session', onSignOut: () => { session.end(); leave(PAGE_MESSAGES.signed_out); } });
   const getToken = () => session.getToken();
   let shown = null;
-  const live = {}; // What a view that is open has to end: the microphone card, the pages How it works and About.
+  const live = {}; // What a view that is open has to end: the microphone card, the pages How it works and About; and the open setup form.
   // When this browser first saw each service down; kept for the session only.
   let statusMemory = null;
   // Bumped whenever the session ends or a new one starts. A status answer carries the mark of
@@ -120,7 +122,7 @@ export function initSitePage({
     statusMemory = null;
     showBanner('');
     say(text);
-    go(HOME);
+    go(HOME); signUp.ask();
   }
 
   // The copy helper the history view receives; the paths it takes live in site-copy.js.
@@ -163,14 +165,13 @@ export function initSitePage({
     // The setup screen carries the register form: the same form and the same calls the site makes for a
     // first account, mounted fresh each time the screen opens.
     setup: (root) => {
-      const registerNet = createRegisterNet({ baseUrl: '', fetchFn });
       const net = createNet(fetchFn, getCoarseBrowserLabel);
-      mounts.register(root, {
+      live.setup = mounts.register(root, {
         // The salt comes from the browser's crypto.getRandomValues, the source aesgcm.js and bootstrap-crypto.js use.
         register: createRegister({
           random: randomBytes,
           derive: crypto.derive,
-          register: registerNet.register,
+          register: signUp.register,
           login: net.login,
           bootstrap: createBootstrapCrypto().bootstrap,
           postKeys: createBootstrapNet({ baseUrl: '', fetchFn }).postKeys,
@@ -205,11 +206,11 @@ export function initSitePage({
 
   function render() {
     const signedIn = session.signedIn();
-    const route = resolve(location.hash, { signedIn, isAdmin: session.isAdmin() });
+    const route = resolve(location.hash, { signedIn, isAdmin: session.isAdmin(), signUp: signUp.state() });
     if (location.hash !== hashFor(route)) history.replaceState(null, '', hashFor(route));
     paintChrome(signedIn);
     for (const [name, view] of Object.entries(views)) if (view !== null) view.hidden = name !== route;
-    document.title = TITLES[route];
+    document.title = titleOf(route, signUp.state()); paintSignUp($('login-setup'), views.setup, signUp.state());
     if (route !== shown || route === HOME) {
       for (const name of Object.keys(mounters)) if (name !== route) clearView(name);
       if (Object.hasOwn(mounters, route)) {
@@ -256,11 +257,12 @@ export function initSitePage({
   });
 
   nav.signOut.addEventListener('click', signOut);
+  const drawAndAsk = () => { render(); if (signUp.state() === 'first' && !session.signedIn()) signUp.ask(); }; // Log In is there soon after an account is.
   // A notice that names nothing wrong belongs to the page it came up on. The warning it stood over shows again.
-  window.addEventListener('hashchange', () => { if (banner.textContent !== warning) showBanner(warning); render(); });
+  window.addEventListener('hashchange', () => { if (banner.textContent !== warning) showBanner(warning); drawAndAsk(); });
   // A back-forward-cache restore fires pageshow. The page drops its memory on pagehide, so the signed-out chrome
   // shows and the signed-in views stay hidden while the restore runs; a kept sign-in is restored again after it.
-  window.addEventListener('pageshow', (event) => { if (store !== null && event.persisted === true && !session.signedIn()) { paintChrome(false); for (const [name, who] of Object.entries(ROUTES)) if (who === 'signed_in') { clearView(name); views[name].hidden = true; } shown = null; restoreThenRender(); } else render(); });
+  window.addEventListener('pageshow', (event) => { if (store !== null && event.persisted === true && !session.signedIn()) { paintChrome(false); for (const [name, who] of Object.entries(ROUTES)) if (who === 'signed_in') { clearView(name); views[name].hidden = true; } shown = null; restoreThenRender(drawAndAsk); } else render(); });
   window.addEventListener('pagehide', () => {
     password.value = '';
     session.suspend(); clearView('home');
@@ -272,12 +274,12 @@ export function initSitePage({
   if (crypto.available !== true) {
     username.disabled = password.disabled = submit.disabled = true;
     say(PAGE_MESSAGES.not_available);
-  }
-  // With a store, the first view waits for the restore, so a kept sign-in opens on its own view.
-  const restorer = createSiteRestore({ session, store, say, showBanner, render, words: PAGE_MESSAGES, setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms) });
-  const restoreThenRender = () => restorer.run().then(render);
-  if (store === null) render();
-  else restoreThenRender();
+  } else signUp.ask();
+  // With a store, the first view waits for the restore, so a kept sign-in opens on its own view. At the address of the setup, which the page may have written itself, it opens on Home.
+  const drawRestored = (draw = render) => { if (session.signedIn() && location.hash === hashFor('setup')) go(HOME); else draw(); };
+  const restorer = createSiteRestore({ session, store, say, showBanner, render: drawRestored, words: PAGE_MESSAGES, setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms) });
+  const restoreThenRender = (draw = render) => restorer.run().then(() => drawRestored(draw));
+  if (store === null) render(); else restoreThenRender();
   return { session, render };
 }
 

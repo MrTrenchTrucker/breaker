@@ -4,9 +4,10 @@
 
 Breaker's OWN server container: `/v1/audio/transcriptions` (async enqueue) +
 FIFO queue worker + `/v1/jobs/{job_id}` (poll), **forwarding** audio to the
-operator-configured downstream transcription service (F26/ADR-008). The
-forwarding target is `BREAKER_WHISPER_FORWARDER_URL`: required, with no
-default, so the module never picks Whisper X by itself.
+admin-configured downstream transcription service (F26/ADR-008). The target is
+the service saved on the admin page, or `BREAKER_WHISPER_FORWARDER_URL` while
+none is saved: that line is required, with no default, so the module never
+picks Whisper X by itself.
 Do NOT build a new transcription engine — this module never runs Whisper
 itself; it queues, shapes the contract, and proxies.
 
@@ -37,7 +38,7 @@ itself; it queues, shapes the contract, and proxies.
   word, the result is byte for byte what it was before.
 
 **Implementation notes:**
-- This module does not load a Whisper model. It forwards the WAV to the URL in `BREAKER_WHISPER_FORWARDER_URL` (F26) as one OpenAI-style multipart request. The file part is named `audio.wav` with content type `audio/wav`. The other parts (model, response format, and language or word timestamps when set) are set by this module. The downstream service must accept that request shape; by default the target is Whisper X's existing interface. The admin's transcription-service row in sync-api is not read by this module yet. This module's job is to make the FRONT of that forwarding
+- This module does not load a Whisper model. It forwards the WAV to the service saved on the admin page, or to the URL in `BREAKER_WHISPER_FORWARDER_URL` while none is saved (F26), as one OpenAI-style multipart request. The file part is named `audio.wav` with content type `audio/wav`. The other parts (model, response format, and language or word timestamps when set) are set by this module. The downstream service must accept that request shape; by default the target is Whisper X's existing interface. This module reads the admin's transcription-service row from sync-api before each job and keeps the answer for 10 seconds. This module's job is to make the FRONT of that forwarding
   OpenAI-shaped, queued, and admin-swappable — never to patch the downstream
   container.
 - Diarization exists downstream but is NOT needed for this single-speaker
@@ -63,7 +64,7 @@ itself; it queues, shapes the contract, and proxies.
 - order preserved
 - worker restart resumes the queue
 - failures surface as `failed` with a clear error
-- retry 3× at 10 s verified
+- retry 3× at 10 s verified; a request timeout is not tried again
 - audio deleted on completion (F28). The erased bytes stay in the write-ahead log file until a checkpoint finishes; a checkpoint that does not finish is retried on the next purge tick.
 
 **FIFO transcription queue (F23):** the transcription service is CPU-bound —
@@ -115,7 +116,7 @@ concurrent requests would contend. A queue serializes jobs:
 - **Finished-row purge (built).** `worker/PurgeLoop.kt` runs beside the worker (a child of the worker job, so the shutdown that cancels and joins the worker stops it too): it calls `JobStore.purgeFinished()` at start and then every 60 s (`PurgeLoop.INTERVAL`, fixed, no setting). `purgeFinished` deletes every `done` and `failed` row whose `finished_at_ms` is at least the result window old (the same cutoff the fetch uses), then truncates the write-ahead log; a truncation that does not finish is retried on the next purge tick, until one finishes; `queued` and `processing` rows are never touched. So an un-fetched result and a job row no longer stay forever: a done job answers 404 from the end of its window (the fetch clears it lazily, as before), and a failed job answers 404 at most about 60 s after its window ends, once the purge has deleted its row. An id is never handed out again after its row is deleted (`AUTOINCREMENT`). A purge that throws is only a missed tick: it is retried on the next one and logs one line, purge failed (<class name>), the class name only. `purgeExpired` (24 h) and `purgeTtl` (clear results, keep rows) are kept and tested but not wired: `purgeFinished` covers both. `BuildPurgeLoopTest`, `PurgeLoopTest` and `JobStorePurgeFinishedTest` pin it, and the whisper-server contract test pins that `main` runs it.
 
 **Retry + audio lifecycle (F28):** failed jobs auto-retry **3× at 10 s
-intervals** before failing. The audio file is deleted once the job finishes
+intervals** before failing, except after a request timeout, which fails the job at once. The audio file is deleted once the job finishes
 (success or final failure) — audio is erased from the database at that point, and from the write-ahead log once a checkpoint finishes; while a
 job is queued or processing, its audio sits in this module's SQLite store
 (ADR-010), which is the honest at-rest statement, not "server memory only"
@@ -204,10 +205,10 @@ agents, not required: an outside contributor may write the code themselves
   host checks are unchanged. The sync-api URL (`BREAKER_WHISPER_SYNC_API_URL`) is refused the
   same way, because it carries the service key header.
 - It runs as a distribution: `./gradlew :server:modules:whisper-server:installDist` builds `build/install/whisper-server/`, entry `dev.breaker.server.whisper.WhisperServerKt`; the deploy images copy that tree. Main blocks until shutdown: the HTTP engine and the worker loop are daemon threads, so main must not return while the service is up.
-- The link from whisper-server to sync-api is an HTTP contract, not an import. whisper-server asks sync-api over HTTP whether a token is live, through the two internal token-check routes and a service key. The link is plain HTTP, and the service key is sent in a header on each call, so the sync-api internal address is meant to stay inside the server stack. The deploy sets that address to the stack's own address and does not check it. No code imports sync-api, so no sync-api entry is listed under Depends On, and modules.toml lists none.
+- The link from whisper-server to sync-api is an HTTP contract, not an import. whisper-server asks sync-api over HTTP whether a token is live, and which transcription service is saved, through its internal routes and a service key. The link is plain HTTP, and the service key is sent in a header on each call, so the sync-api internal address is meant to stay inside the server stack. The deploy sets that address to the stack's own address and does not check it. No code imports sync-api, so no sync-api entry is listed under Depends On, and modules.toml lists none.
   The hand-off of the sealed copy to sync-api (ADR-018) is built: the transport is ADR-060, a durable outbox in this module's database and a forward loop that posts to sync-api's pending-sealed intake.
 - FIFO: with the default worker count, never start the next job until the active one returns; with
-  N workers, never two jobs of one account at once (ADR-052); retry 3× at 10 s.
+  N workers, never two jobs of one account at once (ADR-052); retry 3× at 10 s, and no retry after a request timeout.
 - Written in Kotlin on the JVM with Ktor (ADR-017). The body of the sealed copy is built with the sync body codec of api-contracts (`worker/SealedCopyBody.kt`). The sealing code comes from the shared seal module.
 - The seal step only ever runs for an agent-token job, and only seals a copy (the sync body)
   — it never replaces the plaintext result the requester itself polls for
@@ -242,17 +243,41 @@ agents, not required: an outside contributor may write the code themselves
 - A seal failure never ends a job: a sealed-copy body over 524,288 bytes, an invalid owner key or any seal failure gets no copy and the job still completes; the sealer writes one log line with the exception class name and the plaintext byte count, the worker writes one with the exception class name only, and neither writes the key, the sealed text or the result; the seal target is read once, at the start of the job. Enqueue refuses a seal target that is not canonical base64 of exactly 32 bytes (the same rule the sealer applies, defined once in `jobs/SealTargetKey.kt`) with an `IllegalArgumentException` whose message never echoes the key text; a null seal target means no copy.
 
 ## Forwarder contract
-- A forwarder must bound its own call: it must not make an unbounded HTTP request. The forwarder sets a 10 second connect timeout on its client and a 60 second request timeout on each request, so each call is bounded. The body read after the response has no timer of its own.
+- A forwarder must bound its own call: it must not make an unbounded HTTP request. The forwarder sets a 10 second connect timeout on its client and the configured request timeout (300 seconds when unset) on each request, so each call is bounded. The body read after the response has no timer of its own.
   The worker's retry logic assumes each forward completes in a reasonable time.
 - The stored error text is bounded at 500 characters (JobPolicy.ERROR_TEXT_LIMIT).
   The worker applies .take(ERROR_TEXT_LIMIT) to the full formatted failure string.
 - The forwarder is `HttpTranscriptionForwarder`. It makes ONE attempt per call and never retries
   itself; the queue worker owns the retry schedule (three retries after the first call, four attempts in all, 10 s apart).
+  A failure with `retryable = false` ends the job after that attempt. Only a request timeout is one: the service is
+  busy with the first call, and another call would wait behind it. A connect timeout is tried again, because the
+  service never got the job. The stored error names the attempts made, `failed after 1 attempt: ...` for one.
 - It asks the downstream for `verbose_json` (`response_format=verbose_json`).
 - `TranscriptionResponse` reads a plain-text body as the text, with no segments and an empty language.
-- The request timeout is 60 s, set in `DownstreamConfig.requestTimeout`; the operator has no setting for it. It
-  bounds how long a long audio upload may take, so a stuck downstream cannot hold the worker.
-- Failure messages are fixed strings: they never contain the downstream URL or the API key. No downstream key is read or sent: the forwarder adds an `Authorization` header only when a key is set, and the production wiring sets none.
+- The request timeout is `BREAKER_WHISPER_FORWARD_TIMEOUT_S` (optional, whole seconds from 10 to 3600, default 300);
+  any other value refuses the start and names the variable. The phone does not wait that long: it gives up after its own
+  server wait, 10 seconds unless changed, 60 at most. The time is for the website, for other clients and for the job
+  itself. `buildDownstreamConfig` in
+  `WhisperServer.kt` hands it to `DownstreamConfig.requestTimeout`. It bounds the wait for the answer of one call,
+  so a downstream that never answers holds a worker for that long and not longer. Tests: `WhisperConfigForwardTimeoutTest`,
+  `BuildDownstreamConfigTest`, `ForwardTimeoutIsFinalTest`, `ConnectTimeoutIsRetriedTest`.
+- Failure messages are fixed strings: they never contain the downstream URL or the API key. The forwarder adds an `Authorization` header only when a key is saved with the service, and sends it only to the address saved with that key; the service of the environment line gets none.
+- Which service a job goes to is asked before the job is claimed. `HttpSettingReader` reads sync-api's
+  `GET /internal/v1/transcription-service` with the service key (1 s to connect, 2 s in all, no redirect), and
+  `ServiceSetting` keeps the answer for 10 seconds. A saved service wins. Only a 200 with `"saved":false` lets the
+  environment line count; any other answer, a body over 16384 bytes or a timeout is no answer, and the last known
+  setting goes on. With none known, or with the service switched off, nothing is claimed: no try is used, no slot is
+  held and the audio stays. A job that runs ends where it began.
+- While the service is switched off, `POST /v1/audio/transcriptions` answers 503
+  `{"error":"transcription is switched off"}` without `Retry-After`, after the token check and before the limits; nothing
+  of the upload is read. An unknown setting refuses nothing: the job is queued and waits.
+- Address and key travel in one unchangeable `DownstreamConfig`, so a key never meets another address. For a saved
+  service the address is checked at the connection (`AddressRule.kt`, `CheckedResolver.kt`): a link-local or 0.0.0.0/8
+  address is refused, also when a name leads to it, and private and loopback addresses are allowed. The address of the
+  environment line is the owner's own and is not checked. No redirect is followed and no proxy is used.
+- `GET /health/forwarder` reads the setting fresh and answers one word: `reachable`, `key_refused`, `not_reachable`,
+  `switched_off` or `setting_unknown`. It asks `/health`, and only after a 404 `/v1/models`, with the key saved with
+  that service.
 - A 2xx answer whose content type is not JSON is refused before parsing, so the plain-text branch
   of `TranscriptionResponse` is reached only by direct callers, never through the forwarder.
 
@@ -300,7 +325,7 @@ agents, not required: an outside contributor may write the code themselves
 - `GET /v1/jobs/{job_id}` answers `{ status, result }` for a known id and `404` for an unknown one;
   a `failed` job also carries the stored `error`. Results stay fetchable for the result window
   (see Result retention above).
-- **Honest limits of this slice:** the `model` part is optional and ignored (the forwarder sends the fixed model name `whisper-1` for every job; no setting changes it); the account of a job is the one the
+- **Honest limits of this slice:** the `model` part is optional and ignored (the forwarder sends one model name for every job, `BREAKER_WHISPER_FORWARDER_MODEL`, `whisper-1` when unset); the account of a job is the one the
   token check names (the owner constant `OWNER_ACCOUNT_ID` in `http/TranscriptionRoutes.kt` is declared but not used by the route logic); no audio-format check is done (the downstream service decides).
 - `json/Json.kt` holds the one shared `escapeJsonString`, used by both the forwarder and the HTTP
   layer so the two cannot disagree about escaping.

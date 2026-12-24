@@ -212,7 +212,8 @@ internal fun runBackfillWhenAllowed(syncOn: Boolean, backfill: () -> Unit): Bool
  * The start-up finishes in one call: the interrupted sign-in clear first, then the interrupted
  * sign-out clear. The sign-in finish is fail-closed: a stored record that cannot be read leaves its
  * marker set, the owner is not guessed and the backfill is skipped, and the next start tries again.
- * The sign-in finish always clears the queue; the sign-out finish clears it only when no owner is on file.
+ * The sign-in finish always clears the queue; the sign-out finish clears it only when no owner is on file, and
+ * leaves the mark of that sign-out. The sign-in finish clears what the mark stands for, so it takes the mark away.
  * Returns true when the backfill must be skipped: a clear finished, or a marker is still set. The
  * owner file is the one beside the markers, built from [filesDir]. Only the sign-in finish runs [endSession];
  * the application class names it, held by a source gate, and the default leaves the session as it is.
@@ -249,7 +250,10 @@ fun finishStartUpClears(
             },
             writeOwner = { accountId -> ownerFile.write(accountId) },
             clearOwner = { ownerFile.clear() },
-            clearMarker = { markers.clearSignInClearMarker() },
+            clearMarker = {
+                ownerFile.dropUnownedMark()
+                markers.clearSignInClearMarker()
+            },
             clearTraining = clearTraining,
             endSession = endSession,
         )

@@ -67,7 +67,7 @@ internal class KeptTakeOtherServerTest {
             cryptoService = { HrFakeCrypto() },
         ).also {
             it.accountChangeGuard = { guard }
-            it.keepNoModelTakeHint = { true }
+            it.keepFailedServerTakeHint = { true }
         }
     }
     private val runner: DictationRunner get() = root.dictation.runner

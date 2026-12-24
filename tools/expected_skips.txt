@@ -2,13 +2,12 @@
 # One line per skipped test id, reason after '#'. An UNLISTED skip fails in ENFORCE
 # (gate.py step_unit for the Python side, step_junit and the Kotlin XML step for the
 # Kotlin side alike); a listed skip that no longer skips prints a notice only.
-# Python ids below are measured on main (deploy 2, training 3). The Kotlin skip ids
+# Python ids below are measured on main (deploy 1, training 3). The Kotlin skip ids
 # were measured on a full build of main (3, all RealArchiveTamperTest).
 # Id form is unittest's runtime id for a non-package test dir (tests/ is not a
 # package): <test file basename>.<Class>.<method>. Folder kept as context in '#'.
 # Kotlin ids are <package.Class.method> exactly as the JUnit XML records them.
 test_training_image_recipe.RealStartScript.test_the_generated_launcher_carries_the_three_flags  # deploy: the Gradle installDist output is not built on this host
-test_install_code.InstallCodeTest.test_the_code_is_not_in_the_trace_of_other_posix_shells_either  # deploy: no second POSIX shell on this host
 test_trainer_pickle_storage.RealTorchCheckpointTest.test_a_real_tensor_passes_the_scan  # training: torch is not installed
 test_trainer_pickle_storage.RealTorchCheckpointTest.test_a_real_view_of_a_tensor_passes_the_scan  # training: torch is not installed
 test_trainer_pickle_storage.RealTorchCheckpointTest.test_two_real_tensors_sharing_one_storage_pass_the_scan  # training: torch is not installed

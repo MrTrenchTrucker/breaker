@@ -27,7 +27,7 @@ function rulesOf(css) {
 }
 
 // The classes that belong to the drawer, so a drawer rule is found by its class.
-const DRAWER = ['nav-dim', 'nav-panel', 'nav-head', 'nav-art', 'nav-word', 'nav-rule', 'nav-items', 'nav-row', 'nav-divider'];
+const DRAWER = ['nav-dim', 'nav-panel', 'nav-head', 'nav-logo', 'nav-rule', 'nav-items', 'nav-row', 'nav-divider'];
 
 test('the menu button has no hide rule at any width', () => {
   const hidden = rulesOf(CSS).filter((rule) => rule.selectors.includes('.menu-button') && /display:\s*none/.test(rule.body));

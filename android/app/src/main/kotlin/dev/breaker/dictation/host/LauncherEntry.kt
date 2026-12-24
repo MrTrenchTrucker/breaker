@@ -80,6 +80,8 @@ internal fun buildHomeEntry(
             waitingTakes = { app.sessionSync.waitingTakes() },
             refusedTakes = { app.sessionSync.refusedTakes() },
             recordingKept = { app.compositionRoot.dictation.runner.keptState() == KeptState.KEPT },
+            accountStored = { app.sessionSync.accountStored() },
+            unownedTakes = { app.sessionSync.unownedTakes() },
         ).also { home -> app.sessionSync.showHome(home) { shown -> (shown as? dev.breaker.dictation.ui.HomeControl)?.refresh() } }
     }
 }

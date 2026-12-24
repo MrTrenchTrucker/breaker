@@ -4,6 +4,7 @@ import dev.breaker.dictation.ui.screen.home.ServiceStatusEntry
 import dev.breaker.dictation.ui.screen.home.ServiceStatusSentence
 import dev.breaker.dictation.ui.screen.home.ServiceStatusTexts
 import dev.breaker.dictation.ui.screen.home.decideServiceStatus
+import dev.breaker.dictation.ui.screen.home.downNameToShow
 
 /**
  * The one service-status line, and the seam the app's answer crosses into this module's words.
@@ -27,6 +28,8 @@ internal fun serviceStatusLine(
         ServiceStatusSentence.NONE -> null
         ServiceStatusSentence.ALL_UP -> ServiceStatusTexts.ALL_UP
         ServiceStatusSentence.TRANSCRIPTION_DOWN -> ServiceStatusTexts.TRANSCRIPTION_DOWN
+        ServiceStatusSentence.OTHER_DOWN ->
+            downNameToShow(reply.orEmpty())?.let { ServiceStatusTexts.namedDown(it) } ?: ServiceStatusTexts.PART_DOWN
         ServiceStatusSentence.SERVER_UNREACHABLE -> ServiceStatusTexts.SERVER_UNREACHABLE
     }
 }

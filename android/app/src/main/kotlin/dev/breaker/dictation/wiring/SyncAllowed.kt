@@ -4,11 +4,11 @@ import android.content.pm.ApplicationInfo
 
 /**
  * The release switch for sync: true only once the project owner has signed off the Phase 19 gate
- * (`docs/04-build-order.md`, "Gates and releases": encryption by default). It is false: no release
- * build turns sync on before then, and the gate row lists what is still missing. Flipping it is
- * that sign-off, in one place; [SyncAllowedTest] pins it at false until the gate row says passed.
+ * (`docs/04-build-order.md`, "Gates and releases": encryption by default). It is true since that
+ * sign-off on 2026-12-24, so every build may sync. It is the one place that decides it for a release
+ * build; [SyncAllowedTest] pins it at true and proves that false would keep a release build off.
  */
-internal const val SYNC_RELEASE_GATE_PASSED: Boolean = false
+internal const val SYNC_RELEASE_GATE_PASSED: Boolean = true
 
 /** One pure decision: is sync allowed in this build.
  *

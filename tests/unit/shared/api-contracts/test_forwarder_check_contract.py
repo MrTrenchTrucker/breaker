@@ -72,7 +72,7 @@ class ForwarderCheckContractTest(unittest.TestCase):
     def test_the_200_body_is_one_state_word_and_nothing_else(self):
         """The one member is the key the route writes, its words are the enum's, and the body is closed."""
         words = _state_words()
-        self.assertEqual(["reachable", "key_refused", "not_reachable"], words)
+        self.assertEqual(["reachable", "key_refused", "not_reachable", "switched_off", "setting_unknown"], words)
         keys = re.findall(r'\\"(\w+)\\":', _route())
         self.assertEqual(["forwarder"], keys)
         body = self._json("200")

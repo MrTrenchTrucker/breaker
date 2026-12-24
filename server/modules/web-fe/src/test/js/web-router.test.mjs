@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { TITLES, onAnswer, titleOf } from '../../main/resources/web/js/web-router.js';
 import { HOME, ROUTES, SIGNED_IN_HOME, hashFor, parseHash, resolve } from '../../main/resources/web/js/web-router.js';
 
 test('a known fragment names its view', () => {
@@ -84,4 +85,43 @@ test('the admin fragment falls back for a signed-in non-admin', () => {
 
 test('the admin fragment falls back for a signed-out visitor, even one flagged as admin', () => {
   assert.equal(resolve('#admin', { signedIn: false, isAdmin: true }), HOME);
+});
+
+test('what the server says about sign-up decides who finds the setup', () => {
+  const out = (hash, signUp) => resolve(hash, { signedIn: false, isAdmin: false, signUp });
+  const inside = (hash, signUp) => resolve(hash, { signedIn: true, isAdmin: false, signUp });
+  for (const hash of ['', '#home', '#nope', '#history', '#admin', '#reset', '#setup']) assert.equal(out(hash, 'first'), 'setup', 'no account, signed out: ' + hash);
+  for (const hash of ['#how', '#about', '#download']) assert.equal('#' + out(hash, 'first'), hash, 'no account, signed out: ' + hash);
+  for (const hash of ['', '#home', '#nope']) assert.equal(inside(hash, 'first'), HOME, 'signed in: ' + hash);
+  assert.equal(inside('#reset', 'first'), 'reset');
+  assert.equal(out('#setup', 'closed'), HOME);
+  assert.equal(inside('#setup', 'closed'), HOME);
+  assert.equal(out('#reset', 'closed'), 'reset');
+  for (const signUp of ['open', 'unknown', undefined]) {
+    assert.equal(out('', signUp), HOME, 'signed out: ' + signUp);
+    assert.equal(out('#reset', signUp), 'reset', 'signed out: ' + signUp);
+    assert.equal(out('#setup', signUp), 'setup', 'signed out: ' + signUp);
+    assert.equal(inside('#setup', signUp), 'setup', 'signed in: ' + signUp);
+  }
+});
+
+test('an answer about sign-up leaves a form that runs or was just answered, and opens Home when the first account is there', () => {
+  const on = (shown, was, signUp, held) => onAnswer(shown, { was, signUp, held });
+  for (const shown of ['home', 'reset', 'how']) for (const held of [true, false]) assert.equal(on(shown, 'first', 'closed', held), 'draw', shown);
+  for (const was of ['first', 'unknown', 'open']) {
+    assert.equal(on('setup', was, 'closed', true), 'stay', was);
+    assert.equal(on('setup', was, 'open', true), 'draw', was);
+  }
+  for (const signUp of ['first', 'open', 'closed']) {
+    assert.equal(on('setup', 'first', signUp, false), 'home', signUp);
+    assert.equal(on('setup', 'unknown', signUp, false), 'draw', signUp);
+  }
+});
+
+test('the setup has the admin title only for the first account', () => {
+  for (const signUp of ['first', 'unknown', undefined]) assert.equal(titleOf('setup', signUp), 'Set up the admin account', String(signUp));
+  for (const signUp of ['open', 'closed']) assert.equal(titleOf('setup', signUp), 'Sign up', signUp);
+  for (const signUp of ['first', 'open', 'closed', 'unknown']) {
+    for (const name of Object.keys(ROUTES).filter((one) => one !== 'setup')) assert.equal(titleOf(name, signUp), TITLES[name], name + ' ' + signUp);
+  }
 });

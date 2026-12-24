@@ -10,8 +10,17 @@ fun interface TranscriptionForwarder {
     suspend fun forward(request: ForwardRequest): ForwardOutcome
 }
 
-/** One call to the transcription service; [attempt] counts from 1; [language] is null to let the service detect it. */
-class ForwardRequest(val jobId: Long, val audio: ByteArray, val attempt: Int, val language: String? = null) {
+/**
+ * One call to the transcription service; [attempt] counts from 1; [language] is null to let the service detect it.
+ * [target] is the service to call; null means the forwarder's own.
+ */
+class ForwardRequest(
+    val jobId: Long,
+    val audio: ByteArray,
+    val attempt: Int,
+    val language: String? = null,
+    val target: DownstreamConfig? = null,
+) {
     // The audio must never reach a log line or a failure message through string conversion.
     override fun toString(): String = "ForwardRequest(jobId=$jobId, attempt=$attempt)"
 }
@@ -31,6 +40,10 @@ sealed class ForwardOutcome {
         override fun toString(): String = "ForwardOutcome.Success(redacted)"
     }
 
-    /** [reason] is stored and shown to the caller as given, so it must already be safe text. */
-    class Failure(val reason: String) : ForwardOutcome()
+    /**
+     * [reason] is stored and shown to the caller as given, so it must already be safe text.
+     * [retryable] is false when another call would only wait behind the first one: a service that did
+     * not answer in time is busy with the job.
+     */
+    class Failure(val reason: String, val retryable: Boolean = true) : ForwardOutcome()
 }

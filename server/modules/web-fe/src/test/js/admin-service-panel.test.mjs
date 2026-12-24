@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mountAdminPanel } from '../../main/resources/web/js/admin-panel.js';
-import { SERVICE_TEXTS, mountAdminService } from '../../main/resources/web/js/admin-service-view.js';
+import { SERVICE_NOTES, SERVICE_TEXTS, mountAdminService } from '../../main/resources/web/js/admin-service-view.js';
 import { fakeDocument, fakeElement, walk } from './site-dom-fixtures.mjs';
 
 globalThis.document = fakeDocument();
@@ -310,13 +310,13 @@ test('Test connection on a row that is not saved says Save first and sends no re
   assert.equal(root.children[0].textContent, SAVE_FIRST);
 });
 
-test('Test connection on a saved row that is disabled says Save first and sends no request', async () => {
+test('Test connection on a saved row that is disabled says it is switched off and sends no request', async () => {
   let called = false;
   const { root, view } = mountView({ testService: async () => { called = true; return TEST_REACHABLE; } });
   view.fillForm({ name: 'whisper-server', base_url: 'https://example.com', api_key_set: true, enabled: false });
   await view.doTest();
   assert.equal(called, false, 'no test request for a disabled row');
-  assert.equal(root.children[0].textContent, SAVE_FIRST);
+  assert.equal(root.children[0].textContent, SERVICE_NOTES.test_off);
 });
 
 test('Test result is shown as text', async () => {
@@ -418,20 +418,20 @@ test('panel Test connection sends a POST through the real service net and shows 
   assert.equal(stateLineOf(roots), SERVICE_TEXTS.test_reachable);
 });
 
-test('panel Test connection on an unsaved row says Save first and sends no test request', async () => {
+test('panel Test connection with nothing saved tests the server\'s own setting', async () => {
   const { roots, view, calls } = panelFixture({ saved: SERVICE_GET_EMPTY });
   await view.refreshStatus();
   await testButtonOf(roots).click();
-  assert.equal(calls.some((c) => c.url === '/v1/admin/test-service'), false, 'no test request for an unsaved row');
-  assert.equal(stateLineOf(roots), SAVE_FIRST);
+  assert.equal(calls.some((c) => c.url === '/v1/admin/test-service'), true, 'the test asks for the service in use');
+  assert.equal(stateLineOf(roots), SERVICE_TEXTS.test_reachable);
 });
 
-test('panel Test connection on a disabled saved row says Save first and sends no test request', async () => {
+test('panel Test connection on a disabled saved row says it is switched off and sends no test request', async () => {
   const { roots, view, calls } = panelFixture({ saved: SERVICE_GET_DISABLED });
   await view.refreshStatus();
   await testButtonOf(roots).click();
   assert.equal(calls.some((c) => c.url === '/v1/admin/test-service'), false, 'no test request for a disabled row');
-  assert.equal(stateLineOf(roots), SAVE_FIRST);
+  assert.equal(stateLineOf(roots), SERVICE_NOTES.test_off);
 });
 
 test('after a successful Save the typed key is in no value, attribute or text', async () => {

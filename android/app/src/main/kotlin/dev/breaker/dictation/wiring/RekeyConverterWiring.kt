@@ -119,9 +119,6 @@ internal class SignedInAuthService(
 
     override fun register(username: String, password: CharArray): AuthSession =
         inner.register(username, password).also { after() }
-
-    override fun register(username: String, password: CharArray, installCode: String?): AuthSession =
-        inner.register(username, password, installCode).also { after() }
 }
 
 /**

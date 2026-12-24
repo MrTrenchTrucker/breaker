@@ -18,7 +18,7 @@ import { createAdminServiceNet } from './admin-service-net.js';
 import { mountAdminUpdates } from './admin-updates-view.js';
 import { createAdminUpdatesNet } from './admin-updates-net.js';
 import { createStatusNet } from './status-net.js';
-import { nextBanner, parseStatus } from './status-banner.js';
+import { SPEECH_SERVICE, nextBanner, parseStatus } from './status-banner.js';
 
 export const PANEL_MESSAGES = Object.freeze({
   all_up: 'Every service is up.',
@@ -29,11 +29,15 @@ function defaultMounts() {
   return { users: mountAdminUsers, tokens: mountAdminTokens, store: mountAdminStore, settings: mountAdminSettings, service: mountAdminService, updates: mountAdminUpdates };
 }
 
-// The transcription line follows the whisper-server entry: up, down, or absent when the server does not list it.
+// The transcription line follows the whisper-server entry (down, or absent when the server does not list it) and, behind
+// it, the speech service the dictations are sent to: up, down or switched off.
 function serviceStateOf(parsed) {
   const row = parsed.services.find((service) => service.name === 'whisper-server');
   if (row === undefined) return 'absent';
-  return row.up ? 'up' : 'down';
+  if (!row.up) return 'down';
+  const speech = parsed.services.find((service) => service.name === SPEECH_SERVICE);
+  if (speech === undefined || speech.up) return 'up';
+  return speech.reason === 'switched_off' ? 'state_off' : 'down';
 }
 
 // roots: { status, users, tokens, store, settings, gitTag, service, updates }. Answers { refreshStatus } and the memory through onMemory.
@@ -45,7 +49,7 @@ export function mountAdminPanel(roots, {
   mounts.tokens(roots.tokens, { getToken, onSignedOut, net: createAdminTokensNet(net), format });
   mounts.store(roots.store, { getToken, onSignedOut, net: createAdminStoreNet(net) });
   mounts.settings(roots.settings, { getToken, onSignedOut, net: createAdminSettingsNet(net) });
-  const serviceView = mounts.service(roots.service, { getToken, onSignedOut, net: createAdminServiceNet(net) });
+  const serviceView = mounts.service(roots.service, { getToken, onSignedOut, net: createAdminServiceNet(net), onChanged: () => refreshStatus() });
   mounts.updates(roots.updates, { net: createAdminUpdatesNet(net), onSignedOut });
   mountAdminHealth(roots.gitTag, { getToken, net: createAdminHealthNet(net) });
 
@@ -61,8 +65,20 @@ export function mountAdminPanel(roots, {
     }
   }
 
+  async function refreshSaved() {
+    if (typeof serviceView.refresh === 'function') await serviceView.refresh();
+  }
+
+  async function showUnknown() {
+    serviceView.setState('unknown');
+    draw([PANEL_MESSAGES.unknown]);
+    await refreshSaved();
+    return 'unknown';
+  }
+
   // One status call. A 401 or 403 is a dead session; any other answer that is not understood says so in one line.
-  // Every path that reads no known answer leaves the transcription line on its checking sentence.
+  // Every path that reads no known answer leaves the transcription line on its checking sentence. The saved service is
+  // read also when the status answer is not understood: an empty form would look like nothing saved.
   async function refreshStatus() {
     const token = getToken();
     if (token === null || token === '') {
@@ -73,9 +89,7 @@ export function mountAdminPanel(roots, {
     try {
       answer = await statusNet.getStatus(token);
     } catch {
-      serviceView.setState('unknown');
-      draw([PANEL_MESSAGES.unknown]);
-      return 'unknown';
+      return showUnknown();
     }
     if (answer.status === 401 || answer.status === 403) {
       serviceView.setState('unknown');
@@ -83,16 +97,9 @@ export function mountAdminPanel(roots, {
       return 'signed_out';
     }
     const parsed = parseStatus(answer);
-    if (parsed.known !== true) {
-      serviceView.setState('unknown');
-      draw([PANEL_MESSAGES.unknown]);
-      return 'unknown';
-    }
+    if (parsed.known !== true) return showUnknown();
     serviceView.setState(serviceStateOf(parsed));
-    // Also refresh the transcription service config from the server.
-    if (typeof serviceView.refresh === 'function') {
-      await serviceView.refresh();
-    }
+    await refreshSaved();
     const next = nextBanner(seen, parsed, now());
     seen = next.memory;
     onMemory(seen);

@@ -24,10 +24,10 @@ internal sealed class RegisterIfOpenResult {
     data class InvalidField(val field: String) : RegisterIfOpenResult()
 
     object Closed : RegisterIfOpenResult()
-
-    /** The install code was missing or did not match the install-code file. */
-    object InstallCodeInvalid : RegisterIfOpenResult()
 }
+
+/** Result of [AccountStore.setupState]. */
+internal data class SetupState(val needsFirstAccount: Boolean, val registrationOpen: Boolean)
 
 internal sealed class SaltLookup {
     class Found(salt: ByteArray, val kdf: KdfParams, val kdfVersion: Int) : SaltLookup() {

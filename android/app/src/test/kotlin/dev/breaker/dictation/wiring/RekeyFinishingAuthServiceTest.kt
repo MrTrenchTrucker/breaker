@@ -64,15 +64,11 @@ class RekeyFinishingAuthServiceTest {
     }
 
     @Test
-    fun `register does not run the finish, with or without an install code`() {
+    fun `register does not run the finish`() {
         val events = mutableListOf<String>()
         val wrapped = RekeyFinishingAuthService(RecordingAuth(session, events)) { events += "finish" }
 
         wrapped.register("alice", "pw".toCharArray())
-        assertEquals(listOf("register"), events)
-
-        events.clear()
-        wrapped.register("alice", "pw".toCharArray(), null)
         assertEquals(listOf("register"), events)
     }
 

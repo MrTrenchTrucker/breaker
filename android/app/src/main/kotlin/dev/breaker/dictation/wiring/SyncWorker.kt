@@ -7,13 +7,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Starts drains of the sync queue: after each save, at app start, and on the backoff
- * timer while the process lives.
+ * Starts drains of the sync queue: after each save or delete, at app start, after a sign-in, when
+ * History is opened, and on the delayed run while the process lives.
  *
  * One drain at a time, always on the [Background] thread. `pushPending` blocks
  * (runBlocking inside the connectivity probe), so it never runs on the caller's thread.
  * Triggers that arrive while a drain is pending or running are coalesced into the single
- * run — they may still reset the backoff, but they never queue a second run.
+ * run — they may still reset the backoff, but they never queue a second run. A row such a trigger
+ * stood for goes out with the run that [finish] arms when a run that sent rows leaves some queued.
  *
  * Backoff: 30 s, 1 min, 2 min, 4 min, then 15 min and stays there. It resets on a
  * confirmed drain, on a new save, or when the session token differs from the one that
@@ -35,9 +36,9 @@ class SyncWorker(
     private val scheduler: SyncScheduler,
     private val sessionGate: () -> AuthSession?,
     /**
-     * How many rows are still queued. Asked only when a drain reported no push and no failure,
-     * so the worker can tell an empty queue from an unreachable server: pushPending returns
-     * (0, 0) for both.
+     * How many rows are still queued; refused rows do not count. Asked after a drain without a failure:
+     * when it pushed nothing, to tell an empty queue from an unreachable server (pushPending returns
+     * (0, 0) for both), and when it pushed rows, to see whether some are left.
      */
     private val pendingCount: () -> Int = { 0 },
     /**
@@ -66,7 +67,7 @@ class SyncWorker(
     /** After each save. A new save always resets the backoff. */
     fun onSave() = trigger(newSave = true)
 
-    /** At app start. */
+    /** At app start, after a sign-in and when History is opened. */
     fun onStart() = trigger(newSave = false)
 
     /** Stops everything: no further triggers start a drain and the pending delayed run is cancelled.
@@ -138,9 +139,10 @@ class SyncWorker(
             report.pushed > 0 -> {                       // confirmed drain: reset the backoff
                 failures.set(0)
                 lastFailedToken.set(null)
-                // The keys can change while a drain runs: then a row is parked beside confirmed ones, and no later
-                // trigger is sure to come. One delayed run puts it back; a trigger with another session cancels it.
-                if (report.parked > 0) {
+                // The keys can change while a drain runs: then a row is parked beside confirmed ones. Or rows are left:
+                // saved while the pull at the end of the run was going on, or behind a connection that broke. No later
+                // trigger is sure to come. One delayed run takes them; a trigger with another session cancels it.
+                if (report.parked > 0 || rowsLeft()) {
                     lastFailedToken.set(token)
                     arm(delayFor(1))
                 }
@@ -149,19 +151,21 @@ class SyncWorker(
                 // A drain that pushed nothing and failed nothing is either an empty queue or an
                 // unreachable server; SyncReport cannot tell them apart (pushPending returns
                 // (0,0) for both). Ask how many rows are still queued.
-                val stillPending = try { pendingCount() } catch (_: Exception) { Int.MAX_VALUE }
-                if (stillPending > 0) {
+                if (rowsLeft()) {
                     // The server was unreachable: count it as a failure exactly like a failed drain.
                     val next = failures.get() + 1
                     failures.set(next)
                     lastFailedToken.set(token)
                     arm(delayFor(next))
                 }
-                // stillPending == 0: the queue is empty. Arm nothing, go idle until the next
+                // No row is left: the queue is empty. Arm nothing, go idle until the next
                 // save or app start.
             }
         }
     }
+
+    /** True when rows wait to be sent, or when the queue cannot say. */
+    private fun rowsLeft(): Boolean = try { pendingCount() > 0 } catch (_: Exception) { true }
 
     /** Arms one delayed re-arm. Re-checks [stopped] so a stop that lands mid-schedule cancels it. */
     private fun arm(delayMs: Long) {

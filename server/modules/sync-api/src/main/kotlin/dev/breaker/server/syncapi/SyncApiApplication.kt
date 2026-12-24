@@ -16,6 +16,9 @@ import dev.breaker.server.syncapi.admin.adminHealthRoute
 import dev.breaker.server.syncapi.admin.adminSetRoleRoute
 import dev.breaker.server.syncapi.admin.adminRevokeAgentTokenRoute
 import dev.breaker.server.syncapi.admin.adminWrongPwLimitRoute
+import dev.breaker.server.syncapi.admin.forwarderHealthUrl
+import dev.breaker.server.syncapi.admin.probeForwarder
+import dev.breaker.server.syncapi.status.ForwarderStatus
 import dev.breaker.server.syncapi.status.StatusProbe
 import dev.breaker.server.syncapi.status.probeWhisperHealth
 import dev.breaker.server.syncapi.status.statusRoute
@@ -31,6 +34,7 @@ import dev.breaker.server.syncapi.auth.authLoginRoute
 import dev.breaker.server.syncapi.auth.authLogoutRoute
 import dev.breaker.server.syncapi.auth.authRegisterRoute
 import dev.breaker.server.syncapi.auth.authSaltRoute
+import dev.breaker.server.syncapi.auth.authSetupRoute
 import dev.breaker.server.syncapi.db.PendingSealedStore
 import dev.breaker.server.syncapi.handoff.HandoffStore
 import dev.breaker.server.syncapi.tokens.TokenStore
@@ -58,6 +62,8 @@ internal fun Application.syncApiModule(
     val pendingSealedStore = PendingSealedStore(accountStore.db)
     // Unset URL = whisper-server is not listed by the status route.
     val whisperStatus = if (whisperHealthUrl.isBlank()) null else StatusProbe(whisperHealthUrl, ::probeWhisperHealth, accountStore.clock)
+    // Unset or not a health path = the speech service is not listed by the status route.
+    val speechStatus = forwarderHealthUrl(whisperHealthUrl)?.let { ForwarderStatus(it, ::probeForwarder, accountStore.clock) }
     val counterStore = RateLimitCounterStore(accountStore.db, accountStore.clock, trustedProxies = trustedProxies)
     routing {
         // The health route must stay free of authentication and of any data access:
@@ -67,6 +73,7 @@ internal fun Application.syncApiModule(
         }
         updatesRoute(manifestFile)
         authRegisterRoute(accountStore, counterStore)
+        authSetupRoute(accountStore, counterStore)
         authSaltRoute(accountStore, counterStore)
         authLoginRoute(accountStore, tokenStore, counterStore)
         authKeysRoute(accountStore, tokenStore)
@@ -87,10 +94,10 @@ internal fun Application.syncApiModule(
         adminRateLimitsRoute(tokenStore, accountStore.settings)
         adminRegistrationOpenRoute(tokenStore, accountStore.settings)
         adminListUsersRoute(tokenStore, accountStore)
-        adminTranscriptionServiceRoute(tokenStore, TranscriptionServiceStore(accountStore.db))
+        adminTranscriptionServiceRoute(tokenStore, TranscriptionServiceStore(accountStore.db)) { speechStatus?.forget() }
         adminTestServiceRoute(tokenStore, whisperHealthUrl)
         adminHealthRoute(tokenStore, gitTag)
-        statusRoute(tokenStore, whisperStatus)
+        statusRoute(tokenStore, whisperStatus, speechStatus)
         syncRoutes(tokenStore, transcriptionStore, counterStore, accountStore.settings)
         pendingSealedRoute(tokenStore, pendingSealedStore)
     }

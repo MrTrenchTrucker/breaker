@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Proof script for the account flow: prove_account_e2e.py <base-url> [--crypto-helper PATH]
-[--node PATH] [--install-code VALUE] [--selftest] [--vectors PATH]. Prints one "PASS <name>"/"FAIL
+[--node PATH] [--selftest] [--vectors PATH]. Prints one "PASS <name>"/"FAIL
 <name>: <reason>" per check, "NOTE signature-not-verified", then "RESULT PASS"/"RESULT FAIL" or
 "RESULT INCOMPLETE" exit 2 on a skip; exit 0 only on RESULT PASS. Stdlib only; the vectors gate runs
 in both modes, the Node gate is live-only (following the selftest branch); --selftest runs the checks
@@ -29,15 +29,6 @@ import prove_account_lib as lib
 
 DEFAULT_VECTORS = str(_SCRIPTS.parents[3] / "shared/modules/api-contracts/examples/crypto_vectors.json")
 
-def _install_code(argv):
-    for i, a in enumerate(argv):
-        if a == "--install-code":
-            return argv[i + 1]
-    env = os.environ.get("PROVE_INSTALL_CODE")
-    if env:
-        return env
-    return "".join(random.SystemRandom().choice(string.ascii_letters + string.digits) for _ in range(43))
-
 def check_second_register_refused(http, raw, st):
     salt2 = lib.new_salt()
     try:
@@ -57,11 +48,15 @@ def check_register_first_admin(http, raw, st):
     except Exception as e:
         st.current_verifier_hex = None
         return (False, "kdf: %s" % e)
-    code, _ = http("POST", "/v1/auth/register", {"username": "probe", "salt": lib.to_b64(salt_hex),
+    code, body = http("POST", "/v1/auth/register", {"username": "probe", "salt": lib.to_b64(salt_hex),
         "kdf_params": lib.KDF_PARAMS, "kdf_version": lib.KDF_VERSION,
-        "auth_verifier": lib.to_b64(ver_hex), "install_code": st.install_code})
+        "auth_verifier": lib.to_b64(ver_hex)})
     st.current_verifier_hex = ver_hex
-    return (code in (200, 201), "HTTP %s" % code)
+    if code not in (200, 201):
+        return (False, "HTTP %s" % code)
+    # The role too: a 201 for a plain user leaves the server without an admin.
+    role = body.get("role") if isinstance(body, dict) else None
+    return (role == "admin", "HTTP %s, role %s" % (code, role))
 
 def check_sign_in(http, raw, st):
     code, salt_body = http("POST", "/v1/auth/salt", {"username": "probe"})
@@ -199,9 +194,9 @@ CHECK_FUNCS = [
 ]
 
 class _State:
-    def __init__(self, base, helper, password, install_code):
+    def __init__(self, base, helper, password):
         self.base, self.helper = base, helper
-        self.password, self.install_code = password, install_code
+        self.password = password
         self.current_verifier_hex = self.kek_hex = self.token = None
         self.boot = self.login_params = None
         self.manifest, self.manifest_ok = {}, False
@@ -251,7 +246,6 @@ def main(argv):
         return 1
     password = lib.PASSWORD or "".join(
         random.SystemRandom().choice(string.ascii_letters + string.digits) for _ in range(24))
-    install_code = _install_code(argv)
     # Gate 2: the helper reproduces the crypto vectors, prior to any request (both modes).
     pv = subprocess.run([helper, "--vectors", vectors], capture_output=True, text=True, timeout=120)
     if pv.returncode != 0 or "FAIL" in (pv.stdout + pv.stderr):
@@ -265,7 +259,7 @@ def main(argv):
         logic = prove_account_fake.FakeAccountLogic()
         brk = os.environ.get("PROVE_SELFTEST_BREAK")
         logic.break_check = brk.replace("_", "-") if brk else None
-        st = _State("", helper, password, install_code)
+        st = _State("", helper, password)
         def http(method, path, body=None, token=None):
             code, payload, _ = logic.handle_request(method, path, body, token=token)
             return code, payload
@@ -289,7 +283,7 @@ def main(argv):
         print("RESULT FAIL")
         return 1
     # Live: real sockets via lib; PROVE_SELFTEST_BREAK is ignored (break_check stays None).
-    st = _State(base, helper, password, install_code)
+    st = _State(base, helper, password)
     def http(method, path, body=None, token=None):
         return lib.http(base, method, path, body, token=token)
     def raw(url):

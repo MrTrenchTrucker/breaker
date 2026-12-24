@@ -19,7 +19,7 @@ if _SCRIPTS not in sys.path:
 
 from prove_account_fake import (  # noqa: E402
     APK_BYTES, APK_SHA, SIG_64, SIG_63, SIG_NOT_B64, KDF_PARAMS, KDF_VERSION,
-    INSTALL_CODE_LEN, CP_MEMBERS, CR_MEMBERS, FakeAccountLogic,
+    CP_MEMBERS, CR_MEMBERS, FakeAccountLogic,
 )
 
 
@@ -114,12 +114,8 @@ class FakeAccountServer:
         self.logic.planted_token = value
 
     @property
-    def last_install_code(self):
-        return self.logic.last_install_code
-
-    @last_install_code.setter
-    def last_install_code(self, value):
-        self.logic.last_install_code = value
+    def register_members(self):
+        return self.logic.register_members
 
     @property
     def reset_code_issued(self):

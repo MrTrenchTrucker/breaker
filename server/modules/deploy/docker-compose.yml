@@ -86,6 +86,8 @@ services:
       BREAKER_WHISPER_MAX_BODY_BYTES:
       BREAKER_WHISPER_MAX_QUEUED_JOBS:
       BREAKER_WHISPER_MAX_QUEUED_JOBS_PER_ACCOUNT:
+      BREAKER_WHISPER_FORWARD_TIMEOUT_S:
+      BREAKER_WHISPER_FORWARDER_MODEL:
     volumes:
       - breaker_whisper_data:/var/lib/breaker/whisper-server
     healthcheck:

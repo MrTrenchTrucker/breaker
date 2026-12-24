@@ -1,7 +1,6 @@
 package dev.breaker.server.syncapi
 
 import dev.breaker.server.syncapi.accounts.AccountStore
-import dev.breaker.server.syncapi.accounts.InstallCode
 import dev.breaker.server.syncapi.accounts.RateLimitCounterStore
 import dev.breaker.server.syncapi.accounts.runRateLimitCounterSweep
 import dev.breaker.server.syncapi.accounts.runSigninAttemptSweep
@@ -11,12 +10,12 @@ import dev.breaker.server.syncapi.handoff.HandoffStore
 import dev.breaker.server.syncapi.handoff.runHandoffSweep
 import dev.breaker.server.syncapi.reset.ResetStore
 import dev.breaker.server.syncapi.servicecheck.ServiceKeyFile
+import dev.breaker.server.syncapi.settings.TranscriptionServiceStore
 import dev.breaker.server.syncapi.tokens.TokenStore
 import dev.breaker.server.syncapi.transcriptions.TranscriptionStore
 import dev.breaker.server.syncapi.transcriptions.ExpiryScheduler
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
-import java.nio.file.Files
 import java.nio.file.Paths
 import java.security.SecureRandom
 import kotlin.system.exitProcess
@@ -37,26 +36,7 @@ fun main() {
     }
     // Opening the file also brings the schema up to the current version.
     val db = SqliteDatabase.open(config.dbPath)
-    val accountStore = AccountStore(db, installCodeFile = config.installCodeFile)
-
-    // Install code: while zero accounts exist the file is required. Create it atomically
-    // owner-only on first start, or refuse to start when an existing file is unreadable,
-    // empty or the wrong length. With accounts present the code is moot and the start
-    // must not fail.
-    val accountCount = accountStore.accountCount()
-    if (accountCount == 0L) {
-        val installCodePath = Paths.get(config.installCodeFile)
-        val existed = Files.exists(installCodePath)
-        try {
-            InstallCode.loadOrCreate(installCodePath, SecureRandom())
-        } catch (e: IllegalStateException) {
-            db.close()
-            System.err.println(e.message)
-            exitProcess(2)
-        }
-        // Logged once: only when this start made the file. A restart that finds it says nothing.
-        if (!existed) System.err.println("sync-api: install code generated")
-    }
+    val accountStore = AccountStore(db)
     val counterStore = RateLimitCounterStore(db, accountStore.clock)
     // One start line when the proxy list is empty and the limits are on. The admin switch is read once, here: turning
     // it on later does not print. A failed read counts as on: a warning that was not needed costs less than none.
@@ -93,9 +73,10 @@ fun main() {
         launch { runSessionPurgeSweep(tokenStore) }
         launch { ExpiryScheduler.runExpiryScheduler(transcriptionStore, accountStore) }
     }
-    // The internal listener starts first and carries only the token-check routes.
+    // The internal listener starts first and carries only the routes for the other services of the stack.
     val internalServer = embeddedServer(CIO, host = config.internalHost, port = config.internalPort) {
         internalModule(tokenStore, serviceKey, pendingSealedStore = pendingSealedStore) { accountStore.keysFor(it)?.boxPubkey }
+        internalTranscriptionServiceModule(TranscriptionServiceStore(db), serviceKey)
     }
     try {
         internalServer.start(wait = false)

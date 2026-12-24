@@ -1,0 +1,295 @@
+Breaker
+Copyright (C) 2026 The Breaker Authors
+
+This product includes software developed by third parties. This NOTICE is
+provided in accordance with the Apache License, Version 2.0, Section 4.
+
+Vendored code and dependencies:
+
+1. sherpa-onnx
+   - Upstream: k2-fsa/sherpa-onnx, Copyright XIAOMI Corporation, Apache
+     License 2.0. No sherpa-onnx source files are copied into this repository
+     or modified; the app uses a prebuilt package (see the last bullet).
+   - Ships as: external.github.k2-fsa:sherpa-onnx 1.13.8, a local group name
+     for the release file.
+   - License: Apache License 2.0
+   - Used: app: on-device speech recognition and keyword spotting
+     (android/modules/stt-ondevice).
+   - Security note: the pinned sherpa-onnx tree carries an open upstream
+     decoder bug (upstream issue 3983 in k2-fsa/sherpa-onnx, transducer greedy-search OOB write).
+     Breaker mitigates this: models are named by release-asset id (upstream can re-point an id, so our own pin is the check) and each download is checked against its own sha256 pin and byte size (the upstream checksum.txt is advisory and never fetched on install), and sherpa-onnx
+     is kept off the server's network-exposed path.
+   - The phone app's on-device speech engine is Breaker's own ASR-only build of
+     this sherpa-onnx AAR (text-to-speech and speaker diarization compiled out),
+     together with the other components it bundles (onnxruntime and several
+     smaller Apache-2.0/MIT/BSD libraries). The build recipe and every bundled
+     component's licence text are in `tools/sherpa-asr/` (see its NOTICE.md).
+
+2. OpenWhispr Android fork (base application)
+   - Derived from the OpenWhispr Android project (com.edib.openwhispr),
+     https://github.com/EdiBianco/OpenWhispr,
+     Apache License 2.0. The app package ID is changed; the updater of the base
+     application is removed, and Breaker has an updater of its own
+     (android/modules/updater).
+   - The project's README names https://github.com/kafkasl/phone-whisper as
+     the codebase it forks, and lists its contributors.
+   - Copyright: the project's licence file names no copyright owner, and the
+     project has no NOTICE file.
+
+3. Runtime ASR models
+   - Downloaded models carry their own upstream license terms, outside this
+     distribution's license. See shared/modules/model-registry for per-model
+     license records.
+
+4. Agent skills (agent-skills/)
+   - The seven SKILL.md files under agent-skills/ are copied unchanged from
+     the project owner's Module SOP (its module SOP, Parrot Protocol and
+     shared plan-file skills) and remain under the MIT License. See
+     agent-skills/LICENSE.
+
+5. Oswald typeface (letter outlines only)
+   - The word BREAKER and the tagline in the logo and icon files under
+     docs/brand/, and any drawing of the word made from the same outlines
+     elsewhere in this repository, are outlines taken from the Oswald
+     typeface, Copyright 2016 The Oswald Project Authors
+     (https://github.com/googlefonts/OswaldFont), licensed under the SIL Open
+     Font License, Version 1.1. The licence text is in docs/brand/OFL.txt.
+     No font file is included in this repository.
+
+6. @noble/ciphers 2.4.0
+   - Upstream: git+https://github.com/paulmillr/noble-ciphers.git
+   - License: MIT
+   - Copyright: The MIT License (MIT)
+     Copyright (c) 2022 Paul Miller (https://paulmillr.com)
+     Copyright (c) 2016 Thomas Pornin <pornin@bolet.org>
+   - The vendored files (aes.js, salsa.js, _arx.js, _poly1305.js, _polyval.js,
+     utils.js, LICENSE) are unmodified copies from the upstream repository.
+   - Served path: shared/modules/web-libs/noble-ciphers/ is copied into
+     build/web/js/vendor/noble-ciphers/ by web-fe's copyWebLibs Copy task
+     (hooked to assemble). aesgcm.js imports ./vendor/noble-ciphers/aes.js and
+     ./vendor/noble-ciphers/utils.js at runtime.
+
+7. @noble/hashes 2.4.0
+   - Upstream: git+https://github.com/paulmillr/noble-hashes.git
+   - License: MIT
+   - Copyright: The MIT License (MIT)
+     Copyright (c) 2022 Paul Miller (https://paulmillr.com)
+   - The vendored files (argon2.js, blake2.js, hkdf.js, hmac.js, _u64.js,
+     utils.js, _blake.js, _md.js, sha2.js, LICENSE) are unmodified copies from
+     the upstream repository.
+   - Served path: shared/modules/web-libs/noble-hashes/ is copied into
+     build/web/js/vendor/noble-hashes/ by web-fe's copyWebLibs Copy task.
+
+8. @noble/curves 2.4.0
+   - Upstream: git+https://github.com/paulmillr/noble-curves.git
+   - License: MIT
+   - Copyright: The MIT License (MIT)
+     Copyright (c) 2022 Paul Miller (https://paulmillr.com)
+   - The vendored files (ed25519.js, utils.js, LICENSE +
+     abstract/{curve,edwards,fft,frost,hash-to-curve,modular,montgomery,
+     oprf}.js) are unmodified copies from the upstream repository.
+   - Served path: shared/modules/web-libs/noble-curves/ is copied into
+     build/web/js/vendor/noble-curves/ by web-fe's copyWebLibs Copy task.
+   - Served copy: the served copy of noble-curves has four import-path rewrites (bare `@noble/hashes/...` paths become relative paths); the vendored sources above are unmodified copies, pinned by sha256.
+
+9. libsodium 0.8.4 (wrappers-sumo + sumo pair)
+   - Upstream: https://github.com/jedisct1/libsodium-wrappers-sumo
+               (libsodium-wrappers-sumo-0.8.4.tgz)
+               https://github.com/jedisct1/libsodium-sumo
+               (libsodium-sumo-0.8.4.tgz)
+   - License: ISC
+   - The vendored files (libsodium-sumo.mjs, libsodium-wrappers.mjs, LICENSE)
+     are unmodified copies from the upstream tarballs.
+   - Served path: NONE — vendored and pinned only, never copied to a served
+     path. CSP script-src 'self' carries no wasm-unsafe-eval.
+     libsodium-wrappers.mjs imports "libsodium-sumo" by bare specifier and is
+     not self-contained; serving it needs a separate written decision.
+
+10. openapi-generator-cli 7.26.0
+   - Upstream: OpenAPI Generator (openapitools/openapi-generator), Apache
+     License 2.0. No openapi-generator-cli source files are copied into this
+     repository or distributed with Breaker; it is a build-time CI tool only,
+     fetched by the openapi-validate job in .github/workflows/checks.yml.
+
+11. Parakeet TDT 0.6B v3 speech model
+   - In the app as a user-selectable model. It is downloaded
+     on demand, not bundled in the app file.
+   - Upstream: NVIDIA Corporation, https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
+     (sherpa-onnx packaging: k2-fsa/sherpa-onnx release asset).
+   - License: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+   - Attribution text, as it must appear in the app and in this file:
+
+     This app includes the Parakeet TDT 0.6B v3 model by NVIDIA Corporation (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Model weights were converted/quantized from the original.
+
+   - No endorsement by NVIDIA is implied, and NVIDIA logos are not used.
+
+12. Bouncy Castle 1.86
+   - Ships as:
+     org.bouncycastle:bcprov-jdk18on
+   - License: MIT License (its POM names it the Bouncy Castle Licence)
+   - Used: app: password key derivation and the signature check of updates
+     (android/modules/crypto, android/modules/updater). app and server: the
+     sealed box (shared/modules/seal).
+   - Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc. (https://www.bouncycastle.org).
+   - Licence text: licenses/bouncycastle.LICENSE.md
+
+13. Apache Commons Compress 1.28.0, Codec 1.19.0, IO 2.20.0 and Lang 3.18.0
+   - Ships as:
+     org.apache.commons:commons-compress,
+     commons-codec:commons-codec,
+     commons-io:commons-io,
+     org.apache.commons:commons-lang3
+   - License: Apache License 2.0
+   - Used: app and server: Compress unpacks the model archives in the app and
+     checks a trained phrase model's archive on the training server
+     (android/modules/stt-ondevice, server/modules/training). Codec, IO and
+     Lang come along with Compress.
+   - The NOTICE files of these libraries:
+
+     Apache Commons Compress
+     Copyright 2002-2025 The Apache Software Foundation
+
+     This product includes software developed at
+     The Apache Software Foundation (https://www.apache.org/).
+
+     Apache Commons Codec
+     Copyright 2002-2025 The Apache Software Foundation
+
+     This product includes software developed at
+     The Apache Software Foundation (https://www.apache.org/).
+
+     Apache Commons IO
+     Copyright 2002-2025 The Apache Software Foundation
+
+     This product includes software developed at
+     The Apache Software Foundation (https://www.apache.org/).
+
+     Apache Commons Lang
+     Copyright 2001-2025 The Apache Software Foundation
+
+     This product includes software developed at
+     The Apache Software Foundation (https://www.apache.org/).
+   - The same files, as their jars hold them:
+     licenses/commons-compress.NOTICE.txt
+     licenses/commons-codec.NOTICE.txt
+     licenses/commons-io.NOTICE.txt
+     licenses/commons-lang.NOTICE.txt
+
+14. Ktor 3.6.0
+   - Ships as:
+     io.ktor:ktor-events,
+     io.ktor:ktor-events-jvm,
+     io.ktor:ktor-http,
+     io.ktor:ktor-http-jvm,
+     io.ktor:ktor-http-cio,
+     io.ktor:ktor-http-cio-jvm,
+     io.ktor:ktor-io,
+     io.ktor:ktor-io-jvm,
+     io.ktor:ktor-network,
+     io.ktor:ktor-network-jvm,
+     io.ktor:ktor-serialization,
+     io.ktor:ktor-serialization-jvm,
+     io.ktor:ktor-server-cio,
+     io.ktor:ktor-server-cio-jvm,
+     io.ktor:ktor-server-core,
+     io.ktor:ktor-server-core-jvm,
+     io.ktor:ktor-utils,
+     io.ktor:ktor-utils-jvm,
+     io.ktor:ktor-websockets,
+     io.ktor:ktor-websockets-jvm
+   - License: Apache License 2.0
+   - Used: server: the HTTP engine of the sync-api, training and
+     whisper-server services. The build files name ktor-server-core and
+     ktor-server-cio; the others come along with them.
+
+15. Kotlin standard library 2.4.20 and reflection library 2.3.21
+   - Ships as:
+     org.jetbrains.kotlin:kotlin-stdlib,
+     org.jetbrains.kotlin:kotlin-reflect
+   - License: Apache License 2.0
+   - Used: kotlin-stdlib: app and server, added by the Kotlin build to the
+     Kotlin modules. kotlin-reflect: server, comes along with Ktor
+     (ktor-server-core).
+
+16. kotlinx.coroutines 1.11.0
+   - Ships as:
+     org.jetbrains.kotlinx:kotlinx-coroutines-bom,
+     org.jetbrains.kotlinx:kotlinx-coroutines-core,
+     org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm
+   - License: Apache License 2.0
+   - Used: app and server: background work in the app modules and in the
+     server services.
+
+17. kotlinx-io 0.9.1
+   - Ships as:
+     org.jetbrains.kotlinx:kotlinx-io-bytestring,
+     org.jetbrains.kotlinx:kotlinx-io-bytestring-jvm,
+     org.jetbrains.kotlinx:kotlinx-io-core,
+     org.jetbrains.kotlinx:kotlinx-io-core-jvm
+   - License: Apache License 2.0
+   - Used: server: comes along with Ktor (ktor-io).
+
+18. kotlinx.serialization 1.11.0
+   - Ships as:
+     org.jetbrains.kotlinx:kotlinx-serialization-bom,
+     org.jetbrains.kotlinx:kotlinx-serialization-core,
+     org.jetbrains.kotlinx:kotlinx-serialization-core-jvm
+   - License: Apache License 2.0
+   - Used: server: comes along with Ktor (ktor-http and ktor-utils).
+
+19. JetBrains annotations 23.0.0
+   - Ships as:
+     org.jetbrains:annotations
+   - License: Apache License 2.0
+   - Used: app and server: comes along with the Kotlin standard library and
+     kotlinx.coroutines.
+
+20. Typesafe Config 1.4.9
+   - Ships as:
+     com.typesafe:config
+   - License: Apache License 2.0
+   - Used: server: comes along with Ktor (ktor-server-core).
+
+21. SLF4J API 2.0.19
+   - Ships as:
+     org.slf4j:slf4j-api
+   - License: MIT License
+   - Used: server: comes along with Ktor.
+   - Copyright (c) 2004-2023 QOS.ch
+   - Licence text: licenses/slf4j-api.LICENSE.txt
+
+22. SQLite JDBC driver (Xerial) 3.53.4.0
+   - Ships as:
+     org.xerial:sqlite-jdbc
+   - License: Apache License 2.0; its jar also carries a BSD-style licence
+     (LICENSE.zentus)
+   - Used: server: the database of the sync-api, training and whisper-server
+     services.
+   - Native code: the jar also holds SQLite's native libraries
+     (org/sqlite/native/).
+   - Copyright (c) 2006, David Crawshaw.  All rights reserved.
+   - BSD-style licence text: licenses/sqlite-jdbc.LICENSE.zentus.txt
+   - Its jar's Apache licence file: licenses/sqlite-jdbc.LICENSE.txt
+
+23. icefall (helper functions)
+   - Upstream: https://github.com/k2-fsa/icefall, commit
+     094d213e512b4893e0f8f3b83e9eeee6f56b129a
+   - License: Apache License 2.0
+   - Copyright 2021 Xiaomi Corp. (authors: Fangjun Kuang, Mingshuang Luo,
+     Zengwei Yao) and the icefall authors
+   - Used: server: the trainer (server/modules/training/trainer/icefall_shim).
+     Ported from icefall/utils.py; changes: only the functions the pinned
+     recipe files import are kept, and the branches for torch older than 2.3
+     are dropped.
+
+The server images also contain system packages and, in the sync-api, training
+and whisper-server images, a Java runtime. The trainer-runner image also
+contains Python packages, recipe files of icefall and a base speech model,
+listed in server/modules/training/trainer (requirements.txt, pins.toml). They
+are under their own terms; the licence of the base speech model is not stated
+here.
+
+The folder licenses/ holds the licence and notice texts named above. The Apache
+License, Version 2.0, is in LICENSE.
+
+This product is distributed under the Apache License, Version 2.0. See LICENSE.

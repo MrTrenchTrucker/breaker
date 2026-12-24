@@ -111,7 +111,7 @@ class TranscriptionServiceSchemaTest(unittest.TestCase):
         # api_key_set, enabled} -- NOT api_key.
         self.assertEqual(
             set(self.schemas["TranscriptionService"]["properties"]),
-            {"name", "base_url", "api_key_set", "enabled"},
+            {"name", "base_url", "api_key_set", "enabled", "in_use"},
         )
 
     def test_transcription_service_required(self):

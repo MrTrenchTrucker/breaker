@@ -63,14 +63,14 @@ class AccountFakeStrictnessTests(unittest.TestCase):
             raw = e.read()
             return e.code, (json.loads(raw) if raw else None)
 
-    def _register_signin(self, username, password, install_code):
+    def _register_signin(self, username, password):
         salt_hex = "00" * 16
         ver_hex = self._kdf(password, salt_hex)
         params = {"memory_kib": 65536, "iterations": 3, "parallelism": 1}
         code, _ = self._request("POST", "/v1/auth/register", {
             "username": username, "salt": self._b64(salt_hex),
             "kdf_params": params, "kdf_version": 1,
-            "auth_verifier": self._b64(ver_hex), "install_code": install_code,
+            "auth_verifier": self._b64(ver_hex),
         })
         self.assertEqual(code, 201, "the control register failed")
         code, salt_body = self._request("POST", "/v1/auth/salt", {"username": username})
@@ -87,15 +87,49 @@ class AccountFakeStrictnessTests(unittest.TestCase):
         code, _ = self._request("GET", "/v1/auth/salt")
         self.assertEqual(code, 404, "GET salt must be 404; only POST /v1/auth/salt is served")
 
-    def test_register_requires_install_code(self):
+    def test_the_first_register_needs_no_code_and_makes_the_admin(self):
         salt_hex = "11" * 16
         ver_hex = self._kdf("pw-nocode", salt_hex)
-        code, _ = self._request("POST", "/v1/auth/register", {
+        code, answer = self._request("POST", "/v1/auth/register", {
             "username": "nocode", "salt": self._b64(salt_hex),
             "kdf_params": {"memory_kib": 65536, "iterations": 3, "parallelism": 1},
             "kdf_version": 1, "auth_verifier": self._b64(ver_hex),
         })
-        self.assertEqual(code, 400, "the first register without an install code must be 400")
+        self.assertEqual((code, answer.get("role")), (201, "admin"), "the first register must make the admin")
+
+    def test_a_code_of_any_json_value_changes_no_answer(self):
+        from account_fake import FakeAccountLogic
+        body = {"salt": self._b64("11" * 16), "auth_verifier": self._b64("22" * 32), "kdf_version": 1,
+                "kdf_params": {"memory_kib": 65536, "iterations": 3, "parallelism": 1}}
+
+        def answers(**extra):
+            logic = FakeAccountLogic()
+            return [logic.handle_request("POST", "/v1/auth/register", dict(body, username=name, **extra))
+                    for name in ("first", "second")]
+
+        plain = answers()
+        self.assertEqual(plain, [(201, {"username": "first", "role": "admin"}, {}),
+                                 (403, {"error": "registration_closed"}, {})])
+        for value in ("", "x", "C" * 43, 7, True, None, [], {}):
+            with self.subTest(value=value):
+                self.assertEqual(answers(install_code=value), plain)
+
+    def test_a_first_register_that_makes_no_admin_fails(self):
+        real = self.server.logic.handle_request
+
+        def plain_user(method, path, *args, **kwargs):
+            code, payload, extra = real(method, path, *args, **kwargs)
+            if path == "/v1/auth/register" and code == 201:
+                payload = dict(payload, role="user")
+            return code, payload, extra
+
+        self.server.logic.handle_request = plain_user
+        proc = run_script(self.server.base, self.helper)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        results, result_line, _ = parse_output(proc)
+        self.assertEqual(result_line, "RESULT FAIL")
+        self.assertEqual([v for v in results.values() if v.startswith("FAIL")],
+                         ["FAIL register-first-admin: HTTP 201, role user"])
 
     def test_register_rejects_hex_salt(self):
         salt_hex = "22" * 16
@@ -104,7 +138,6 @@ class AccountFakeStrictnessTests(unittest.TestCase):
             "username": "hexsalt", "salt": salt_hex,  # hex, not base64
             "kdf_params": {"memory_kib": 65536, "iterations": 3, "parallelism": 1},
             "kdf_version": 1, "auth_verifier": self._b64(ver_hex),
-            "install_code": "Z" * 43,
         })
         self.assertEqual(code, 400, "a hex salt on the wire must be 400")
 
@@ -115,7 +148,7 @@ class AccountFakeStrictnessTests(unittest.TestCase):
         self.assertEqual(code, 401, "admin_token in the body is not accepted; the Bearer header is required")
 
     def test_keys_rejects_key_version(self):
-        token = self._register_signin("keysuser", "pw-keys", "C" * 43)
+        token = self._register_signin("keysuser", "pw-keys")
         code_bad, _ = self._request("POST", "/v1/auth/keys", {
             "wrapped_dek": self._b64("33" * 60),
             "wrapped_box_privkey": self._b64("33" * 60),

@@ -20,6 +20,11 @@ export const TITLES = Object.freeze({
   how: 'How it works', about: 'About',
 });
 
+// The title for a view and what the server says about sign-up: only the first account is the admin account.
+export function titleOf(route, signUp) {
+  return route === 'setup' && (signUp === 'open' || signUp === 'closed') ? 'Sign up' : TITLES[route];
+}
+
 export const HOME = 'home';
 // Where a signed-in person lands when the fragment names no view.
 export const SIGNED_IN_HOME = 'home';
@@ -38,14 +43,30 @@ export function parseHash(hash) {
 
 // The view to show for a fragment and a visitor. An empty or unknown fragment, or a view the visitor may not open,
 // goes to home, signed in or not. For an admin, '#admin' shows settings; for anyone else it falls back like any view
-// the visitor may not open.
-export function resolve(hash, { signedIn, isAdmin }) {
+// the visitor may not open. signUp is what the server says about sign-up: with 'first' (no account yet) a signed-out
+// visitor finds the setup in place of Home and of the reset, and with 'closed' nobody finds the setup.
+export function resolve(hash, { signedIn, isAdmin, signUp }) {
+  const view = named(hash, { signedIn, isAdmin });
+  if (signUp === 'first' && signedIn !== true && (view === HOME || view === 'reset')) return 'setup';
+  return signUp === 'closed' && view === 'setup' ? HOME : view;
+}
+
+// What a new answer about sign-up does to a signed-out page: 'draw' draws its view again, 'home' opens Home, 'stay' changes
+// nothing. was is what the server said before; held says that the setup form runs or was just answered. Such a form stays,
+// so that its answer can be read. A form that stood in place of Home makes way for it once the server has an account.
+export function onAnswer(shown, { was, signUp, held }) {
+  if (shown !== 'setup') return 'draw';
+  if (held) return signUp === 'closed' ? 'stay' : 'draw';
+  return was === 'first' ? 'home' : 'draw';
+}
+
+function named(hash, { signedIn, isAdmin }) {
   const fallback = signedIn === true ? SIGNED_IN_HOME : HOME;
-  const named = parseHash(hash);
-  if (named === null) return fallback;
-  if (named === ADMIN_ALIAS) return signedIn === true && isAdmin === true ? 'settings' : fallback;
-  if (ROUTES[named] === 'signed_in' && signedIn !== true) return fallback;
-  return named;
+  const name = parseHash(hash);
+  if (name === null) return fallback;
+  if (name === ADMIN_ALIAS) return signedIn === true && isAdmin === true ? 'settings' : fallback;
+  if (ROUTES[name] === 'signed_in' && signedIn !== true) return fallback;
+  return name;
 }
 
 // The fragment to write for a view.

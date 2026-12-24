@@ -101,7 +101,7 @@ class ChangePasswordMountTest {
     }
 
     private fun change(built: BreakerCompositionRoot): Int? =
-        changerOf(built.authService)!!.changeAccepting("pw".toCharArray(), "new-pw".toCharArray(), 0)
+        changerOf(built.authService)!!.changeAccepting("pw".toCharArray(), "new-password".toCharArray(), 0)
 
     @Test
     fun `a stop on a refused session answers null after a single question and keeps the session`() {

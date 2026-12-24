@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# verify-web-manifest.sh - refuse a website swap the signed manifest cannot vouch for.
+# verify-web-manifest.sh - refuse a website swap when the files differ from the manifest.
 #
 # Usage:
 #   verify-web-manifest.sh --image NAME --manifest FILE --signature FILE --keys FILE
@@ -10,8 +10,17 @@
 # Exit:   0 ok, 1 refused (stderr: "verify-web-manifest.sh: refused: <fixed
 #         reason>", no input text is echoed), 2 usage error.
 #
-# ORDER, AND WHY. The signature is verified BEFORE any line of the manifest is
-# trusted, so a manifest nobody signed is never read for its hashes. Then the
+# WHEN THE SIGNATURE IS CHECKED. The signature is checked unless
+# --allow-unsigned-web is given. install.sh, update.sh and rollback.sh give it by
+# themselves while neither the release nor the installed state names a website
+# key (deploy_web_keyless in deploy-common.sh); the key list of this repository,
+# web-update-keys.txt, is empty. Without the check only the file hashes are
+# compared with the manifest, and nobody vouches for the manifest. When neither
+# side names a key and the release has neither a manifest nor a signature file,
+# the three scripts do not run this one, and nothing is compared.
+#
+# ORDER, AND WHY. A signature that is checked is checked BEFORE any line of the
+# manifest is read, so the hashes of a refused manifest are never used. Then the
 # replay check, then the key-change check, then the whole-set compare against
 # the files inside the image. A refusal names the FIRST bad file and nothing
 # else: one plain line, no swap, the old version keeps running.
@@ -26,16 +35,18 @@
 # root, the vendored library copy and the shared tokens file there.
 #
 # The key file is the server-side pin, the same format as update_keys.txt: one
-# canonical base64 key of 32 bytes per line. An EMPTY or absent key file FAILS
-# CLOSED. Each key is turned into a PEM public key by prefixing the raw 32 bytes
-# with the Ed25519 SPKI header 302a300506032b6570032100 and base64-ing the whole
-# 44-byte DER; openssl then verifies the signature over the manifest's exact
-# bytes. A signature is valid if ANY listed key verifies it.
+# canonical base64 key of 32 bytes per line. An absent key file is always
+# refused. One without a key is refused when the signature is checked. Each key is
+# turned into a PEM public key by prefixing the raw 32 bytes with the Ed25519 SPKI
+# header 302a300506032b6570032100 and base64-ing the whole 44-byte DER; openssl
+# then verifies the signature over the manifest's exact bytes. A signature is
+# valid if ANY listed key verifies it.
 #
-# --allow-unsigned-web is for source/dev installs: it skips the signature check
-# and prints a loud warning EVERY time. --allow-web-key-change is for a
-# deliberate key rotation: it allows the incoming key file to differ from the
-# installed one. Without it, a differing key file refuses.
+# --allow-unsigned-web skips the signature check and prints a loud warning EVERY
+# time. Whoever starts install.sh or update.sh can also give it by hand.
+# --allow-web-key-change is for a deliberate key rotation: it allows the incoming
+# key file to differ from the installed one. Without it, a differing key file
+# refuses.
 #
 # The trust anchor is what was INSTALLED, never the incoming checkout:
 # --installed-version and --installed-key-sha come from the caller's state, which
@@ -132,7 +143,7 @@ trap cleanup EXIT HUP INT TERM
 
 # ---- 1. the signature, BEFORE any manifest line is trusted -------------------
 if [ "$allow_unsigned" -eq 1 ]; then
-    printf '%s: WARNING: --allow-unsigned-web is set. The website manifest is NOT signed and its hashes are NOT trusted. This flag is for source and development installs only; never use it on a deployed server.\n' "$me" >&2
+    printf '%s: WARNING: --allow-unsigned-web is set. The signature of the website manifest is NOT checked. The file hashes are compared with the manifest, but nobody vouches for that list.\n' "$me" >&2
 else
     # The key file is the pin. Empty or absent fails closed.
     [ -s "$keys" ] || refuse "the web update key file is empty; nothing can be verified"

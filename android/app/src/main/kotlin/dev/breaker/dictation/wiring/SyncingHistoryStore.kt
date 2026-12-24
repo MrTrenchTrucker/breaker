@@ -42,7 +42,7 @@ class SyncingHistoryStore(
     /** Narrow marker port; set once by [attach]. No-op default so a bare construction compiles. */
     internal var marker: PendingSavePort = NoOpPendingSavePort
 
-    /** When sync is not allowed no marker is written or cleared at all (release builds). */
+    /** When sync is not allowed no marker is written or cleared at all. */
     internal var syncOn: Boolean = true
 
     override fun save(transcription: Transcription) {
@@ -66,8 +66,8 @@ class SyncingHistoryStore(
         // instead of undoing or failing the save.
         try {
             syncService.enqueue(transcription, resave)
-            // On enqueue success, clear the marker — but only when sync is on. A release build
-            // (syncOn = false) does no marker write and no marker clear at all. If the clear
+            // On enqueue success, clear the marker — but only when sync is on. With sync off
+            // (syncOn = false) there is no marker write and no marker clear at all. If the clear
             // throws, the marker stays and the next start re-queues the row once (idempotent).
             if (syncOn) {
                 try {

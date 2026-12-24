@@ -27,7 +27,7 @@ phase number. Agents build from `AGENTS.md` files in each module.
 | 18 | **(absorbed into Phase 4 — see that row.)** Kept as a numbered slot so Phase 19-22 references elsewhere don't shift; no separate deliverable here. | — | — |
 | 19 | **Encryption by default, part 2** — per-user DEK generation/wrap/unwrap (AES-256-GCM) + the ADR-018 X25519 box keypair and sealed-box unseal, client crypto (Android + web FE); the `key_version` field and `POST /v1/sync`'s atomic-replace path it drives (ADR-006). Any account still keyless (registered in Phases 11–18, or just reset) gets its DEK + keypair generated and uploaded at its next login (ADR-006 first-login bootstrap). **`change-password` ships here too, and re-keys on every call** — new DEK, new box keypair, new `key_version`, re-encrypt-and-replace of every record still below it (ADR-006) — there is no separate, lighter re-wrap path and no special case for a password change that happens to follow a reset | Coding + Bug Hunt | Ciphertext at rest; server can't decrypt without the password; re-login unwraps; keyless accounts bootstrap on next login; a password change always replaces the DEK and box keypair and advances `key_version`, re-encrypting the account's own records (F24, T17) |
 | 20 | **Admin config** — transcription service endpoint + connectivity test (web FE + sync-api) + agent tokens + the owner's sealed copy of agent-token results (ADR-018: `whisper-server` seals, `sync-api` stores it and serves `GET /v1/sync/pending-sealed`, Android `sync` and the web FE convert it at login and right before a password change) + admin account reset (F31, ADR-018: `POST /v1/admin/reset-account`, `POST /v1/auth/complete-reset`) | Coding + Bug Hunt | Admin configures service; test reports reachable; agent token transcribes via queue; the owner's next login turns a sealed result into an ordinary transcription; a reset account logs in with its one-time code and gets fresh keys at that login, same as any keyless account (F26, F27, F31) |
-| 21 | **Data lifecycle** — retention TTL (3 months), store clear (per-user/all), log policy; audio erased when a job finishes and the 3× retry @10 s are built with whisper-server's queue (Phase 4) and checked here | Coding + Bug Hunt | Old transcriptions purge; audio never outlives its job; retries succeed; logs have no plaintext (F28, F29, F32) |
+| 21 | **Data lifecycle** — retention TTL (3 months), store clear (per-user/all), log policy; audio erased when a job finishes and the 3× retry @10 s (except after a request timeout: the transcription service had the job, so it is not asked again) are built with whisper-server's queue (Phase 4) and checked here | Coding + Bug Hunt | Old transcriptions purge; audio never outlives its job; retries succeed; logs have no plaintext (F28, F29, F32) |
 | 22 | **UI/UX** — Trucking theme (white/black/green, light/dark), responsive FE (landscape/portrait), CB mic motif + LED bar state colors, account management + user transcription delete screens | Coding | FE + app share tokens; light/dark toggle; mobile layout on phones; state colors green/orange/red; delete-account rules hold (F25, F33–F36) |
 
 ## Gates and releases
@@ -41,18 +41,20 @@ evidence.
 |------|------------------|----------------|--------|
 | Phase 0 | The forked base app on `main` with Security Review's 4 fixes; NOTICE accurate; the base app built and smoke-tested | Any release (published APK or server image) | **Not passed.** NOTICE is in place and the forked base app is on `main` as `android/app`. |
 | Phase 9 | Every `docs/03-security-threat-model.md` checklist item tagged Phase 0–8 signed off; E2E, bench and security review done | Any release | **Not started.** |
-| Phase 19 | Encryption by default (the Phase 19 row's exit criteria) | Releasing sync | **Not passed.** The crypto module and the server's key handling are on `main`. With sync on (debug builds only), the app seals every push at the account's key version through the `RecordKeys` port (issue #19); built and unit-tested, not tried on a phone. Release builds stay off behind one switch, `SYNC_RELEASE_GATE_PASSED = false` in the app's `wiring/SyncAllowed.kt`; setting it is this sign-off. Still missing for this gate: change-password with its re-key on the phone and on the website (the server route is built; no client calls it); the phone keeps one key set only, so after a re-key rows at the older key version cannot be opened there; and the sealed sync has not been tried on a phone. |
+| Phase 19 | Encryption by default (the Phase 19 row's exit criteria) | Releasing sync | **Passed.** Signed off by the project owner on 2026-12-24. Sync is on in every build behind one switch, `SYNC_RELEASE_GATE_PASSED` in the app's `wiring/SyncAllowed.kt`. The app seals every push at the account's key version through the `RecordKeys` port (issue #19); a phone with no keys sends nothing. The phone and the website change the password with its re-key. Known limits: after a password change, an older row that is not sealed again yet shows on a phone only after that; a long first fetch holds new dictations back until it ends; a bad connection can start the first fetch again. The sealed sync was tried in debug builds on an emulator, not yet on a real phone. |
 
-**Sync is development-only until Phase 19.** Phases 11–18 build sync, but no
-release build turns it on and no real user's data is synced before encryption
-by default ships. A password change and the re-key finish are the exceptions,
-in a release build too: right before its request a password change saves the
-waiting agent results as sealed history rows, and the finish seals the account's
-older rows on the server again with the current key.
+**Sync is on in release builds since 2026-12-24,** the day the project owner
+signed off Phase 19. Before that it was development-only: Phases 11–18 built sync,
+but no release build turned it on and no real user's data was synced before
+encryption by default shipped. Two steps run outside a sync run, whatever the
+switch says: right before its request a password change saves the waiting agent
+results as sealed history rows, and the re-key finish seals the account's older
+rows on the server again with the current key.
 The app wires the `RecordKeys` port and seals every push at the
-account's key version through it (issue #19; built and unit-tested, not tried on a
-phone); a port with no keys stops the drain. The Phase 11–18 plaintext migration
-(ADR-006) therefore only ever meets development data.
+account's key version through it (issue #19;
+tried in debug builds on an emulator, not yet on a real phone); a port with no
+keys stops the drain. The Phase 11–18 plaintext migration (ADR-006) therefore
+only ever meets development data.
 
 ## Parallelization notes
 - Phase 4 (whisper-server queue) is independent of the app — start immediately
@@ -81,12 +83,12 @@ phone); a port with no keys stops the drain. The Phase 11–18 plaintext migrati
   transcription a Phase 11–18 account pushes sits on the server as
   **plaintext** the whole time it waits for that account's first Phase-19
   login. What Phase 19 adds is the DEK generation and wrap (the AES-256-GCM encrypt and decrypt operations are built in the sign-in slice) and the ADR-018 box
-  keypair (both built now: `AccountKeyServiceImpl.kt:83`, `:93`, `:104`; the upload route `POST /v1/auth/keys` exists in sync-api `AuthKeysRoute.kt` and the client call `ServerAuthServiceOps.kt:240` (path constant `AccountRules.kt:27`) is built behind `keyPorts`, but the app does not wire the bootstrap yet) — both bootstrapped, per account, at that account's next login
+  keypair (both built now: `AccountKeyServiceImpl.kt:83`, `:93`, `:104`; the upload route `POST /v1/auth/keys` exists in sync-api `AuthKeysRoute.kt` and the client call `ServerAuthServiceOps.kt:240` (path constant `AccountRules.kt:27`) is built behind `keyPorts`, and the app wires the bootstrap in `wiring/AccountKeyPortsWiring.kt`) — both bootstrapped, per account, at that account's next login
   after Phase 19 ships (one mechanism for the keys themselves, whether the
   account is old or brand new) — **and** the one-time migration of that
   account's own plaintext rows to ciphertext as part of the same login, with
   the server deleting each plaintext row once its encrypted replacement
-  lands (see ADR-006). Because sync is development-only until Phase 19
+  lands (see ADR-006). Because sync was development-only until Phase 19
   ("Gates and releases"), that migration only ever meets development data.
 - Phase 20 (agent tokens) depends on Phase 19 delivering the ADR-018
   owner-keypair / sealed-box primitive, not only the DEK generation

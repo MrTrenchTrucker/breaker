@@ -177,6 +177,12 @@ update_report() {
 ALLOW_UNSIGNED_WEB=0
 ALLOW_WEB_KEY_CHANGE=0
 NEW_APP_KEYS=0
+# An update makes missing release keys while no app is served: a server with data
+# gets its first app of its own this way. Set here, so that a word in the
+# environment does not count. deploy-common.sh reads the name, which
+# `shellcheck -s sh` cannot follow.
+# shellcheck disable=SC2034
+APP_KEYS_NEED_OPTION=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -470,10 +476,13 @@ fi
 # ---- 6b. website manifest verification ------------------------------------
 # The image is READ, never run: verify-web-manifest.sh creates a container,
 # copies the served root out into a private temp dir and removes that container
-# on every exit path by the exact id docker create printed. The signature is
-# verified BEFORE any manifest line is trusted, then the whole served set is
-# compared. A refusal stops the update BEFORE the swap, so the version already
-# running keeps running.
+# on every exit path by the exact id docker create printed. Once this release or
+# the installed state names a website key, the signature is verified BEFORE any
+# manifest line is trusted, unless --allow-unsigned-web is given; while neither
+# names one, the update goes on without the signature check and says so in one
+# line. When the release has a manifest, the whole served set is compared with it.
+# A refusal stops the update BEFORE the swap, so the version already running keeps
+# running.
 #
 # The trust anchor is what was INSTALLED, never this checkout: the incoming
 # checkout is exactly what an attacker would control. A state file that exists

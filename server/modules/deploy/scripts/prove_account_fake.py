@@ -24,7 +24,6 @@ SIG_NOT_B64 = "!!! not base64 !!!"
 
 KDF_PARAMS = {"memory_kib": 65536, "iterations": 3, "parallelism": 1}
 KDF_VERSION = 1
-INSTALL_CODE_LEN = 43
 
 CP_MEMBERS = {"old_auth_verifier", "new_salt", "new_kdf_params", "new_kdf_version",
               "new_auth_verifier", "new_wrapped_dek", "new_wrapped_box_privkey",
@@ -53,7 +52,7 @@ class FakeAccountLogic:
         self.break_check = None
         self.planted_password = "planted-PASS-word-9f3c"
         self.planted_token = "planted-TOKEN-7a1e"
-        self.last_install_code = None
+        self.register_members = []
         self.reset_code_issued = None
         self.reset_username = None
         self.request_count = 0
@@ -67,6 +66,8 @@ class FakeAccountLogic:
         if bearer.startswith("Bearer "):
             token = bearer[7:]
         if method == "POST" and path == "/v1/auth/register":
+            # The names alone: a member the route does not know changes no answer.
+            self.register_members.append(sorted(body))
             salt = body.get("salt")
             ver = body.get("auth_verifier")
             if not _b64_len_ok(salt, 16) or not _b64_len_ok(ver, 32):
@@ -74,10 +75,6 @@ class FakeAccountLogic:
             if bc == "register-first-admin" and not self.first_registered:
                 return 403, {"error": "registration_closed"}, {}
             if not self.first_registered:
-                code = body.get("install_code") or ""
-                if len(code) != INSTALL_CODE_LEN:
-                    return 400, {"error": "install_code_required"}, {}
-                self.last_install_code = code
                 self.first_registered = True
                 self.admin_username = body.get("username")
                 self.salt_b64 = salt

@@ -115,7 +115,7 @@ class WaitingCopiesBesideRunTest {
     }
 
     private fun change(): Int? =
-        (root.authService as ServerAuthService).changePassword("pw".toCharArray(), "new-pw".toCharArray())
+        (root.authService as ServerAuthService).changePassword("pw".toCharArray(), "new-password".toCharArray())
 
     /** A failure here means no password change goes through while a result waits. */
     @Test

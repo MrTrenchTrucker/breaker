@@ -22,4 +22,5 @@ plugins {
 // repo-root-relative paths resolved against the root project directory.
 subprojects {
     apply(from = rootProject.file("gradle/test-reads-repo-files.gradle.kts"))
+    apply(from = rootProject.file("gradle/shipped-libraries.gradle.kts"))
 }

@@ -486,7 +486,7 @@ CHECKLIST_STEPS = [
     "build-apk.sh", "sign-apk.sh", "write-manifest.sh", "serve-release.sh",
 ]
 CHECKLIST_MENTIONS = [
-    "app-vA.B.C.D", "versionCode = 2", 'versionName = "0.0.0.1"',
+    "app-vA.B.C.D", "versionCode = 100", 'versionName = "1.0.0.0"',
     "release_check.py version", "Never add a signed APK, a keystore or an update key",
     "--current-manifest", "## 5. Phase 0 smoke test", "/releases/A.B.C.D-N/breaker.apk",
 ]

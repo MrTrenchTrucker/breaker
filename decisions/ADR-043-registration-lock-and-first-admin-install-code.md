@@ -1,8 +1,14 @@
-# ADR-043: Registration lock — first account is admin, install code required
+# ADR-043: Registration lock — first account is admin (the install code of points 4 and 6 is replaced by ADR-064)
 
-**Status:** accepted
+**Status:** accepted, amended 2026-11-18 (point 6), amended 2026-12-23 (points 4 and 6 are replaced by ADR-064: the first account needs no code)
 **Date:** 2026-11-11
 **Approved by:** the project owner, 2026-11-11 (registration stays closed until the admin opens it)
+
+**Points 4 and 6 are replaced by ADR-064.** The first account needs no code. The two
+points stay below as the record of the decision, and so does each sentence on the code in
+Reasons, Consequences and the updates at the end. ADR-064 keeps the closed line of
+point 6 (b), and the sentence of point 4 on invites stays in force. Points 1, 2, 3 and 5
+are in force.
 
 ## Context
 
@@ -43,7 +49,7 @@ switch must be flipped on deliberately before anyone else can register.
 the same transaction as the account insert, so a concurrent registration
 cannot slip through between a check and an insert.
 
-4. **Install code for the first admin (slice C — decided, next slice).** At
+4. **(replaced: see ADR-064)** **Install code for the first admin (slice C — decided, next slice).** At
 first start the server generates one install code, writes it 0600 into the
 data directory, and logs it once. The first registration body must include the
 code; the server consumes it in the same transaction as the insert. Without a
@@ -54,7 +60,7 @@ only if the project owner wants them.
 5. **Reset flow untouched.** Account reset is not affected by the registration
 lock and keeps its own behaviour.
 
-6. **Phone and install script (approved by the project owner 2026-11-18;
+6. **(replaced: see ADR-064)** **Phone and install script (approved by the project owner 2026-11-18;
 built 2026-11-18).**
    (a) The phone's register screen gets ONE optional text field, on the Create
    account face only (hidden on the sign-in face), labelled "Install code

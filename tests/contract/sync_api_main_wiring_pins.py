@@ -11,6 +11,7 @@ two listeners), so a start-up that forgets to hand the configured manifest path 
 module would pass every other test and answer 404 for ever.
 """
 import os
+import re
 import unittest
 
 import contract_support
@@ -20,6 +21,8 @@ MAIN = os.path.join(
     contract_support.ROOT, "server", "modules", "sync-api", "src", "main", "kotlin",
     "dev", "breaker", "server", "syncapi", "SyncApiMain.kt",
 )
+SOURCES = os.path.dirname(MAIN)
+STORE = os.path.join(SOURCES, "accounts", "AccountStore.kt")
 
 
 class SyncApiMainWiringPinsTest(unittest.TestCase):
@@ -43,70 +46,77 @@ class SyncApiMainWiringPinsTest(unittest.TestCase):
             "SyncApiMain.kt must pass config.manifestFile to syncApiModule; the arguments are %r" % args,
         )
 
-    def _install_code_block(self):
+    def test_no_server_source_makes_reads_or_names_an_install_code(self):
+        """The first account needs no code: the sources name it once, as the member the register route ignores.
+
+        Red on a deliberate break: print a line about a code at the start. Zero matches is
+        red too, so the pin cannot pass by reading nothing.
+        """
+        found = []
+        for folder, _, names in os.walk(SOURCES):
+            for name in names:
+                if name.endswith(".kt"):
+                    path = os.path.join(folder, name)
+                    with open(path, encoding="utf-8") as fh:
+                        code = _scan_kotlin(fh.read(), keep_strings=True)
+                    for match in re.finditer(r"(?i)install[ _-]?code", code):
+                        found.append((os.path.relpath(path, SOURCES), match.group()))
+        self.assertEqual(
+            sorted(found), [(os.path.join("auth", "AuthRegisterRoute.kt"), "install_code")],
+            "only the register route may name install_code, once, as an ignored member",
+        )
+
+    def test_register_if_open_counts_decides_and_inserts_in_one_transaction(self):
+        """registerIfOpen has one transaction, and in it, in this order: count, switch, Closed, insert.
+
+        Red on a deliberate break: count in a transaction of its own after the hash. Two
+        sign-ups at the same moment can then both see an empty server, but only when their
+        counts meet, so a test that runs them cannot be sure to see it; the source can.
+        """
+        with open(STORE, encoding="utf-8") as fh:
+            code = _scan_kotlin(fh.read(), keep_strings=False)
+        name = "fun registerIfOpen("
+        self.assertEqual(code.count(name), 1, "AccountStore.kt must declare registerIfOpen exactly once")
+        after = _close_of(code, code.index(name) + len(name) - 1)
+        brace = code.index("{", after)
+        body = code[brace + 1:_close_of(code, brace)]
+        calls = [match.end() for match in re.finditer(r"\.transaction\b", body)]
+        self.assertEqual(len(calls), 1, "registerIfOpen must open exactly one transaction")
+        opening = body.index("{", calls[0])
+        inside = body[opening + 1:_close_of(body, opening)]
+        steps = ["countAccounts(", "readRegistrationOpen(", "RegisterIfOpenResult.Closed", "insertAccount("]
+        self.assertEqual(
+            [(body.count(step), inside.count(step)) for step in steps], [(1, 1)] * len(steps),
+            "each of %r must stand once in registerIfOpen, inside its transaction" % steps,
+        )
+        places = [inside.index(step) for step in steps]
+        self.assertEqual(places, sorted(places), "the order in the transaction must be %r" % steps)
+
+    def _service_key_parts(self):
+        """The whole code, the body of the try that loads the service key, and the body of its catch."""
         with open(MAIN, encoding="utf-8") as fh:
             code = _scan_kotlin(fh.read(), keep_strings=False)
-        guard = "if (accountCount == 0L)"
-        start = code.index(guard)
-        brace = code.index("{", start)
+        opening = "val serviceKey: String = try {"
+        self.assertEqual(code.count(opening), 1, "SyncApiMain.kt must load the service key in one try")
+        brace = code.index(opening) + len(opening) - 1
         end = _close_of(code, brace)
-        return code[start:end]
+        catch = re.match(r"\}\s*catch \(e: IllegalStateException\)\s*\{", code[end:])
+        self.assertIsNotNone(catch, "the try of the service key must be followed by catch (e: IllegalStateException)")
+        cbrace = end + catch.end() - 1
+        return code, code[brace + 1:end], code[cbrace + 1:_close_of(code, cbrace)]
 
-    def test_install_code_guard_is_account_count_zero_long(self):
-        """install-code guard compares accountCount with 0L exactly once."""
-        block = self._install_code_block()
-        self.assertEqual(
-            block.count("accountCount == 0L"),
-            1,
-            "install-code guard must compare accountCount with 0L exactly once",
-        )
-
-    def test_install_code_existed_is_captured_before_load_or_create(self):
-        """existed is captured before loadOrCreate is called."""
-        block = self._install_code_block()
-        existed = block.index("val existed = Files.exists(")
-        created = block.index("InstallCode.loadOrCreate(")
-        self.assertLess(
-            existed,
-            created,
-            "existed must be captured before loadOrCreate is called",
-        )
-
-    def test_install_code_notice_is_gated_on_not_existed(self):
-        """the created-notice is gated on if (!existed) exactly once."""
-        block = self._install_code_block()
-        self.assertEqual(
-            block.count("if (!existed)"),
-            1,
-            "the install-code notice must be gated on if (!existed) exactly once",
-        )
-
-    def test_install_code_load_or_create_is_inside_the_guard(self):
-        """loadOrCreate is called exactly once inside the zero-account guard."""
-        block = self._install_code_block()
-        self.assertEqual(
-            block.count("InstallCode.loadOrCreate("),
-            1,
-            "loadOrCreate must be called exactly once inside the zero-account guard",
-        )
-
-    def test_install_code_catch_closes_db_before_exit_process_two(self):
-        """the install-code catch closes db then exits 2, each exactly once."""
-        block = self._install_code_block()
-        catch = "catch (e: IllegalStateException)"
-        cstart = block.index(catch)
-        cbrace = block.index("{", cstart)
-        cend = _close_of(block, cbrace)
-        catch_body = block[cbrace + 1:cend]
+    def test_service_key_catch_closes_db_before_exit_process_two(self):
+        """A refused start closes the database, then exits 2, each exactly once."""
+        catch_body = self._service_key_parts()[2]
         self.assertEqual(
             catch_body.count("db.close()"),
             1,
-            "the install-code catch must close the database exactly once",
+            "the service-key catch must close the database exactly once",
         )
         self.assertEqual(
             catch_body.count("exitProcess(2)"),
             1,
-            "the install-code catch must exit with 2 exactly once",
+            "the service-key catch must exit with 2 exactly once",
         )
         self.assertLess(
             catch_body.index("db.close()"),
@@ -114,11 +124,9 @@ class SyncApiMainWiringPinsTest(unittest.TestCase):
             "db.close() must run before exitProcess(2)",
         )
 
-    def test_install_code_load_or_create_is_inside_the_try(self):
-        """loadOrCreate is inside the try, not before it."""
-        block = self._install_code_block()
-        try_idx = block.index("try {")
-        catch_idx = block.index("catch (e: IllegalStateException)")
-        load_idx = block.index("InstallCode.loadOrCreate(")
-        self.assertGreater(load_idx, try_idx, "loadOrCreate must be inside the try")
-        self.assertLess(load_idx, catch_idx, "loadOrCreate must be inside the try, before the catch")
+    def test_service_key_load_or_create_is_inside_the_try(self):
+        """The service key is loaded once, inside the try, so that its refusal is caught."""
+        code, try_body, _ = self._service_key_parts()
+        load = "ServiceKeyFile.loadOrCreate("
+        self.assertEqual(code.count(load), 1, "SyncApiMain.kt must load the service key exactly once")
+        self.assertEqual(try_body.count(load), 1, "loadOrCreate must be inside the try")

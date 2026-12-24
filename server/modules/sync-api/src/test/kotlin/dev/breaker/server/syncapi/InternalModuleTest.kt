@@ -155,6 +155,14 @@ internal class InternalModuleTest : TempDatabaseTest() {
     }
 
     @Test
+    fun `the setup route is 404 on the internal module and 200 on the public module`() {
+        val onInternal = send(Mount.INTERNAL, Verb.GET, "/v1/auth/setup", null, null)
+        val onPublic = send(Mount.PUBLIC, Verb.GET, "/v1/auth/setup", null, null)
+        assertEquals("sync-api: get setup on the internal module", HttpStatusCode.NotFound, onInternal.status)
+        assertEquals("sync-api: control, get setup on the public module", HttpStatusCode.OK, onPublic.status)
+    }
+
+    @Test
     fun `the auth routes are 404 on the internal module and not 404 on the public module`() {
         for (path in listOf("/v1/auth/register", "/v1/auth/salt", "/v1/auth/login", "/v1/auth/logout")) {
             val onInternal = send(Mount.INTERNAL, Verb.POST, path, null, null)

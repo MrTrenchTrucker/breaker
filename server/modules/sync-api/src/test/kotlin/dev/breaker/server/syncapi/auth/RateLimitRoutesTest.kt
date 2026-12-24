@@ -24,6 +24,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.Base64
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -76,6 +77,17 @@ internal class RateLimitRoutesTest : TempDatabaseTest() {
             if (peer != null) header("X-Test-Peer", peer)
             if (forwarded != null) header("X-Forwarded-For", forwarded)
         }
+
+    /** A complete sign-up that an empty server takes when no limit stops it. */
+    private suspend fun ApplicationTestBuilder.signUp(peer: String): HttpResponse {
+        val salt = Base64.getEncoder().encodeToString(AccountFixtures.salt(1))
+        val verifier = Base64.getEncoder().encodeToString(AccountFixtures.verifierBytes(1))
+        return client.post("/v1/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"username":"alice","salt":"$salt","kdf_params":{"memory_kib":65536,"iterations":3,"parallelism":1},"kdf_version":1,"auth_verifier":"$verifier"}""")
+            header("X-Test-Peer", peer)
+        }
+    }
 
     private fun counterOf(route: String, address: String): Long = runBlocking {
         temp.db.transaction<Long> { connection ->
@@ -155,6 +167,29 @@ internal class RateLimitRoutesTest : TempDatabaseTest() {
         assertEquals("sync-api: the global row holds 120", 120L, counterOf("register", RateLimitCounterStore.GLOBAL_ADDRESS))
         assertEquals("sync-api: the refused address got no row", -1L, counterOf("register", "p121"))
         assertEquals("sync-api: an earlier address kept its count", 1L, counterOf("register", "p1"))
+    }
+
+    @Test
+    fun `on an empty server the eleventh sign-up from one address makes no account and the next window makes the admin`() {
+        withRoutes(playedPeers()) {
+            repeat(10) { hit("/v1/auth/register", "a") }
+            assertRefusedAsLimit("the eleventh sign-up", signUp("a"))
+            assertEquals("sync-api: the refused sign-up made no account", 0L, AccountFixtures.accountCount(temp))
+            clock.nowMs = 60_000
+            val taken = signUp("a")
+            assertEquals("sync-api: the next window takes the same sign-up", HttpStatusCode.Created, taken.status)
+            assertEquals("sync-api: the first account is the admin", """{"username":"alice","role":"admin"}""", taken.bodyAsText())
+            assertEquals("sync-api: a sign-up that is taken is counted", 1L, counterOf("register", "a"))
+        }
+    }
+
+    @Test
+    fun `on an empty server the total of 120 refuses a valid sign-up from a new address and makes no account`() {
+        withRoutes(playedPeers()) {
+            for (index in 1..120) hit("/v1/auth/register", "p$index")
+            assertRefusedAsLimit("the sign-up of the 121st address", signUp("p121"))
+            assertEquals("sync-api: the refused sign-up made no account", 0L, AccountFixtures.accountCount(temp))
+        }
     }
 
     @Test

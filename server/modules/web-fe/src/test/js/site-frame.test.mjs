@@ -31,18 +31,18 @@ test('the header holds the menu button and the logo link and nothing else', () =
   assert.equal(text, '', 'index.html: the header shows words');
 });
 
-test('the page carries the logo once for each colour scheme, in the header', () => {
+test('the page carries the logo once for each colour scheme in the header and in the menu head', () => {
   const logos = [...HTML.matchAll(/<img[^>]*src="img\/breaker-logo-(light|dark)\.svg"[^>]*>/g)].map((match) => match[1]);
-  assert.deepEqual(logos, ['light', 'dark'], 'index.html: a second logo is on the page');
+  assert.deepEqual(logos, ['light', 'dark', 'light', 'dark'], 'index.html: the page does not hold one logo pair in the header and one in the menu');
   assert.equal((HEADER.match(/<img/g) || []).length, 2, 'index.html: the logo pair is not in the header');
 });
 
 // -- the menu --
 
-test('the menu head holds the icon, the word, the user name and the kept line', () => {
+test('the menu head holds the logo of the header, the user name and the kept line', () => {
   const head = MENU.slice(MENU.indexOf('<div class="nav-head">'), MENU.indexOf('<div class="nav-rule"'));
-  assert.match(head, /class="nav-art"[\s\S]*class="nav-word"[\s\S]*id="site-who"[\s\S]*id="site-kept"/,
-    'index.html: the menu head is not icon, word, name, kept line');
+  assert.match(head, /class="nav-logo"[\s\S]*brand-logo-light[\s\S]*brand-logo-dark[\s\S]*id="site-who"[\s\S]*id="site-kept"/,
+    'index.html: the menu head is not logo, name, kept line');
 });
 
 test('the menu rows come in the settled order with one sign-out', () => {
@@ -115,8 +115,8 @@ function look(selector) {
   return out;
 }
 
-test('the logo is 30 units high at every width and sits centred at the top of the bar row, as in the app', () => {
-  assert.equal(look('.brand-logo').height, 'calc(30 * var(--u, 1px))');
+test('the logo is 59.53 units high at every width and sits centred at the top of the bar row, as in the app', () => {
+  assert.equal(look('.brand-logo').height, 'calc(48 * 640 / 516 * var(--u, 1px))');
   const brand = look('.brand');
   assert.equal(brand.left, '50%');
   assert.equal(brand.transform, 'translateX(-50%)');

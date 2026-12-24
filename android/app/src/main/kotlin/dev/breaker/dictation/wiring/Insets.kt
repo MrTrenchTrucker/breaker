@@ -62,6 +62,19 @@ internal fun windowColorFor(mode: dev.breaker.dictation.core.model.ThemeMode, sy
         ) dev.breaker.shared.tokens.ThemeMode.DARK else dev.breaker.shared.tokens.ThemeMode.LIGHT
     ).bg.argb
 
+/** The first Android version that draws this app's window under the system bars: 15. */
+private const val FIRST_SDK_UNDER_THE_BARS: Int = 35
+
+/**
+ * Whether the signs of the system bars (clock, battery, buttons) are drawn dark, or null to leave them as they are.
+ *
+ * Where the window is drawn under the bars, they stand on the colour of [windowColorFor], so the light colour
+ * needs dark signs, also when the phone's own setting differs from [mode]. Below that version ([sdk]) the bars
+ * have a ground of their own, which does not follow the theme.
+ */
+internal fun darkBarSignsFor(mode: dev.breaker.dictation.core.model.ThemeMode, systemIsNight: Boolean, sdk: Int): Boolean? =
+    if (sdk < FIRST_SDK_UNDER_THE_BARS) null else windowColorFor(mode, systemIsNight) == TruckingTokens.LIGHT.bg.argb
+
 /**
  * Whether [uiMode] reports night mode.
  *

@@ -68,7 +68,9 @@
   only the device that logs in first converts it). No Android app needed.
 - **F28** **Data retention:** transcriptions auto-delete after **3 months**;
   audio files delete immediately once transcription returns (success or final
-  failure); failed transcriptions auto-retry **3× at 10 s intervals**.
+  failure); failed transcriptions auto-retry **3× at 10 s intervals**,
+  except after a request timeout: the transcription service had the job, so it
+  is not asked again.
 - **F29** **Admin store management:** the admin panel can clear the transcription
   store per-user or for all users.
 - **F30** **Model hosting:** the Breaker container hosts the on-device model

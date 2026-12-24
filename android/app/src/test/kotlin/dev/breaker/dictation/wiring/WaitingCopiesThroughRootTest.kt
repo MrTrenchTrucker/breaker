@@ -127,7 +127,7 @@ class WaitingCopiesThroughRootTest {
             lost = { server.lastLostResults },
         )
         handler.control = Recorder()
-        handler.submit("pw".toCharArray(), "new-pw".toCharArray())
+        handler.submit("pw".toCharArray(), "new-password".toCharArray())
     }
 
     private fun assertStopped() {

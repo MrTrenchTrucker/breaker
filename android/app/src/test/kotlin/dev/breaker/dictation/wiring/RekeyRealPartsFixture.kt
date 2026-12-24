@@ -68,7 +68,7 @@ abstract class RekeyRealPartsFixture {
     }
 
     internal fun change(built: BreakerCompositionRoot, from: String, to: String): Int? =
-        auth(built).changePassword(from.toCharArray(), to.toCharArray())
+        auth(built).changePassword(from.toCharArray(), to.padEnd(12, '.').toCharArray())
 
     internal fun versions() = ada.rows.values.map { it.keyVersion }
 }
