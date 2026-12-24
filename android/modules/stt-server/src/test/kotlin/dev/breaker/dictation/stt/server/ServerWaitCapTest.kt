@@ -114,7 +114,7 @@ class ServerWaitCapTest {
         boundary = BoundarySource { BOUNDARY },
     )
 
-    private fun request(): SttRequest = SttRequest(FloatArray(16_000), byteArrayOf(1, 2, 3), "small", "en")
+    private fun request(): SttRequest = SttRequest(FloatArray(1), byteArrayOf(1, 2, 3), "small", "en")
 
     private fun reply(status: Int, body: String) = ScriptedHttp.Step.Reply(status, body)
 

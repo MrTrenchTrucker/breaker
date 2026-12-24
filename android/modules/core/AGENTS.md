@@ -110,8 +110,9 @@ modules implement, and the use cases that run a dictation.
   `serverLastGood` is the address that answered last, written by the probe thread. The two new fields
   sit LAST so positional construction still compiles. `serverWaitSeconds` (Int, 3..60, default 10: the
   default constant sits beside the minimum and maximum constants) is how long Auto mode
-  waits on the server before the phone takes over; it is refused outside 3..60 and is settable only in the
-  settings file (there is no Settings screen row).
+  waits on the server, on top of the length of the recording, before the phone takes over; it is refused outside 3..60 and is settable only in the
+  settings file (there is no Settings screen row). `serverWaitMs(waitSeconds, clipMs)` gives the wait of one attempt
+  in milliseconds, at most 300 000 (the constant MAX_SERVER_WAIT_MS); the engine and the app's phone cap both call it.
 - `accountResetShownMillis` and `keysChangedShownMillis` (Long, 0 when none: the account notice dates this
   device has shown, epoch milliseconds) sit after `serverLastGood` and before `wakeListening`, not last, so a
   positional `AppSettings(...)` call that reaches past `serverLastGood` must be checked. `recordNoticesShown` on

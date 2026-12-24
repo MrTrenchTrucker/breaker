@@ -910,6 +910,7 @@ dev.breaker.dictation.stt.server.ServerEndpointSchemeTest
 dev.breaker.dictation.stt.server.ServerLimitsTest
 dev.breaker.dictation.stt.server.ServerTargetTest
 dev.breaker.dictation.stt.server.ServerWaitCapTest
+dev.breaker.dictation.stt.server.ServerWaitClipTest
 dev.breaker.dictation.stt.server.SuccessPathTest
 dev.breaker.dictation.stt.server.SwitchedOffAnswerTest
 dev.breaker.dictation.stt.server.TimingSystemTest
@@ -1448,6 +1449,7 @@ dev.breaker.dictation.wiring.DevicesItemsTest
 dev.breaker.dictation.wiring.DevicesMountTest
 dev.breaker.dictation.wiring.DevicesRowPinTest
 dev.breaker.dictation.wiring.DevicesThroughRootTest
+dev.breaker.dictation.wiring.DictationComponentClipWaitTest
 dev.breaker.dictation.wiring.DictationComponentDeviceFailureTest
 dev.breaker.dictation.wiring.DictationComponentLevelTest
 dev.breaker.dictation.wiring.DictationComponentServerWaitTest
@@ -1629,6 +1631,7 @@ dev.breaker.dictation.wiring.ServerLinkEngineTest
 dev.breaker.dictation.wiring.ServerLinkThreadTest
 dev.breaker.dictation.wiring.ServerTargetOfTest
 dev.breaker.dictation.wiring.ServerWaitClampTest
+dev.breaker.dictation.wiring.ServerWaitClipStampTest
 dev.breaker.dictation.wiring.ServerWaitHolderTest
 dev.breaker.dictation.wiring.ServerWaitRootTest
 dev.breaker.dictation.wiring.ServiceStatusHomeTest

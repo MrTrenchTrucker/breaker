@@ -1,9 +1,20 @@
 package dev.breaker.dictation.core.model
 
-/** The server wait of Auto mode, in seconds: the default, and the bounds it is checked against. */
+/** The server wait of Auto mode for a clip of no length, in seconds: the default, and the bounds it is checked against. */
 const val DEFAULT_SERVER_WAIT_SECONDS: Int = 10
 const val MIN_SERVER_WAIT_SECONDS: Int = 3
 const val MAX_SERVER_WAIT_SECONDS: Int = 60
+
+/** The longest server wait of one attempt in milliseconds, however long the clip: five minutes. */
+const val MAX_SERVER_WAIT_MS: Long = 300_000L
+
+/**
+ * The server wait of one attempt in milliseconds: [waitSeconds] plus the length of the clip, never more than
+ * [MAX_SERVER_WAIT_MS]. A negative clip counts as zero. The engine ends an attempt by this value and the app counts
+ * the phone's time after a failed attempt from it, so both call this function.
+ */
+fun serverWaitMs(waitSeconds: Int, clipMs: Long): Long =
+    minOf(waitSeconds * 1_000L + clipMs.coerceIn(0L, MAX_SERVER_WAIT_MS), MAX_SERVER_WAIT_MS)
 
 /**
  * How a dictation picks an engine.
