@@ -306,8 +306,9 @@ updates, and Android does not install that server's APK over yours.
     minutes, and after three failures in a row until the app restarts, its server addresses
     change or a dictation is made in Server or Local mode. So it does not come back at once
     when the service is on again.
-  - **How long a phone waits.** 10 seconds for its text, or up to 60 when it is set so. The
-    text of a dictation that waited longer in the queue does not reach the phone.
+  - **How long a phone waits.** 10 seconds for its text, or up to 60 when it is set so, plus the
+    length of the recording, and never more than 5 minutes. The text of a dictation that waited
+    longer in the queue does not reach the phone.
   - **The API key** goes only to the address saved with it; no page, phone or log shows it.
     The database of sync-api and its backups hold it as readable text: keep the backups like a
     password.

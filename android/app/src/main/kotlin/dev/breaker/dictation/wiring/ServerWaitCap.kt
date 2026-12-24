@@ -2,6 +2,7 @@ package dev.breaker.dictation.wiring
 
 import dev.breaker.dictation.core.model.SttRequest
 import dev.breaker.dictation.core.model.SttResult
+import dev.breaker.dictation.core.model.serverWaitMs
 import dev.breaker.dictation.core.port.AudioListener
 import dev.breaker.dictation.core.port.AudioSource
 import dev.breaker.dictation.core.port.SttEngine
@@ -21,11 +22,14 @@ internal const val PHONE_ALLOWANCE_MS: Long = 60_000L
 class ServerWaitHolder(private val nowMs: () -> Long) {
     private val state = AtomicReference<Stamp?>(null)
 
-    private class Stamp(val startMs: Long, val waitSeconds: Int?)
+    private class Stamp(val startMs: Long, val waitMs: Long?)
 
-    /** Stamps the start of a server attempt with its wait (null when there is no wait). Replaces any stamp. */
-    fun begin(waitSeconds: Int?) {
-        state.set(Stamp(nowMs(), waitSeconds))
+    /**
+     * Stamps the start of a server attempt with its wait: [serverWaitMs] of [waitSeconds] and [clipMs], the value the
+     * engine ends the attempt by (null when there is no wait). Replaces any stamp.
+     */
+    fun begin(waitSeconds: Int?, clipMs: Long = 0L) {
+        state.set(Stamp(nowMs(), waitSeconds?.let { serverWaitMs(it, clipMs) }))
     }
 
     /** Clears the stamp: no cap applies until the next server attempt begins. */
@@ -40,9 +44,9 @@ class ServerWaitHolder(private val nowMs: () -> Long) {
     fun consumeRemainingMs(): Long? = state.getAndSet(null)?.let { leftOf(it) }
 
     private fun leftOf(stamp: Stamp): Long? {
-        val wait = stamp.waitSeconds ?: return null
+        val wait = stamp.waitMs ?: return null
         val elapsed = (nowMs() - stamp.startMs).coerceAtLeast(0L)
-        return wait * 1_000L + PHONE_ALLOWANCE_MS - elapsed
+        return wait + PHONE_ALLOWANCE_MS - elapsed
     }
 }
 
@@ -57,7 +61,7 @@ internal class StampingServerEngine(
     private val wait: () -> Int?,
 ) : SttEngine {
     override fun transcribe(request: SttRequest): SttResult {
-        holder.begin(wait())
+        holder.begin(wait(), request.durationMs)
         val result = inner.transcribe(request)
         if (result is SttResult.Success) holder.clear()
         return result

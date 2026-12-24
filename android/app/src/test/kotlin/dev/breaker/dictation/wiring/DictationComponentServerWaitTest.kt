@@ -18,7 +18,8 @@ internal class DictationComponentServerWaitTest {
         var nowMs = 0L
         val serverWait = ServerWaitHolder { nowMs }
         val phone = FakeSttEngine(SttResult.Success("phone text"))
-        val server = ClockAdvancingFailingServer { nowMs += 70_001L }
+        // The wait of 10 s, the clip of 80 ms (one block of the test microphone), the phone's 60 s, and 1 ms.
+        val server = ClockAdvancingFailingServer { nowMs += 70_081L }
         val rig = ServerWaitRig(SttMode.AUTO, server, phone, serverWait)
         try {
             rig.listen()

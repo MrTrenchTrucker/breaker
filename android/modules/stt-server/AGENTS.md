@@ -18,7 +18,8 @@ single `SttResult` once the job completes.
 `class SttServerEngine(target: () -> ServerTarget, limits: ServerLimits = ServerLimits())`
 implements `core.SttEngine`. `ServerTarget(base, key, waitSeconds)` is a plain public class
 whose `toString` is fixed text; `waitSeconds` (Int, null for no cap) is the server wait of the app's
-setting, which caps the whole attempt, and the engine does not clamp it. The provider is called once per call, so the
+setting, and the engine does not clamp it. `serverWaitMs(waitSeconds, clipMs)` of core adds the length of the clip, up to
+`MAX_SERVER_WAIT_MS` (5 minutes, the largest budget), and caps the whole attempt; the app's phone cap calls the same function. The provider is called once per call, so the
 address and the key of a call come from one read. The app supplies it; this
 module reads no settings and no storage.
 

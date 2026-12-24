@@ -3,6 +3,7 @@ package dev.breaker.dictation.stt.server
 import dev.breaker.dictation.core.model.SttError
 import dev.breaker.dictation.core.model.SttRequest
 import dev.breaker.dictation.core.model.SttResult
+import dev.breaker.dictation.core.model.serverWaitMs
 import dev.breaker.dictation.core.port.SttEngine
 import dev.breaker.shared.api.JobStatus
 import kotlinx.coroutines.runBlocking
@@ -65,7 +66,7 @@ class SttServerEngine internal constructor(
         val startNanos = timing.clock.nowNanos()
         // The target is read once per attempt; the server wait it carries, when there is one, caps the whole attempt.
         val read = target()
-        val waitMs = read.waitSeconds?.let { it * MS_PER_SECOND }
+        val waitMs = read.waitSeconds?.let { serverWaitMs(it, request.durationMs) }
         val budgetMs = minOf(limits.budgetFor(request.durationMs), waitMs ?: Long.MAX_VALUE)
         fun remainingMs(): Long = budgetMs - (timing.clock.nowNanos() - startNanos) / NANOS_PER_MS
 
@@ -214,6 +215,5 @@ class SttServerEngine internal constructor(
 
     private companion object {
         const val NANOS_PER_MS = 1_000_000L
-        const val MS_PER_SECOND = 1_000L
     }
 }

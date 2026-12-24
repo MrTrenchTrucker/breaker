@@ -47,3 +47,23 @@ The probe invalidate after a failed Auto attempt stays as built.
 Known limit: the user is not told that Auto has stopped using the server; the tile shows the same orange phone state as for any fallback, and whether and how to tell the user is left to the project owner.
 
 Known limit: if the phone model is removed after strikes were counted, the one take that hits the skip is sent to the phone and fails; the next take reaches the server.
+
+## Amendment (2026-12-24): the wait grows with the recording
+
+**Decided 2026-12-24** by the project leader under the owner's delegation. The wait for one server attempt is the server wait setting (default 10 s, 3 to 60 s allowed) plus the length of the recording, at most 300 s. The phone decode may use what is left of that wait plus 60 s, counted from the start of the failed server attempt. The other rules stand.
+
+**Why.** The setting alone was the whole time for sending and transcribing, however long the recording was. Measured on 2026-12-24 with public speech, sent to a speech service one clip after the other, without the phone's upload, the server's queue and the pauses between two questions:
+
+| Recording | The speech service needs |
+|---|---|
+| 10 s | 2.4 s |
+| 30 s | 4.3 s |
+| 60 s | 7.8 s |
+| 90 s | 10.6 s and 11.3 s |
+| 180 s | 23.2 s |
+
+A recording of 90 seconds could not be done in 10 seconds, so in Auto the phone took over and in Server mode the dictation failed.
+
+**One value for both sides.** The engine ends its attempt and the app counts the phone's time by the same function, `serverWaitMs` in core. Counted from the setting alone, a long recording would use up the phone's time while the server still works.
+
+**What it costs.** A server that takes the recording and then does not answer holds the phone back for the length of the recording longer than before. A server that cannot be reached still fails fast: the limits for connecting and for one answer are unchanged.

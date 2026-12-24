@@ -1,13 +1,15 @@
 package dev.breaker.dictation.stt.server
 
+import dev.breaker.dictation.core.model.serverWaitMs
+
 /**
  * The address and the key of ONE call, read together. The module owns no way to look at the key
  * except the engine's own header. This is a plain class: it has no equals, no hashCode, no copy and
  * no component, so nothing can compare or take apart a key.
  *
  * [base] is the server address. [key] is the API key, or null when none is set.
- * [waitSeconds] is the server wait of the attempt that reads this target: the attempt ends at that wait
- * or at its budget, whichever is shorter. Null means no wait cap: the budget alone applies.
+ * [waitSeconds] is the server wait of the attempt that reads this target, for a clip of no length: the attempt
+ * ends at [serverWaitMs] or at its budget, whichever is shorter. Null means no wait cap: the budget alone applies.
  */
 class ServerTarget(val base: String, val key: String?, val waitSeconds: Int? = null) {
 
