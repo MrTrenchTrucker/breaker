@@ -38,6 +38,18 @@ export function createAdminServiceNet({ baseUrl = '', fetchFn }) {
       return { status: res.status, data };
     },
 
+    async removeService(token) {
+      const res = await fetchFn(baseUrl + '/v1/admin/transcription-service', {
+        method: 'DELETE',
+        headers: authHeaders(token),
+      });
+      if (res.status !== 200) {
+        return { status: res.status, data: null };
+      }
+      const data = await res.json();
+      return { status: res.status, data };
+    },
+
     async testService(token) {
       const res = await fetchFn(baseUrl + '/v1/admin/test-service', {
         method: 'POST',

@@ -4,6 +4,7 @@ import dev.breaker.dictation.BreakerCompositionRoot
 import dev.breaker.dictation.SystemClockAdapter
 import dev.breaker.dictation.auth.client.AddressedSession
 import dev.breaker.dictation.auth.client.PreviousIdentity
+import dev.breaker.dictation.auth.client.readPreviousIdentity
 import dev.breaker.dictation.http.CallLimits
 import dev.breaker.dictation.http.HttpTransport
 import dev.breaker.dictation.sync.QueuedSyncService
@@ -87,8 +88,13 @@ internal class SessionSync(
     val attention: SyncAttention = SyncAttention(SystemClockAdapter)
 
     /** The queue step of a sign-out, over the owner file the account-change guard reads. */
-    val signOutStep: SignOutQueue =
-        signOutQueue(filesDir, root.previousIdentity, { root.addressedSession()?.let { holder.nameWhenAbsent(it.session) } }, queue::clearAll)
+    val signOutStep: SignOutQueue = signOutQueue(
+        filesDir = filesDir,
+        identity = root.previousIdentity,
+        nameQueue = { root.addressedSession()?.let { holder.nameWhenAbsent(it.session) } },
+        clearPerson = { (root.accountChangeGuard() as LocalAccountChangeGuard).clearAtSignOut() },
+        clearQueue = queue::clearAll,
+    )
 
     /** The uploader of the queue service: the session of the run for each call. The limits are explained in [SyncHttpUploader]. */
     fun uploader(transport: HttpTransport): SyncUploader =
@@ -145,7 +151,7 @@ internal class SessionSync(
     fun endWithoutKeys() {
         val keys = credentialsFile(filesDir)
         if (keys.exists() || root.previousIdentity() !is PreviousIdentity.Known || keys.exists()) return
-        signOutStep.recordOwner()
+        signOutStep.fileOwner()
         endOnThisPhone()
     }
 
@@ -162,6 +168,33 @@ internal class SessionSync(
      */
     fun waitingTakes(): Int =
         if (root.sessionLive.liveNow() || signOutStep.ownerOnFile()) counted(queue::waitingTakes) else 0
+
+    /**
+     * Whether a sign-out has something to clear on this phone: a stored session or stored account keys. The files are
+     * looked at and not opened: a record that does not open must be cleared too, and a drawing must not wait for a
+     * sign-in that is on the network. Keys without a session count, because a sign-in can end between the two writes.
+     */
+    fun accountStored(): Boolean = authSessionFile(filesDir).exists() || credentialsFile(filesDir).exists()
+
+    /**
+     * How many takes a sign-out deletes because nobody can tell whose they are: something is stored, no owner is on
+     * file and the stored record names no account, so [signOutStep] files no owner, empties the queue and marks the
+     * history for the next sign-in. The number can be 0, and the history goes all the same. Null when a sign-out keeps
+     * both: nothing is stored, an owner is on file, or the record names its account and the sign-out files that owner. A
+     * record that cannot be read names nobody. The live flag is not asked: a record can become unreadable while it is on.
+     *
+     * The record is read from the vault of the root and not through its auth service, whose lock a sign-in holds while
+     * it is on the network.
+     */
+    fun unownedTakes(): Int? {
+        if (!accountStored() || signOutStep.ownerOnFile()) return null
+        val named = try {
+            readPreviousIdentity(root.sessionVault) is PreviousIdentity.Known
+        } catch (ignored: Exception) {
+            false
+        }
+        return if (named) null else counted(queue::waitingTakes)
+    }
 
     /** How many takes the refused line of Home names. */
     fun refusedTakes(): Int = counted(queue::conflictTakes)

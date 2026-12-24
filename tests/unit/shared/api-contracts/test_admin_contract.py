@@ -1,7 +1,7 @@
 """Unit tests for the api-contracts admin group.
 
 Tests the OpenAPI spec for the admin endpoints: POST /v1/admin/roles,
-GET /v1/admin/health, GET+PUT /v1/admin/transcription-service, POST
+GET /v1/admin/health, GET+PUT+DELETE /v1/admin/transcription-service, POST
 /v1/admin/test-service, POST /v1/admin/reset-account and POST
 /v1/admin/clear-store, plus the nine schemas appended to the spec. Uses the
 yaml_subset parser (the same one the Python tier already uses) to validate
@@ -36,8 +36,8 @@ def _load_spec():
 class AdminPathsExistTest(unittest.TestCase):
     """Every admin endpoint must exist in the spec with its correct method.
 
-    Six admin paths, seven operations total (transcription-service carries
-    both GET and PUT on the same key).
+    Six admin paths, eight operations total (transcription-service carries
+    GET, PUT and DELETE on the same key).
     """
 
     def setUp(self):
@@ -52,11 +52,11 @@ class AdminPathsExistTest(unittest.TestCase):
         self.assertIn("/v1/admin/health", self.paths)
         self.assertEqual(sorted(self.paths["/v1/admin/health"].keys()), ["get"])
 
-    def test_transcription_service_paths_are_get_and_put(self):
+    def test_transcription_service_paths_are_get_put_and_delete(self):
         key = "/v1/admin/transcription-service"
         self.assertIn(key, self.paths)
-        # GET and PUT on the same path key.
-        self.assertEqual(sorted(self.paths[key].keys()), ["get", "put"])
+        # GET, PUT and DELETE on the same path key.
+        self.assertEqual(sorted(self.paths[key].keys()), ["delete", "get", "put"])
 
     def test_test_service_path_is_post(self):
         self.assertIn("/v1/admin/test-service", self.paths)
@@ -72,8 +72,8 @@ class AdminPathsExistTest(unittest.TestCase):
 
     def test_admin_operations_count_matches_operation_ids(self):
         """The union of registered methods across the six admin paths is
-        exactly {roles=post, health=get, ts=GET+PUT, test=post, reset=post,
-        clear=post} -- seven operations over six keys."""
+        exactly {roles=post, health=get, ts=GET+PUT+DELETE, test=post, reset=post,
+        clear=post} -- eight operations over six keys."""
         expected = [
             "/v1/admin/roles",
             "/v1/admin/health",
@@ -82,19 +82,20 @@ class AdminPathsExistTest(unittest.TestCase):
             "/v1/admin/reset-account",
             "/v1/admin/clear-store",
         ]
-        # the operationIds across those six keys must be exactly the seven admin ops
+        # the operationIds across those six keys must be exactly the eight admin ops
         expected_ids = [
             "adminSetRole",
             "adminHealth",
             "adminGetTranscriptionService",
             "adminPutTranscriptionService",
+            "adminDeleteTranscriptionService",
             "adminTestService",
             "adminResetAccount",
             "adminClearStore",
         ]
         for key in expected:
             self.assertIn(key, self.paths)
-        # the operationIds across those six keys must be exactly the seven admin ops
+        # the operationIds across those six keys must be exactly the eight admin ops
         ids = []
         for key in expected:
             for method in self.paths[key]:
@@ -103,7 +104,7 @@ class AdminPathsExistTest(unittest.TestCase):
 
 
 class AdminOperationIdsTest(unittest.TestCase):
-    """The exact set of operationIds across the seven admin operations."""
+    """The exact set of operationIds across the eight admin operations."""
 
     def setUp(self):
         self.spec = _load_spec()
@@ -115,6 +116,7 @@ class AdminOperationIdsTest(unittest.TestCase):
             "adminHealth",
             "adminGetTranscriptionService",
             "adminPutTranscriptionService",
+            "adminDeleteTranscriptionService",
             "adminTestService",
             "adminResetAccount",
             "adminClearStore",
@@ -135,7 +137,7 @@ class AdminOperationIdsTest(unittest.TestCase):
 
 
 class AdminSecurityTest(unittest.TestCase):
-    """Every one of the seven operations requires bearerAuth."""
+    """Every one of the eight operations requires bearerAuth."""
 
     def setUp(self):
         self.spec = _load_spec()
@@ -145,7 +147,7 @@ class AdminSecurityTest(unittest.TestCase):
         path_methods = (
             ("/v1/admin/roles", ["post"]),
             ("/v1/admin/health", ["get"]),
-            ("/v1/admin/transcription-service", ["get", "put"]),
+            ("/v1/admin/transcription-service", ["get", "put", "delete"]),
             ("/v1/admin/test-service", ["post"]),
             ("/v1/admin/reset-account", ["post"]),
             ("/v1/admin/clear-store", ["post"]),
@@ -157,8 +159,8 @@ class AdminSecurityTest(unittest.TestCase):
                 self.assertEqual(security, [{"bearerAuth": []}],
                                  f"{key} {method} must carry bearerAuth")
                 count += 1
-        # six keys, seven operations (transcription-service adds PUT)
-        self.assertEqual(count, 7)
+        # six keys, eight operations (transcription-service adds PUT and DELETE)
+        self.assertEqual(count, 8)
 
 
 class AdminResponseCodesTest(unittest.TestCase):

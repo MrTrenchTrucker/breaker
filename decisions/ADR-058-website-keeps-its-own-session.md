@@ -19,7 +19,7 @@ The owner's words (2026-12-09): "Approved, and can we make the website so that i
 1. The website keeps its own signed-in session. After sign-in it derives the KEK in the browser (ADR-006's web path), unwraps the data key and holds it **in memory only**: never in localStorage, sessionStorage, IndexedDB or a cookie. The key is wiped on sign-out, on a 401, on page hide and when the tab closes. (Amended 2026-12-23: see the amendment below.)
 2. The website session is an ordinary session (ADR-031): it can be listed and ended like any device.
 3. The hand-off to the app (ADR-036) stays as it is. Both uses of the website sign-in exist side by side.
-4. **Release signing.** The website files are signed at release with the owner's key. The installer and the update refuse website files that are unsigned or that do not match the signed list.
+4. **Release signing.** Once the release or the installed state names a website key, the website files are signed at release with the owner's key, and the installer and the update refuse website files that are unsigned or that do not match the signed list. Until one is named, install, update and rollback go on without the signature check and say so in one line (ADR-063, point 6). When the release then has neither a manifest nor a signature file, nothing is compared.
 5. **Script pinning.** Every script the pages load carries an `integrity` hash (Subresource Integrity) that matches the shipped file, under the strict Content Security Policy. A check fails the build if a script has no hash or the hash does not match.
 6. Framing is refused: the website responses carry `frame-ancestors 'none'` in a Content-Security-Policy response header and `X-Frame-Options: DENY` (a CSP in a meta tag cannot set frame-ancestors).
 7. Not done: a browser extension or a signed Isolated Web App.
@@ -28,7 +28,7 @@ The owner's words (2026-12-09): "Approved, and can we make the website so that i
 
 - F15 needs the history on the website, and that needs the data key in the browser.
 - Memory only, wiped on every way out, keeps the key off the disk of a shared or lost computer.
-- Signing at release and refusing changed files means an install or update cannot quietly ship a changed page; script pinning means the page refuses a script that was swapped after the page was written.
+- Once a website key is named (point 4), signing at release and refusing changed files means an install or update cannot quietly ship a changed page; script pinning means the page refuses a script that was swapped after the page was written.
 - The owner runs Breaker on his own network or a VPN, where the remaining risk is small.
 
 ## Consequences

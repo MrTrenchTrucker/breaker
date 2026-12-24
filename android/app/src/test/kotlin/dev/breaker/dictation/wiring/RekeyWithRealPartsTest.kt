@@ -179,10 +179,11 @@ class RekeyWithRealPartsTest : RekeyRealPartsFixture() {
     fun `a new sign-in of the same person does not change the token of a running finish`() {
         val built = signedInWithRows()
         change(built, "first", "second")
-        server.afterUpload = { if (it == 1) built.authService.login("ada", "second".toCharArray()) }
+        server.afterUpload = { if (it == 1) built.authService.login("ada", "second".padEnd(12, '.').toCharArray()) }
 
         built.rekey.finish()
 
+        assertFalse("wiring: a new token is stored", built.authService.currentSession()!!.token in server.recordBearers)
         assertEquals("wiring: one token for the whole finish", 1, server.recordBearers.toSet().size)
         assertEquals("wiring: the signed-out token writes no further row", listOf(1, 1, 2), versions().sorted())
         assertTrue("wiring: the phone holds the previous key", auth(built).hasUnfinishedRekey())

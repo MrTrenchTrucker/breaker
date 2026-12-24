@@ -13,6 +13,7 @@ in the spec and every spec operation has a route, except the 9 it allows with a 
   - `GET /health` — service health check (sync-api answers it too)
 - **auth**
   - `POST /v1/auth/register` — register an account (never a password, never a DEK — the client derives the KEK and sends the verifier; first account = admin)
+  - `GET /v1/auth/setup` — says, without a sign-in, whether the server waits for its first account and whether registration is open (two booleans, nothing else)
   - `POST /v1/auth/salt` — returns the salt and KDF parameters for an account (no decoy: an unknown username gets an honest "no such account")
   - `POST /v1/auth/login` — log in with username and auth_verifier; returns a session token and the account's wrapped keys (null together for a keyless account)
   - `POST /v1/auth/logout` — revoke the presented session token
@@ -42,11 +43,11 @@ in the spec and every spec operation has a route, except the 9 it allows with a 
   - `POST /v1/admin/reset-account` — reset an account: the server deletes its keys, transcriptions, unfetched pending-sealed rows and revokes its tokens, and issues a one-time reset code
   - `POST /v1/admin/clear-store` — clear the transcription store for one user or all users (confirm required)
   - `GET` / `PUT /v1/admin/wrong-pw-limit` - read or set whether sign-in is locked after five wrong passwords
-  - `GET` / `PUT /v1/admin/rate-limits` - read or set whether the rate limits on register and salt are on
+  - `GET` / `PUT /v1/admin/rate-limits` - read or set whether the rate limits are on, those on register, salt, login and setup among them
   - `GET` / `PUT /v1/admin/registration-open` - read or set whether new accounts may register
-  - specified only: `GET` / `PUT /v1/admin/transcription-service` (read or reconfigure the transcription service) and `POST /v1/admin/test-service` (probe it)
+  - `GET` / `PUT` / `DELETE /v1/admin/transcription-service` (read, set or delete the saved transcription service) and `POST /v1/admin/test-service` (check the one in use)
 - **status and updates**
-  - `GET /v1/status` - which services are up, names and up/down only (any signed-in user)
+  - `GET /v1/status` - which services are up, names and up/down, and for the speech service one word that says why it is down (any signed-in user)
   - `GET /v1/updates/latest.json` — the update manifest (served by sync-api from a release manifest file)
 - **training** (ADR-051; the training service serves it and the phone's training client calls it)
   - `PUT /v1/training/samples/{kind}/{sample_id}`, `DELETE /v1/training/samples`

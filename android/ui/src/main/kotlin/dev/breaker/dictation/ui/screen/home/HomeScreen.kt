@@ -62,10 +62,10 @@ internal class HomeScreen(private val format: TimestampFormat = TimestampFormat 
             add(transcript(state))
             takesLine(state)?.let { add(it) }
             state.notice?.let { add(Label(HomeNodeIds.NOTICE, it, TypeRole.BODY, PaletteSlot.TEXT)) }
-            state.line?.let { add(Label(HomeNodeIds.LINE, it, TypeRole.BODY, PaletteSlot.TEXT)) }
+            lineOf(state)?.let { add(Label(HomeNodeIds.LINE, it, TypeRole.BODY, PaletteSlot.TEXT)) }
             if (state.confirmSignOut) add(confirmBlock(
                 HomeNodeIds.CONFIRM_BLOCK, HomeNodeIds.CONFIRM_QUESTION, HomeTexts.SIGN_OUT_ASK,
-                HomeNodeIds.CONFIRM_NOTE, HomeTexts.signOutNote(state.waitingTakes, state.recordingKept), HomeNodeIds.CONFIRM_SIGN_OUT,
+                HomeNodeIds.CONFIRM_NOTE, HomeTexts.signOutNote(state.waitingTakes, state.recordingKept, state.unownedTakes), HomeNodeIds.CONFIRM_SIGN_OUT,
                 HomeTexts.SIGN_OUT, ScreenIntent.Home(HomeActions.SIGN_OUT_CONFIRM),
                 HomeNodeIds.CONFIRM_CANCEL, HomeTexts.CANCEL, ScreenIntent.Home(HomeActions.CANCEL),
             ))
@@ -73,6 +73,10 @@ internal class HomeScreen(private val format: TimestampFormat = TimestampFormat 
             if (state.menuOpen) addAll(drawer(state))
         },
     )
+
+    /** The line of [state], with the way to the kept recording only while there is one and the tile offers it. */
+    private fun lineOf(state: HomeState): String? =
+        state.line?.let { if (state.recordingKept && state.tileOffers) "$it ${HomeTexts.TAP_THE_TILE}" else it }
 
     /** The top bar, one row: the menu icon at the left and the wordmark centred in the rest of the row. */
     private fun topBar(): Box = Box(
@@ -240,7 +244,7 @@ internal class HomeScreen(private val format: TimestampFormat = TimestampFormat 
                 add(Action(HomeNodeIds.DRAWER_SETTINGS, HomeTexts.MENU_SETTINGS, intent = ScreenIntent.Home(HomeActions.SETTINGS), kit = KitLook.TEXT))
                 add(Action(HomeNodeIds.DRAWER_HOW, HomeTexts.MENU_HOW_IT_WORKS, intent = ScreenIntent.Home(HomeActions.HOW_IT_WORKS), kit = KitLook.TEXT))
                 add(Action(HomeNodeIds.DRAWER_ABOUT, HomeTexts.MENU_ABOUT, intent = ScreenIntent.Home(HomeActions.ABOUT), kit = KitLook.TEXT))
-                if (state.sessionLive) {
+                if (state.sessionLive || state.accountStored) {
                     add(Action(HomeNodeIds.DRAWER_SIGN_OUT, HomeTexts.SIGN_OUT, intent = ScreenIntent.Home(HomeActions.SIGN_OUT_ASK), kit = KitLook.TEXT))
                 }
                 add(BottomStripes(HomeNodeIds.DRAWER_STRIPES, plain = true))

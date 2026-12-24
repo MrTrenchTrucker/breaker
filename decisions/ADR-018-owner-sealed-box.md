@@ -345,7 +345,7 @@ not wired into the app. What exists on main, each line re-read:
   (`transcriptions/PendingSealedRoute.kt` line 35), mounted in `SyncApiApplication.kt` (lines 53
   and 86).
 - The account's pending_sealed rows are deleted by a reset (`reset/ResetStore.kt` line 47), by a
-  key store (`accounts/AccountStore.kt` line 217) and by a password change
+  key store (`accounts/AccountStore.kt` line 154) and by a password change
   (`passwordchange/PasswordChangeStore.kt` line 126).
 - The phone has the account key service with the data key, the box keypair, the wrap and the
   unseal and re-encrypt (`android/modules/crypto/.../AccountKeyServiceImpl.kt` lines 83, 93, 104

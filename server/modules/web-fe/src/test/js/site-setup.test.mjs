@@ -3,7 +3,7 @@
 // this test file, so the assembled tree and the repo tree answer the same.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { ROUTES, hashFor, parseHash, resolve } from '../../main/resources/web/js/web-router.js';
 
 const WEB = new URL('../../main/resources/web/', import.meta.url);
@@ -126,4 +126,13 @@ test('the router opens the setup screen for signed-out and signed-in visitors', 
   assert.equal(resolve('#setup', { signedIn: true }), 'setup');
   assert.equal(resolve('#setup', {}), 'setup');
   assert.equal(hashFor('setup'), '#setup');
+});
+
+// The server asks for no code, so a page, a message or a comment that names one would send the owner looking for it.
+// The folders are listed, not typed here, so a served file that is added later is read as well.
+test('no page, script or sheet of the website names an install code', () => {
+  const served = (folder) => readdirSync(new URL(folder, WEB)).filter((name) => /\.(js|css)$/.test(name)).map((name) => folder + name);
+  const names = ['index.html', 'signin.html', ...served('js/'), ...served('css/')];
+  assert.ok(names.length > 100, 'the website folders were not read');
+  assert.deepEqual(names.filter((name) => /install[\s_-]*code/i.test(read(name))), [], 'a served file names an install code');
 });

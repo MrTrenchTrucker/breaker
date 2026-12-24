@@ -67,7 +67,7 @@ internal fun BreakerCompositionRoot.sealedSync(
     sealedSyncParts(syncOn, { credentialVault }, serverUrl, addressedSession, onRefused = onRefused)
 
 /**
- * Runs [convert] over the parts built with sync on, whatever the build: a release build with sync off
+ * Runs [convert] over the parts built with sync on, whatever the switch says: a build with sync off
  * also has to save the waiting agent results before a password change, because the change deletes
  * them. Only those results are sent, no take of the phone. The answer is that of [convert]: null
  * stops the change, a number says how many results can never be saved. Missing parts answer null too.

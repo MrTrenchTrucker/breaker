@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { initSitePage } from '../../main/resources/web/js/site-page.js';
 import { SENTENCES } from '../../main/resources/web/js/mic-flow.js';
-import { BOX_PUB, KEK, KEYLESS_LOGIN, VERIFIER, loginAnswer, patterned, poisoned, saltAnswer, sessionText, toUrlSafe43 } from './signin-fixtures.mjs';
+import { BOX_PUB, KEK, KEYLESS_LOGIN, VERIFIER, loginAnswer, poisoned, saltAnswer, sessionText } from './signin-fixtures.mjs';
 
 const WEB = new URL('../../main/resources/web/', import.meta.url);
 const HTML = readFileSync(new URL('index.html', WEB), 'utf8');
@@ -301,29 +301,387 @@ test('a session the server has ended says so and offers the sign-in, with no log
   assert.equal(tab.sent.some((call) => call.url === '/v1/auth/logout'), false);
 });
 
-test('a first visit reaches the setup from Home, and the install code goes to the server and lands signed in', async () => {
-  const code = toUrlSafe43(patterned(0x21, 32));
+test('a first visit reaches the setup from Home, is asked for a name and a password alone, and lands signed in', async () => {
   const answers = {
-    '/v1/auth/register': reply(400, { error: 'invalid_field', message: 'invalid field' }),
+    '/v1/auth/register': reply(403, { error: 'registration_closed' }),
     '/v1/auth/login': reply(200, { ...loginAnswer().body, ...KEYLESS_LOGIN }), '/v1/auth/keys': reply(200, { key_version: 1 }),
   };
   const tab = await openTab({ answers });
   await tab.press('First time on this server? Set up the admin account');
   assert.equal(tab.location.hash, '#setup');
-  const codeBox = tab.names().find((name) => /^Install code/.test(name));
-  assert.ok(codeBox, 'the setup has no field for the install code');
-  const fill = async () => { await tab.type('Username', 'owner'); await tab.type('Password', 'typed sample text'); };
-  await fill();
+  assert.deepEqual(tab.controls().filter((node) => node.tag === 'input').map(tab.nameOf), ['Username', 'Password'], 'the setup asks for something else');
+  assert.doesNotMatch(tab.screen(), /\bcode\b/i, 'the setup names a code');
+  await tab.type('Username', 'owner'); await tab.type('Password', 'typed sample text');
   await tab.press('Create account');
-  assert.match(tab.spoken(), /install code/i, 'a missing install code is not named');
-  await fill();
-  await tab.type(codeBox, code);
+  assert.match(tab.spoken(), /Registration is closed, so no account was created\./, 'a refused registration is not named');
   tab.answer('/v1/auth/register', reply(201, { username: 'owner', role: 'admin' }));
+  await tab.type('Password', 'typed sample text');
   await tab.press('Create account');
-  const calls = tab.sent.filter((call) => call.url === '/v1/auth/register').map((call) => JSON.parse(call.init.body).install_code);
-  assert.deepEqual(calls, [undefined, code], 'the install code does not reach the server as typed');
+  const calls = tab.sent.filter((call) => call.url === '/v1/auth/register').map((call) => Object.keys(JSON.parse(call.init.body)).sort());
+  const FIVE = ['auth_verifier', 'kdf_params', 'kdf_version', 'salt', 'username'];
+  assert.deepEqual(calls, [FIVE, FIVE], 'the registration is not sent at each try with its five members');
   assert.ok(signedInHome(tab), 'the new account does not land on Home signed in');
   assert.match(tab.spoken(), /owner/, 'the new account is not named');
+});
+
+// -- who may sign up: the page asks the server and follows its answer --
+
+const SETUP = '/v1/auth/setup';
+const says = (first, open) => reply(200, { needs_first_account: first, registration_open: open });
+const NEW_ACCOUNT = {
+  '/v1/auth/register': reply(201, { username: 'owner', role: 'admin' }),
+  '/v1/auth/login': reply(200, { ...loginAnswer().body, ...KEYLESS_LOGIN }), '/v1/auth/keys': reply(200, { key_version: 1 }),
+};
+const FIRST_LINK = 'First time on this server? Set up the admin account';
+const OPEN_LINK = 'New here? Sign up';
+const never = () => new Promise(() => {});
+function later() { let give; const answer = new Promise((resolve) => { give = resolve; }); return { answer, give: async (next) => { give(next); await settle(); } }; }
+const title = (tab) => { const page = tab.all()[0]; return page.title; };
+const setupAlone = (tab) => tab.has('Create account') && !tab.has('Log In') && !tab.has('Keep me signed in') && !tab.has('Have a reset code?');
+const logInAlone = (tab) => signedOutHome(tab) && !tab.has('Create account') && !tab.has(FIRST_LINK) && !tab.has(OPEN_LINK);
+const byHand = async (tab, hash) => { tab.location.hash = hash; await tab.fire('hashchange'); };
+async function sendSignUp(tab) {
+  await tab.type('Username', 'owner'); await tab.type('Password', 'typed sample text');
+  await tab.press('Create account');
+}
+
+test('no account: Home is the setup of the admin account and nothing else', async () => {
+  const tab = await openTab({ answers: { [SETUP]: says(true, false) } });
+  const holds = (when) => {
+    assert.ok(setupAlone(tab), `${when}: Home offers something else than the setup: ${tab.names().join(', ')}`);
+    assert.equal(tab.location.hash, '#setup', when);
+    assert.equal(title(tab), 'Set up the admin account', when);
+    assert.match(tab.screen(), /The first account on a new server becomes its admin\./, when);
+    assert.deepEqual(tab.controls().filter((node) => node.tag === 'input').map(tab.nameOf), ['Username', 'Password'], when);
+  };
+  holds('at load');
+  await tab.press('Breaker');
+  holds('after the Breaker link');
+  await byHand(tab, '#reset');
+  holds('after the address of the reset');
+  await byHand(tab, '');
+  holds('after an empty address');
+});
+
+test('sign-up open: Home offers Log In and a way to sign up that names no admin', async () => {
+  const tab = await openTab({ answers: { [SETUP]: says(false, true) } });
+  assert.ok(signedOutHome(tab), 'Home does not offer the sign-in');
+  assert.equal(tab.has(FIRST_LINK), false, 'the line for the first account stays');
+  assert.doesNotMatch(tab.screen(), /admin/i, 'Home names an admin');
+  await tab.press(OPEN_LINK);
+  assert.equal(tab.location.hash, '#setup');
+  assert.equal(title(tab), 'Sign up');
+  assert.match(tab.screen(), /Sign up Choose a username and a password for your own account\./, 'the heading and the note are not those of an own account');
+  assert.doesNotMatch(tab.screen(), /admin/i, 'the form names an admin');
+  assert.ok(setupAlone(tab), 'the form is not to be found');
+});
+
+test('sign-up closed: Home offers Log In alone', async () => {
+  const tab = await openTab({ answers: { [SETUP]: says(false, false) } });
+  assert.ok(logInAlone(tab), `Home offers a sign-up: ${tab.names().join(', ')}`);
+  assert.ok(tab.has('Have a reset code?'), 'the way to the reset is gone');
+  await byHand(tab, '#setup');
+  assert.equal(tab.location.hash, '#home', 'the address of the setup stays');
+  assert.ok(logInAlone(tab), 'the setup opens by its address');
+});
+
+test('no usable answer about sign-up: Log In and the way to the setup of the first account', async () => {
+  const unusable = {
+    limited: () => reply(429, { error: 'rate_limited' }), down: () => reply(503, { error: 'unavailable' }), odd: () => reply(200, {}),
+    refused: () => Promise.reject(new Error('refused')), silent: never,
+  };
+  for (const [name, answer] of Object.entries(unusable)) {
+    const tab = await openTab({ answers: { [SETUP]: answer() } });
+    assert.ok(signedOutHome(tab), `${name}: Home does not offer the sign-in`);
+    await tab.press(FIRST_LINK);
+    assert.ok(setupAlone(tab), `${name}: the setup does not open`);
+    assert.equal(title(tab), 'Set up the admin account', name);
+  }
+});
+
+test('an answer that lands late is drawn: the setup on an empty server, and a typed name stays on another', async () => {
+  const empty = later();
+  const tab = await openTab({ answers: { [SETUP]: empty.answer } });
+  assert.ok(signedOutHome(tab), 'until the answer Home does not offer the sign-in');
+  await empty.give(says(true, false));
+  assert.ok(setupAlone(tab), 'the answer is not drawn');
+  const open = later();
+  const other = await openTab({ answers: { [SETUP]: open.answer } });
+  await other.type('Username', 'account one');
+  await open.give(says(false, true));
+  assert.ok(other.has(OPEN_LINK), 'the answer is not drawn on Home');
+  assert.equal(other.get('Username').value, 'account one', 'the answer clears a typed name');
+});
+
+test('the setup is open when the server says closed: Home takes its place', async () => {
+  const late = later();
+  const tab = await openTab({ answers: { [SETUP]: late.answer } });
+  await tab.press(FIRST_LINK);
+  assert.ok(setupAlone(tab));
+  await late.give(says(false, false));
+  assert.equal(tab.location.hash, '#home');
+  assert.ok(logInAlone(tab), 'the form of a closed server stays');
+});
+
+test('the owner makes the first account, signs out and finds Log In alone', async () => {
+  const tab = await openTab({ answers: { ...NEW_ACCOUNT, [SETUP]: says(true, false) } });
+  tab.answer(SETUP, says(false, false));
+  await sendSignUp(tab);
+  assert.ok(signedInHome(tab), 'the first account does not land on Home signed in');
+  // The question of the sign-out is never answered, so what shows is what the page learned at the registration.
+  tab.answer(SETUP, never());
+  await tab.signOut();
+  assert.ok(logInAlone(tab), `after the sign-out Home offers a sign-up: ${tab.names().join(', ')}`);
+});
+
+test('somebody else made the first account: the refusal stays on the screen, then Home shows Log In', async () => {
+  const tab = await openTab({ answers: { [SETUP]: says(true, false), '/v1/auth/register': reply(403, { error: 'registration_closed' }) } });
+  tab.answer(SETUP, says(false, false));
+  await sendSignUp(tab);
+  assert.match(tab.spoken(), /Registration is closed, so no account was created\./, 'the refusal is not on the screen');
+  assert.ok(setupAlone(tab), 'the form goes away under the refusal');
+  await tab.press('Breaker');
+  assert.ok(logInAlone(tab), 'Home does not show Log In alone');
+});
+
+test('the first account is made and the next answer fails: after the sign-out Home shows Log In', async () => {
+  const tab = await openTab({ answers: { ...NEW_ACCOUNT, [SETUP]: says(true, false) } });
+  tab.answer(SETUP, reply(503));
+  await sendSignUp(tab);
+  assert.ok(signedInHome(tab));
+  await tab.signOut();
+  assert.ok(signedOutHome(tab), 'the setup of the first account comes back');
+});
+
+test('registration is turned while a person is signed in: after the sign-out the way to sign up follows', async () => {
+  const tab = await openTab({ answers: { [SETUP]: says(false, true) } });
+  await tab.signIn();
+  tab.answer(SETUP, says(false, false));
+  await tab.signOut();
+  assert.ok(logInAlone(tab), 'the way to sign up stays on a closed server');
+  await tab.signIn();
+  tab.answer(SETUP, says(false, true));
+  await tab.signOut();
+  assert.ok(signedOutHome(tab) && tab.has(OPEN_LINK), 'the way to sign up does not come back');
+});
+
+const asks = (tab) => tab.sent.filter((call) => call.url === SETUP).length;
+const goneHome = { closed: [says(false, false), logInAlone], open: [says(false, true), (tab) => signedOutHome(tab) && tab.has(OPEN_LINK)] };
+
+test('the first account is made elsewhere while the page is open: each move asks once, and Home shows Log In', async () => {
+  for (const [name, [answer, holds]] of Object.entries(goneHome)) {
+    const tab = await openTab({ answers: { [SETUP]: says(true, false) } });
+    await tab.type('Username', 'owner');
+    await tab.press('Breaker');
+    assert.equal(asks(tab), 2, `${name}: the first move does not ask once`);
+    assert.ok(setupAlone(tab), name);
+    assert.equal(tab.get('Username').value, 'owner', `${name}: the same answer clears a typed name`);
+    tab.answer(SETUP, reply(503));
+    await tab.press('Breaker');
+    assert.equal(asks(tab), 3, `${name}: the second move does not ask once`);
+    assert.ok(setupAlone(tab), `${name}: an unusable answer takes the setup away`);
+    tab.answer(SETUP, answer);
+    await tab.press('Menu'); await tab.press('Home');
+    assert.equal(asks(tab), 4, `${name}: the third move does not ask once`);
+    assert.equal(tab.location.hash, '#home', name);
+    assert.ok(holds(tab), `${name}: Home does not show Log In: ${tab.names().join(', ')}`);
+    await tab.press('Breaker');
+    assert.equal(asks(tab), 4, `${name}: a page that knows of an account goes on asking`);
+  }
+});
+
+test('the first account is made elsewhere and the page comes back by the back button: Home shows Log In', async () => {
+  for (const [name, [answer, holds]] of Object.entries(goneHome)) {
+    const tab = await openTab({ answers: { [SETUP]: says(true, false) } });
+    tab.answer(SETUP, answer);
+    await tab.fire('pagehide'); await tab.fire('pageshow', { persisted: true });
+    assert.equal(asks(tab), 2, `${name}: the return does not ask once`);
+    assert.equal(tab.location.hash, '#home', name);
+    assert.ok(holds(tab), `${name}: Home does not show Log In: ${tab.names().join(', ')}`);
+  }
+});
+
+test('the first account is made but its answer is lost: the line stays to be read, and Home shows Log In', async () => {
+  const lost = { silent: () => Promise.reject(new Error('lost')), 502: () => reply(502), 503: () => reply(503, { error: 'unavailable' }) };
+  for (const [name, answer] of Object.entries(lost)) {
+    const tab = await openTab({ answers: { [SETUP]: says(true, false) } });
+    tab.answer(SETUP, says(false, false));
+    const gone = answer(); Promise.resolve(gone).catch(() => {}); tab.answer('/v1/auth/register', gone);
+    await sendSignUp(tab);
+    assert.ok(setupAlone(tab), `${name}: the form goes away before the line is read`);
+    assert.match(tab.spoken(), /The connection failed|does not understand|The service is unavailable/, name);
+    await tab.press('Breaker');
+    assert.ok(logInAlone(tab), `${name}: Home does not show Log In: ${tab.names().join(', ')}`);
+  }
+});
+
+test('a taken name on an open server: the refusal stays and the form speaks of an own account', async () => {
+  for (const [name, first] of Object.entries({ first: says(true, false), unknown: reply(503) })) {
+    const tab = await openTab({ answers: { [SETUP]: first, '/v1/auth/register': reply(409, { error: 'username_taken' }) } });
+    if (name === 'unknown') await tab.press(FIRST_LINK);
+    tab.answer(SETUP, says(false, true));
+    await sendSignUp(tab);
+    assert.match(tab.spoken(), /already registered/, `${name}: the refusal is not on the screen`);
+    assert.ok(setupAlone(tab), `${name}: the form goes away under the refusal`);
+    assert.equal(title(tab), 'Sign up', name);
+    assert.match(tab.screen(), /Sign up Choose a username and a password for your own account\./, name);
+    assert.doesNotMatch(tab.screen(), /admin/i, `${name}: the form names an admin`);
+  }
+});
+
+test('a session that the server ended, or that another tab ended, asks again who may sign up', async () => {
+  const ended = await openTab({ answers: { [SETUP]: says(false, true), '/v1/audio/transcriptions': reply(401) } });
+  await ended.signIn();
+  ended.answer(SETUP, says(false, false));
+  await ended.dictate();
+  assert.ok(logInAlone(ended), 'an ended session: the way to sign up stays on a closed server');
+  const shared = browser();
+  const here = await openTab({ shared, answers: { [SETUP]: says(false, true) } });
+  await here.signIn();
+  const there = await openTab({ shared });
+  await there.signIn();
+  here.answer(SETUP, says(false, false));
+  await there.signOut();
+  assert.ok(logInAlone(here), 'a sign-out in another tab: the way to sign up stays on a closed server');
+});
+
+test('registration was closed since the page asked: a refused sign-up takes the way to it away', async () => {
+  const tab = await openTab({ answers: { [SETUP]: says(false, true), '/v1/auth/register': reply(403, { error: 'registration_closed' }) } });
+  await tab.press(OPEN_LINK);
+  tab.answer(SETUP, says(false, false));
+  await sendSignUp(tab);
+  assert.match(tab.spoken(), /Registration is closed/);
+  await tab.press('Breaker');
+  assert.ok(logInAlone(tab), 'the way to sign up stays on a closed server');
+});
+
+test('an answer that lands while a kept sign-in comes back draws nothing before its end', async () => {
+  for (const answer of [says(true, false), says(false, true), says(false, false)]) {
+    const shared = browser(); let end; shared.slot.hold = new Promise((resolve) => { end = resolve; });
+    const late = later();
+    const tab = await openTab({ shared, answers: { [SETUP]: late.answer } });
+    const before = [tab.screen(), tab.location.hash, title(tab)];
+    await late.give(answer);
+    assert.deepEqual([tab.screen(), tab.location.hash, title(tab)], before, 'the answer is drawn before the restore ends');
+    end(); await settle();
+    assert.ok(tab.has('Log In') || setupAlone(tab), 'control: after the restore the page is drawn');
+  }
+});
+
+test('closed lands while a registration runs: its refusal can be read, then Home shows Log In', async () => {
+  const late = later(); const run = later();
+  const tab = await openTab({ answers: { [SETUP]: late.answer, '/v1/auth/register': run.answer } });
+  await tab.press(FIRST_LINK);
+  await sendSignUp(tab);
+  await late.give(says(false, false));
+  assert.match(tab.spoken(), /Creating your account/, 'the running registration is off the screen');
+  await run.give(reply(403, { error: 'registration_closed' }));
+  assert.match(tab.spoken(), /Registration is closed, so no account was created\./, 'the refusal is not on the screen');
+  await tab.press('Breaker');
+  assert.ok(logInAlone(tab));
+});
+
+test('the answer after a registration lands when the person is on Home: it is drawn', async () => {
+  const late = later();
+  const tab = await openTab({ answers: { [SETUP]: says(true, false), '/v1/auth/register': reply(403, { error: 'registration_closed' }) } });
+  tab.answer(SETUP, late.answer);
+  await sendSignUp(tab);
+  await tab.press('Breaker');
+  assert.ok(signedOutHome(tab) && tab.has(FIRST_LINK), 'control: until the answer Home is that of the page');
+  await late.give(says(false, false));
+  assert.ok(logInAlone(tab), 'the answer is not drawn');
+});
+
+test('a server that is set up anew under an open page: the setup has all the words of the first account again', async () => {
+  const plain = await openTab({ answers: { [SETUP]: reply(503) } });
+  await plain.press(FIRST_LINK);
+  for (const was of [says(false, true), says(false, false)]) {
+    const tab = await openTab({ answers: { [SETUP]: was, '/v1/audio/transcriptions': reply(401) } });
+    await tab.signIn();
+    tab.answer(SETUP, says(true, false));
+    await tab.dictate();
+    assert.ok(setupAlone(tab), 'the setup is not to be found');
+    assert.equal(tab.screen(), plain.screen(), 'the words are not those of the page');
+    assert.equal(title(tab), title(plain));
+  }
+});
+
+// A kept sign-in of another tab. The page that comes next is reloaded at the address that an empty server made it write.
+async function keptElsewhere() {
+  const shared = browser(); const first = await openTab({ shared, answers: { [SETUP]: says(false, false) } });
+  await first.signIn({ keep: true });
+  return shared;
+}
+
+test('a kept sign-in that comes back at the address of the setup: a reload opens Home', async () => {
+  for (const when of ['before', 'after']) for (const answer of [says(false, false), says(false, true), reply(503)]) {
+    const shared = await keptElsewhere(); let end; shared.slot.hold = new Promise((resolve) => { end = resolve; });
+    const late = later();
+    const tab = await openTab({ shared, answers: { [SETUP]: late.answer } });
+    tab.location.hash = '#setup';
+    if (when === 'before') await late.give(answer);
+    end(); await settle();
+    if (when === 'after') await late.give(answer);
+    assert.ok(signedInHome(tab), `the answer ${when} the restore: Home does not show: ${tab.screen()}`);
+    assert.equal(tab.location.hash, '#home');
+    assert.equal(tab.has('Create account'), false);
+  }
+});
+
+test('a kept sign-in that comes back at the address of the setup: the back button opens Home', async () => {
+  const shared = browser();
+  const tab = await openTab({ shared, answers: { [SETUP]: says(true, false) } });
+  assert.equal(tab.location.hash, '#setup', 'control: the page writes the address of the setup');
+  const other = await openTab({ shared }); await other.signIn({ keep: true });
+  await tab.fire('pagehide'); await tab.fire('pageshow', { persisted: true });
+  assert.ok(signedInHome(tab), `Home does not show: ${tab.screen()}`);
+  assert.equal(tab.location.hash, '#home');
+});
+
+test('a kept sign-in that comes back at the address of the setup: Home opens when the restore ends after its cap', async () => {
+  const shared = await keptElsewhere(); let end; shared.slot.hold = new Promise((resolve) => { end = resolve; });
+  // The cap of the restore, three seconds, runs out at once.
+  const timer = globalThis.setTimeout; globalThis.setTimeout = (fn, ms, ...rest) => timer(fn, ms === 3000 ? 0 : ms, ...rest);
+  try {
+    const tab = await openTab({ shared, answers: { [SETUP]: says(true, false) } });
+    assert.ok(setupAlone(tab) && tab.location.hash === '#setup', 'control: past the cap the page shows the setup');
+    end(); await settle();
+    assert.ok(signedInHome(tab), `Home does not show: ${tab.screen()}`);
+    assert.equal(tab.location.hash, '#home');
+  } finally { globalThis.setTimeout = timer; }
+});
+
+test('while no account is known a move to a page of the menu asks too', async () => {
+  const tab = await openTab({ answers: { [SETUP]: says(true, false) } });
+  for (const [name, hash, count] of [['How it works', '#how', 2], ['About', '#about', 3], ['Get the App', '#download', 4]]) {
+    await tab.press('Menu'); await tab.press(name);
+    assert.equal(tab.location.hash, hash);
+    assert.equal(asks(tab), count, name + ' does not ask once');
+  }
+  tab.answer(SETUP, says(false, false));
+  await byHand(tab, '#how');
+  assert.equal(tab.location.hash, '#how', 'the answer takes the page away');
+  await tab.press('Breaker');
+  assert.ok(logInAlone(tab), 'Home does not show Log In');
+});
+
+test('a load with its own page show asks once', async () => {
+  const tab = await openTab({ answers: { [SETUP]: says(true, false) } });
+  await tab.fire('pageshow', { persisted: false });
+  assert.ok(setupAlone(tab));
+  assert.equal(asks(tab), 1);
+});
+
+test('an answer about sign-up that lands during a dictation does not end it', async () => {
+  const late = later(); let stops = 0;
+  const tab = await openTab({ answers: { [SETUP]: late.answer }, getUserMedia: async () => ({ getTracks: () => [{ stop() { stops += 1; } }], getAudioTracks: () => [{}] }) });
+  await tab.signIn();
+  await tab.press('Tap to talk');
+  await late.give(says(false, true));
+  assert.ok(tab.has('Done'), 'the running take is gone');
+  assert.equal(stops, 0, 'the microphone is stopped');
+  await tab.press('Done');
+  assert.match(tab.screen(), /hello out there/, 'the words of the take do not show');
 });
 
 // -- the microphone --

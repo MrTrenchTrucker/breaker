@@ -83,14 +83,14 @@ internal class RecordReadinessRecentServerTest {
     }
 
     @Test
-    fun `the keep hint is true outside local mode with no model only`() {
+    fun `with no phone model a failed take is kept outside local mode, and in auto mode a phone model ends that`() {
         mode = SttMode.AUTO
-        assertTrue("app: Auto with no model keeps a failed take", gate().noPhoneModelOutsideLocal())
+        assertTrue("app: Auto with no model keeps a failed take", gate().keepsFailedServerTake())
         mode = SttMode.SERVER
-        assertTrue("app: Server with no model keeps a failed take", gate().noPhoneModelOutsideLocal())
+        assertTrue("app: Server with no model keeps a failed take", gate().keepsFailedServerTake())
         mode = SttMode.LOCAL
-        assertFalse("app: Local mode never keeps (a Local take never reaches the server)", gate().noPhoneModelOutsideLocal())
+        assertFalse("app: Local mode never keeps (a Local take never reaches the server)", gate().keepsFailedServerTake())
         mode = SttMode.AUTO; model = true
-        assertFalse("app: a phone model means the phone can take over: nothing is kept", gate().noPhoneModelOutsideLocal())
+        assertFalse("app: a phone model means the phone can take over: nothing is kept", gate().keepsFailedServerTake())
     }
 }

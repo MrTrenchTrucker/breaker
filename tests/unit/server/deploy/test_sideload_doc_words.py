@@ -26,8 +26,8 @@ SENTENCES = {
     ),
     "training": (
         "> Planned, not built: high-power mode (nothing in the app checks power-saving). Phrase training "
-        "is built in the code: the server training service (tested in the Python tier, not run on a real "
-        "server) and the phone-side training client.",
+        "is built: the server training service and the phone-side training client. It has run end to end "
+        "between a phone and a real server.",
         "(neither the server-side training nor the phone-side download exists)",
         "Phrase", "Phrases",
     ),
@@ -38,8 +38,8 @@ SENTENCES = {
     ),
     "admin_view": (
         "> Built: the admin view in the web FE (shown to admins only), with the users, agent tokens, "
-        "transcription store, settings and transcription service panels, and the server routes behind "
-        "them. Not built in that view: the server health detail and the force update check.",
+        "transcription store, settings, transcription service and app updates panels, and the server "
+        "routes behind them. Not built in that view: the server health detail.",
         "Planned, not built: the admin panels",
         "panels", "boards",
     ),
@@ -53,10 +53,10 @@ SENTENCES = {
         "once a day", "once a week",
     ),
     "sync_cell": (
-        "sync retries automatically when sync is on. Sync is on in debug builds and off in release builds "
-        "until the sync release gate passes",
-        "(it is not wired yet)",
-        "debug", "test",
+        "sync retries automatically while you are signed in. Sync is on in every build of the app, "
+        "release builds included",
+        "off in release builds",
+        "every", "one",
     ),
     "backup_clause": (
         "Both back up\n   the databases first, unless you pass `--no-backup`.",

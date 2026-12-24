@@ -131,9 +131,9 @@ test('the views of the four pages set only button look classes that controls.css
   }
 });
 
-test('the header logo has one height at every width, the 30 units of the app', () => {
+test('the logo has one height at every width, the 59.53 units of the app', () => {
   const site = read('css/site.css');
-  assert.equal(valueOf(rulesOf(outsideMedia(site)), '.brand-logo', 'height'), 'calc(30 * var(--u, 1px))', 'css/site.css: the base .brand-logo rule is 30 units');
+  assert.equal(valueOf(rulesOf(outsideMedia(site)), '.brand-logo', 'height'), 'calc(48 * 640 / 516 * var(--u, 1px))', 'css/site.css: the base .brand-logo rule is 59.53 units');
   assert.equal(valueOf(rulesOf(mediaInside(site, '@media (min-width: 640px)')), '.brand-logo', 'height'), undefined, 'css/site.css: the 640px media rule changes the logo height');
 });
 

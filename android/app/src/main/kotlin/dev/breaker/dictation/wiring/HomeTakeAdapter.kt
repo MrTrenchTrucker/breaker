@@ -10,6 +10,9 @@ import dev.breaker.dictation.core.model.DictationState
  * finishes it and settles it on the shared [TakeSettle], in one order: the finish and the History
  * save on the background, the reset, then the clipboard copy and the outcome line on the main
  * thread. A settled take ends IDLE with its line, never SENT: no commit outcome is set anywhere.
+ *
+ * Home has no control that sends a failed take again. When its audio is kept, the tile offers it ([keptOffer]);
+ * [onOffered] then gets the reason and the question whether the tile offers it.
  */
 internal class HomeTakeAdapter(
     private val take: TakePort,
@@ -22,6 +25,8 @@ internal class HomeTakeAdapter(
     private val onLine: (String?) -> Unit,
     private val onState: (DictationState) -> Unit,
     private val onFinishResult: (FinishResult?) -> Unit = {},
+    private val keptOffer: KeptOffer? = null,
+    private val onOffered: (String, () -> Boolean) -> Unit = { _, _ -> },
 ) {
 
     /** Main thread only: true from the queued finish until its settle or its refuse-catch clears it. */
@@ -83,10 +88,10 @@ internal class HomeTakeAdapter(
                 val answer: BeginResult =
                     try { take.begin() } catch (e: Exception) { BeginResult.Failed(RunnerSentences.COULD_NOT_RECORD) }
                 when (answer) {
-                    BeginResult.Recording -> main.post { busy.beginAccepted(); onLine(null); onState(DictationState.RECORDING) }
+                    BeginResult.Recording -> main.post { busy.beginAccepted(); onLine(null); onState(DictationState.RECORDING); keptOffer?.withdraw() }
                     is BeginResult.Refused -> main.post { onLine(answer.sentence) } // the runner's own line; nothing started
-                    is BeginResult.Failed -> main.post { busy.beginFailed(); onLine(answer.sentence) } // the runner's own line; nothing started
-                    BeginResult.Taken -> main.post { busy.beginRefusedAsTaken(); onLine(HomeSentences.MIC_TAKEN) } // the busy face; no save, no copy, no settle
+                    is BeginResult.Failed -> main.post { busy.beginFailed(); onLine(answer.sentence); keptOffer?.withdraw() } // the runner's own line; nothing started
+                    BeginResult.Taken -> main.post { busy.beginRefusedAsTaken(); onLine(HomeSentences.MIC_TAKEN); keptOffer?.withdraw() } // the busy face; no save, no copy, no settle
                 }
             }
         } catch (e: Exception) {
@@ -125,6 +130,7 @@ internal class HomeTakeAdapter(
                     onState(DictationState.IDLE)
                     onLine(line)
                     onFinishResult(finished)
+                    if (finished is FinishResult.Failed) keptOffer?.offer { tileOffers -> onOffered(line, tileOffers) }
                 }
             }
         } catch (e: Exception) {

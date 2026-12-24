@@ -19,8 +19,7 @@ INIT = TRAINING / "trainer" / "breaker_trainer" / "__init__.py"
 NEVER_TOGETHER = "have not been run together"
 RUN_SENTENCE = (
     "the service image was run end to end against the runner image in test runs that passed; "
-    "someone other than the author made those runs and the author did not reproduce them; "
-    "and neither runs on a real server."
+    "someone other than the author made those runs and the author did not reproduce them."
 )
 CARD_WORDING = "run end to end against the runner image"
 BAD_STARTER = "Run by the training service"

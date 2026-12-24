@@ -99,7 +99,6 @@ function mount(options = {}) {
   const control = mountRegister(root, {
     register: options.register ?? fakeRegister({ ok: true, username: 'account-one', role: 'admin', keyVersion: 1 }),
     onRegistered: options.onRegistered ?? ((result) => registered.push(result)),
-    installCodeField: options.installCodeField,
   });
   return { root, registered, ...control };
 }

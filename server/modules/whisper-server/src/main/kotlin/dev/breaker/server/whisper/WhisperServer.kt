@@ -13,12 +13,16 @@ import dev.breaker.server.whisper.worker.DownstreamConfig
 import dev.breaker.server.whisper.worker.ForwarderHealthCheck
 import dev.breaker.server.whisper.worker.ForwarderHealthState
 import dev.breaker.server.whisper.worker.HttpSealedHandOff
+import dev.breaker.server.whisper.worker.HttpSettingReader
 import dev.breaker.server.whisper.worker.HttpTranscriptionForwarder
 import dev.breaker.server.whisper.worker.Pause
 import dev.breaker.server.whisper.worker.PurgeLoop
 import dev.breaker.server.whisper.worker.QueueWorker
 import dev.breaker.server.whisper.worker.SealedForwardLoop
 import dev.breaker.server.whisper.worker.SealedHandOff
+import dev.breaker.server.whisper.worker.ServiceSetting
+import dev.breaker.server.whisper.worker.requireCheckedResolver
+import java.net.URI
 import java.time.Clock
 import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
@@ -88,6 +92,7 @@ internal fun startupUptime(monotonicNanos: () -> Long): () -> String =
  * Wires the runnable TranscriptionApi from the opened store, the worker and the configuration. It is
  * the one place both main() and a test build the api, so a mutant on the health wiring cannot hide.
  * Uptime is driven by [monotonicNanos] (System::nanoTime in production), never a wall clock.
+ * [dictationOff] says whether the admin has switched transcription off; null means that nothing can switch it off.
  */
 internal fun buildTranscriptionApi(
     store: JobStore,
@@ -95,6 +100,7 @@ internal fun buildTranscriptionApi(
     config: WhisperConfig,
     monotonicNanos: () -> Long,
     forwarderHealth: (suspend () -> ForwarderHealthState)? = null,
+    dictationOff: (suspend () -> Boolean)? = null,
 ): TranscriptionApi {
     val uptime = startupUptime(monotonicNanos)
     // The token check is the one place this module talks to the token service: the enqueue
@@ -124,6 +130,7 @@ internal fun buildTranscriptionApi(
         pollLimit = pollRateLimit,
         maxRequestBodyBytes = config.maxRequestBodyBytes.toLong(),
         forwarderHealth = forwarderHealth,
+        dictationOff = dictationOff,
     )
 }
 
@@ -171,6 +178,35 @@ internal fun buildSealedForwardLoop(
     config.sealedRetentionSeconds * 1000L, config.sealedRetrySeconds * 1000L, pause,
 )
 
+/**
+ * Wires the transcription service settings main() hands to the forwarder. The one place both main() and a
+ * test build them, so a forwarder left on its own 60 s request timeout cannot hide:
+ * [WhisperConfig.forwardTimeoutSeconds] is the time one call may take.
+ */
+internal fun buildDownstreamConfig(config: WhisperConfig): DownstreamConfig = DownstreamConfig(
+    baseUrl = config.forwarderBaseUrl,
+    model = config.forwarderModel,
+    wordTimestamps = config.wordTimestamps,
+    requestTimeout = Duration.ofSeconds(config.forwardTimeoutSeconds.toLong()),
+)
+
+/**
+ * Wires the setting that says which transcription service is in use: the one saved in sync-api, or [environment]
+ * while nothing is saved. The one place both main() and a test build it. [monotonicNanos] times how long an answer
+ * is kept.
+ */
+internal fun buildServiceSetting(
+    config: WhisperConfig,
+    environment: DownstreamConfig,
+    monotonicNanos: () -> Long = System::nanoTime,
+): ServiceSetting = ServiceSetting(
+    HttpSettingReader(config.syncApiBaseUrl, config.syncApiServiceKey), environment, monotonicNanos,
+)
+
+/** The hosts of the two addresses that come from the environment, spelled as the HTTP client gets them. */
+internal fun environmentHosts(config: WhisperConfig): Set<String> =
+    listOf(config.forwarderBaseUrl, config.syncApiBaseUrl).mapNotNull { address -> URI.create(address).host }.toSet()
+
 /** Blocks the calling thread until the worker job is cancelled, so main does not return while the service is up. */
 internal fun blockUntilShutdown(workerJob: Job) {
     runBlocking { workerJob.join() }
@@ -191,19 +227,24 @@ internal fun blockUntilShutdown(workerJob: Job) {
  */
 fun main() {
     val config = WhisperConfig.fromEnv()
+    // Before any lookup and any client, so that no saved name is ever looked up unchecked.
+    requireCheckedResolver(environmentHosts(config))
     val db = SqliteDatabase.open(config.databasePath)
     val store = buildJobStore(db, config)
-    val downstream = DownstreamConfig(
-        baseUrl = config.forwarderBaseUrl,
-        wordTimestamps = config.wordTimestamps,
-    )
+    val downstream = buildDownstreamConfig(config)
+    val setting = buildServiceSetting(config, downstream)
     val forwarder = HttpTranscriptionForwarder(downstream)
-    val healthCheck = ForwarderHealthCheck(downstream)
+    val healthCheck = ForwarderHealthCheck(downstream).following(setting)
     val sealedForwardLoop = buildSealedForwardLoop(db, config)
     // A stored sealed copy wakes the forward, so it goes out without waiting for the next pass.
-    val worker = QueueWorker(store, forwarder, onSealedCopyStored = sealedForwardLoop::wake, workers = config.workers)
+    val worker = QueueWorker(
+        store, forwarder, onSealedCopyStored = sealedForwardLoop::wake, setting = setting::current, workers = config.workers)
     val purgeLoop = buildPurgeLoop(store)
-    val api = buildTranscriptionApi(store, worker::wake, config, System::nanoTime, forwarderHealth = { healthCheck.check() })
+    val api = buildTranscriptionApi(
+        store, worker::wake, config, System::nanoTime,
+        forwarderHealth = { healthCheck.check() },
+        dictationOff = setting::isSwitchedOff,
+    )
 
     val workerScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     val workerJob = workerScope.launch {

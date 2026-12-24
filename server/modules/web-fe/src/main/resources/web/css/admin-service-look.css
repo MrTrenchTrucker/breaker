@@ -6,6 +6,26 @@
   margin: 0 0 var(--space-m);
 }
 
+.service-note {
+  color: var(--color-text);
+  margin: 0 0 var(--space-m);
+}
+
+/* The hint belongs to the row above it, so it stands close under that row's hairline. */
+.service-hint {
+  color: var(--color-text-muted);
+  margin: var(--space-xs) 0 0;
+  font-size: 0.9rem;
+}
+
+.service-way-back {
+  margin-top: var(--space-m);
+}
+
+.service-way-back:empty {
+  display: none;
+}
+
 .service-row {
   display: flex;
   flex-wrap: wrap;

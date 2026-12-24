@@ -1,6 +1,6 @@
 # sync — README
 
-Keeps every transcription in step with the server (F13). Dictation made offline waits in a queue on the phone and is sent when the server is reachable, even in local-only mode, so nothing is lost. Sync stays off in release builds until Phase 19 (encryption by default). A password change and the re-key finish are the exceptions, in a release build too: right before its request a password change saves the waiting agent results as sealed history rows, and the finish seals the account's older rows on the server again with the current key.
+Keeps every transcription in step with the server (F13). Dictation made offline waits in a queue on the phone and is sent when the server is reachable, even in local-only mode, so nothing is lost. Sync is on in every build, and every push is sealed. Two steps run outside a sync run, whatever the switch says: right before its request a password change saves the waiting agent results as sealed history rows, and the re-key finish seals the account's older rows on the server again with the current key.
 
 ## How it works
 
@@ -17,7 +17,7 @@ Keeps every transcription in step with the server (F13). Dictation made offline 
 - The uploader reports a refusal about the row itself by throwing `PermanentRefusalException(status, reason)`. A 400 or 413 is permanent (ADR-038), and so is a 409 on a save: the module parks the row (a delete answered 400 or 413 is parked like a refused save). A parked row stays in the queue file with its reason (cut to 200 characters), no drain retries it or removes it, the drain goes on to the next row, and `SyncReport.parked` counts it in that drain. A delete answered 409 is not parked: it is `FAILED` and stops the drain. Any other status, or any other exception, is `FAILED` as before. The app's uploader reports a push's 409 as `PermanentRefusalException(409, ...)` and the drain parks that save row (ADR-039 update, proposed). `pendingCount()` leaves parked rows out; `parkedCount()` and `parkedReason(clientId)` read them. Saving a parked id again unparks and replaces the row and keeps its place in the queue.
 - A save answered 409 is parked with the reason `conflict at key version <n>`, where `n` is the key version of that push. `requeueKeyConflicts()` (`KeyConflictRows.kt`) puts every such save with `n` below the port's key version back in the queue, once per newer key version; a save parked with the bare word `conflict` goes back too. A row parked for any other reason is not touched. The resave mark of a save survives a 409, because the server answers a push for a deleted id without the mark as done and does not store it. `waitingTakes()` counts the saves that are not on the server and can be sent (live saves and key conflicts), and `conflictTakes()` counts the key conflicts.
 - A row the module cannot push is skipped: its stored source is not `local` or `server`, its client id is not a lowercase canonical UUID, or the codec refuses its body. The row stays queued, the drain goes on to the next row, and the drain counts the row in `failed`.
-- Each push carries a `client_id` (the transcription id) and a `key_version` of 0. The server dedupes on that pair (ADR-006), so a retry never duplicates.
+- Each push carries a `client_id` (the transcription id) and the `key_version` the port sealed it at, 1 or higher. The server dedupes on that pair (ADR-006), so a retry never duplicates.
 
 ## What the app supplies
 
@@ -25,7 +25,7 @@ The module has no HTTP client. The app supplies the `SyncUploader` and the `Conn
 
 ## When the drain runs
 
-The drain runs only while the app process is alive: the scheduler and its backoff timer live in memory, and nothing is in flight when the process dies. The queue is durable in SQLite, so nothing is lost - a saved transcription waits there until the next drain. When the enqueue throws, the text is saved and the row is not queued, and nothing queues it later.
+The drain runs only while the app process is alive: the scheduler and its backoff timer live in memory, and nothing is in flight when the process dies. The queue is durable in SQLite, so nothing is lost - a saved transcription waits there until the next drain. When the enqueue throws, the text is saved and the row is not queued; the marker written before the save stays, and the walk at the next start queues the row.
 
 ## Built: the pull and the deletes (ADR-035)
 
@@ -43,9 +43,9 @@ its first push.
 
 Code anchors on main: `sync/PullCycle.kt:14`, `sync/PullRun.kt:28`, `sync/PullLoop.kt:57`, `sync/PullApplier.kt:15` (a pulled delete reaches history's `applyRemoteDelete` at `:46`, before the `isQueued` check at `:49`), the cursor store and `isQueued` in `sync/SyncQueueDatabase.kt:108,112,115-121`, and the queued delete row at `sync/SqliteSyncQueueDatabase.kt:58`, which the drain sends with `uploader.delete` (`sync/QueuedSyncService.kt:166`).
 
-## Not built yet
+## Tried so far
 
-- Sync in release builds: it stays off until the Phase 19 gate is signed off (`docs/04-build-order.md`). The app wires the port (the crypto module's `RecordKeysImpl`) and the pending transport whenever sync is on, so a debug build pushes sealed rows only; built and unit-tested, not tried on a phone.
+The sealed sync was tried in debug builds on an emulator, not yet on a real phone.
 
 ## Build and test
 

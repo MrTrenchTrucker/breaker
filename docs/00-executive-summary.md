@@ -12,9 +12,8 @@ secrets gate are built; the APK build + sign + serve step, the release manifest 
 the key rotation are not); the web front end
 beyond its sign-in page (no history view, APK or model hosting, or admin panel);
 encryption of synced text (the app wires the `RecordKeys` port and seals every push
-at the account's key version through it; Phase 19 gate not passed); on the
-server, the transcription-service route; and wiring the server formatter into the
-app (the sync queue is wired, but only in a debuggable build). The server's updates,
+at the account's key version through it; Phase 19 gate passed on 2026-12-24); and wiring the server formatter into the
+app (the sync queue is wired and on in every build). The server's updates,
 admin-roles, clear-store and agent-token create routes and its 90-day retention
 purge are built. `docs/04-build-order.md` and each module card say what every
 piece does today.

@@ -56,7 +56,7 @@ internal object HomeTexts {
     /** The done action on the recording mic. */
     const val DONE = "Done"
 
-    /** The label of the drawer row that starts signing out. Shown only while the session is live. */
+    /** The label of the drawer row that starts signing out. Shown while a session is live or an account is stored. */
     const val SIGN_OUT = "Sign out"
 
     /** The confirm question the row taps shows before signing out. */
@@ -73,8 +73,20 @@ internal object HomeTexts {
     const val WAITING_MANY = "dictations are not on the server. They stay on this phone and are sent when you sign in again. " +
         "If another person signs in on this phone, they are deleted."
 
+    /** The first sentence of the note on a phone that does not know whose data it holds, in place of [SIGN_OUT_NOTE]. */
+    const val UNOWNED_HISTORY = "Your history stays on this phone until the next sign-in, which deletes it."
+
+    /** What a sign-out means for the one take on a phone that does not know whose it is. */
+    const val UNOWNED_ONE = "1 dictation is not on the server. This phone does not know whose it is, so it is deleted with the sign-out."
+
+    /** What a sign-out means for several takes of a person the phone does not know; the count is put before it. */
+    const val UNOWNED_MANY = "dictations are not on the server. This phone does not know whose they are, so they are deleted with the sign-out."
+
     /** The end of the note while a recording waits for another try. */
     const val RECORDING_DELETED = "The recording that waits for another try is deleted."
+
+    /** Follows the reason of a failed take while its recording is kept and the tile offers it. */
+    const val TAP_THE_TILE = "Tap the tile to send your last recording again."
 
     /** Why the server refused one take. */
     const val REFUSED_ONE = "1 dictation could not be sent because the account's password was changed or reset."
@@ -91,16 +103,28 @@ internal object HomeTexts {
     /** What Home says about several takes that wait while the session is not live; the count is put before it. */
     const val SIGNED_OUT_MANY = "dictations wait on this phone. Sign in under Settings to send them."
 
-    /** The confirm note for [waitingTakes] takes that are not on the server; a negative count is none. */
-    fun signOutNote(waitingTakes: Int, recordingKept: Boolean): String = listOfNotNull(
-        SIGN_OUT_NOTE,
-        when {
-            waitingTakes <= 0 -> null
-            waitingTakes == 1 -> WAITING_ONE
-            else -> "$waitingTakes $WAITING_MANY"
-        },
+    /**
+     * The confirm note for [waitingTakes] takes that are not on the server; a negative count is none. With a number of
+     * [unownedTakes], 0 included, the phone does not know whose data it holds: the sign-out deletes those takes and the
+     * next sign-in the history, so the note says both in place of the sentences about staying.
+     */
+    fun signOutNote(waitingTakes: Int, recordingKept: Boolean, unownedTakes: Int? = null): String = listOfNotNull(
+        if (unownedTakes == null) SIGN_OUT_NOTE else UNOWNED_HISTORY,
+        if (unownedTakes == null) waitingSentence(waitingTakes) else unownedSentence(unownedTakes),
         if (recordingKept) RECORDING_DELETED else null,
     ).joinToString(" ")
+
+    private fun waitingSentence(count: Int): String? = when {
+        count <= 0 -> null
+        count == 1 -> WAITING_ONE
+        else -> "$count $WAITING_MANY"
+    }
+
+    private fun unownedSentence(count: Int): String? = when {
+        count <= 0 -> null
+        count == 1 -> UNOWNED_ONE
+        else -> "$count $UNOWNED_MANY"
+    }
 
     /**
      * The line of a live session about [refusedTakes] takes the server refused, or null for none; a negative

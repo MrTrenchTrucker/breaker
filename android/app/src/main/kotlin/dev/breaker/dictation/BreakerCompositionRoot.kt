@@ -198,7 +198,7 @@ class BreakerCompositionRoot(
     internal val credentialVault: CredentialVault by lazy { credentialVaultWiring(filesDir, keySupplier) }
 
     /** The one session vault: the sealed session file, and a clear that also wipes the account keys. */
-    private val sessionVault: SessionVault by lazy { sessionVaultWiring(filesDir, keySupplier, credentialVault) }
+    internal val sessionVault: SessionVault by lazy { sessionVaultWiring(filesDir, keySupplier, credentialVault) }
 
     /** The guard provider: the app sets it once before the first sign-in; unset, it refuses the sign-in. The refusals live in the wiring package. */
     internal var accountChangeGuard: () -> AccountChangeGuard = unsetAccountChangeGuard
@@ -250,7 +250,7 @@ class BreakerCompositionRoot(
     /** Takes a device failure, with the fallback that the take end runs. Set by the tile host. */
     var onDeviceFailure: ((() -> Unit) -> Unit)? = null
     /** True in Auto mode with no phone model to take over (issue #718). Set by the tile host. */ var noPhoneModelHint: (() -> Boolean)? = null
-    /** True in Auto or Server mode with no phone model: a failed take is then kept in memory for one retry. Set by the tile host. */ var keepNoModelTakeHint: (() -> Boolean)? = null
+    /** True when the audio of a failed take is kept in memory for one retry (the record gate's one rule). Set by the tile host. */ var keepFailedServerTakeHint: (() -> Boolean)? = null
     /** The spoken-send slot, bound to the phrase handler by the tile host. */ val phraseSlot: PhraseSlot = PhraseSlot()
 
     val serverWait = ServerWaitHolder { SystemClockAdapter.nowEpochMillis() }
@@ -277,7 +277,7 @@ class BreakerCompositionRoot(
             phrase = phraseSlot,
             serverWait = serverWait,
             noPhoneModel = { noPhoneModelHint?.invoke() == true },
-            keepNoModelTake = { keepNoModelTakeHint?.invoke() == true }, serverAddress = serverUrl,
+            keepFailedServerTake = { keepFailedServerTakeHint?.invoke() == true }, serverAddress = serverUrl,
         )
     }
 }

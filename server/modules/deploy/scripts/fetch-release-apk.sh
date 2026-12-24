@@ -18,7 +18,9 @@
 # plain http or https address without user info, query or fragment. For GitHub
 # it is https://github.com/<owner>/<repo>/releases/download. A redirect is
 # followed only to https, or from http to the very same host and port. Each run
-# has a size limit and a time limit for both files together.
+# has a size limit and a time limit for both files together. With an http address
+# one line on stderr, after the last check, warns that the APK could be swapped on
+# the way.
 #
 # The APK is used only when its SHA-256 equals the one line for exactly its name.
 # The checksum comes from the same place as the APK: it proves an undamaged
@@ -220,4 +222,8 @@ if [ -e "$target" ] || [ -L "$target" ]; then
     refuse "the output file exists"
 fi
 mv "$part/out.apk" "$target" 2>/dev/null || refuse "the output cannot be written"
+# Said here, so that a refusal keeps its one line on stderr.
+case "$base" in
+    http://*) echo "The app release is fetched over plain http; anyone on the network path could swap it before this server signs it. Use an https address to prevent that." >&2 ;;
+esac
 printf '%s\n' "$target"

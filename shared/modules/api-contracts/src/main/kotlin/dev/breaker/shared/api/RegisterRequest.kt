@@ -4,8 +4,8 @@ package dev.breaker.shared.api
  * The request to register a new account.
  *
  * Mirrors the `RegisterRequest` schema in the OpenAPI spec: username, salt,
- * kdfParams, kdfVersion, authVerifier, and the optional installCode (the
- * first-admin install code, ADR-043 slice C).
+ * kdfParams, kdfVersion, authVerifier, and the optional installCode, which the
+ * server accepts and ignores.
  * Never a password, never a DEK — the client derives the KEK and sends the verifier.
  */
 data class RegisterRequest(

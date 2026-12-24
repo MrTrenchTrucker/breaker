@@ -58,8 +58,18 @@ internal object HomeGeometry {
     // y 58 + i*12, 5 tall; the logo mic scale 0.052; the wordmark 214/56, cap 30; the rule 106..108.
     const val BAR_H_DP: Float = 108f / 1.5f
 
-    /** The top-bar logo's height: about 45 art px in the picture, so 30 dp, not the whole bar. */
-    const val LOGO_H_DP: Float = 45f / 1.5f
+    /**
+     * The logo's height in the top bar and in the menu, 59.53 dp with the empty edges of the picture. The picture is 640
+     * units high: 146 are empty above the drawn part and 110 below it, and the word's capitals are 132 high. The drawn
+     * part and the height of the capitals under it (516 units) fill the 48 dp row of the menu icon.
+     */
+    const val LOGO_H_DP: Float = 48f * 640f / 516f
+
+    /**
+     * How far the top logo is moved up: by its empty edge, so the drawn part lies inside the row and the row keeps its
+     * height. The empty edge has the colour of the page, so nothing is lost where a view above cuts it off.
+     */
+    const val LOGO_RISE_DP: Float = LOGO_H_DP * 146f / 640f
     const val CLOCK_X_DP: Float = 22f / 1.5f
     const val CLOCK_Y_DP: Float = 32f / 1.5f
     const val CLOCK_SIZE_DP: Float = 20f / 1.5f
@@ -177,8 +187,11 @@ internal object HomeGeometry {
     const val DRAWER_WORDMARK_TOP_DP: Float = 68f / 1.5f
     const val DRAWER_WORDMARK_CAP_DP: Float = 40f / 1.5f
 
-    /** The drawer's logo header: about 68 art px tall in the picture, so about 45 dp. */
-    const val DRAWER_LOGO_H_DP: Float = 68f / 1.5f
+    /** The drawer's logo: the logo of the top bar at the same height. */
+    const val DRAWER_LOGO_H_DP: Float = LOGO_H_DP
+
+    /** The room the drawer's header has for the logo, 68 art px. The picture's empty edges reach over the padding round it. */
+    const val DRAWER_LOGO_ROOM_DP: Float = 68f / 1.5f
     const val DRAWER_RULE_Y0_DP: Float = 132f / 1.5f
     const val DRAWER_RULE_H_DP: Float = 2f / 1.5f
     const val ITEM_Y0_DP: Float = 170f / 1.5f

@@ -26,7 +26,6 @@ class AfterSignInTest {
         }
 
         override fun register(username: String, password: CharArray): AuthSession = answered("register")
-        override fun register(username: String, password: CharArray, installCode: String?): AuthSession = answered("register with code")
         override fun login(username: String, password: CharArray): AuthSession = answered("login")
         override fun logout() {
             events += "logout"
@@ -55,10 +54,9 @@ class AfterSignInTest {
     }
 
     @Test
-    fun `a register runs the step once, with and without an install code`() {
+    fun `a register runs the step once`() {
         assertSame(session, wrapped(session).register("ada", "pw".toCharArray()))
-        assertSame(session, wrapped(session).register("ada", "pw".toCharArray(), "code"))
-        assertEquals(listOf("register", "after", "register with code", "after"), events)
+        assertEquals(listOf("register", "after"), events)
     }
 
     @Test
@@ -66,8 +64,7 @@ class AfterSignInTest {
         val refused = wrapped(null)
         assertThrows(IllegalStateException::class.java) { refused.login("ada", "pw".toCharArray()) }
         assertThrows(IllegalStateException::class.java) { refused.register("ada", "pw".toCharArray()) }
-        assertThrows(IllegalStateException::class.java) { refused.register("ada", "pw".toCharArray(), null) }
-        assertEquals(listOf("login", "register", "register with code"), events)
+        assertEquals(listOf("login", "register"), events)
     }
 
     @Test

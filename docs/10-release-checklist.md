@@ -6,8 +6,8 @@
 > `server/modules/deploy/AGENTS.md`, "Release runbook" and "Release keys". Issue #719.
 >
 > **Nothing is released until the gates are signed off** (`docs/04-build-order.md`, "Gates and
-> releases"): Phase 0 (build + smoke test) and Phase 9 block any published APK. Sync stays off in
-> release builds until Phase 19. Every step marked **owner** is the project owner's call; in a step
+> releases"): Phase 0 (build + smoke test) and Phase 9 block any published APK. Sync is on in
+> release builds: Phase 19 was signed off on 2026-12-24. Every step marked **owner** is the project owner's call; in a step
 > about a server or its keys, **owner** is the owner of that server.
 
 Status: the CI release build and its checker are built (`.github/workflows/release-build.yml`,
@@ -36,7 +36,8 @@ keys. The checksum proves an undamaged download, not who made the APK (ADR-063).
 - [ ] **owner** The two release keys exist on the owner's server, in `/etc/breaker/release-keys`
       (the folder `release-keys` beside the service key file, when that file is elsewhere):
       (a) the APK signing keystore (PKCS12) and (b) the Ed25519 update-manifest key (PKCS#8 PEM).
-      `install.sh` and `update.sh` make them when the folder is missing. By hand, as root:
+      `install.sh` and `update.sh` make them when the folder is missing (`install.sh` over existing data
+      only with `--new-app-keys`). By hand, as root, once the signer image `breaker-apk-signer:1` is built (below):
       `server/modules/deploy/scripts/server-keys.sh --dir /etc/breaker/release-keys --signer-image breaker-apk-signer:1`
       prints `made` or `present`.
       Neither is ever committed, put in CI, or given to a builder host. The manifest key pair can be made with `scripts/make-manifest-key.sh --out PATH` on the owner's machine only.
@@ -50,8 +51,10 @@ keys. The checksum proves an undamaged download, not who made the APK (ADR-063).
       stop a wrong tag.
 - [ ] Only for a build by hand: the builder image `breaker-android-builder:jdk25-api36-1` exists on
       the builder (`build-apk.sh` uses it; the repo keeps no recipe for it). The signer image
-      `breaker-apk-signer:1` has its recipe in `server/modules/deploy/images/apk-signer/Dockerfile`;
-      install and update build it when it is missing.
+      `breaker-apk-signer:1` is built once by hand, from the root of the checkout:
+      `docker build --no-cache -t breaker-apk-signer:1 -f server/modules/deploy/images/apk-signer/Dockerfile .`
+      Install and update do not use that name: they build an image of their own from the same recipe, named
+      `breaker-apk-signer:` and the first 12 hex digits of the recipe's sha256.
 
 ## 2. Bump and tag
 
@@ -60,7 +63,7 @@ The version rule is ADR-011 (amendment 2026-11-05): tags `app-vA.B.C.D`, `versio
 
 - [ ] **owner** One commit changes BOTH literals in `android/app/build.gradle.kts`, as plain literals
       (`BuildFileGateTest` pins the shape):
-      - the first release: `versionCode = 2`, `versionName = "0.0.0.1"`;
+      - the first release: `versionCode = 100`, `versionName = "1.0.0.0"`;
       - every later release: `versionCode` + 1, the new `A.B.C.D`.
 - [ ] Check it before tagging (exit 0, one `version ok` line):
       `python3 tools/release_check.py version --tag app-vA.B.C.D --build-file android/app/build.gradle.kts`
@@ -106,7 +109,8 @@ a new install on every phone.
       serving ends with exit 1; the stack runs on and the app that is served stays.
 
 By hand, as root on the server, with the APK of the GitHub release (`URL` is
-`https://github.com/OWNER/REPO/releases/download`):
+`https://github.com/OWNER/REPO/releases/download`; the signer image `breaker-apk-signer:1` must be
+built first, see section 1):
 
 - [ ] `server/modules/deploy/scripts/fetch-release-apk.sh --tag app-vA.B.C.D --release-base URL --keys /etc/breaker/release-keys/update_keys.txt --out-dir OUT --signer-image breaker-apk-signer:1`
       prints `OUT/breaker-A.B.C.D-unsigned.apk`; exit 4 means that the release or one of its two
@@ -185,7 +189,7 @@ private network. Fill in every row; a row that cannot be run says why.
 | 10 | The floating tile | shows while the microphone service is on, hides when it is off; tap starts and sends a take | |
 | 11 | "Breaker Breaker" / "And I'm Gone" | the wake phrase starts a take, the end phrase sends it | |
 | 12 | History | the take is in the app's history after the app is closed and opened again | |
-| 13 | Sign in (first account takes the install code `install.sh` printed) | signed in; signed out shows the quiet notice on Home, the app still works | |
+| 13 | Sign in: Settings → Sign in with the website (on a new server first open the address in the last line of `install.sh` and make the first account, which is the admin) | signed in; after a sign-out Settings says "You are signed out." and the app still works | |
 | 14 | No transcription text in logs | `adb logcat` during rows 7–9 shows events only, never the dictated text (F32) | |
 | 15 | Update check (admin: About → Check for updates) | finds nothing newer for this release; after a later release is served it is offered | |
 | 16 | A tampered manifest (a changed `sha256` or `signature` served on a test server) | the update is refused | |

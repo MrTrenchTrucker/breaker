@@ -33,8 +33,8 @@ internal object AccountRules {
 
     /**
      * True when [password] has at least [MIN_PASSWORD_CHARS] Unicode code points. The password is
-     * counted as it is given, before the crypto module normalises it. Used at registration only;
-     * login never applies this rule.
+     * counted as it is given, before the crypto module normalises it. Used at registration, at the
+     * completed reset and at a password change; login never applies this rule.
      */
     fun isLongEnough(password: CharArray): Boolean =
         Character.codePointCount(password, 0, password.size) >= MIN_PASSWORD_CHARS

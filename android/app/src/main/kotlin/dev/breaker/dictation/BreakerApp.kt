@@ -121,7 +121,7 @@ class BreakerApp : android.app.Application() {
             pendingCount = { syncService.pendingCount() }, attention = sessionSync.attention, redrawHome = sessionSync::redrawHome)
     }
 
-    /** One decision, read once: is sync allowed in this build. Release = false, debug = true. */
+    /** One decision, read once: is sync allowed in this build. True in every build since the release gate passed. */
     private val syncOn: Boolean by lazy { syncAllowed(applicationInfo.flags) }
 
     /** Older rows (Load more): null unless sync is on; built through OlderRowsWiring.kt. */
@@ -132,7 +132,7 @@ class BreakerApp : android.app.Application() {
         SyncingHistoryStore(inner = history, syncService = syncService, worker = syncWorker).attach(syncService, syncOn)
     }
 
-    /** The app's history: the plain store in release, the decorated store in debug. */
+    /** The app's history: the decorated store with sync on, the plain store with sync off. */
     val historyStore: HistoryStore get() = if (syncOn) decoratedHistoryStore else history
 
     /** Clear the sync queue, the history tombstones and the installed user model together: one call site, used by sign-out. */

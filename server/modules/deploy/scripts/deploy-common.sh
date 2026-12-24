@@ -1543,13 +1543,30 @@ os.replace(new, path)' "$1" "$2" "$_dsa_own" 2>/dev/null || _dsa_rc=$?
     esac
 }
 
+# deploy_signer_image CHECKOUT -> print the name of the signer image of CHECKOUT:
+# breaker-apk-signer: and the first 12 hex digits of the sha256 of its recipe. A changed
+# recipe so gets an image of its own, also on a server that has one of another recipe.
+# Prints nothing and returns 1 when the recipe is a link or no readable regular file.
+deploy_signer_image() {
+    _dsi_recipe=$1/server/modules/deploy/images/apk-signer/Dockerfile
+    if [ -L "$_dsi_recipe" ] || [ ! -f "$_dsi_recipe" ] || [ ! -r "$_dsi_recipe" ]; then
+        return 1
+    fi
+    # Read from stdin: sha256sum quotes an unusual file name in its output.
+    _dsi_sum=$(sha256sum < "$_dsi_recipe" 2>/dev/null) || return 1
+    _dsi_sum=${_dsi_sum%% *}
+    [ "${#_dsi_sum}" -eq 64 ] || return 1
+    printf 'breaker-apk-signer:%.12s\n' "$_dsi_sum"
+}
+
 # deploy_publish_own REMOTE CHECKOUT KEY_HOST BIND PORT -> publish the app
 # release of the pulled tree, signed with the keys of THIS server, after the
 # swap is healthy. install.sh and update.sh call it when no --apk is given.
 #
 # The release is app-v<versionName> of CHECKOUT under deploy_app_release_base.
-# Steps, in order: the signer image (built from CHECKOUT's recipe when it is
-# missing), server-keys.sh (the keys are in release-keys beside KEY_HOST),
+# Steps, in order: the signer image (named after CHECKOUT's recipe by
+# deploy_signer_image, and built when there is none of that name),
+# server-keys.sh (the keys are in release-keys beside KEY_HOST),
 # fetch-release-apk.sh (checks the unsigned APK and stamps this server's update
 # key into it), sign-apk.sh, write-manifest.sh and serve-release.sh. The apk
 # url is under deploy_phone_base: the public address in ENV_FILE, else BIND and
@@ -1568,21 +1585,53 @@ os.replace(new, path)' "$1" "$2" "$_dsa_own" 2>/dev/null || _dsa_rc=$?
 # made when there are none. Every other failure returns 1 and names the part that failed;
 # the release that is served stays as it is.
 #
+# When no app is served and there is no release-keys folder, the keys are made. A caller
+# that sets APP_KEYS_NEED_OPTION=1 gets a stop in that case, before the image and the keys,
+# unless NEW_APP_KEYS=1 (deploy_keys_withheld). install.sh sets it over existing data: that
+# can be a restored server, whose keys are in the backup copy of the owner. In that case
+# every failure returns 3, so that the caller does not send the owner to update.sh, which
+# makes new keys, and a run without an app release says so in one more line.
+#
 # A lock on the release volume keeps two runs apart. A release folder of this version that
 # is not served is moved aside to releases/.unfinished-<version>-<code>.<n>, right before
 # the new one takes its place.
 #
 # The work folder (mode 0700, beside CHECKOUT) holds the two APKs, the notes
-# and the manifest, never a key. It stays there, as the checkout does.
+# and the manifest, never a key. It is removed after a run without a failure; after a
+# failure it stays, and one line names it. The folder of another run is never touched.
 deploy_publish_own() {
-    _dpo_checkout=$2
     _dpo_keys=$(dirname "$3")/release-keys
-    _dpo_image=breaker-apk-signer:1
+    _dpo_served=''
+    _dpo_end=0
+    deploy_publish_steps "$@" || _dpo_end=$?
+    if deploy_keys_withheld; then
+        [ "$_dpo_end" -eq 0 ] || return 3
+        # With the word none update.sh makes no keys either.
+        if [ "$(deploy_env_value BREAKER_APP_RELEASE_BASE)" != none ]; then
+            printf 'deploy: this server has data, but no release keys at %s; when an app of this server is on a phone, put your backup copy of the folder back before update.sh runs, because update.sh makes new keys when it publishes an app\n' "$_dpo_keys" >&2
+        fi
+        return 0
+    fi
+    return "$_dpo_end"
+}
+
+# deploy_keys_withheld -> 0 when deploy_publish_own makes no release keys by itself: the
+# caller wants the option for them (APP_KEYS_NEED_OPTION=1), it is not given, nothing has
+# the name of the folder, and no app is served. _dpo_served is empty too when what is served
+# cannot be told; that counts as no app, because a needless stop costs less than new keys.
+deploy_keys_withheld() {
+    [ "${APP_KEYS_NEED_OPTION:-0}" = 1 ] && [ "${NEW_APP_KEYS:-0}" != 1 ] &&
+        [ -z "$_dpo_served" ] && [ ! -e "$_dpo_keys" ] && [ ! -L "$_dpo_keys" ]
+}
+
+# deploy_publish_steps -> the part of deploy_publish_own up to its lock, with the same
+# arguments; _dpo_keys is set.
+deploy_publish_steps() {
+    _dpo_checkout=$2
 
     _dpo_phone=$(deploy_phone_base "$4" "$5") || return 1
 
     # The release that is served: the volume serve-release.sh writes to.
-    _dpo_served=''
     _dpo_root=$(docker volume inspect -f '{{.Mountpoint}}' breaker_breaker_releases 2>/dev/null) || _dpo_root=''
     if [ -n "$_dpo_root" ] && { [ -e "$_dpo_root/current" ] || [ -L "$_dpo_root/current" ]; }; then
         _dpo_served=$_dpo_root/current/latest.json
@@ -1620,7 +1669,7 @@ deploy_publish_own() {
 }
 
 # deploy_publish_locked -> the part of deploy_publish_own that runs under its lock
-# (descriptor 8), with the _dpo_ values set there.
+# (descriptor 8), with the _dpo_ values set before it.
 deploy_publish_locked() {
     if ! flock -n 8; then
         deploy_fail "another run is publishing the app; run this again when it has ended"
@@ -1634,6 +1683,9 @@ if type(code) is not int:
     sys.exit(1)
 print(code)' "$_dpo_served" 2>/dev/null); then
             deploy_fail "the manifest that is served cannot be read: $_dpo_served; make the link $_dpo_root/current name a whole folder below $_dpo_root/releases, or, when there is none, move the link aside, and run this again"
+            # What is served cannot be told, so deploy_keys_withheld counts it as no app:
+            # with the link moved aside update.sh finds none and makes new keys.
+            _dpo_served=''
             return 1
         fi
         if [ "$_dpo_served_code" = "$_dpo_vcode" ]; then
@@ -1666,9 +1718,18 @@ print(code)' "$_dpo_served" 2>/dev/null); then
         deploy_fail "an app is served, but this server has no release keys at $_dpo_keys; put your backup copy back. With new keys every phone must install the app again; to make them, run this again with --new-app-keys"
         return 1
     fi
+    if deploy_keys_withheld; then
+        deploy_fail "this server has data, but no release keys at $_dpo_keys; when an app of this server is on a phone, put your backup copy of the folder back. New keys make every such phone install the app again; to make them, or when no phone has the app yet, run this again with --new-app-keys"
+        return 1
+    fi
 
+    if ! _dpo_image=$(deploy_signer_image "$_dpo_checkout"); then
+        deploy_fail "the recipe of the signer image cannot be read"
+        return 1
+    fi
     if ! docker image inspect "$_dpo_image" >/dev/null 2>&1; then
-        if ! docker build --pull=false \
+        # Without the cache: a cached layer would bring the packages of an earlier build.
+        if ! docker build --no-cache --pull=false \
                 -f "$_dpo_checkout/server/modules/deploy/images/apk-signer/Dockerfile" \
                 -t "$_dpo_image" "$_dpo_checkout"; then
             deploy_fail "the signer image could not be built"
@@ -1690,7 +1751,32 @@ print(code)' "$_dpo_served" 2>/dev/null); then
         deploy_fail "the publish work folder could not be created"
         return 1
     fi
+    if ! deploy_publish_work; then
+        printf 'deploy: the work of this run is kept in %s; it holds copies of the app and no key\n' "$_dpo_work" >&2
+        return 1
+    fi
+    deploy_publish_work_remove
+}
 
+# deploy_publish_work_remove -> remove _dpo_work, the work folder of this run, and nothing
+# else. It comes after a run without a failure, so a folder that cannot be removed is one
+# note on stderr and no failure. Always returns 0.
+deploy_publish_work_remove() {
+    case "${_dpo_work##*/}" in
+        breaker-publish.??????)
+            if [ ! -L "$_dpo_work" ] && [ -d "$_dpo_work" ] && rm -rf -- "$_dpo_work" 2>/dev/null; then
+                return 0
+            fi
+            ;;
+    esac
+    printf 'deploy: the work folder of this run could not be removed: %s; it holds copies of the app and no key, and may be deleted\n' "$_dpo_work" >&2
+    return 0
+}
+
+# deploy_publish_work -> the part of deploy_publish_locked that works in _dpo_work: fetch,
+# sign and serve the app. Returns 0 when the app is served, and when the release is not
+# there at the download.
+deploy_publish_work() {
     _dpo_rc=0
     _dpo_apk=$(sh "$DEPLOY_SCRIPTS_DIR/fetch-release-apk.sh" --tag "app-v$_dpo_vname" \
         --release-base "$_dpo_base" --keys "$_dpo_keys/update_keys.txt" \

@@ -13,6 +13,7 @@ import dev.breaker.dictation.service.NotificationRoute
 import dev.breaker.dictation.wiring.CompositeLevelSink
 import dev.breaker.dictation.wiring.DisplayWatch
 import dev.breaker.dictation.wiring.ForwardingDownloadNotice
+import dev.breaker.dictation.wiring.KeptOffer
 import dev.breaker.dictation.wiring.KeyboardTileWiring
 import dev.breaker.dictation.wiring.LevelFeed
 import dev.breaker.dictation.wiring.LevelSink
@@ -157,14 +158,14 @@ internal class TileHost(
 
     /** The Home's mic busy port: reads the shared flag, wires the one listener, forwards the begin answers. */
     internal val micBusy: MicBusyPort by lazy { MicBusyPortForwarder(coordinator.yield) }
-
+    /** The way of a kept Home take to the tile. */ internal val keptOffer: KeptOffer = KeptOffer { toCoordinator(it) }
     init {
         root.onTakeEnded = { val m = takeOwner.mark(); wake.nudge(); toCoordinator { takeOwner.settledIf(m); it.onTakeEnded() } }
         root.onMicTaken = { val m = takeOwner.mark(); wake.yieldForTake(); toCoordinator { takeOwner.settledIf(m); it.onTakeMicTaken() } }
         root.onDeviceFailure = { fallback -> val m = takeOwner.mark(); toCoordinator { takeOwner.settledIf(m); if (!it.onTakeFailed()) fallback() } }
         root.levelSink = compositeLevelSink
         root.noPhoneModelHint = { recordReady.noPhoneModelInAuto() }
-        root.keepNoModelTakeHint = { recordReady.noPhoneModelOutsideLocal() }
+        root.keepFailedServerTakeHint = { recordReady.keepsFailedServerTake() }
         // Voice control: the spoken send reads the switch at each take, through the slot the phrase handler is bound to.
         root.phraseSlot.setVoiceControl { root.settingsStore.load().wakeListening }
         compositeLevelSink.add(LevelFeed(noticePort, main) { root.dictation.runner.sessionState == DictationState.RECORDING })

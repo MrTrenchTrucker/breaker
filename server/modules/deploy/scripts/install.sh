@@ -24,11 +24,11 @@
 # release of the pulled tree: it is fetched from BREAKER_APP_RELEASE_BASE in the
 # env file or from a GitHub --remote, signed with this server's own keys in
 # release-keys beside the service key, and served. No release address, or no app
-# release for the version, is one line and no failure. When an app is served and
-# release-keys is absent, the publish step fails and makes no keys: put the backup
-# copy back, or give --new-app-keys, after which every phone must install the app
-# again. The option changes nothing when the folder is there, and it does not go
-# with --apk.
+# release for the version, is one line and no failure. When release-keys is absent,
+# and an app is served or the run finds a database file of the server, the publish
+# step fails and makes no keys: put the backup copy back, or give --new-app-keys,
+# after which every phone that has the app must install it again. The option
+# changes nothing when the folder is there, and it does not go with --apk.
 # --public-url URL is the address the phones and the browser use when it is not
 # http://<bind address>:<proxy port>. Without --apk it is kept as
 # BREAKER_PUBLIC_URL in the env file, so a later run needs no option; with --apk
@@ -38,7 +38,7 @@
 # part 2, host build, image build, backup and schema record (only when a
 # database file already exists in the volumes; an unresolvable volume is a
 # hard failure, and --no-backup skips the backup alone), swap, health, web state (after a passing health check),
-# vpn-bind, install code. One line per step goes to stdout; a secret VALUE (any NAME
+# vpn-bind, the first-account line, the app release. One line per step goes to stdout; a secret VALUE (any NAME
 # containing KEY/TOKEN/PASSWORD/SECRET, or the key file content) and
 # BREAKER_WHISPER_FORWARDER_URL are never printed, logged, or placed in an
 # argument list; only a NAME or a verdict word. The bind address, the ports
@@ -56,17 +56,12 @@
 # compose call selects the two training profiles of docker-compose.yml and the host build adds the
 # training module (deploy_compose, deploy_training_build_task).
 #
-# The install code step (last, after vpn-bind passes): while no account exists
-# the server keeps a one-time first-account install code in the file
-# `install-code` beside its database in the sync-api data volume. This step
-# prints it ONCE, as one line on stdout, only when stdout is a terminal and
-# shell tracing is off; otherwise it prints a note that says where to read it.
-# The file must be a regular file (not a symlink), mode exactly 0600, holding
-# 43 characters of A-Z a-z 0-9 _ - and at most one trailing newline; anything
-# else prints a refusal note, never any content. The code is read with the
-# shell builtin `read`, never put in an argument, an environment variable or
-# a file, and the step never changes the exit code (a missing or unusable file
-# is a note, not a failure). update.sh and rollback.sh never print it.
+# The first-account line names the address to open and says that the first account
+# made there becomes the admin: until it exists, whoever opens the address first
+# becomes the admin. It stands on stdout twice: as soon as vpn-bind has passed, and
+# as the last line of every run that leaves the stack up with a passed vpn-bind, also
+# when the publish step failed. The script does not look into the database: when a
+# database file is there before the run, the line starts with "if".
 #
 # Exit: 0 ok; 1 a step failed; 2 usage; 3 no release tag.
 #
@@ -146,62 +141,15 @@ install_env_rewrite() {
     }
 }
 
-# install_show_code FILE - the install code step. Always returns 0: every
-# problem is a one-line note. The code is read with the `read` builtin into a
-# shell variable that is never an argument of any command, never exported and
-# never written to a file; printf is a builtin. Tracing is switched off while
-# the code is held, so a `sh -x` run cannot echo it, and it is printed only
-# when tracing was off to begin with AND stdout is a terminal.
-install_show_code() {
-    _isc_file=$1
-    if [ -L "$_isc_file" ]; then
-        printf '%s\n' "install: install code not shown: the file is not usable"
-        return 0
-    fi
-    if [ ! -e "$_isc_file" ]; then
-        printf '%s\n' "install: no install code needed"
-        return 0
-    fi
-    _isc_mode=$(stat -L -c '%a' "$_isc_file" 2>/dev/null) || _isc_mode=''
-    _isc_size=$(wc -c < "$_isc_file" 2>/dev/null | tr -d ' ') || _isc_size=''
-    case "$_isc_size" in
-        ''|*[!0-9]*) _isc_size=999999 ;;
-    esac
-    if [ ! -f "$_isc_file" ] || [ ! -r "$_isc_file" ] ||
-        [ "$_isc_mode" != "600" ] || [ "$_isc_size" -gt 44 ]; then
-        printf '%s\n' "install: install code not shown: the file is not usable"
-        return 0
-    fi
-    _isc_traced=0
-    case $- in
-        *x*) _isc_traced=1; set +x ;;
-    esac
-    _isc_code=''
-    IFS= read -r _isc_code < "$_isc_file" || :
-    _isc_ok=1
-    case "$_isc_code" in
-        *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-]*)
-            _isc_ok=0 ;;
-    esac
-    [ "${#_isc_code}" -eq 43 ] || _isc_ok=0
-    # The size cap above (at most 44 bytes) with a 43-character first line
-    # leaves room for exactly one trailing newline and nothing else.
-    if [ "$_isc_ok" -ne 1 ]; then
-        _isc_code=''
-        unset _isc_code
-        [ "$_isc_traced" -eq 0 ] || set -x
-        printf '%s\n' "install: install code not shown: the file is not usable"
-        return 0
-    fi
-    if [ "$_isc_traced" -eq 0 ] && [ -t 1 ]; then
-        printf 'First account: enter this install code on the Create account screen: %s\n' "$_isc_code"
+# install_first_account - print the first-account line. It holds no secret, so it
+# prints on a pipe as well. It goes to stdout: after a failed publish stderr ends
+# with what to do about the app.
+install_first_account() {
+    if [ "$DATA_PRESENT" -eq 1 ]; then
+        printf 'install: if this server has no account yet, open %s now and make the first one; it becomes the admin\n' "$phone_base"
     else
-        printf '%s\n' "install: install code not shown: output is not a terminal or tracing is on; read the install-code file in the data volume"
+        printf 'install: open %s now and make the first account; it becomes the admin\n' "$phone_base"
     fi
-    _isc_code=''
-    unset _isc_code
-    [ "$_isc_traced" -eq 0 ] || set -x
-    return 0
 }
 
 while [ $# -gt 0 ]; do
@@ -670,11 +618,14 @@ fi
 # ---- 7b. website manifest verification ------------------------------------
 # The image is READ, never run: verify-web-manifest.sh creates a container,
 # copies the served root out into a private temp dir and removes that container
-# on every exit path by the exact id docker create printed. The signature is
-# verified BEFORE any manifest line is trusted, then the whole served set is
-# compared, so a file the manifest does not list, a listed file that is absent
-# and a single changed byte all refuse. A refusal stops the install BEFORE the
-# swap, so the version already running keeps running.
+# on every exit path by the exact id docker create printed. Once this release or
+# the installed state names a website key, the signature is verified BEFORE any
+# manifest line is trusted, unless --allow-unsigned-web is given; while neither
+# names one, the install goes on without the signature check and says so in one
+# line. When the release has a manifest, the whole served set is compared with it,
+# so a file the manifest does not list, a listed file that is absent and a single
+# changed byte all refuse. A refusal stops the install BEFORE the swap, so the
+# version already running keeps running.
 #
 # The trust anchor is what was INSTALLED, never this checkout. With no state
 # file there is nothing installed to anchor to, so this release's own key file
@@ -874,46 +825,51 @@ fi
 
 # ---- 11b. the address of the phones ----------------------------------------
 # The app takes an update, and the website shows the app, only at the address in
-# the release: scheme, host and port must be the same. Before the install code,
-# which stays the last thing the owner reads.
+# the release: scheme, host and port must be the same.
 if [ "$publish_given" -eq 0 ]; then
     printf 'install: the phones and the browser must use exactly this address: %s\n' "$phone_base"
+else
+    # --apk: the address that deploy_publish_release puts into the release.
+    phone_base=${PUBLIC_URL:-"http://$(deploy_url_host "$bind"):$proxy_port"}
 fi
+# The server answers from here on, and the publish step can take minutes: the owner
+# reads the line before it, and again at the end.
+install_first_account
 
 # ---- 11c. the app of this server --------------------------------------------
-# No --apk: this server fetches the app release of the tag and signs it. Before the
-# install code, because a first run prints a long image build and the backup note. A
-# failure is named after the code: the code is needed all the same.
+# No --apk: this server fetches the app release of the tag and signs it. A failure
+# is named at the end, right before the last line.
 own_failed=0
 if [ "$publish_given" -ne 4 ]; then
-    deploy_publish_own "$REMOTE" "$STAGING" "$key_host" "$bind" "$proxy_port" || own_failed=1
+    # Data without release keys can be a restored server: its keys are in the
+    # owner's backup copy, and new ones would shut out its phones.
+    # deploy-common.sh reads the name, which `shellcheck -s sh` cannot follow.
+    # shellcheck disable=SC2034
+    APP_KEYS_NEED_OPTION=$DATA_PRESENT
+    deploy_publish_own "$REMOTE" "$STAGING" "$key_host" "$bind" "$proxy_port" || own_failed=$?
 fi
 
-# ---- 12. install code (first account) -------------------------------------
-# The stack is up now, so the data volume exists: ask deploy_db_paths AGAIN
-# (the call in step 8 ran before `up`). The sync-api database path is line 1;
-# its folder holds the install-code file the server writes only while no
-# account exists. An unresolvable folder is "no code needed", never a failure.
-printf 'install: install code\n'
-ic_raw=$(deploy_db_paths) || ic_raw=''
-ic_db=$(printf '%s\n' "$ic_raw" | sed -n '1p')
-if [ -z "$ic_db" ]; then
-    printf '%s\n' "install: no install code needed"
-else
-    install_show_code "$(dirname "$ic_db")/install-code"
-fi
-
+# ---- 12. the end -----------------------------------------------------------
+# Every way out from here ends with install_first_account.
 if [ "$publish_given" -eq 4 ]; then
     printf 'install: publish\n'
     if ! deploy_publish_release "$APK" "$APK_SIGNATURE" "$VERSION_NAME" "$VERSION_CODE" "$bind" "$proxy_port" "$PUBLIC_URL"; then
         install_fail "the app release could not be published"
+        install_first_account
         exit 1
     fi
 fi
-if [ "$own_failed" -eq 1 ]; then
+if [ "$own_failed" -ne 0 ]; then
     install_fail "the app release could not be published"
-    printf 'install: the server is running, and an app that is served stays; run update.sh again to publish the app\n' >&2
+    if [ "$own_failed" -eq 3 ]; then
+        # Data without release keys: update.sh would make new ones without a question.
+        printf 'install: the server is running; no app is published until the release keys are back, or install.sh runs again with --new-app-keys\n' >&2
+    else
+        printf 'install: the server is running, and an app that is served stays; run update.sh again to publish the app\n' >&2
+    fi
+    install_first_account
     exit 1
 fi
 
 printf 'install: ok\n'
+install_first_account

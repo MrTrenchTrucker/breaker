@@ -9,4 +9,4 @@ Built now: an AES-GCM layer for the page (wrap and unwrap the data key, seal and
 
 Full module card, including how to run its tests: `AGENTS.md` in this folder.
 
-History order (ADR-061): the website History shows the newest take first by the time it was spoken. Decided; the build step is in `AGENTS.md`.
+History order (ADR-061): the website History shows the newest take first by the time it was spoken. Built (`sortRows` in `js/transcriptions.js`).

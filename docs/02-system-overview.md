@@ -53,7 +53,7 @@ paragraph in `docs/00-executive-summary.md` names what is not built yet, and
 ## Data flow (fallback — server down)
 Same, but local sherpa-onnx + rule-based formatter. Transcription saved locally
 and queued for sync; **pushed to the server when connectivity returns**
-(F13). No packets leave the phone until the user's sync runs.
+(F13). The text stays on the phone until then; sync sends it by itself, sealed.
 
 ## Multi-user
 Each user registers once (username/password). All data — transcriptions, trained

@@ -16,7 +16,11 @@ import java.util.concurrent.CompletionStage
 import java.util.concurrent.Flow
 import java.util.concurrent.CompletableFuture
 
-// Admin-configurable: URL, API key, model, timeouts, word timestamps.
+/**
+ * One transcription service: where it is, its key, and how it is asked. [checked] is true for the address an admin
+ * saved on the page: it is guarded before each call (see [callAddress]). The environment's address is not, because
+ * whoever writes that line owns the machine.
+ */
 data class DownstreamConfig(
     val baseUrl: String,
     val apiKey: String? = null,
@@ -24,6 +28,7 @@ data class DownstreamConfig(
     val connectTimeout: Duration = Duration.ofSeconds(10),
     val requestTimeout: Duration = Duration.ofSeconds(60),
     val wordTimestamps: Boolean = false,
+    val checked: Boolean = false,
 ) {
     override fun toString(): String =
         "DownstreamConfig(baseUrl=$baseUrl, apiKey=" +
@@ -32,6 +37,22 @@ data class DownstreamConfig(
 }
 
 internal const val MAX_FORWARDER_RESPONSE_BYTES: Int = 1024 * 1024
+
+// How far a chain of causes is read. The chains of java.net.http are a few links long; the bound ends a chain
+// that leads back to itself.
+private const val MAX_CAUSES: Int = 16
+
+private fun causesOf(error: Throwable): List<Throwable> =
+    generateSequence(error) { it.cause }.take(MAX_CAUSES).toList()
+
+// A connect timeout is a kind of HttpTimeoutException, but the service never got the job then, so another call
+// may reach it. After a request timeout the service is busy with the first call. The timeout can stand anywhere
+// in the chain: an error that surfaces after it is attached as its cause.
+private fun isRequestTimeout(error: Throwable): Boolean {
+    val causes = causesOf(error)
+    return causes.any { it is java.net.http.HttpTimeoutException } &&
+        causes.none { it is java.net.http.HttpConnectTimeoutException }
+}
 
 private val USABLE_FORWARD_LANGUAGE = Regex("^[a-z]{2,3}$")
 
@@ -75,15 +96,18 @@ private class LimitedBodySubscriber(private val limit: Int) : HttpResponse.BodyS
     }
 }
 
-// Single-attempt: QueueWorker owns retry logic.
+// Single-attempt: QueueWorker owns retry logic. A request that names a target is sent there; the config is for the
+// others. No redirect is followed and no proxy is used: either would send the audio and the key to an address that
+// nobody checked.
 class HttpTranscriptionForwarder(
     private val config: DownstreamConfig,
-) : TranscriptionForwarder {
-
     private val client: HttpClient = HttpClient.newBuilder()
         .connectTimeout(config.connectTimeout)
+        .followRedirects(HttpClient.Redirect.NEVER)
+        .proxy(HttpClient.Builder.NO_PROXY)
         .version(HttpClient.Version.HTTP_1_1)
-        .build()
+        .build(),
+) : TranscriptionForwarder {
 
     private val limitedBody = HttpResponse.BodyHandler<ByteArray?> {
         LimitedBodySubscriber(MAX_FORWARDER_RESPONSE_BYTES)
@@ -96,38 +120,56 @@ class HttpTranscriptionForwarder(
         if (request.language != null && !USABLE_FORWARD_LANGUAGE.matches(request.language)) {
             return ForwardOutcome.Failure("whisper-server: the job language is not usable")
         }
-        val boundary = "----Breaker${UUID.randomUUID()}"
-        val body = buildMultipartBody(boundary, request.audio, request.language)
-        val requestBuilder = HttpRequest.newBuilder()
-            .uri(URI.create("${config.baseUrl.trimEnd('/')}/v1/audio/transcriptions"))
-            .timeout(config.requestTimeout)
-            .header("Content-Type", "multipart/form-data; boundary=$boundary")
-            .POST(HttpRequest.BodyPublishers.ofByteArray(body))
-        config.apiKey?.takeIf { it.isNotBlank() }?.let { key -> requestBuilder.header("Authorization", "Bearer $key") }
+        val config = request.target ?: this.config
         return try {
-            val response = sendAsync(requestBuilder.build())
-            handleResponse(response)
+            val address = config.callAddress("/v1/audio/transcriptions") ?: return unreachable()
+            val response = sendAsync(httpRequest(config, address, request))
+            handleResponse(config, response)
+        } catch (e: IllegalArgumentException) {
+            // The address or the key cannot stand in a request. The exception text would hold them.
+            ForwardOutcome.Failure("whisper-server: the address or the key of the transcription service cannot be used")
         } catch (e: java.net.http.HttpTimeoutException) {
-            ForwardOutcome.Failure("whisper-server: the transcription service timed out")
+            timedOut(e)
         } catch (e: java.io.IOException) {
-            ForwardOutcome.Failure("whisper-server: the transcription service is unreachable")
+            if (isRequestTimeout(e)) timedOut(e) else unreachable()
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
             ForwardOutcome.Failure("whisper-server: the transcription request was interrupted")
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            val root = generateSequence<Throwable>(e) { it.cause }.last()
-            if (root is kotlinx.coroutines.CancellationException) throw root
-            when (root) {
-                is java.net.http.HttpTimeoutException -> ForwardOutcome.Failure("whisper-server: the transcription service timed out")
-                is java.io.IOException -> ForwardOutcome.Failure("whisper-server: the transcription service is unreachable")
+            val causes = causesOf(e)
+            val root = causes.last()
+            when {
+                isRequestTimeout(e) -> timedOut(e)
+                root is kotlinx.coroutines.CancellationException -> throw root
+                root is java.net.http.HttpTimeoutException -> timedOut(e)
+                // A name that is unknown or refused ends in an error that is no IOException, below one that is.
+                causes.any { it is java.io.IOException } -> unreachable()
                 else -> ForwardOutcome.Failure("whisper-server: the transcription request failed")
             }
         }
     }
 
-    private fun handleResponse(response: HttpResponse<ByteArray?>): ForwardOutcome {
+    private fun httpRequest(config: DownstreamConfig, address: URI, request: ForwardRequest): HttpRequest {
+        val boundary = "----Breaker${UUID.randomUUID()}"
+        val body = buildMultipartBody(config, boundary, request.audio, request.language)
+        val requestBuilder = HttpRequest.newBuilder()
+            .uri(address)
+            .timeout(config.requestTimeout)
+            .header("Content-Type", "multipart/form-data; boundary=$boundary")
+            .POST(HttpRequest.BodyPublishers.ofByteArray(body))
+        config.apiKey?.takeIf { it.isNotBlank() }?.let { key -> requestBuilder.header("Authorization", "Bearer $key") }
+        return requestBuilder.build()
+    }
+
+    private fun timedOut(error: Throwable): ForwardOutcome.Failure =
+        ForwardOutcome.Failure("whisper-server: the transcription service timed out", retryable = !isRequestTimeout(error))
+
+    private fun unreachable(): ForwardOutcome.Failure =
+        ForwardOutcome.Failure("whisper-server: the transcription service is unreachable")
+
+    private fun handleResponse(config: DownstreamConfig, response: HttpResponse<ByteArray?>): ForwardOutcome {
         val statusCode = response.statusCode()
         if (statusCode !in 200..299) {
             return ForwardOutcome.Failure("whisper-server: the transcription service returned HTTP $statusCode")
@@ -182,7 +224,7 @@ class HttpTranscriptionForwarder(
             continuation.invokeOnCancellation { future.cancel(true) }
         }
 
-    private fun buildMultipartBody(boundary: String, audio: ByteArray, language: String?): ByteArray {
+    private fun buildMultipartBody(config: DownstreamConfig, boundary: String, audio: ByteArray, language: String?): ByteArray {
         val output = ByteArrayOutputStream()
         val writer = output.bufferedWriter(Charsets.UTF_8)
         writer.write("--$boundary\r\n")

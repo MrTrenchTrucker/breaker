@@ -39,7 +39,8 @@ There is no synchronous 200-with-body variant — every transcription is a job.
 **Full endpoint groups (v1):**
 - **auth** (ADR-006, ADR-018) — `POST /v1/auth/register` `{username, salt,
   kdf_params, kdf_version, auth_verifier, install_code?}` (server rejects `kdf_params` below
-  the 64 MiB/3/1 floor), first account = admin; `install_code` is optional (43 URL-safe characters, required only while no account exists); `POST /v1/auth/salt`
+  the 64 MiB/3/1 floor), first account = admin; `install_code` is optional, accepted and ignored; `GET /v1/auth/setup` (no sign-in) `-> {needs_first_account,
+  registration_open}`, two booleans and nothing else (`SetupState`, closed): **200** | **429** | **503**; `POST /v1/auth/salt`
   `{username} -> {salt, kdf_params, kdf_version}`, no decoy (honest "no such
   account" for an unknown name); `POST /v1/auth/login` `{username,
   auth_verifier} -> {token, role, wrapped_dek, wrapped_box_privkey,
@@ -195,7 +196,7 @@ There is no synchronous 200-with-body variant — every transcription is a job.
   Login also answers **503** `unavailable` (the fixed body, never a 500) for a storage failure in
   the credential check, the key read or the session issue.
   Built on the server: login also answers **423** (locked after five wrong
-  passwords, with a fixed sentence and no Retry-After header), and `GET` and `PUT /v1/admin/wrong-pw-limit` read and set the switch. Register and salt also answer **429** with Retry-After (whole seconds, 1 to 3600) when a source address is over its limit, and `GET` and `PUT /v1/admin/rate-limits` (the `RateLimits` schema, Kotlin type `RateLimits`) read and set the one switch for those limits. `GET /v1/status` (any signed-in user) answers `ServiceStatusReply`, a list of `ServiceStatus` (name and up), built on the server. The nine operations whose full response-code set is pinned against the server code: registerAccount, getSalt, login, revokeAgentToken, adminClearStore, adminSetWrongPwLimit, adminSetRateLimits, adminSetRegistrationOpen, listPendingSealed.
+  passwords, with a fixed sentence and no Retry-After header), and `GET` and `PUT /v1/admin/wrong-pw-limit` read and set the switch. Register, salt, login and setup also answer **429** with Retry-After (whole seconds, 1 to 3600) when a source address is over its limit, and `GET` and `PUT /v1/admin/rate-limits` (the `RateLimits` schema, Kotlin type `RateLimits`) read and set the one switch for those limits. `GET /v1/status` (any signed-in user) answers `ServiceStatusReply`, a list of `ServiceStatus` (name and up, and one reason word for a speech service that is down), built on the server. The nine operations whose full response-code set is pinned against the server code: registerAccount, getSalt, login, revokeAgentToken, adminClearStore, adminSetWrongPwLimit, adminSetRateLimits, adminSetRegistrationOpen, listPendingSealed.
 - **sync** — **user session token only on every endpoint in this group, an
   agent token is refused.** `POST /v1/sync` (idempotent push, dedupe on the
   **(client id, `key_version`)** pair — not on client id alone, and not a
@@ -263,7 +264,7 @@ scope here.
 - Spec is machine-validatable (openapi-generator parses clean). Checked in CI by the pinned validator, job `openapi-validate` in `.github/workflows/checks.yml` (openapi-generator-cli 7.26.0, jar sha256 pinned); a pin test guards the pin. A stdlib structural validator also covers the slice's subset.
 - Example request/response for each endpoint (golden WAV included).
 - Client and server use the Kotlin types of this module, written by hand from the spec; `tests/unit/shared/api-contracts/test_conformance.py` compares every schema with its Kotlin type field for field, so drift fails a test.
-- A key_version 0 body carries no cryptography and is development-only until Phase 19.
+- A key_version 0 body carries no cryptography. The app and the website never send one, and the server stores a new one only while the account's key_version is 0.
 
 ## Owns
 OpenAPI spec: auth, sync, jobs, updates, admin, training.

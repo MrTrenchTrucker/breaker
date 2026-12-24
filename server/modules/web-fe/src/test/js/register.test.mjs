@@ -19,8 +19,6 @@ const WRAPPED_BOX = patterned(0x60, 60);
 const TOKEN = 'session sample text';
 const USERNAME = 'account-one';
 const TYPED = 'typed sample text long enough';
-// A real install code: forty three URL-safe characters, the shape the contract and isUrlSafe43 accept.
-const CODE = encodeBase64Padded(patterned(0x40, 32)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 const fromHex = (text) => new Uint8Array(Buffer.from(text, 'hex'));
 const isZero = (bytes) => bytes instanceof Uint8Array && bytes.every((b) => b === 0);
@@ -57,7 +55,7 @@ function makeDeps(overrides = {}) {
       rec.register.push({
         username: members.username, salt: new Uint8Array(members.salt), kdfParams: { ...members.kdfParams },
         kdfVersion: members.kdfVersion, verifier: new Uint8Array(members.verifier),
-        installCode: members.installCode,
+        names: Object.keys(members).sort(),
       });
       rec.log.push('register');
       return { ok: true, username: members.username, role: 'admin' };
@@ -130,7 +128,7 @@ test('the derivation gets the NFC password bytes, the drawn salt and the floor p
 });
 
 test('the register call carries the verifier, the floor params as wire names and version one', async () => {
-  const { register, rec, input } = ready({}, { installCode: CODE });
+  const { register, rec, input } = ready();
   await register.run(input);
   assert.deepEqual(rec.register[0], {
     username: USERNAME,
@@ -138,14 +136,18 @@ test('the register call carries the verifier, the floor params as wire names and
     kdfParams: { memory_kib: 65536, iterations: 3, parallelism: 1 },
     kdfVersion: 1,
     verifier: new Uint8Array(VERIFIER),
-    installCode: CODE,
+    names: ['kdfParams', 'kdfVersion', 'salt', 'username', 'verifier'],
   });
 });
 
-test('no install code is sent as undefined when the field was left blank', async () => {
-  const { register, rec, input } = ready({}, { installCode: '' });
-  await register.run(input);
-  assert.equal(rec.register[0].installCode, undefined);
+test('a value the form does not ask for changes nothing and is not handed on', async () => {
+  const seen = [];
+  const { register, input } = ready({
+    register: async (members) => { seen.push(Object.keys(members).sort()); return { ok: true, username: members.username, role: 'admin' }; },
+  }, { installCode: 'too-short' });
+  const result = await register.run(input);
+  assert.equal(result.ok, true);
+  assert.deepEqual(seen, [['kdfParams', 'kdfVersion', 'salt', 'username', 'verifier']]);
 });
 
 test('the first login sends the username and the padded base64 verifier', async () => {
@@ -203,20 +205,6 @@ test('a username of sixty five characters stops before any work', async () => {
   const result = await register.run({ username: 'a'.repeat(65), typedText: TYPED });
   assert.deepEqual(result, { ok: false, code: 'bad_username', message: MESSAGES.bad_username });
   assert.deepEqual(rec.log, []);
-});
-
-test('a present install code that is not forty three URL-safe characters stops before any work', async () => {
-  const { register, rec } = ready();
-  const result = await register.run({ username: USERNAME, typedText: TYPED, installCode: 'too-short' });
-  assert.deepEqual(result, { ok: false, code: 'bad_install_code', message: MESSAGES.bad_install_code });
-  assert.deepEqual(rec.log, []);
-});
-
-test('a blank install code is absent, not malformed, and the run proceeds', async () => {
-  const { register, rec, input } = ready({}, { installCode: '' });
-  const result = await register.run(input);
-  assert.equal(result.ok, true);
-  assert.deepEqual(rec.register[0].installCode, undefined);
 });
 
 test('a random source that throws gives random_refused and registers nothing', async () => {

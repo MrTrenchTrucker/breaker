@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Pins the one wiring that keeps sync off in a release build, because no JVM test can run
+ * Pins the one wiring that decides whether sync is on in a build, because no JVM test can run
  * BreakerApp. The app reads one decision, `syncOn`, once from the runtime debuggable flag. The
  * sync worker starts and stops only under it, and the history store the app exposes is the plain
  * store unless it is on. The record keys port and the pending-sealed fetch exist only under it too, and

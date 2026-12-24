@@ -325,7 +325,7 @@ test('a register run through the page wiring draws a fresh salt and sends it', a
   const page = mountPage();
   page.navigate('#setup');
   const flow = page.rec.mounted.find((m) => m.name === 'register').deps.register;
-  const answer = await flow.run({ username: 'account.one', typedText: 'a long sample phrase', installCode: '' });
+  const answer = await flow.run({ username: 'account.one', typedText: 'a long sample phrase' });
   assert.notEqual(answer.code, 'random_refused');
   assert.equal(page.rec.derived.length, 1);
   assert.equal(page.rec.derived[0].length, 16);

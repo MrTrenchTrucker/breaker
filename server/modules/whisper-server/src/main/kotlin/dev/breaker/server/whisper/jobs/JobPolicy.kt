@@ -3,7 +3,7 @@ package dev.breaker.server.whisper.jobs
 import java.time.Duration
 
 internal object JobPolicy {
-    /** The first call plus three retries. */
+    /** The first call plus three retries. A failure that is not retryable (a request timeout) ends the job earlier. */
     const val MAX_ATTEMPTS: Int = 4
 
     val RETRY_DELAY: Duration = Duration.ofSeconds(10)

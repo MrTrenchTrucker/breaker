@@ -2,7 +2,7 @@
 // line under it. The page module hands over the document, the origin host, the copy helper, the clock and the status
 // net. Every element is looked up by id and guarded, every sentence is written with textContent, nothing is read from
 // any storage, and a sign-out empties every word this module wrote.
-import { formatLocalTime, parseStatus } from './status-banner.js';
+import { SPEECH_SERVICE, formatLocalTime, parseStatus } from './status-banner.js';
 
 // The words the app's Home shows in the same places (HistoryTexts.kt, ControlTexts.kt, HomeTexts.kt).
 export const HOME_WORDS = Object.freeze({
@@ -15,8 +15,8 @@ export const HOME_WORDS = Object.freeze({
   noDictation: 'None yet',
 });
 
-// The name the server's status answer gives the speech service.
-const SPEECH_SERVICE = 'whisper-server';
+// The name the server's status answer gives the part of Breaker that takes the dictations.
+const DICTATION_SERVER = 'whisper-server';
 
 // The time of the Last dictation row: the short time in the language and the zone of the browser, with no date, as
 // the app's LocalizedTimeFormat writes it. The time in the transcript card is HH:MM, as the app's formatTime writes it.
@@ -105,8 +105,9 @@ export function createHomeStatus({ document, host, copy = null, now = () => Date
     write(el.speechValue, known ? (up ? HOME_WORDS.ready : HOME_WORDS.notAvailable) : '');
   }
 
-  // Asks the server's status route, which answers any signed-in person, whether the speech service is up. A server
-  // that does not list the service, a refusal and a failed call give no answer about it.
+  // Asks the server's status route, which answers any signed-in person, whether dictations are transcribed: the part
+  // that takes them is up and the speech service behind it is not down. A server that does not list the first, a
+  // refusal and a failed call give no answer about it.
   async function loadSpeech() {
     question += 1;
     const mine = question;
@@ -122,8 +123,9 @@ export function createHomeStatus({ document, host, copy = null, now = () => Date
     let up = null;
     try {
       const answer = parseStatus(await net.getStatus(getToken()));
-      const row = answer.known ? answer.services.find((service) => service.name === SPEECH_SERVICE) : undefined;
-      if (row !== undefined) up = row.up;
+      const find = (name) => (answer.known ? answer.services.find((service) => service.name === name) : undefined);
+      const row = find(DICTATION_SERVER);
+      if (row !== undefined) up = row.up && find(SPEECH_SERVICE)?.up !== false;
     } catch {
       up = null;
     }

@@ -115,7 +115,8 @@ internal object TranscriptionResponse {
         return s.substring(start, j).toDoubleOrNull()
     }
 
-    private fun readString(s: String, i: Int): Pair<String, Int>? {
+    // Also read by HttpSettingReader.kt, like skipValue and fields: one reader of JSON text in this package.
+    internal fun readString(s: String, i: Int): Pair<String, Int>? {
         if (i >= s.length || s[i] != '"') return null
         val sb = StringBuilder()
         var j = i + 1
@@ -162,7 +163,7 @@ internal object TranscriptionResponse {
         return j
     }
 
-    private fun skipValue(s: String, i: Int): Int? {
+    internal fun skipValue(s: String, i: Int): Int? {
         val j = skipWs(s, i)
         if (j >= s.length) return null
         return when (s[j]) {
@@ -202,7 +203,7 @@ internal object TranscriptionResponse {
         }
     }
 
-    private fun fields(s: String, i: Int): Map<String, Int>? {
+    internal fun fields(s: String, i: Int): Map<String, Int>? {
         if (i >= s.length || s[i] != '{') return null
         val map = mutableMapOf<String, Int>()
         var j = i + 1

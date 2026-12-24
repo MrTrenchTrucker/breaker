@@ -2,8 +2,10 @@ package dev.breaker.dictation.wiring
 
 import android.app.Activity
 import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import dev.breaker.dictation.core.model.ThemeMode
 import dev.breaker.dictation.core.port.SettingsStore
 import dev.breaker.shared.tokens.TruckingTokens
@@ -46,7 +48,7 @@ private fun applyPadding(view: android.view.View, insets: WindowInsets) {
 }
 
 /**
- * Paints [activity]'s window background from the palette for [mode].
+ * Paints [activity]'s window background from the palette for [mode], and has the signs of the system bars follow it.
  *
  * Painted when the activity is created; re-painted whenever [repaintOnThemeChange]'s callback fires.
  */
@@ -58,6 +60,9 @@ internal fun paintWindowBackground(
     activity.window.setBackgroundDrawable(
         ColorDrawable(windowColorFor(mode, night)),
     )
+    val dark = darkBarSignsFor(mode, night, Build.VERSION.SDK_INT) ?: return
+    val bars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+    activity.window.decorView.windowInsetsController?.setSystemBarsAppearance(if (dark) bars else 0, bars)
 }
 
 /**

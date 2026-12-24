@@ -83,7 +83,7 @@ class SettingsLauncherActivity : android.app.Activity(), ModelDownloadNotice {
             modelReady = { modelReady.isReady() }, refusal = { app.tileHost.recordReady.refusal() },
             onFinishResult = { result ->
                 onFinishResultFor(app.compositionRoot.sessionLive, result) },
-            phrase = app.phraseHandler,
+            phrase = app.phraseHandler, keptOffer = app.tileHost.keptOffer,
         )
         val mic = createHomeMic(this, takeWiring)
         homeRebuilt = buildHomeEntry(

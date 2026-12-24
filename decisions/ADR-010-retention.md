@@ -13,7 +13,8 @@ synced). Audio files delete immediately once the job finishes (success or
 final failure) — **while a job is queued or processing, its audio does sit
 in `whisper-server`'s SQLite job store** (that is what "restart-safe, no
 queued audio lost" requires); audio never persists **past job completion**.
-Failed jobs auto-retry 3× at 10 s. Admins can clear the store per-user or for
+Failed jobs auto-retry 3× at 10 s, except after a request timeout: the
+transcription service had the job, so it is not asked again. Admins can clear the store per-user or for
 all users; each user can delete their own transcriptions one-by-one or
 delete-all.
 

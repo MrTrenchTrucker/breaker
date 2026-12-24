@@ -68,6 +68,8 @@ import java.time.ZoneId
  * @param onShownMode is handed the mode this view draws in, once it is resolved, so the app can
  *   paint the mic it placed here with the same mode the page drew with instead of reading the
  *   phone's own mode again.
+ * @param accountStored answers whether a session or account keys are stored on the phone, so that a sign-out has something to clear; Sign out is offered then too, also when the server refuses the session.
+ * @param unownedTakes answers how many takes a sign-out deletes because the phone does not know whose they are, 0 included, or null when a sign-out keeps the takes and the history; the sign-out note follows it.
  * @param serverAddress answers the server address the app uses for sync and the status ask, or blank when none is set.
  * @param waitingTakes answers how many takes are not on the server and can be sent; the sign-out note names them, and so does a line on the page while the session is not live.
  * @param refusedTakes answers how many takes the server refused because the account keys changed.
@@ -96,6 +98,8 @@ fun createHomeView(
     sessionLive: () -> Boolean,
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
+    accountStored: () -> Boolean,
+    unownedTakes: () -> Int?,
     serverAddress: () -> String,
     waitingTakes: () -> Int,
     refusedTakes: () -> Int,
@@ -123,6 +127,8 @@ fun createHomeView(
         theme,
         micView,
         usableHeightDp,
+        accountStored,
+        unownedTakes,
         serverAddress,
         waitingTakes,
         refusedTakes,
@@ -142,6 +148,12 @@ fun createHomeView(
 interface HomeControl {
     /** Shows [line] below the last-transcript box, or nothing when it is null. */
     fun showLine(line: String?)
+
+    /**
+     * Shows [reason] as [showLine] does. While a recording is kept and [tileOffers] answers true, the line also says
+     * that a tap on the tile sends it. Both are asked at every drawing, so the sentence never outlives the recording.
+     */
+    fun showFailedTake(reason: String, tileOffers: () -> Boolean) = showLine(reason)
 
     /** Shows [notice] in the Home notice line, or nothing when it is null. */
     fun showNotice(notice: String?) {}

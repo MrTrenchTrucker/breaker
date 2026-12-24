@@ -58,7 +58,7 @@ existing ADR can then change: amended in place, or superseded by a new one.
 | [ADR-005](ADR-005-ime-commit.md) | Text commit = IME-first with clipboard fallback | superseded by ADR-022 |
 | [ADR-006](ADR-006-encryption.md) | Encryption by default — per-user DEK, password-wrapped | accepted, amended 2026-09-30, 2026-10-01, 2026-10-21 and 2026-11-01 |
 | [ADR-007](ADR-007-fifo-queue.md) | FIFO transcription queue | accepted |
-| [ADR-008](ADR-008-configurable-service.md) | Admin-configurable transcription service | accepted |
+| [ADR-008](ADR-008-configurable-service.md) | Admin-configurable transcription service | accepted, amended 2026-12-23 |
 | [ADR-009](ADR-009-roles-tokens.md) | Roles + agent tokens (first-account-is-admin) | accepted, amended 2026-11-01 |
 | [ADR-010](ADR-010-retention.md) | Retention policy — 3-month TTL, audio deletes on completion | accepted |
 | [ADR-011](ADR-011-updates.md) | Updates — daily check + signed APK + rollback | accepted, amended 2026-11-05, 2026-11-09, 2026-11-10, 2026-11-18 (signature scheme Ed25519 and the release tool, as built; 2026-11-18 also: no rollback on the phone, the held-rollback code removed); amendment 2026-12-06 (the CI check build) accepted 2026-12-10 |
@@ -93,8 +93,8 @@ existing ADR can then change: amended in place, or superseded by a new one.
 | [ADR-040](ADR-040-the-website-uses-noble-for-key-derivation-and-the-sealed-box.md) | The website uses noble for key derivation and the sealed box | accepted; first task is a phone timing |
 | [ADR-041](ADR-041-rate-limits-on-the-open-sync-api-routes.md) | Rate limits on the open sync-api routes, keyed by source address | accepted (built); the limits are code constants and may be tuned later |
 | [ADR-042](ADR-042-network-model-vpn-or-private-bind.md) | Network model — VPN or private bind only, ordered server addresses | accepted; code enforces part of it |
-| [ADR-043](ADR-043-registration-lock-and-first-admin-install-code.md) | Registration lock - first account is admin, install code required | accepted, amended 2026-11-18; built: server side (registration switch, install code), the install script's print, the phone field and the closed line |
-| [ADR-044](ADR-044-service-status.md) | Service status route - signed-in users see which services are up | accepted; the server route GET /v1/status is built, the phone Home line is not |
+| [ADR-043](ADR-043-registration-lock-and-first-admin-install-code.md) | Registration lock - first account is admin (the install code of points 4 and 6 is replaced by ADR-064) | accepted, amended 2026-11-18 and 2026-12-23; built: the registration switch, the check in the insert transaction and the closed line |
+| [ADR-044](ADR-044-service-status.md) | Service status route - signed-in users see which services are up | accepted, amended 2026-12-23; built: the server route GET /v1/status, the phone Home line and the admin banner |
 | [ADR-045](ADR-045-permission-revoke-on-foreground-return.md) | Re-check permission state on return to foreground; treat kill-on-revoke as a fresh start | accepted |
 | [ADR-046](ADR-046-app-depends-on-android-phrases.md) | App depends on android_phrases  -  registry edge added with the PhraseSendHandler code | accepted |
 | [ADR-047](ADR-047-phone-30-days-server-3-months.md) | The phone keeps 30 days of transcriptions and delete notes, the server keeps 3 months | accepted |
@@ -114,5 +114,6 @@ existing ADR can then change: amended in place, or superseded by a new one.
 | [ADR-061](ADR-061-history-newest-first-by-spoken-time.md) | The History list shows the newest take first, by the time it was spoken, on the website and in the app | accepted |
 | [ADR-062](ADR-062-voice-listen-and-sensitivity-settings.md) | Voice control gets a listening setting (anywhere or keyboard up only) and a sensitivity setting (low, normal or high), shown under the switch while it is on | accepted |
 | [ADR-063](ADR-063-per-server-signing.md) | Each server signs its own app: the owner of a server holds both release keys, and the project publishes an unsigned APK without a key (supersedes the publisher-key parts of ADR-011) | proposed |
+| [ADR-064](ADR-064-first-account-needs-no-code.md) | The first account needs no code: the first sign-up on a server without an account becomes the admin (replaces points 4 and 6 of ADR-043) | accepted |
 
-Next free number: **ADR-064** (ADR-055, ADR-056 and ADR-057 are taken by open pull requests or proposals).
+Next free number: **ADR-065** (ADR-055, ADR-056 and ADR-057 are taken by open pull requests or proposals).

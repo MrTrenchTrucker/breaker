@@ -76,7 +76,7 @@ admins.
       A shake works from any app and with the keyboard open, and keeps working
       whether or not the tile is on screen, for as long as dictation is switched on.
       A shake obeys the Wake Gesture setting: with it off, a shake brings nothing up.
-      The three-way choice (Keyboard only, Always, Off) is decided and not built.
+      The setting has three choices: Keyboard only, Always, Off.
 - F5. **"And I'm Gone"** (voice phrase) OR tap tile → stop + send → commit text to
       focused field.
 - F6. If no text field is focused, or the accessibility insert is refused →
@@ -86,9 +86,8 @@ admins.
 - F8. Whisper Flow-style formatting: numbered lists, punctuation, filler removal.
 - F9. The send phrase "And I'm Gone" is excluded from the transcription (audio
       trimmed at phrase onset).
-- F10. Settings: mode, model size, **one server URL today** (F10 holds
-      the single configured address; the ordered 1-3 server-address list is
-      ADR-042, decided, not built; the phone holds no service API key, ADR-008), voice phrases on/off,
+- F10. Settings: mode, model size, **one to three server addresses** (an
+      ordered list, ADR-042, built; the phone holds no service API key, ADR-008), voice phrases on/off,
       shake on/off, formatting on/off, tile position, language.
 - F11. On first open, the app shows a short welcome (its content is not fixed
       here), then asks for each permission it needs (microphone, display over
@@ -113,7 +112,7 @@ admins.
 - F17. **APK hosting:** the server serves the Android APK so users can download and
       sideload it easily.
 - F18. **Certificates:** ADR-034 decides Breaker serves plain HTTP; TLS is the admin's choice via any reverse proxy (ADR-034). ADR-032 is superseded.
-      Until this slice lands, the code still trusts the platform store only (not built).
+      The app trusts the certificates of the system and the ones the user installed on the phone.
 - F19. **Deploy:** the Breaker server stack pulls the latest tagged version from the
       user's local GIT server.
 - F20. **Daily update check:** the app checks once a day for a newer tagged release
@@ -365,9 +364,9 @@ Runtime + ONNX not individually audited [2].
 diarization, and an **LLM endpoint** (`/v1/chat/completions`). The Whisper X
 container is not modified by Breaker; the app never talks to it directly.
 
-**The one gap (Security Review):** there is no OpenAI-shaped, queued,
-multi-user-safe transcription endpoint anywhere yet. Phase 4 closes it by
-building **Breaker's own `whisper-server` container**, which exposes
+**The one gap (Security Review):** the review found no OpenAI-shaped, queued,
+multi-user-safe transcription endpoint. Phase 4 closes it with
+**Breaker's own `whisper-server` container** (built), which exposes
 `POST /v1/audio/transcriptions` (async job enqueue) + `GET /v1/jobs/{job_id}`
 and forwards the audio to the admin-configured transcription service (default
 target: the existing Whisper X container). This also serializes concurrent
@@ -416,6 +415,7 @@ regardless of which service is configured. Audio format: **WAV 16 kHz mono PCM**
 
 **Status:** main holds the whisper-server source, with a main function, and it imports nothing from sync-api.
 Its settings are the `BREAKER_WHISPER_*` variables: HOST, PORT, DB, FORWARDER_URL and RESULT_TTL_S. The host defaults to 127.0.0.1.
+FORWARDER_URL counts while no service is saved on the admin page: whisper-server asks sync-api for the saved one before each job (ADR-008).
 How the sealed copy reaches sync-api is OPEN until Phase 19/20
 (ADR-018); the registry lists no whisper-server -> sync-api edge today. The token check is an HTTP contract (ADR-015, amended), not an import.
 
@@ -428,7 +428,8 @@ When the probe chose the server and the server attempt then fails (any failure, 
 the engine throws a RuntimeException), the phone takes over once with the same audio and the text is
 shown as the fallback (orange); if the phone fails too, the server's reason is
 shown. Server mode never falls back; an interrupted take does not either (ADR-053,
-proposed).
+proposed). A take that fails in Server mode is kept in memory for a short time and the
+tile offers to send it again (ADR-054 F).
 
 **Modes:** `server-primary` (default) / `local` / `server`. Local without a model
 → clear `LOCAL_MODEL_MISSING` error, no server attempt (Security Review fix #1) [1].
@@ -484,8 +485,8 @@ ends it.
 - **Screens (F44):** Home (on/off card, the tile's mic (F45), last transcript), plus Settings,
   History, How it works and About, each its own screen opened from the Home
   menu; Back from any of them returns to Home.
-- **Defects (ADR-026):** the X and check not tappable while recording (blocker) have a cause found (the page scroll took a long press on a Home that did not fit one screen) and are fixed in code by PR #608 and PR #610 (2026-11-13), not yet tried on a phone build that includes them; Settings narrower than Home on the phone (not reproduced on the emulator); the Home mic is handed the stored theme (`setTheme`, called from `LauncherEntry.kt` and `ActivityHelpers.kt`). The Home mic's busy and sending faces and the new transcript on settle are built in code (PRs #203, #205, #215; not confirmed on a phone).
-- **Spoken Send (F5, ADR-029), BUILT (off):** app class `PhraseSendHandler` alone owns detector
+- **Defects (ADR-026):** the X and check not tappable while recording (blocker) have a cause found (the page scroll took a long press on a Home that did not fit one screen) and are fixed in code by PR #608 and PR #610 (2026-11-13); Settings narrower than Home on the phone (not reproduced on the emulator); the Home mic is handed the stored theme (`setTheme`, called from `LauncherEntry.kt` and `ActivityHelpers.kt`). The Home mic's busy and sending faces and the new transcript on settle are built in code (PRs #203, #205, #215; not confirmed on a phone).
+- **Spoken Send (F5, ADR-029), built; it follows the Voice control switch, which is off by default:** app class `PhraseSendHandler` alone owns detector
   start/stop, the audio tee and the one-Send-per-take gate; a hit submits `finish(trimBeforeMs)`
   to the take worker. The app -> phrases edge lands with that code.
 
@@ -554,18 +555,17 @@ it is reachable — **even if dictation ran in local-only mode**. Idempotent
 the same pair is a no-op, and a re-key's higher `key_version` at the same
 client id atomically replaces the stored record rather than being treated as
 a duplicate push (ADR-006). No data loss on offline dictation. Auth via user
-token (section 12). **Release APKs: sync is off until Phase 19** (debug-only
-sync switch, section 11). A password change and the re-key finish are the
-exceptions, in a release build too: right before its request a password change
-saves the waiting agent results as sealed history rows, and the finish seals the
-account's older rows on the server again with the current key.
+token (section 12). **Release APKs: sync is on** since Phase 19 was
+signed off on 2026-12-24. Two steps run outside a sync run, whatever the switch
+says: right before its request a password change saves the waiting agent results
+as sealed history rows, and the re-key finish seals the account's older rows on the server again with the current key.
 
-**Several devices (ADR-035): server side built, phone pull built behind the debug-only sync switch:** the server is the source of
+**Several devices (ADR-035): server side built, phone pull built and on in every build:** the server is the source of
 truth for an account's transcriptions. Each device pushes its queue, then pulls
 the rows the other devices recorded. A delete on any device reaches every
 device, and a device applies a pulled delete through the history module. The
-phone's sync module has the pull (`PullCycle` and its wiring in the app), but it runs only when the
-sync switch is on, which is only in a debuggable build: release builds have sync off.
+phone's sync module has the pull (`PullCycle` and its wiring in the app), and it runs after
+each push drain, in every build.
 
 **Web FE (F15):** a Debian container website where the user logs in and views /
 searches / copies their transcriptions from any device on the VPN. Data is
@@ -604,7 +604,7 @@ values) live in `shared/ui-tokens`:
 
 **Retention (F28):** transcriptions auto-delete after **3 months** on the server and **30 days** on the phone; the phone keeps 30 days of its own delete notes (tombstones) too, sharing one 30-day window. The admin panel can clear the store per-user or for **all users** (F29).
 Deletes are meant to propagate via tombstones so the phone and web FE stay consistent
-(decided, not built on the phone).
+(built; on the phone only while sync is on).
 
 - History order (ADR-061): every History screen, in the app and on the website, shows the newest take first, by the time the take was spoken (the `created_at` stamp inside the encrypted body). The server list keeps change order for the sync cursor; the clients sort.
 
@@ -623,7 +623,7 @@ enforced server-side** (N13) — never trust client-side scoping. The job
 API (whisper-server) is ruled to ask sync-api whether a token is live and to fail closed
 (R31, ADR-015). The sync-api token-check routes and the service key are built, and whisper-server's client is built and used by both job routes.
 
-**Several devices and sign-in from the website (ADR-035, ADR-036; sign-in hand-off routes built on server; website page and device-list UI not built):**
+**Several devices and sign-in from the website (ADR-035, ADR-036; built: the sign-in hand-off routes on the server, the website page, and the device lists on the website and in the app):**
 an account may use several devices. Signing in on the Breaker website hands the
 login to the app automatically, and a new device gets its keys sealed from that
 sign-in, so the password is typed once, on the website. The website lists the
@@ -641,21 +641,19 @@ expired or revoked session, or a key the server refused) nothing forces the
 user anywhere. The app keeps working offline exactly as it does today, and the
 Settings tab shows a quiet notice with a way to sign in.
 
-**Onboarding:** register → download APK → sign in (on the Breaker website, which hands the login to the app: ADR-036, built, switched off) → train phrases → grant permissions → enable high-power mode → GTG.
+**Onboarding:** register → download APK → sign in (on the Breaker website, which hands the login to the app: ADR-036, built) → train phrases → grant permissions → enable high-power mode → GTG.
 
 **Roles (F22):** two roles — `admin` and `user`. The **first account to register**
 is **admin by default**. Admins can: assign/revoke admin on other accounts,
 trigger an immediate update check on their own device (Home menu → About → Check for updates — the same daily-poll endpoint, called on demand; this is not a push to other users' devices), and see server health. Users have
 isolated data and no admin powers. Roles are stored server-side and enforced by
 the API (N13). **Registration closes after the first account** (ADR-043). Built on the
-server: the first account needs the install code the server writes at its first
-start (file `install-code`, mode 0600), the admin's `registration_open` switch
-(default closed once any account exists) and a 403 `registration_closed` while it
-is off. The auth client sends the code on register, and the install script prints
-the code once at the end of install (only to a terminal with shell tracing off).
-The phone's Create account screen has one optional install-code field, and the
-phone shows "Registration is closed." on that 403 (built 2026-11-18, not yet
-run on a device).
+server: while no account exists the first sign-up is taken without a code and becomes
+the admin (ADR-064); after it, the admin's `registration_open` switch (default closed
+once any account exists) decides, with a 403 `registration_closed` while it is off.
+Until the first account exists, whoever opens the address first becomes the admin, so
+the install script asks the owner twice to make it. The phone shows
+"Registration is closed." on that 403 (built, not run on a device).
 
 **Encryption by default (F24):** every transcription is encrypted at rest with a
 per-user key — the server stores **ciphertext only**, so a passive reader of
@@ -772,7 +770,7 @@ wrapped DEK — confirmed + type-to-confirm). The **last remaining admin cannot
 delete their account or be demoted**; with multiple admins, an admin can be
 demoted by another admin first, then delete their own account. Each user can
 delete their own transcriptions one-by-one or with a delete-all button (F34);
-deletes are meant to propagate via tombstones (decided, not built on the phone).
+deletes are meant to propagate via tombstones (built; on the phone only while sync is on).
 
 ## 13. Voice Phrase Training
 
@@ -799,15 +797,16 @@ container registers with the local inference engine and uses **Local Inference**
 **Decision (ADR-051, accepted, partly built):** this section is accepted as the design for
 training option A. ADR-051 adds the phone install and fallback (a verified user model is installed as
 its own keyword model; any failure uses the default keyword model), the delete action, and the build
-order: the phone side first, then the shared API contract, then the server container. Nothing here is
-built yet, and the training screen's words need the owner's approval first.
+order: the phone side first, then the shared API contract, then the server container. The phone side,
+the API contract and the server side are built, and one phrase training ran end to end between a phone
+and a real server.
 
 ## 14. Distribution: APK, Certificates & Sideload
 
 **APK hosting (F17):** the server serves the signed Android APK (built from the
 latest tagged GIT release) so friends/family download it straight from the web FE.
 
-**Certificates (F18, superseded by ADR-034):** ADR-034 decides Breaker serves plain HTTP; TLS is the admin's choice via any reverse proxy. ADR-032 is superseded. The app accepts a plain http address only for the configured server (built: cleartext is permitted in the manifest and the network config, and plain http to every other host is refused in code); it trusts the platform store only. The address setter, the settings line and the settings screen are decided, not built.
+**Certificates (F18, superseded by ADR-034):** ADR-034 decides Breaker serves plain HTTP; TLS is the admin's choice via any reverse proxy. ADR-032 is superseded. The app accepts a plain http address only for the configured server (built: cleartext is permitted in the manifest and the network config, and plain http to every other host is refused in code); it trusts the certificates of the system and the ones the user installed on the phone. The Settings screen stores the address and shows the settings line about plain http.
 
 **Sideload (Android):** the user enables "install unknown apps" once (Samsung:
 Settings → Security & privacy → Install unknown apps → allow from this source),
@@ -820,7 +819,7 @@ then installs the APK. Honest note: pairing is superseded by ADR-034; no certifi
 reads a **release manifest file** named by `BREAKER_SYNC_API_MANIFEST_FILE`. When a
 newer version exists:
 1. The app notifies the user ("Breaker 1.2.0 is available — update?").
-2. On confirm, it downloads the **signed APK**. For an https address the APK address is trusted by the phone's normal trust. ADR-034 decides that a plain http address is allowed too, because the update host is the configured server. The cleartext switch and the address rule are built, and so are the update check, the APK download with its SHA-256 check and the signature check; the install through the system installer, the daily timer and the app wiring are built as well, and none of it has run on a phone yet.
+2. On confirm, it downloads the **signed APK**. For an https address the APK address is trusted by the phone's normal trust. ADR-034 decides that a plain http address is allowed too, because the update host is the configured server. The cleartext switch and the address rule are built, and so are the update check, the APK download with its SHA-256 check and the signature check; the install through the system installer, the daily timer and the app wiring are built as well. An update over an older app from inside the app ran on the emulator; none of it has run on a phone.
 3. It verifies the APK **signature + SHA-256** (published on the endpoint).
 4. Android installs over the existing app — same package ID + signature →
    treated as an update, **data/settings preserved**.
@@ -855,7 +854,7 @@ It never binds a public address, and it never binds 0.0.0.0 / ::. (ADR-042.)
 The server enforces part of this: sync-api refuses a wildcard on the internal host, and refuses
 a public wildcard only when its port equals the internal port, but otherwise binds whatever
 `BREAKER_SYNC_API_HOST` names (default 127.0.0.1); whisper-server binds 127.0.0.1 by default.
-`vpn-bind.sh`, the verify-only check, is built; no deploy step runs it.
+`vpn-bind.sh`, the verify-only check, is built, and `install.sh`, `update.sh` and `rollback.sh` run it.
 Internal listeners (the token-check routes) bind to loopback or the stack's
 internal network only, never the VPN interface. Breaker serves plain HTTP; TLS
 is the admin's choice through a reverse proxy in front of it (ADR-034).
@@ -904,7 +903,9 @@ smoke-test gate [1].
 - T19. **Agent token leakage** — scoped, revocable tokens (F27). An optional per-token
       request limit is built in whisper-server: off unless the admin sets it.
 - T20. **SSRF via transcription service config** — admin-only config; URL
-      validation on the connectivity test (F26).
+      validation on save, and for a saved service a check of the address its name
+      leads to at the moment of the connection, for jobs and for the
+      connectivity test (F26, ADR-008).
 - T21. **Tampered model / transducer OOB write (#3983)** — models named by
       release-asset id, with our own SHA-256 pin and byte size verified (ADR-050; upstream's list is advisory and never fetched on install; built, unit-tested, not tried on a phone); track the
       upstream decoder fix [2].
@@ -954,7 +955,7 @@ smoke-test gate [1].
       (immediate session + wrapped keys, and the ability to overwrite them
       via change-password) — not merely offline-guessing bait (ADR-006).
 - APK tampering in transit → HTTPS + SHA-256 of APK published on the FE.
-- See `docs/03-security-threat-model.md` for the full table (T1–T32).
+- See `docs/03-security-threat-model.md` for the full table (T1–T35).
 
 ## 17. Build Order for Agents
 

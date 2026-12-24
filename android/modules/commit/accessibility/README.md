@@ -126,7 +126,7 @@ is in `AGENTS.md`. Every test message starts with "commit/accessibility:".
 
 ## Not verified on a device
 
-Nothing in this module has been run on a device.
+The text commit has run on a phone in test builds (`android/app/README.md`). Not verified there:
 
 - `findFocus` with input focus at send time while the floating tile is showing.
 - The cases where the active window has no root.

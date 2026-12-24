@@ -15,8 +15,11 @@ internal enum class ServiceStatusSentence {
     /** Every listed service is up. */
     ALL_UP,
 
-    /** whisper-server is down. */
+    /** whisper-server or the speech service behind it is down. */
     TRANSCRIPTION_DOWN,
+
+    /** Another listed service is down. [downNameToShow] answers its name. */
+    OTHER_DOWN,
 
     /** sync-api is down, or the container could not be reached. */
     SERVER_UNREACHABLE,
@@ -35,10 +38,11 @@ internal data class ServiceStatusEntry(val name: String, val up: Boolean)
  * the caller asked at all; sync off, signed out or no server address means not
  * asked, and the caller decides that.
  *
- * A listed service whose name is neither `sync-api` nor `whisper-server` is
- * ignored. `whisper-server` down is the transcription line. `sync-api` down is
- * the server line. Both down is the server line: the worse one wins. An empty
- * list is no line. A failure is the server line. Not asked is no line.
+ * `sync-api` down is the server line. `whisper-server` or `speech-service` down
+ * is the transcription line. Any other listed service that is down is the other
+ * line, so the all-up line never hides one. With several down the worst wins, in
+ * that order. An empty list is no line. A failure is the server line. Not asked
+ * is no line.
  */
 internal fun decideServiceStatus(
     reply: List<ServiceStatusEntry>?,
@@ -52,16 +56,28 @@ internal fun decideServiceStatus(
     else -> statusOf(reply)
 }
 
-/** The mapping of one reply, a name that is neither known one already ignored. */
+/**
+ * The name the other line shows: the first service of [reply] that is down and
+ * whose name may be drawn, or null when none may. The name is the server's text,
+ * so only a short plain word passes, by the rule the admin page's banner has:
+ * letters, digits and dashes, at most 40. Nothing else can put a second
+ * sentence, a link or a hidden character on the screen.
+ */
+internal fun downNameToShow(reply: List<ServiceStatusEntry>): String? =
+    reply.firstOrNull { !it.up && SHOWN_NAME.matches(it.name) }?.name
+
+/** The mapping of one reply that lists at least one service. */
 private fun statusOf(reply: List<ServiceStatusEntry>): ServiceStatusSentence {
-    val whisperDown = reply.any { it.name == WHISPER_SERVER && !it.up }
+    val transcriptionDown = reply.any { it.name in TRANSCRIPTION && !it.up }
     val syncDown = reply.any { it.name == SYNC_API && !it.up }
     return when {
         syncDown -> ServiceStatusSentence.SERVER_UNREACHABLE
-        whisperDown -> ServiceStatusSentence.TRANSCRIPTION_DOWN
+        transcriptionDown -> ServiceStatusSentence.TRANSCRIPTION_DOWN
+        reply.any { !it.up } -> ServiceStatusSentence.OTHER_DOWN
         else -> ServiceStatusSentence.ALL_UP
     }
 }
 
 private const val SYNC_API = "sync-api"
-private const val WHISPER_SERVER = "whisper-server"
+private val TRANSCRIPTION = setOf("whisper-server", "speech-service")
+private val SHOWN_NAME = Regex("[A-Za-z0-9-]{1,40}")

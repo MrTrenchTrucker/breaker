@@ -66,6 +66,8 @@ import dev.breaker.dictation.ui.theme.Theme
  * @param micView the overlay-built mic view the host places in the mic slot (ADR-026).
  * @param usableHeight the window height left after the system bars, in dp, that the mic slot is
  *   sized from.
+ * @param accountStored answers whether a session or account keys are stored on the phone, so that a sign-out has something to clear; Sign out is offered then too, also when the server refuses the session.
+ * @param unownedTakes answers how many takes a sign-out deletes because the phone does not know whose they are, 0 included, or null when a sign-out keeps the takes and the history; the sign-out note follows it.
  * @param serverAddress answers the server address the app uses for sync and the status ask, or blank when none is set.
  * @param waitingTakes answers how many takes are not on the server and can be sent; the sign-out note names them, and so does a line on the page while the session is not live.
  * @param refusedTakes answers how many takes the server refused because the account keys changed.
@@ -89,6 +91,8 @@ internal class HomeHostView(
     private val theme: Theme,
     private val micView: android.view.View,
     private val usableHeight: Float,
+    private val accountStored: () -> Boolean,
+    private val unownedTakes: () -> Int?,
     private val serverAddress: () -> String,
     private val waitingTakes: () -> Int,
     private val refusedTakes: () -> Int,
@@ -128,6 +132,13 @@ internal class HomeHostView(
 
     /** The line the app last gave, drawn below the last-transcript box, or null for none. */
     private var line: String? = null
+        set(value) {
+            field = value
+            tileOffers = { false }
+        }
+
+    /** Answers whether the tile offers the recording of the failed take [line] is about; any other line has none. */
+    private var tileOffers: () -> Boolean = { false }
 
     /** The notice the app last gave for the Home notice line, or null for none. */
     private var shownNotice: String? = null
@@ -266,6 +277,9 @@ internal class HomeHostView(
         waitingTakes = waitingTakes(),
         refusedTakes = refusedTakes(),
         recordingKept = recordingKept(),
+        tileOffers = tileOffers(),
+        accountStored = accountStored(),
+        unownedTakes = unownedTakes(),
     )
 
     /**
@@ -329,6 +343,13 @@ internal class HomeHostView(
     /** Shows [line] below the last-transcript box, or nothing when it is null, and draws the screen again. */
     override fun showLine(line: String?) {
         this.line = line
+        draw(merged(drawn))
+    }
+
+    /** Shows [reason], keeps the question about the tile for every drawing, and draws the screen again. */
+    override fun showFailedTake(reason: String, tileOffers: () -> Boolean) {
+        line = reason
+        this.tileOffers = tileOffers
         draw(merged(drawn))
     }
 

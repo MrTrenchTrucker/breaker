@@ -37,9 +37,9 @@ class ServiceStatusSentenceTest {
     }
 
     @Test
-    fun `a service name that is neither sync-api nor whisper-server is ignored`() {
+    fun `a service name that is neither sync-api nor whisper-server counts, and shows its own line when it is down`() {
         val reply = listOf(service("sync-api", true), service("whisper-server", true), service("stt-server", false))
-        assertEquals(ServiceStatusSentence.ALL_UP, decideServiceStatus(reply, failed = false, asked = true))
+        assertEquals(ServiceStatusSentence.OTHER_DOWN, decideServiceStatus(reply, failed = false, asked = true))
     }
 
     @Test

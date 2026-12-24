@@ -53,32 +53,26 @@ class TileCoordinator(
         { push(it) }, { sendPushed = false }, { generation }  // the one place push happens
     ).also { it.onWatcherCleared = { onWatcherCleared() } }
     fun onWatcherCleared() { if (armed) push() }
-
     /** The device failure entry: the cut is transcribed, saved and copied, with one sentence and no busy face. */
     internal val deviceFailure: DeviceFailureYield = DeviceFailureYield(
         background, main, take, TakeSettle(history, clipboard), { generation }
     ) { fail(it) }
-
     /** The background side of a finish: the take's finish and its one send. */
     private val finisher: TakeFinisher = TakeFinisher(take)
-
     /** True while the last show answered SHOWN; a refused or failed show and a switch-off clear it. A begin passes while it holds or while the user-closed flag holds. */
     private var tileShown: Boolean = false
-
+        set(value) { field = value; offerWatch.look() }
+    private val offerWatch: OfferWatch = OfferWatch { offersKeptTake() }
     private val heldHide: KeyboardHideHold = KeyboardHideHold()
     private val portCalls: TilePortCalls = TilePortCalls(take, modelReady, background)
-
     /** The one seam every keyboard-driven SHOW passes through; default true. A shake setting flips this property. When off, the coordinator does not put the tile back on screen. */
     internal var keyboardAutoPop: Boolean = true
-
     /** Remembers the user closed the tile; cleared on launcher visible (through arm) or switch off/on. */
     internal val tileShowGuard: TileShowGuard = TileShowGuard(tile, modelNotice)
-
     /** The switch changed: show the tile when it is on, and take it away when it is off. */
     fun onArmedChanged(armed: Boolean) {
         if (armed) arm() else disarm()
     }
-
     /** The microphone on an armed tile was tapped: start a take, if the record gate allows one (ADR-054). */
     fun onBegin() {
         if (failureBarrier()) return
@@ -155,7 +149,6 @@ class TileCoordinator(
         val route: String? = if (portCalls.refusal() == ModelSentences.NO_MODEL) ROUTE_MODEL_VALUE else null
         guarded { opener.openLauncher(route) }
     }
-
     fun onCloseRequested() {
         keyboardTile.onCloseRequested()
         heldHide.clearOnClose()
@@ -200,7 +193,6 @@ class TileCoordinator(
         push()
         yield.onTakeEndedCleared()
     }
-
     /** The microphone ended a take with a device failure: transcribe, save and copy it, then show one sentence; False when the tile does not take the cut. Main thread only. */
     fun onTakeFailed(): Boolean {
         if (failureBarrier()) return false
@@ -214,16 +206,12 @@ class TileCoordinator(
         }
         return true
     }
-
     /** While a device failure is transcribed, the entries that start, end or change a take do nothing, but disarm and fail are not barred. */
     private fun failureBarrier(): Boolean = deviceFailure.running()
-
     /** A take is in flight: a begin, a send, a yield or a device failure is open, or the tile shows the recording face. */
     private fun inFlight(): Boolean = beginPending || sendPushed || yield.yieldRunning() || deviceFailure.running() || pushed == TileState.RECORDING
-
     /** The one check for showing the tile: the switch is on and no take is in flight. A shake and a keyboard show both use it. */
     private fun tileMayShow(): Boolean = armed && !inFlight()
-
     private fun arm() {
         tileShowGuard.clear()
         // A tile that was off has no take: the one cancel queued when it went off may not have run yet.
@@ -263,7 +251,6 @@ class TileCoordinator(
         portCalls.interruptThenSubmit { guarded { take.cancel() } }
         guarded { tile.hide() }
     }
-
     private fun beginSettled(result: BeginResult) {
         beginPending = false; if (cancelledDuringBegin) { cancelledDuringBegin = false; return }
         when (result) {
@@ -282,6 +269,18 @@ class TileCoordinator(
             is TakeEnd.Failure -> fail(end.sentence)
         }
     }
+    /** A take that failed on Home is kept: a tile on the screen shows it as a failed take of its own, so a tap sends it. Answers whether it does. */
+    internal fun offerKeptTake(onChange: () -> Unit): Boolean {
+        if (!canOffer() || !portCalls.keptNow()) return false
+        fail(KeptSentences.KEPT); offerWatch.start(onChange)
+        return offersKeptTake()
+    }
+    /** The tile is on the screen, idle, and shows a failed take, so a tap on it sends what is kept. */
+    internal fun offersKeptTake(): Boolean = lastFailed && canOffer()
+    /** Asks the session itself: nothing pushes the tile when a Home take ends, so its face can show a take that is over. */
+    private fun canOffer(): Boolean = armed && tileShown && !beginPending && !sendPushed && !yield.yieldRunning() && !deviceFailure.running() && portCalls.sessionNow() == DictationState.IDLE && !yield.micBusy.get()
+    /** Home asked for a take, which wiped the kept one: the failed face offers nothing, so it goes. */
+    internal fun withdrawKeptOffer() { if (armed && lastFailed && !inFlight() && !portCalls.keptNow()) { lastFailed = false; guarded { tile.clearNotice() }; push(DictationState.IDLE) } }
     private fun fail(sentence: String) {
         sendPushed = false
         lastFailed = true; sentHold.cancel()
@@ -296,5 +295,6 @@ class TileCoordinator(
         pushed = state
         guarded { tile.setState(state) }
         if (heldHide.applyWhenIdle(inFlight())) { guarded { tile.hide() }; tileShown = false; keyboardTile.releaseRaised() }
+        offerWatch.look()
     }
 }

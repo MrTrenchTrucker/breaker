@@ -24,9 +24,10 @@ import java.util.Base64
  * uploads them and stores them. When the server answers that the account already has keys, the
  * flow asks for one more login with the same verifier and opens the keys that reply holds; it
  * never asks twice. When the reply holds keys, the flow opens them, checks the public key and
- * stores them. Before any of that, the record already on disk is held against the reply's key
- * version: a stale record is dropped before the reply's keys are stored, and a server whose
- * version went backwards refuses the login - that bound, not the record's format, is the check.
+ * stores them. Before any of that, the record on disk is held against the reply's key version: a
+ * stale record is dropped before the reply's keys are stored, and a server whose version for this
+ * account went backwards refuses the login - that bound, not the record's format, is the check.
+ * The keys of another, known account are no bound ([replacesKnownOther]): they are replaced.
  * The previous wrapped key, the reset time and the re-key time of a reply are not
  * read here: an unfinished re-key is a later step.
  *
@@ -41,13 +42,17 @@ internal class AccountKeyFlow(
 ) {
 
     /**
-     * The bound: the record already on disk against the key version the server answered with.
-     * A stored version **below** the server's means the file is stale: it is not served, it
-     * is dropped best effort before the reply's keys are stored, and the login continues. A stored
-     * version **above** the server's means the server went backwards: the login is refused
-     * with [AuthFailureReason.KEY_VERSION_REGRESSED] and surfaced, nothing is stored and nothing is
-     * wiped - refusing destroys nothing. The format of the record is never the bound; only
-     * the version is, and a record that carries no version at all is no bound either.
+     * The bound: the record on disk against the key version the server answered with. It compares
+     * the versions of one account: the versions of another account say nothing about this server
+     * going back. A stored version **below** the server's means the file is stale: it is not
+     * served, it is dropped best effort before the reply's keys are stored, and the login
+     * continues. A stored version **above** the server's means the server went backwards: the
+     * login is refused with [AuthFailureReason.KEY_VERSION_REGRESSED] and surfaced, nothing is
+     * stored and nothing is wiped - refusing destroys nothing. The one exception is a sign-in that
+     * [replacesKnownOther]: it continues. A stored session that names no account is refused,
+     * because nobody can say whose keys they are; signing out clears them. The format of the
+     * record is never the bound; only the version is, and a record that carries no version at all
+     * is no bound either.
      */
     private fun crossCheck(serverVersion: Int) {
         val stored = try {
@@ -58,6 +63,9 @@ internal class AccountKeyFlow(
         try {
             if (stored.keyVersion < 1) return
             if (stored.keyVersion > serverVersion) {
+                // Nothing is wiped here: the store this flow does next clears the other account's
+                // data through the guard, drops its held key and overwrites its keys.
+                if (replacesKnownOther(guard, newAccountId, previousOf)) return
                 throw AuthFailure(AuthFailureReason.KEY_VERSION_REGRESSED)
             }
             // The wipe is skipped while a previous slot is held: the held key must survive the
@@ -365,4 +373,22 @@ internal class AccountKeyFlow(
         } catch (badInput: IllegalArgumentException) {
             throw AuthFailure(reason)
         }
+}
+
+/**
+ * True when a guarded sign-in of [newAccountId] replaces the session of another, known account. Only then do the
+ * stored keys set no version bound. A session that is absent, unreadable or names no account gives false.
+ */
+internal fun replacesKnownOther(
+    guard: AccountChangeGuard?,
+    newAccountId: Long,
+    stored: () -> PreviousIdentity,
+): Boolean {
+    if (guard == null || newAccountId < 1) return false
+    val identity = try {
+        stored()
+    } catch (_: Exception) {
+        return false
+    }
+    return identity is PreviousIdentity.Known && identity.accountId != newAccountId
 }

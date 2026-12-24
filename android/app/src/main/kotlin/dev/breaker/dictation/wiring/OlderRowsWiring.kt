@@ -22,7 +22,7 @@ import dev.breaker.dictation.sync.OlderPullTransport
  * 30_000 ms as SyncHttpUploader uses, and a 5_242_880 byte reply cap for an older-rows page.
  *
  * The address comes from [serverUrl], read on every request, and the token from [addressedSession];
- * neither is kept. It answers null unless [syncOn] (release builds: sync is not allowed, so no
+ * neither is kept. It answers null unless [syncOn] (with sync off there is no
  * older read and no button). [offered] is true only when an addressed session exists, so available() is true exactly
  * when sync is allowed and a session exists.
  *

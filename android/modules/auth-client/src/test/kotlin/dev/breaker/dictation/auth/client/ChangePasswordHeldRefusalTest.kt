@@ -12,7 +12,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The password both arrays carry; the change checks no length, so one value serves old and new. */
+/** The password both arrays carry: twelve characters, so the length check lets it through. */
 private const val CHANGE_PW = "password1234"
 
 /**

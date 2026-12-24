@@ -1,14 +1,14 @@
-// The one call the registration page makes to the server's own route: POST /v1/auth/register with the
-// six contract members, no cookies, no cache and no stored answer. The fetch function and the base URL
-// are passed in, and the fetch function is called as a plain function. Every answer, named or not, is
-// one fixed message from MESSAGES; a thrown or rejecting fetch is the network one. The Retry-After
-// header of a 429 is never read and never appears in a result, so no wait is ever shown as a number.
-// This file touches no page and keeps no state.
-import { encodeBase64Padded, isUrlSafe43 } from './signin-link.js';
+// The two calls about sign-up the website makes to the server's own routes: POST /v1/auth/register with the
+// five contract members, and GET /v1/auth/setup, which asks who may sign up. No cookies, no cache and no
+// stored answer. The fetch function and the base URL are passed in, and the fetch function is called as a
+// plain function. Every answer to a registration, named or not, is one fixed message from MESSAGES; a thrown
+// or rejecting fetch is the network one. The Retry-After header of a 429 is never read and never appears in
+// a result, so no wait is ever shown as a number.
+// This file touches no page. createRegisterNet keeps no state; createSignUp keeps the last answer about sign-up.
+import { encodeBase64Padded } from './signin-link.js';
 
 export const MESSAGES = Object.freeze({
   bad_request: 'The registration was not accepted, so no account was created.',
-  invalid_field: 'The registration was not accepted, so no account was created.',
   registration_closed: 'Registration is closed, so no account was created.',
   username_taken: 'That username is already registered, so nothing was created.',
   too_large: 'The registration was too large, so nothing was created.',
@@ -19,6 +19,7 @@ export const MESSAGES = Object.freeze({
 });
 
 const REGISTER_PATH = '/v1/auth/register';
+const SETUP_PATH = '/v1/auth/setup';
 const JSON_TYPE = 'application/json';
 const USERNAME_RE = /^[A-Za-z0-9._-]{1,64}$/;
 const SALT_BYTES = 16;
@@ -56,8 +57,6 @@ function validMembers(members) {
     || !inRange(members.kdfParams.parallelism, PARALLELISM)) return false;
   if (members.kdfVersion !== KDF_VERSION) return false;
   if (!isBytes(members.verifier, VERIFIER_BYTES)) return false;
-  // Optional: absent is fine, present must be exactly 43 URL-safe characters, never trimmed or folded.
-  if (members.installCode !== undefined && !isUrlSafe43(members.installCode)) return false;
   return true;
 }
 
@@ -73,8 +72,6 @@ export function createRegisterNet({ baseUrl, fetchFn }) {
   async function register(members) {
     if (!validMembers(members)) return failure('bad_request');
 
-    // The install code travels only when it was given; the contract sets additionalProperties false,
-    // so an absent member is omitted rather than sent as null.
     const body = {
       username: members.username,
       salt: encodeBase64Padded(members.salt),
@@ -86,7 +83,6 @@ export function createRegisterNet({ baseUrl, fetchFn }) {
       kdf_version: members.kdfVersion,
       auth_verifier: encodeBase64Padded(members.verifier),
     };
-    if (members.installCode !== undefined) body.install_code = members.installCode;
 
     let response;
     try {
@@ -104,13 +100,7 @@ export function createRegisterNet({ baseUrl, fetchFn }) {
 
     const status = response.status;
     const answer = await readBody(response);
-    if (status === 400) {
-      // Only the install code refusal, an invalid_field answer with the exact message 'invalid field', is mapped; every other 400 is bad_request.
-      if (isObject(answer) && answer.error === 'invalid_field' && answer.message === 'invalid field') {
-        return failure('invalid_field');
-      }
-      return failure('bad_request');
-    }
+    if (status === 400) return failure('bad_request');
     if (status === 403) return failure('registration_closed');
     if (status === 409) return failure('username_taken');
     if (status === 413) return failure('too_large');
@@ -125,5 +115,49 @@ export function createRegisterNet({ baseUrl, fetchFn }) {
     return failure('unknown');
   }
 
-  return { register };
+  // Asks who may sign up: 'first' (no account yet), 'open' or 'closed'. Only a 200 with two booleans counts; any other
+  // answer, a thrown fetch included, is 'unknown'.
+  async function setup() {
+    try {
+      const response = await fetchFn(baseUrl + SETUP_PATH, { method: 'GET', credentials: 'omit', cache: 'no-store' });
+      if (response.status !== 200) return 'unknown';
+      const answer = await response.json();
+      if (typeof answer.needs_first_account !== 'boolean' || typeof answer.registration_open !== 'boolean') return 'unknown';
+      if (answer.needs_first_account) return 'first';
+      return answer.registration_open ? 'open' : 'closed';
+    } catch {
+      return 'unknown';
+    }
+  }
+
+  return { register, setup };
+}
+
+// The answers to a registration that show that the server has an account.
+const HAS_ACCOUNT = ['registration_closed', 'username_taken'];
+
+// Keeps what the server said last about sign-up, 'unknown' until a usable answer. Only the newest question counts, and
+// an unusable answer changes nothing. changed(after, was) follows each usable answer: after is true when a registration asked, was is
+// what the server said before.
+export function createSignUp({ net, changed }) {
+  let state = 'unknown';
+  let asked = 0;
+  async function ask(after = false) {
+    asked += 1;
+    const mark = asked;
+    const next = await net.setup();
+    if (mark !== asked || next === 'unknown') return;
+    const was = state;
+    state = next;
+    changed(after, was);
+  }
+  async function register(members) {
+    const answer = await net.register(members);
+    if (answer.ok || HAS_ACCOUNT.includes(answer.code)) {
+      if (state === 'first') state = 'unknown';
+      ask(true);
+    }
+    return answer;
+  }
+  return { ask, register, state: () => state };
 }

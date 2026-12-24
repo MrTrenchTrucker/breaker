@@ -1,6 +1,7 @@
 package dev.breaker.dictation.ui.render
 
 import android.content.Context
+import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Paint
@@ -26,7 +27,7 @@ import dev.breaker.shared.tokens.ThemeMode
  * distance is written down here.
  */
 
-/** The top-bar logo: the brand vector, sized to the bar's height. */
+/** The top-bar logo: the brand vector, moved up by its empty edge so that the drawn part starts at the top of the row. */
 internal fun topBarLogo(context: Context, theme: Theme): ImageView {
     val dark = theme.mode == ThemeMode.DARK
     val name = if (dark) "breaker_logo_dark" else "breaker_logo_light"
@@ -38,23 +39,30 @@ internal fun topBarLogo(context: Context, theme: Theme): ImageView {
             0,
             (HomeGeometry.LOGO_H_DP * context.resources.displayMetrics.density).toInt(),
             1f,
-        )
+        ).apply { topMargin = -(HomeGeometry.LOGO_RISE_DP * context.resources.displayMetrics.density).toInt() }
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 }
 
-/** The drawer's logo header: the brand logo at the header height, its width from its own shape. */
+/** The drawer's logo: the brand logo of the top bar, its width from its own shape, in the room the header has for it. */
 private fun drawerLogo(context: Context, theme: Theme): ImageView {
     val dark = theme.mode == ThemeMode.DARK
     val name = if (dark) "breaker_logo_dark" else "breaker_logo_light"
     val id = context.resources.getIdentifier(name, "drawable", context.packageName)
     return ImageView(context).apply {
         setImageResource(id)
+        // The picture has a filled ground: blended with the menu's surface it is not seen as a box.
+        val blend = if (dark) BlendMode.LIGHTEN else BlendMode.MULTIPLY
+        setLayerType(View.LAYER_TYPE_HARDWARE, Paint().apply { blendMode = blend })
         adjustViewBounds = true
-        layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            (HomeGeometry.DRAWER_LOGO_H_DP * context.resources.displayMetrics.density).toInt(),
-        )
+        val high = (HomeGeometry.DRAWER_LOGO_H_DP * context.resources.displayMetrics.density).toInt()
+        val room = (HomeGeometry.DRAWER_LOGO_ROOM_DP * context.resources.displayMetrics.density).toInt()
+        // The two margins are below zero and take back what the picture is higher than its room, to the pixel. The drawn
+        // part lies inside the room; what reaches over it is the empty edge.
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, high).apply {
+            topMargin = (room - high) shr 1
+            bottomMargin = room - high - topMargin
+        }
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 }

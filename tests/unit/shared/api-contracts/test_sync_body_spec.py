@@ -26,10 +26,12 @@ GOOD_ID = "0f9c4d1e-6a2b-4c3d-9e8f-1a2b3c4d5e6f"
 KEY0_SENTENCE = (
     "At key_version 0 this is the standard base64 (RFC 4648, padded, no line wrap) "
     "of the R1 body described in the /v1/sync operation, and no cryptography is applied: "
-    "a key_version 0 body is development-only until Phase 19."
+    "a key_version 0 body is not sealed. The app and the website never send one, and the server "
+    "stores a new one only while the account's key_version is 0."
 )
 NO_CRYPTO_SENTENCE = (
-    "no cryptography is applied: a key_version 0 body is development-only until Phase 19."
+    "no cryptography is applied: a key_version 0 body is not sealed. The app and the website never send one, "
+    "and the server stores a new one only while the account's key_version is 0."
 )
 
 
@@ -125,7 +127,8 @@ class SyncBodySpecTest(unittest.TestCase):
     def test_card_invariant_states_v0_no_cryptography(self):
         text = _read("shared", "modules", "api-contracts", "AGENTS.md")
         self.assertIn(
-            "- A key_version 0 body carries no cryptography and is development-only until Phase 19.",
+            "- A key_version 0 body carries no cryptography. The app and the website never "
+            "send one, and the server stores a new one only while the account's key_version is 0.",
             text)
 
     def test_card_names_the_vectors_and_the_spec_test(self):

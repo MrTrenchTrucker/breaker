@@ -27,8 +27,10 @@ SCRIPTS = Path(os.environ.get("PUBLISH_OWN_SCRIPTS") or
                REPO_ROOT / "server" / "modules" / "deploy" / "scripts")
 ENV_EXAMPLE = REPO_ROOT / "server" / "modules" / "deploy" / ".env.example"
 
-IMAGE = "breaker-apk-signer:1"
+RECIPE = REPO_ROOT / "server" / "modules" / "deploy" / "images" / "apk-signer" / "Dockerfile"
+IMAGE = "breaker-apk-signer:" + hashlib.sha256(RECIPE.read_bytes()).hexdigest()[:12]
 GITHUB = "https://github.com/owner/repo"
+FIRST_ACCOUNT = "install: open %s now and make the first account; it becomes the admin"
 GITHUB_BASE = GITHUB + "/releases/download"
 BIND = "10.8.0.5"
 PORT = "8080"
@@ -201,6 +203,9 @@ class PublishOwnTest(unittest.TestCase):
         write(self.bin / "docker", STUB_DOCKER)
         self.stage = self.tmp / "hold" / "stage"
         (self.stage / "android" / "app").mkdir(parents=True)
+        recipe = self.stage / RECIPE.relative_to(REPO_ROOT)
+        recipe.parent.mkdir(parents=True)
+        shutil.copyfile(str(RECIPE), str(recipe))
         self.set_version("1.0.0.0", "100")
         self.env_file = self.tmp / "stack.env"
         self.env_file.write_text("BREAKER_TRAINING=off\n", encoding="utf-8")
@@ -769,7 +774,10 @@ class PublishOwnTest(unittest.TestCase):
         self.assertIn("keep a copy of the folder", self.publish().stderr)
 
     def test_the_work_folder_is_private_and_beside_the_checkout_without_a_key(self):
-        self.ok(self.publish())
+        failing = self.run_dir / "failing.sh"
+        write(failing, "#!/bin/sh\nexit 1\n")
+        os.replace(str(failing), str(self.run_dir / "serve-release.sh"))
+        self.assertEqual(self.publish().returncode, 1)
         made = [path for path in self.stage.parent.iterdir() if path != self.stage]
         self.assertEqual(len(made), 1, made)
         self.assertEqual(made[0].stat().st_mode & 0o777, 0o700)
@@ -875,6 +883,9 @@ class WiringBase:
         gradle.mkdir(parents=True)
         self.gradle = gradle / "build.gradle.kts"
         self.gradle.write_text(GRADLE % ("100", "1.0.0.0"), encoding="utf-8")
+        recipe = tree / "server" / "modules" / "deploy" / "images" / "apk-signer"
+        recipe.mkdir(parents=True)
+        shutil.copyfile(str(RECIPE), str(recipe / "Dockerfile"))
 
     def test_without_an_apk_the_release_of_the_tree_is_published_after_the_health_check(self):
         r = self.go(GITHUB)
@@ -882,7 +893,9 @@ class WiringBase:
         lines = r.stdout.splitlines()
         done = lines.index("deploy: app 1.0.0.0 (100) is published")
         self.assertGreater(done, lines.index("%s: vpn-bind" % self.word))
-        self.assertEqual(lines[-1], "%s: ok" % self.word)
+        tail = (["install: ok", FIRST_ACCOUNT % self.app_address()]
+                if self.word == "install" else ["update: ok"])
+        self.assertEqual(lines[-len(tail):], tail)
         self.assertEqual(self.own.manifest()["version_code"], 100)
         keys = self.base.key_file.parent / "release-keys"
         self.assertIn("--dir %s " % keys, self.own.line("server-keys ")[0])
@@ -1005,7 +1018,7 @@ class InstallWiringTest(WiringBase, unittest.TestCase):
         self.prepare(base, _Later(base))
 
     def go(self, remote, args=(), **extra):
-        env = dict(self.own.env)
+        env = dict(self.own.env, STUB_HAS_DATA_RC="3")
         env.update(extra)
         return self.base.run_default(
             args=["--remote", remote, "--env-file", str(self.base.env_file),
@@ -1016,7 +1029,8 @@ class InstallWiringTest(WiringBase, unittest.TestCase):
         r = self.go(GITHUB)
         lines = r.stdout.splitlines()
         self.assertEqual(lines[lines.index("install: vpn-bind") + 1], said % self.app_address())
-        self.assertLess(lines.index("deploy: app 1.0.0.0 (100) is published"), lines.index("install: install code"))
+        self.assertLess(lines.index("deploy: app 1.0.0.0 (100) is published"),
+                        len(lines) - 1 - lines[::-1].index(FIRST_ACCOUNT % self.app_address()))
         self.assertEqual(r.stdout.count("this address: "), 1)
         # Also when no app is published: the phones need the address all the same.
         r = self.go("/srv/git/breaker.git", args=["--public-url", "https://breaker.example"])
@@ -1037,7 +1051,10 @@ class UpdateWiringTest(WiringBase, unittest.TestCase):
         mark = 'cp "$STUB_BIN/gradlew" "$dest/gradlew"\n'
         self.assertEqual(text.count(mark), 1)
         write(git, text.replace(mark, mark + '    mkdir -p "$dest/android/app"\n'
-              '    cp "$STUB_BIN/android/app/build.gradle.kts" "$dest/android/app/build.gradle.kts"\n'))
+              '    cp "$STUB_BIN/android/app/build.gradle.kts" "$dest/android/app/build.gradle.kts"\n'
+              '    mkdir -p "$dest/server/modules/deploy/images/apk-signer"\n'
+              '    cp "$STUB_BIN/server/modules/deploy/images/apk-signer/Dockerfile" '
+              '"$dest/server/modules/deploy/images/apk-signer/Dockerfile"\n'))
 
     def go(self, remote, args=(), **extra):
         # Each run pulls into its own folder: git-pull.sh refuses one that is not empty.

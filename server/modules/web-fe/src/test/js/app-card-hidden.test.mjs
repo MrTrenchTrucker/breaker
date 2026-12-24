@@ -76,5 +76,5 @@ test('Get the App stays in the menu whatever the manifest answers', async () => 
 test('the page asks for no manifest and signs nobody in at load', async () => {
   const { rec } = mountPage({ mode: 'ok' });
   await settle();
-  assert.deepEqual(rec.calls.map((call) => call.url), []);
+  assert.deepEqual(rec.calls.map((call) => call.url), ['/v1/auth/setup']);
 });

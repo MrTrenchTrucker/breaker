@@ -21,11 +21,13 @@ object KeptSentences {
 }
 
 /**
- * The audio of the last take that failed with no phone model, kept IN MEMORY ONLY so one explicit tap can
- * send it again. One slot, one process: it is never written to a file, a bundle, the history or the sync
- * queue, never logged, and nothing here outlives the process.
+ * The audio of the last take that failed at the server and that the phone did not take over, kept IN MEMORY
+ * ONLY so one explicit tap can send it again. One slot, one process: it is never written to a file, a bundle,
+ * the history or the sync queue, never logged, and nothing here outlives the process.
  *
  * - A take longer than [maxSamples] is not kept ([state] says [KeptState.TOO_LONG]).
+ * - Nothing recorded in Local mode is kept: a take notes the mode when it begins and when it ends, and Local at
+ *   either moment keeps its audio from ever being offered to the server, whatever mode follows.
  * - It ends, and the array is overwritten with zeros, when a newer take begins, a retry succeeds, the user
  *   signs out or cancels, the service goes off, the routing mode differs from the one at the keep, or the
  *   take is older than [maxAgeMs] (checked each time it is asked).
@@ -47,8 +49,8 @@ class KeptTake(
     private val maxAgeMs: Long = MAX_AGE_MS,
     private val serverAddress: () -> String = { "" },
 ) {
-    /** Whose take it is: the account changes and the sign-ins before its begin, and the server address of that moment. */
-    private class Owner(val changes: Int, val signIns: Int, val address: String)
+    /** Whose take it is: the account changes and the sign-ins before its begin, the server address of that moment, and whether it is a [local] one. */
+    private class Owner(val changes: Int, val signIns: Int, val address: String, val local: Boolean)
 
     private class Kept(val audio: FloatArray, val atMs: Long, val mode: SttMode, val owner: Owner)
 
@@ -61,7 +63,7 @@ class KeptTake(
 
     /** The server address of each sign-in of this process, in order. */
     private val signIns = CopyOnWriteArrayList<String>()
-    private val lastTake = AtomicReference(Owner(0, 0, ""))
+    private val lastTake = AtomicReference(Owner(0, 0, "", local = false))
 
     /** The owner of the take this thread is finishing, so a newer take on another thread cannot lend it its own. */
     private val finishing = ThreadLocal<Owner>()
@@ -70,11 +72,14 @@ class KeptTake(
     fun takeBegins() {
         val changesBefore = changes.get()
         val signInsBefore = signIns.size  // the counts first: a sign-in during the read of the address then counts
-        lastTake.set(Owner(changesBefore, signInsBefore, addressNow()))
+        lastTake.set(Owner(changesBefore, signInsBefore, addressNow(), modeNow() == SttMode.LOCAL))
     }
 
-    /** The calling thread finishes the take that began last. */
-    fun takeEnds() = finishing.set(lastTake.get())
+    /** The calling thread finishes the take that began last. The mode of this moment chooses the engine, so it is noted too. */
+    fun takeEnds() {
+        val take = lastTake.get()
+        finishing.set(Owner(take.changes, take.signIns, take.address, take.local || modeNow() == SttMode.LOCAL))
+    }
 
     /** Another account takes over the phone: what is kept goes, and no take that began before is kept again. */
     fun accountChanged() {
@@ -99,11 +104,12 @@ class KeptTake(
 
     /**
      * Keeps [audio] of a failed take. The same array again (a failed retry) changes nothing, and neither does a
-     * take whose account has left or a retry whose take is out of the slot.
+     * take whose account has left, a take of Local mode or a retry whose take is out of the slot.
      */
     fun keep(audio: FloatArray) {
         val old = slot.get()
         if (audio.isEmpty() || old?.audio === audio || accountLeft()) return
+        if (ownerOfThisTake().local) return
         if (inRetry.get() === audio) return  // the slot let go of it: endRetry overwrites the array
         if (audio.size > maxSamples) {
             clear()

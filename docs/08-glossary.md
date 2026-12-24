@@ -158,8 +158,8 @@ module's path and owning lane. Read it before any single card.
 in a testable increment, assigned to one or more lanes, with stated exit
 criteria. Phase 0 (fork, security fixes, build + smoke test) and Phase 9 (E2E,
 bench, security review) are release gates: modules may be built before them,
-but nothing is released until both are signed off, and sync is not released
-until Phase 19 (root `AGENTS.md` rule 6; `docs/04-build-order.md`, "Gates and
+but nothing is released until both are signed off. Sync was held back until
+Phase 19, signed off on 2026-12-24 (root `AGENTS.md` rule 6; `docs/04-build-order.md`, "Gates and
 releases"). Phase 18 was absorbed into Phase 4 and kept only as an
 empty numbered slot so later phase numbers don't shift
 (`ADR-015-transcription-queue.md`).
@@ -274,8 +274,8 @@ repo-wide naming rule, not a style preference (root `AGENTS.md` rule 2;
 `ADR-022-accessibility-text-insert.md`, which supersedes the IME-first
 mechanism in `ADR-005-ime-commit.md`).
 
-**Transcription service** — The downstream speech-to-text backend `whisper-server` forwards audio to. In 1.0 its address is `BREAKER_WHISPER_FORWARDER_URL` in the server's environment; the default target is the existing Whisper X container (`docs/01-requirements.md` F26).
-The web FE also has an admin row for it (name, base URL, optional API key, enabled) with a connectivity test; sync-api stores that row, and `whisper-server` does not read it yet (`ADR-008-configurable-service.md`).
+**Transcription service** — The downstream speech-to-text backend `whisper-server` forwards audio to. Its address is the one an admin saved in the web FE, or `BREAKER_WHISPER_FORWARDER_URL` in the server's environment while none is saved; the default target is the existing Whisper X container (`docs/01-requirements.md` F26).
+The web FE has an admin form for it (name, base URL, optional API key, enabled) with a connectivity test; sync-api stores it, and `whisper-server` reads it before each job, so a change does not need a restart (`ADR-008-configurable-service.md`).
 
 **Unit test** — A module's own-language test (JUnit for Kotlin, `unittest`
 for the one Python module that has one so far), listed per card under "Test

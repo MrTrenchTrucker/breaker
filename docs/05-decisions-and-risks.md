@@ -79,7 +79,7 @@ The app polls `/v1/updates/latest.json` once a day (and on admin force-check),
 verifies APK signature + SHA-256, and installs over the existing app (data
 preserved). This is a proper rebuild of the deleted in-app updater [1] — pointed
 at OUR server, signing key secured (never git) [1].
-Status: built with tests, not tried on a phone - the check, the download, the signature check, the verify step, the daily rule, the install through the system installer, the daily timer, the key list and the app wiring are built; the About screen's Check for updates button is built and wired for admins; the Install row is wired (not tried on a phone); there is no phone rollback (project owner's decision 2026-11-18); see the updater card.
+Status: built with tests (an update over an older app from inside the app ran on the emulator) - the check, the download, the signature check, the verify step, the daily rule, the install through the system installer, the daily timer, the key list and the app wiring are built; the About screen's Check for updates button is built and wired for admins; the Install row is wired; there is no phone rollback (project owner's decision 2026-11-18); see the updater card.
 
 **D17 — Roles = first-account-is-admin.**
 The first account to register on the web FE is admin by default and can assign
@@ -142,8 +142,8 @@ logos. Light + dark modes. Shared theme tokens in `shared/ui-tokens` (CSS
 variables / plain Kotlin values) — one-file swap (F25).
 
 **D21 — Configurable transcription service.**
-The transcription endpoint is not hardcoded: in 1.0 it is set by `BREAKER_WHISPER_FORWARDER_URL` in the server's environment.
-The web FE also lets admins store a service row (Docker network, IP, or external URL) with a connectivity test; `whisper-server` does not read that row yet. `whisper-server` forwards the audio, so service API keys never reach phones and the FIFO queue works whatever service is set (F26).
+The transcription endpoint is not hardcoded: admins save it in the web FE, and `BREAKER_WHISPER_FORWARDER_URL` in the server's environment counts while none is saved.
+The saved service is a container on the same Docker network, an IP or an external URL, with a connectivity test; `whisper-server` reads it through sync-api before each job. `whisper-server` forwards the audio, so service API keys never reach phones and the FIFO queue works whatever service is set (F26).
 
 **D22 — Agent tokens.**
 Admins generate scoped API tokens (name, optional expiry, owner account) for AI
@@ -161,7 +161,8 @@ path [2].
 **D24 — Retention policy.**
 Transcriptions auto-delete after 3 months (server + phone, tombstone-synced).
 Audio files delete immediately once the job finishes (success or final
-failure). Failed jobs auto-retry 3× at 10 s intervals (F28).
+failure). Failed jobs auto-retry 3× at 10 s intervals (F28), except after a
+request timeout: the transcription service had the job, so it is not asked again.
 
 **D25 — Model hosted in the Breaker container.**
 The web-fe serves the on-device model + checksums (licensing permitting) so the
@@ -216,19 +217,19 @@ the app keeps working offline (ADR-033).
 over HTTP, fail closed, internal route with a service key made at first start (ADR-015, amended; R31).
 
 **D38 — Breaker serves plain HTTP; TLS is the admin's choice.**
-any reverse proxy in front if https is wanted; the app will accept http and https addresses and show one quiet line in settings on plain http; ADR-034 decides it and supersedes ADR-032; built: cleartext is permitted and plain http is accepted for the configured server only; not built: the quiet settings line, the address setter and the settings screen.
+any reverse proxy in front if https is wanted; the app will accept http and https addresses and show one quiet line in settings on plain http; ADR-034 decides it and supersedes ADR-032; built: cleartext is permitted and plain http is accepted for the configured server only, and the settings screen stores the address and shows the quiet line.
 
 **D39 — Several devices; the server is the source of truth.**
-each device pushes, then pulls; a delete reaches every device; a new device gets its keys sealed from the website sign-in (ADR-035; hand-off routes built on server, website sealing not built).
+each device pushes, then pulls; a delete reaches every device; a new device gets its keys sealed from the website sign-in (ADR-035; hand-off routes built on the server, sealing built on the website).
 
 **D40 — Network model — VPN or private bind only; ordered server addresses.**
 The server container binds either the VPN interface address or a private-network address (RFC 1918 IPv4, 100.64.0.0/10, fd00::/8 ULA, loopback) — never a public address and never 0.0.0.0 / ::. `vpn-bind.sh` refuses a public address even with `--allow-private`. The phone app keeps one ordered list of 1–3 server addresses (home first, road second), probes each in turn, uses the first that answers, and remembers the last good one. TLS is the admin's reverse-proxy choice (ADR-034). Decided in ADR-042 (accepted).
 
-**D41 — Registration lock — first account is admin, install code required.**
-An admin-scoped `registration_open` switch (`GET`/`PUT /v1/admin/registration-open`, mirroring `/v1/admin/wrong-pw-limit`) gates registration: with zero accounts the first registration is always allowed and becomes the admin; once an account exists the register route answers `403 {"error":"registration_closed"}` unless the switch is on; after an upgrade on a server that already has accounts the default is closed. The check runs in the same transaction as the account insert. The first admin requires an install code generated at first start (written `0600` to the data dir, never written to a log, required in the first registration body; since 2026-11-18 the install script prints it once at the end of install). Admin-minted invites (slice D) come later only if the project owner wants them. Decided in ADR-043 (accepted).
+**D41 — Registration lock — first account is admin, no code needed.**
+An admin-scoped `registration_open` switch (`GET`/`PUT /v1/admin/registration-open`, mirroring `/v1/admin/wrong-pw-limit`) gates registration: with zero accounts the first registration is always allowed and becomes the admin; once an account exists the register route answers `403 {"error":"registration_closed"}` unless the switch is on; after an upgrade on a server that already has accounts the default is closed. The check runs in the same transaction as the account insert. The first account needs no code: until it exists, whoever opens the address first becomes the admin, so the install script asks the owner twice to make it at once, and a clean install is the way out when somebody else came first. Admin-minted invites (slice D) come later only if the project owner wants them. Decided in ADR-043 and ADR-064 (accepted).
 
 **D42 - Service status route.**
-`GET /v1/status` answers `{"services":[{"name":"sync-api","up":true},{"name":"whisper-server","up":false}, ...]}` - service names plus up/down only, no versions/addresses/errors; readable by any signed-in user (not admin-only), not rate limited (`StatusRoute.kt` carries no limit check; the ADR-041 numbers belong to the open sync routes). whisper-server state comes from sync-api probing whisper-server's own `/health` (one env setting for the URL, unset = not listed, 1 s timeout, only 200 is up, body never read, about 10 s cache); the admin health route checks no service. Phone Home shows one plain strings.xml line: `All services are up.` / `Transcription is down.` / `Server not reachable.`; the app asks at front and ~every 2h while open, no background scheduler, no new permission. Admin web banner shows while a service is down, since when. No ntfy/webhook/notifier. Decided in ADR-044 (accepted).
+`GET /v1/status` answers `{"services":[{"name":"sync-api","up":true},{"name":"whisper-server","up":false}, ...]}` - service names plus up/down, and for the speech service, listed while whisper-server is up, one word from a closed list that says why it is down, no versions/addresses/error texts; readable by any signed-in user (not admin-only), not rate limited (`StatusRoute.kt` carries no limit check; the ADR-041 numbers belong to the open sync routes). whisper-server state comes from sync-api probing whisper-server's own `/health` (one env setting for the URL, unset = not listed, 1 s timeout, only 200 is up, body never read, about 10 s cache); the admin health route checks no service. Phone Home shows one plain strings.xml line: `All services are up.` / `Transcription is down.` / `<name> is down.` / `A part of the server is down.` / `Server not reachable.`; the app asks at front and ~every 2h while open, no background scheduler, no new permission. Admin web banner shows while a service is down, since when. No ntfy/webhook/notifier. Decided in ADR-044 (accepted).
 
 ## Risks
 
@@ -251,7 +252,7 @@ An admin-scoped `registration_open` switch (`GET`/`PUT /v1/admin/registration-op
 | R15 | **Training sample privacy** | Med | User-scoped storage, TLS, token auth, user-deletable |
 | R16 | **Sideload friction for friends/family** | Med | Clear how-to (docs/06); plain HTTP on Local Server means no certificate authority to install (ADR-034); the one-time pairing is superseded. |
 | R17 | **Update tampering / signing key compromise** | High | Signed APK + SHA-256 verify; key in secrets store (never git [1]); rotation procedure |
-| R18 | **Admin escalation / role abuse** | Med | First-account-is-admin bootstrap; audited role changes; no self-promotion (T16) |
+| R18 | **Admin escalation / role abuse** | Med | First-account-is-admin bootstrap; audited role changes; no self-promotion (T16). Open until the first account exists: whoever opens the address first becomes the admin (ADR-064) |
 | R19 | **Queue backpressure / long waits under load** | Med | Job status UX ("queued…"), timeouts; per-user rate limits (T18) are built: `BREAKER_WHISPER_USER_RATE_LIMIT_PER_MIN`, optional, off when absent, whole number 1..10000, fixed 60 s window per account, 429 with `Retry-After` before the upload is read (`UserRateLimit.kt`, `TranscriptionRoutes.kt`, `WhisperConfig.kt` in the whisper-server module). |
 | R20 | **Admin/agent-scoped reset destroys old data by design** | Med | Reset deletes the account's keys, transcriptions and any pending-sealed rows outright (ADR-018); whoever completes it holds the fresh keys until a password change is made by someone who does not pass the new password back to them, in practice the user's own change (every change re-keys, ADR-006, but one made by the admin keeps the admin's access), which bounds the exposure rather than leaving it permanent; the account records the reset and each re-key, and shows "reset on \<date\>" and "keys last changed on \<date\>", each when its date is new to the device, since the old password no longer working happens on every reset and cannot be relied on as a signal; no recovery-key option in v1 (F24) |
 | R21 | **Client-side crypto complexity (Android + web FE)** | Med | One shared spec (ADR-006, "Exact bytes") + test vectors; the vectors live in the crypto module's tests today and move to a shared file in api-contracts when the web FE's crypto is built (Phase 19) |
@@ -264,7 +265,7 @@ An admin-scoped `registration_open` switch (`GET`/`PUT /v1/admin/registration-op
 | R28 | **Admin-scoped agent token leaked** | Med | Scoped tokens, revocation, audit (F31, T19, ADR-018); a leaked admin-scoped token can trigger an account reset (it wipes the account's keys and transcriptions and never sets the password itself) |
 | R29 | **Account deletion data loss** | Med | Destructive + irreversible; confirmation + type-to-confirm + clear warning (F33) |
 | R30 | **Last-admin lockout** | Low | Prevented by rule: last admin cannot delete or be demoted (F33) |
-| R31 | **How whisper-server learns that a token is live — RULED and BUILT. The client and the sync-api routes are built and used by both job routes** | — | Jobs are to be owned by the token's account, and a missing, unknown, revoked or expired token refused with nothing enqueued, under the same expiry rule as sync-api (ADR-031). The maintainers ruled that whisper-server asks sync-api over HTTP (ADR-015, amended): the enqueue is the use that moves a session token's expiry; polls and the result fetch use a read-only check with the same live rule; if sync-api cannot be reached the request is refused with a plain 503 (nothing enqueued; amended 2026-11-10, a refused token stays a plain 401) and the phone falls back to on-device; the sync-api route is internal only, never on the VPN-facing interface, protected by a service key the server stack makes for itself at first start; a revoke never lags. Rejected: a shared database file, the token code as a shared library, a self-contained signed token. Where the route listens and where the key is kept belong to the deploy design and are not decided here. The job routes check the caller's token, and each job is owned by the account that token resolves to. |
+| R31 | **How whisper-server learns that a token is live — RULED and BUILT. The client and the sync-api routes are built and used by both job routes** | — | Jobs are to be owned by the token's account, and a missing, unknown, revoked or expired token refused with nothing enqueued, under the same expiry rule as sync-api (ADR-031). The maintainers ruled that whisper-server asks sync-api over HTTP (ADR-015, amended): the enqueue is the use that moves a session token's expiry; polls and the result fetch use a read-only check with the same live rule; if sync-api cannot be reached the request is refused with a plain 503 (nothing enqueued; amended 2026-11-10, a refused token stays a plain 401) and the phone falls back to on-device; the sync-api route is internal only, never on the VPN-facing interface, protected by a service key the server stack makes for itself at first start; a revoke never lags. Rejected: a shared database file, the token code as a shared library, a self-contained signed token. Where the route listens and where the key is kept: T32 in `docs/03-security-threat-model.md`. The job routes check the caller's token, and each job is owned by the account that token resolves to. |
 
 ## Deferred / out of scope (user decisions)
 - **Auth hardening** (brute-force protection, refresh) — the VPN perimeter is the

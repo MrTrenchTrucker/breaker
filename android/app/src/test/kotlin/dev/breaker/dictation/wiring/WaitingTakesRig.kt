@@ -265,7 +265,7 @@ internal class WaitingTakesRig(private val folder: File) {
             val changer = checkNotNull(changerOf(root.authService))
             val handler = ChangePasswordSubmitHandler(changer, finish, main, background, ChangeInFlight(), root.rekey::signedIn) { 0 }
             handler.control = ChangeScreen(answers)
-            handler.submit("pw".toCharArray(), "new-pw".toCharArray())
+            handler.submit("pw".toCharArray(), "new-password".toCharArray())
             return answers
         }
 

@@ -1,11 +1,9 @@
 // Registration view: the DOM part of the registration module. Everything is built inside the root it
 // is given: no document lookups by id, no window, no browser storage. Every piece of text goes in with
 // textContent, so a hostile sentence from the server ends up as literal text and never as markup.
-// The install code is needed for the first account on a new server. The box may be left blank, and a blank box is not sent. The view can also leave the box out altogether.
 // The fields live in a real form, so Enter submits exactly like the button. The status line is a live
-// region, so a screen reader announces a refusal. Field clearing follows the rule: the password is
-// cleared on every run, the install code only on success - a failure may be a typo the person has to
-// fix, and making them retype forty three characters is the wrong trade.
+// region, so a screen reader announces a refusal. The password is cleared on every run, so nothing of it
+// stays on the page; the username stays, so a typo can be fixed.
 // The flow arrives ready-made through the `register` option, so this file imports no flow module.
 // Each box sits under a visible label, built the way the Log In card builds its own: a "field" block holding a
 // <label> whose for names the box's id, then the box. The label is the box's accessible name, so the box carries
@@ -14,18 +12,39 @@
 export const VIEW_TEXTS = Object.freeze({
   username_label: 'Username',
   password_label: 'Password',
-  install_code_label: 'Install code (needed for the first account)',
-  install_code_hint: 'Required for the first account on a new server. Ask the server owner if you do not have it.',
   submit: 'Create account',
   created: 'Your account is ready, and your keys are stored.',
   busy: 'Creating your account. This takes a few seconds.',
 });
 
+// The words around the form: first on a server without an account, as the page itself carries them, own on any other.
+export const SIGN_UP_TEXTS = Object.freeze({
+  first: Object.freeze({
+    link: 'First time on this server? Set up the admin account',
+    heading: 'Set up the admin account',
+    note: 'The first account on a new server becomes its admin.',
+  }),
+  own: Object.freeze({
+    link: 'New here? Sign up',
+    heading: 'Sign up',
+    note: 'Choose a username and a password for your own account.',
+  }),
+});
+
+// Draws what the server says about sign-up: the line under the Log In form, and the heading and the note of the setup
+// view. While nothing is known, the words on the page stand.
+export function paintSignUp(line, view, signUp) {
+  if (signUp === 'unknown') return;
+  const words = signUp === 'first' ? SIGN_UP_TEXTS.first : SIGN_UP_TEXTS.own;
+  line.hidden = signUp === 'closed';
+  line.querySelector('a').textContent = words.link;
+  view.querySelector('h1').textContent = words.heading;
+  view.querySelector('.note').textContent = words.note;
+}
+
 const FIELD_IDS = Object.freeze({
   username: 'register-username',
   password: 'register-password',
-  install_code: 'register-install-code',
-  install_code_hint: 'register-install-code-hint',
 });
 
 // One field block: the visible label, then the box it names.
@@ -41,7 +60,7 @@ function labelled(box, id, text) {
   return block;
 }
 
-export function mountRegister(root, { register, onRegistered, installCodeField = true }) {
+export function mountRegister(root, { register, onRegistered }) {
   const username = document.createElement('input');
   username.type = 'text';
   username.setAttribute('autocomplete', 'username');
@@ -49,16 +68,6 @@ export function mountRegister(root, { register, onRegistered, installCodeField =
   const password = document.createElement('input');
   password.type = 'password';
   password.setAttribute('autocomplete', 'new-password');
-
-  // Optional field: not required, and blank means "no code", which the flow sends as absent.
-  let installCode = null;
-  if (installCodeField) {
-    installCode = document.createElement('input');
-    installCode.type = 'text';
-    installCode.required = false;
-    installCode.setAttribute('autocomplete', 'off');
-    installCode.setAttribute('aria-describedby', FIELD_IDS.install_code_hint);
-  }
 
   const submit = document.createElement('button');
   submit.type = 'submit';
@@ -74,15 +83,6 @@ export function mountRegister(root, { register, onRegistered, installCodeField =
   form.className = 'register-form';
   form.appendChild(labelled(username, FIELD_IDS.username, VIEW_TEXTS.username_label));
   form.appendChild(labelled(password, FIELD_IDS.password, VIEW_TEXTS.password_label));
-  if (installCode !== null) {
-    const block = labelled(installCode, FIELD_IDS.install_code, VIEW_TEXTS.install_code_label);
-    const hint = document.createElement('p');
-    hint.className = 'note';
-    hint.id = FIELD_IDS.install_code_hint;
-    hint.textContent = VIEW_TEXTS.install_code_hint;
-    block.appendChild(hint);
-    form.appendChild(block);
-  }
   form.appendChild(submit);
 
   root.appendChild(form);
@@ -100,12 +100,10 @@ export function mountRegister(root, { register, onRegistered, installCodeField =
       const result = await register.run({
         username: username.value,
         typedText: password.value,
-        installCode: installCode === null || installCode.value === '' ? undefined : installCode.value,
       });
       if (result.ok === true) {
         message.textContent = VIEW_TEXTS.created;
         password.value = '';
-        if (installCode !== null) installCode.value = '';
         if (typeof onRegistered === 'function') onRegistered(result);
         return;
       }
@@ -118,5 +116,5 @@ export function mountRegister(root, { register, onRegistered, installCodeField =
     }
   });
 
-  return { form, username, password, installCode, submit, message };
+  return { form, username, password, submit, message };
 }

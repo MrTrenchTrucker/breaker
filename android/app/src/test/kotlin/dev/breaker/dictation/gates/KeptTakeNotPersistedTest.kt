@@ -48,7 +48,7 @@ internal class KeptTakeNotPersistedTest {
         rx("A_CANCEL_CLEARS_THE_KEEP", "runner", """\bfun\s+cancel\s*\(\s*\)\s*\{\s*kept\s*\?\.\s*clear\s*\(\s*\)"""),
         rx("ONLY_THE_FAILED_TILE_TAP_SENDS_THE_KEEP", "coord", """\bonSend\s*\(\s*true\s*\)"""),
         rx("THE_FAILED_TILE_TAP_ASKS_THE_GATE_FIRST", "coord", """\bretryTapUsed\s*\(\s*portCalls\s*\.\s*keptNow\s*\(\s*\)\s*,\s*\{\s*portCalls\s*\.\s*refusal\s*\(\s*\)\s*\}"""),
-        rx("THE_KEEP_IS_OFFERED_ONLY_WITH_NO_PHONE_MODEL", "comp", """\bonFailedAudio\s*=\s*\{\s*audio\s*->\s*if\s*\(\s*keepNoModelTake\s*\(\s*\)\s*\)\s*kept\s*\.\s*keep\s*\(\s*audio\s*\)\s*\}"""),
+        rx("THE_KEEP_IS_OFFERED_ONLY_WHEN_THE_RULE_SAYS_SO", "comp", """\bonFailedAudio\s*=\s*\{\s*audio\s*->\s*if\s*\(\s*keepFailedServerTake\s*\(\s*\)\s*\)\s*kept\s*\.\s*keep\s*\(\s*audio\s*\)\s*\}"""),
         rx("THE_RUNNER_GETS_THE_KEEP", "comp", """\bbuilt\s*\.\s*kept\s*=\s*kept\b"""),
     )
     private val firing: List<Sample> = listOf(
@@ -69,8 +69,8 @@ internal class KeptTakeNotPersistedTest {
         Sample("THE_FAILED_TILE_TAP_ASKS_THE_GATE_FIRST", "retryTapUsed(", "retryTap("),
         Sample("THE_FAILED_TILE_TAP_ASKS_THE_GATE_FIRST", "{ portCalls.refusal() }", "{ null }"),
         Sample("THE_FAILED_TILE_TAP_ASKS_THE_GATE_FIRST", "retryTapUsed(portCalls.keptNow(),", "retryTapUsed(true,"),
-        Sample("THE_KEEP_IS_OFFERED_ONLY_WITH_NO_PHONE_MODEL", "if (keepNoModelTake()) kept.keep(audio)", "kept.keep(audio)"),
-        Sample("THE_KEEP_IS_OFFERED_ONLY_WITH_NO_PHONE_MODEL", "if (keepNoModelTake()) kept.keep(audio)", "if (true) kept.keep(audio)"),
+        Sample("THE_KEEP_IS_OFFERED_ONLY_WHEN_THE_RULE_SAYS_SO", "if (keepFailedServerTake()) kept.keep(audio)", "kept.keep(audio)"),
+        Sample("THE_KEEP_IS_OFFERED_ONLY_WHEN_THE_RULE_SAYS_SO", "if (keepFailedServerTake()) kept.keep(audio)", "if (true) kept.keep(audio)"),
         Sample("THE_RUNNER_GETS_THE_KEEP", "built.kept = kept", "built.kept = null"),
         Sample("THE_RUNNER_GETS_THE_KEEP", "        built.kept = kept\n", ""),
     )
@@ -78,7 +78,7 @@ internal class KeptTakeNotPersistedTest {
         Quiet("kept", "/** 120 seconds at 16,000", "/** File Log println Bundle HistoryStore 120 seconds at 16,000"),
         Quiet("runner", "/** Drops the kept take and overwrites it (sign-out). */", "/** Drops the kept take; no kept?.clear() here (sign-out). */"),
         Quiet("coord", "/** The user ended the take: finish, transcribe and send it.", "/** The user ended the take: onSend(true) retryTapUsed( finish, transcribe and send it."),
-        Quiet("comp", "/** True when a take that fails with no phone model", "/** built.kept = kept if (true) kept.keep(audio) True when a take that fails with no phone model"),
+        Quiet("comp", "/** True when the audio of a failed take is kept", "/** built.kept = kept if (true) kept.keep(audio) True when the audio of a failed take is kept"),
     )
 
     private fun edit(text: String, old: String, new: String): String {

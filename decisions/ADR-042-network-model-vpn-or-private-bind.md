@@ -20,7 +20,7 @@ VPN, bypassing the network boundary the admin chose.
 
 No bind rule is written down as a decision yet, and code enforces only part of one: the
 whisper-server defaults to 127.0.0.1, but sync-api can bind its public host to any address through
-its environment (`SyncApiConfig.kt:71-76`). A verify-only helper, vpn-bind.sh, is built in the
+its environment (`SyncApiConfig.kt:60-65`). A verify-only helper, vpn-bind.sh, is built in the
 deploy module (`server/modules/deploy/AGENTS.md` L11); this ADR is the rule it checks.
 
 ## Decision
@@ -85,9 +85,9 @@ when no address answers; the exact wording of the s6 line and of threat-model
 T3, which the following docs patch decides in the shape this ADR sets.
 
 Honesty: this ADR sets a rule, and code enforces only part of it. sync-api refuses a wildcard on the
-internal host (`SyncApiConfig.kt:81`) and refuses a public wildcard only when its port equals the internal
-port (`SyncApiConfig.kt:205`, `:209-211`); the public host is otherwise checked only for blank
-(`SyncApiConfig.kt:71-76`). vpn-bind.sh is built (`server/modules/deploy/AGENTS.md` L11,
-`tests/unit/server/deploy/test_vpn_bind.py`) and no deploy step runs it (`server/modules/deploy/AGENTS.md` L8).
+internal host (`SyncApiConfig.kt:70`) and refuses a public wildcard only when its port equals the internal
+port (`SyncApiConfig.kt:194`, `:198-200`); the public host is otherwise checked only for blank
+(`SyncApiConfig.kt:60-65`). vpn-bind.sh is built (`server/modules/deploy/AGENTS.md` L11,
+`tests/unit/server/deploy/test_vpn_bind.py`) and `install.sh`, `update.sh` and `rollback.sh` run it.
 The app's address list and its probe loop are described here, not built. Nothing in this ADR changes server
 code, phone code or the s6 line.

@@ -47,6 +47,7 @@ internal fun Route.transcriptionRoutes(
     pollLimit: UserRateLimit? = null,
     maxRequestBodyBytes: Long = MAX_REQUEST_BODY_BYTES_DEFAULT,
     forwarderHealth: (suspend () -> ForwarderHealthState)? = null,
+    dictationOff: (suspend () -> Boolean)? = null,
 ) {
     post("/v1/audio/transcriptions") {
         // Auth first, before the upload is read: a refused token costs nothing but the header.
@@ -62,6 +63,12 @@ internal fun Route.transcriptionRoutes(
                 return@post
             }
             is AuthOutcome.Live -> auth
+        }
+        // The admin has switched transcription off: refused before the limits and the upload, so it costs the caller
+        // no slot. No Retry-After: nobody knows when it is switched on again, and a caller would keep trying.
+        if (dictationOff?.invoke() == true) {
+            respondError(call, HttpStatusCode.ServiceUnavailable, "transcription is switched off")
+            return@post
         }
         // Per-agent-token limit (T19): only agent tokens are counted; session tokens are
         // never limited and create no counter. It runs BEFORE the per-account check so a

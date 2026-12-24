@@ -29,6 +29,7 @@ class TranscriptionApi internal constructor(
     private val pollLimit: UserRateLimit? = null,
     private val maxRequestBodyBytes: Long = MAX_REQUEST_BODY_BYTES_DEFAULT,
     private val forwarderHealth: (suspend () -> ForwarderHealthState)? = null,
+    private val dictationOff: (suspend () -> Boolean)? = null,
 ) {
     fun install(app: Application) {
         app.routing {
@@ -43,6 +44,7 @@ class TranscriptionApi internal constructor(
                 pollLimit,
                 maxRequestBodyBytes,
                 forwarderHealth,
+                dictationOff,
             )
         }
     }

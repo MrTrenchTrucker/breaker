@@ -36,6 +36,9 @@ PAGE = 4096
 BIG_PAGE = 16384
 # the largest APK the app's updater downloads
 PHONE_LIMIT = 268435456
+# what a fetch over http says on stderr; the server of these tests has an http address
+HTTP_LINE = ('The app release is fetched over plain http; anyone on the network path could swap it '
+             'before this server signs it. Use an https address to prevent that.\n')
 
 # `<stub> run ... IMAGE zipalign ARGS`: records argv, then copies in.apk to out.apk, which is what
 # zipalign does with a file whose entries all sit right. STUB_MODE picks a fault.
@@ -254,7 +257,7 @@ class FetchCase(unittest.TestCase):
 class GoodWayTest(FetchCase):
     def test_prints_the_path_and_the_app_reads_the_stamped_key(self):
         res = self.run_script()
-        self.assertEqual((res.returncode, res.stderr), (0, ''))
+        self.assertEqual((res.returncode, res.stderr), (0, HTTP_LINE))
         self.assertEqual(res.stdout, self.target() + '\n')
         self.assertEqual(stat.S_IMODE(os.stat(self.target()).st_mode), 0o644)
         with zipfile.ZipFile(self.target()) as z:

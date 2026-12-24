@@ -25,13 +25,13 @@ internal class RecordGateInputsPinTest {
 
     private val up: String = "serverAnsweredUp = { root.probe.cachedAnswer(root.serverUrl()) == true },"
     private val session: String = "signedIn = { root.sessionLive.liveNow() },"
-    private val hint: String = "root.keepNoModelTakeHint = { recordReady.noPhoneModelOutsideLocal() }"
+    private val hint: String = "root.keepFailedServerTakeHint = { recordReady.keepsFailedServerTake() }"
 
     private val rules: List<Rule> = listOf(
         rx("THE_GATE_READS_ONLY_A_RECENT_UP_ANSWER", """\bserverAnsweredUp\s*=\s*\{\s*root\s*\.\s*probe\s*\.\s*cachedAnswer\s*\(\s*root\s*\.\s*serverUrl\s*\(\s*\)\s*\)\s*==\s*true\s*\}"""),
         rx("THE_GATE_READS_THE_HELD_SESSION", """\bsignedIn\s*=\s*\{\s*root\s*\.\s*sessionLive\s*\.\s*liveNow\s*\(\s*\)\s*\}"""),
         rx("THE_GATE_NEVER_DIALS_OR_READS_THE_STORED_SESSION", """\b(isServerReachable|currentSession|currentAddressedSession)\b""", 0),
-        rx("THE_KEEP_HINT_IS_WIRED", """\broot\s*\.\s*keepNoModelTakeHint\s*=\s*\{\s*recordReady\s*\.\s*noPhoneModelOutsideLocal\s*\(\s*\)\s*\}"""),
+        rx("THE_KEEP_HINT_IS_WIRED", """\broot\s*\.\s*keepFailedServerTakeHint\s*=\s*\{\s*recordReady\s*\.\s*keepsFailedServerTake\s*\(\s*\)\s*\}"""),
     )
     private val firing: List<Sample> = listOf(
         Sample("THE_GATE_READS_ONLY_A_RECENT_UP_ANSWER", up, "serverAnsweredUp = { root.probe.cachedAnswer(root.serverUrl()) != false },"),
@@ -40,7 +40,7 @@ internal class RecordGateInputsPinTest {
         Sample("THE_GATE_READS_THE_HELD_SESSION", session, "signedIn = { root.authService.currentSession() != null },"),
         Sample("THE_GATE_NEVER_DIALS_OR_READS_THE_STORED_SESSION", session, "signedIn = { root.authService.currentSession() != null },"),
         Sample("THE_GATE_NEVER_DIALS_OR_READS_THE_STORED_SESSION", up, "serverAnsweredUp = { root.probe.isServerReachable() },"),
-        Sample("THE_KEEP_HINT_IS_WIRED", hint, "root.keepNoModelTakeHint = { true }"),
+        Sample("THE_KEEP_HINT_IS_WIRED", hint, "root.keepFailedServerTakeHint = { true }"),
         Sample("THE_KEEP_HINT_IS_WIRED", hint + "\n", ""),
     )
     private val quiet: List<Pair<String, String>> = listOf(

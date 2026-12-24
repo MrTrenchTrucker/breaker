@@ -100,7 +100,6 @@ function mount(options = {}) {
   const control = mountRegister(root, {
     register: options.register ?? fakeRegister({ ok: true, username: 'account-one', role: 'admin', keyVersion: 1 }),
     onRegistered: options.onRegistered ?? ((result) => registered.push(result)),
-    installCodeField: options.installCodeField,
   });
   return { root, registered, ...control };
 }
@@ -108,22 +107,20 @@ function mount(options = {}) {
 test('the view texts are fixed sentences', () => {
   assert.equal(VIEW_TEXTS.username_label, 'Username');
   assert.equal(VIEW_TEXTS.password_label, 'Password');
-  assert.equal(VIEW_TEXTS.install_code_label, 'Install code (needed for the first account)'); // The label names the code as needed.
   assert.equal(VIEW_TEXTS.submit, 'Create account');
   assert.equal(VIEW_TEXTS.created, 'Your account is ready, and your keys are stored.');
   assert.equal(Object.isFrozen(VIEW_TEXTS), true);
 });
 
 test('the view builds a form and a live status line inside the given root, in order', () => {
-  const { root, form, username, password, installCode, submit, message } = mount();
+  const { root, form, username, password, submit, message } = mount();
   assert.deepEqual(root.children, [form, message]);
-  assert.equal(form.children.length, 4);
-  assert.deepEqual(form.children.map((field) => field.children[1]).slice(0, 3), [username, password, installCode]);
-  assert.equal(form.children[3], submit);
+  assert.equal(form.children.length, 3);
+  assert.deepEqual(form.children.map((field) => field.children[1]).slice(0, 2), [username, password]);
+  assert.equal(form.children[2], submit);
   assert.equal(form.tag, 'form');
   assert.equal(username.tag, 'input');
   assert.equal(password.tag, 'input');
-  assert.equal(installCode.tag, 'input');
   assert.equal(submit.tag, 'button');
   assert.equal(submit.type, 'submit');
   assert.equal(message.tag, 'div');
@@ -143,7 +140,6 @@ test('every box has a visible label above it, tied to the box by for and id', ()
   const fields = [
     [view.username, VIEW_TEXTS.username_label],
     [view.password, VIEW_TEXTS.password_label],
-    [view.installCode, VIEW_TEXTS.install_code_label],
   ];
   const ids = new Set();
   for (const [box, text] of fields) {
@@ -161,21 +157,20 @@ test('every box has a visible label above it, tied to the box by for and id', ()
     assert.equal(box.labels['aria-label'], undefined);
     ids.add(box.id);
   }
-  assert.equal(ids.size, 3);
+  assert.equal(ids.size, 2);
 });
 
-test('with the install code field left out, its label is left out too', () => {
-  const { form } = mount({ installCodeField: false });
+test('the form asks for a username and a password and for nothing else', () => {
+  const { form } = mount();
   const texts = form.children.filter((child) => child.tag === 'div').map((field) => field.children[0].text);
-  assert.deepEqual(texts, [VIEW_TEXTS.username_label, VIEW_TEXTS.password_label]);
+  assert.deepEqual(texts, ['Username', 'Password']);
+  assert.deepEqual(Object.values(VIEW_TEXTS).filter((text) => /\bcode\b/i.test(text)), [], 'a text of the form names a code');
 });
 
-test('every field carries an autocomplete hint and the install code field is not required', () => {
-  const { username, password, installCode } = mount();
-  assert.equal(installCode.required, false);
+test('every field carries an autocomplete hint', () => {
+  const { username, password } = mount();
   assert.equal(username.labels['autocomplete'], 'username');
   assert.equal(password.labels['autocomplete'], 'new-password');
-  assert.equal(installCode.labels['autocomplete'], 'off');
   assert.equal(submitLabel(), VIEW_TEXTS.submit);
 });
 
@@ -184,25 +179,16 @@ function submitLabel() {
   return submit.text;
 }
 
-test('the install code field can be left out of the view altogether', () => {
-  const { root, form, installCode } = mount({ installCodeField: false });
-  assert.equal(root.children.length, 2);
-  assert.equal(form.children.length, 3);
-  assert.equal(installCode, null);
-});
-
-test('a click sends the three entered values to the flow', async () => {
+test('a click sends the two entered values to the flow', async () => {
   const register = fakeRegister({ ok: true, username: 'account-one', role: 'admin' });
   const view = mount({ register });
   view.username.value = 'account-one';
   view.password.value = 'typed sample text long enough';
-  view.installCode.value = 'install code sample text that is short';
   view.submit.click();
   await flush();
   assert.deepEqual(register.calls, [{
     username: 'account-one',
     typedText: 'typed sample text long enough',
-    installCode: 'install code sample text that is short',
   }]);
 });
 
@@ -216,18 +202,7 @@ test('a submit event on the form runs the flow, so the Enter key submits', async
   assert.deepEqual(register.calls, [{
     username: 'account-one',
     typedText: 'typed sample text long enough',
-    installCode: undefined,
   }]);
-});
-
-test('a blank install code is sent as undefined, not as empty text', async () => {
-  const register = fakeRegister({ ok: true, username: 'account-one', role: 'admin' });
-  const view = mount({ register });
-  view.username.value = 'account-one';
-  view.password.value = 'typed sample text long enough';
-  view.submit.click();
-  await flush();
-  assert.equal(register.calls[0].installCode, undefined);
 });
 
 test('a refused registration writes its sentence as literal text', async () => {
@@ -262,25 +237,23 @@ test('two clicks while the first run is held send exactly one run', async () => 
   assert.equal(register.calls.length, 1);
 });
 
-test('a failed run clears the password and keeps the install code so a typo can be fixed', async () => {
+test('a failed run clears the password and keeps the username so a typo can be fixed', async () => {
   const view = mount({ register: fakeRegister({ ok: false, code: 'network', message: 'The connection failed, so try again later.' }) });
   view.password.value = 'typed sample text long enough';
-  view.installCode.value = 'install code sample text that is short';
+  view.username.value = 'account-one';
   view.submit.click();
   await flush();
   assert.equal(view.password.value, '');
-  assert.equal(view.installCode.value, 'install code sample text that is short');
+  assert.equal(view.username.value, 'account-one');
   assert.equal(view.submit.disabled, false);
 });
 
-test('a successful run clears both the password and the install code', async () => {
+test('a successful run clears the password', async () => {
   const view = mount({ register: fakeRegister({ ok: true, username: 'account-one', role: 'admin', keyVersion: 1 }) });
   view.password.value = 'typed sample text long enough';
-  view.installCode.value = 'install code sample text that is short';
   view.submit.click();
   await flush();
   assert.equal(view.password.value, '');
-  assert.equal(view.installCode.value, '');
 });
 
 test('the four register source files contain no markup or storage tokens', () => {

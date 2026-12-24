@@ -23,6 +23,8 @@ import kotlinx.coroutines.CancellationException
  * - blank or non-health [whisperHealthUrl]: 200 {"reachable":false} and the probe is NOT called.
  * - REACHABLE: 200 {"reachable":true}
  * - KEY_REFUSED: 200 {"reachable":false,"state":"key_refused"}
+ * - SWITCHED_OFF: 200 {"reachable":false,"state":"switched_off"}
+ * - SETTING_UNKNOWN: 200 {"reachable":false,"state":"setting_unknown"}
  * - NOT_REACHABLE: 200 {"reachable":false}
  * - any exception except CancellationException -> 200 {"reachable":false} (no exception text)
  * - CancellationException -> rethrown.
@@ -71,9 +73,11 @@ internal fun Application.adminTestServiceRoute(
     }
 }
 
-/** The answer body. `reachable` is true only for REACHABLE; KEY_REFUSED also names its state. */
+/** The answer body. `reachable` is true only for REACHABLE; every other state but NOT_REACHABLE names itself. */
 internal fun testServiceBody(state: ForwarderState): String = when (state) {
     ForwarderState.REACHABLE -> """{"reachable":true}"""
     ForwarderState.KEY_REFUSED -> """{"reachable":false,"state":"key_refused"}"""
+    ForwarderState.SWITCHED_OFF -> """{"reachable":false,"state":"switched_off"}"""
+    ForwarderState.SETTING_UNKNOWN -> """{"reachable":false,"state":"setting_unknown"}"""
     ForwarderState.NOT_REACHABLE -> """{"reachable":false}"""
 }

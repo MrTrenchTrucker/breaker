@@ -15,7 +15,11 @@ package dev.breaker.dictation.ui.screen.home
  *
  * [waitingTakes] counts the takes that are not on the server and can be sent, [refusedTakes] the ones
  * the server refused because the account keys changed. [recordingKept] says a recording waits for
- * another try.
+ * another try, and [tileOffers] that the tile sends it at a tap.
+ *
+ * [accountStored] says whether a sign-out has something to clear on the phone, also when the server
+ * refuses the session. [unownedTakes] counts the takes a sign-out deletes because the phone does not
+ * know whose they are, 0 included; it is null when a sign-out keeps the takes and the history.
  */
 internal data class HomeState(
     val switchOn: Boolean = false,
@@ -35,4 +39,7 @@ internal data class HomeState(
     val waitingTakes: Int = 0,
     val refusedTakes: Int = 0,
     val recordingKept: Boolean = false,
+    val accountStored: Boolean = false,
+    val unownedTakes: Int? = null,
+    val tileOffers: Boolean = false,
 )

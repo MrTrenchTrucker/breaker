@@ -41,13 +41,13 @@ this repo without being told by a person first.
    line — a nested module is named in its direct parent's README, not the
    top-level one. Revival is two tool-checked edits: remove the `status`
    line and add the `include()` line.
-6. **Security gates are load-bearing.** The forked base app is not on `main`
-   yet and has not passed its build and smoke test [1][2]. Modules may be
+6. **Security gates are load-bearing.** The forked base app is on `main`
+   (`android/app`); its build and smoke test are not signed off yet [1][2]. Modules may be
    built, reviewed and merged before the gates are signed off; the gates
    decide what reaches users. Nothing is released (no published APK or server
    image) until Phase 0 (build + smoke test) and Phase 9 (E2E + bench +
-   security review) are signed off, and sync is not released until Phase 19
-   (encryption by default). Gate status and evidence: `docs/04-build-order.md`,
+   security review) are signed off. Sync was held back until Phase 19
+   (encryption by default), signed off on 2026-12-24. Gate status and evidence: `docs/04-build-order.md`,
    "Gates and releases".
 7. **Models are untrusted.** Every `.onnx` is named by release-asset id and verified against its own SHA-256 pin and byte size before use [2] (ADR-050 replaced the upstream checksum.txt rule: that file is advisory and never fetched on install; built, unit-tested, not tried on a phone, in the speech module).
 8. **No plaintext transcriptions in logs, ever** (F32). Events only, per-user.

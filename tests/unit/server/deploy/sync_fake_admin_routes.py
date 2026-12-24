@@ -4,8 +4,8 @@ The switch is read and written by an admin session or the admin-scoped agent
 token: a user session gets 403, and no token gets 401. It starts as the
 registration_open knob says. Register is closed while the switch is off and
 refuses before it looks at the fields. It creates a user with the posted salt,
-kdf parameters and verifier, and answers without a session token. The install
-code is accepted and ignored, because the probe account already exists.
+kdf parameters and verifier, and answers without a session token. An
+install_code member is accepted and ignored, because older phones send it.
 """
 
 from sync_fake_core import USERNAME_RE, decoded_length

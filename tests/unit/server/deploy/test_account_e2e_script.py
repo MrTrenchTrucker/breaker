@@ -272,28 +272,13 @@ class AccountE2EScriptTests(unittest.TestCase):
         failing = sorted(k for k, v in results.items() if v.startswith("FAIL"))
         self.assertEqual(failing, ["signed-apk-download"], proc.stdout + proc.stderr)
 
-    # ---- (8) the install code is sent in the register body and never printed ----
-    def test_install_code_reaches_body_and_not_output(self):
-        planted = "X" * 43
+    def test_the_two_registers_send_the_five_members_only(self):
         server = FakeAccountServer()
         self.addCleanup(server.stop)
-        proc = run_script(server.base, self.helper, extra_args=["--install-code", planted])
+        proc = run_script(server.base, self.helper)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        results, result_line, _ = parse_output(proc)
-        self.assertEqual(result_line, "RESULT PASS")
-        self.assertIn("register-first-admin", results)
-        self.assertNotIn(planted, proc.stdout, "the install code leaked into stdout")
-        self.assertNotIn(planted, proc.stderr, "the install code leaked into stderr")
-
-    def test_wrong_install_code_is_required(self):
-        server = FakeAccountServer()
-        self.addCleanup(server.stop)
-        proc = run_script(server.base, self.helper, extra_args=["--install-code", "wrong-code-not-43"])
-        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        results, result_line, _ = parse_output(proc)
-        self.assertEqual(result_line, "RESULT FAIL")
-        self.assertIn("register-first-admin", results)
-        self.assertTrue(results["register-first-admin"].startswith("FAIL"))
+        five = ["auth_verifier", "kdf_params", "kdf_version", "salt", "username"]
+        self.assertEqual(server.register_members, [five, five])
 
 
 if __name__ == "__main__":
