@@ -642,6 +642,7 @@ if RECORDED_READ=$(deploy_running_image_tag 2>/dev/null); then
 elif [ -n "$RECORDED_READ" ] && [ "$RECORDED_READ" != unknown ]; then
     echo "update: running tag read: $RECORDED_READ"
 fi
+deploy_training_data_fact
 if ! deploy_compose up -d --pull never; then
     update_fail "swap failed"
     exit 1

@@ -97,10 +97,9 @@ The mic glyph + **level meter** show transmission state:
 
 ### Settings — the cab
 - Light/dark **rocker toggle** (black trim, green when on). Profile card,
-  password change. **Danger zone** (red): logout, delete account — **blocked
-  for the last remaining admin** with the note: "You're the last admin. Demote
-  or remove another admin, or delete the container." Destructive actions demand
-  typing **DELETE**.
+  password change, logout, and delete-all of the own transcriptions (type
+  **DELETE ALL**). No account deletes itself; an admin deletes another account
+  under Admin > Users, with a confirm under the button (ADR-066).
 
 ### Admin panel — the fleet office
 - Hard-edged tables, black headers in white condensed caps, green row
@@ -133,8 +132,8 @@ The mic glyph + **level meter** show transmission state:
 
 ### Settings
 - Theme toggle, model size, server URL, voice phrases on/off, shake on/off,
-  formatting on/off, tile position, language. Danger zone: logout, delete
-  account (blocked for the last admin).
+  formatting on/off, tile position, language. Logout. No delete of the own
+  account (ADR-066).
 
 ## 8. Navigation
 

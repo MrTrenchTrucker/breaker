@@ -83,9 +83,12 @@
   rather than treating "the user does it" as guaranteed.
 - **F32** **Log policy:** logs record events per-user only — never plaintext
   transcriptions.
-- **F33** **Account management:** every user can log out or delete their own
-  account from the FE; the **last remaining admin cannot delete their account
-  or be demoted** (prevents admin lockout).
+- **F33** **Account management:** every user can log out; an **admin can delete
+  another user's account** from the FE, removing everything it holds on every
+  server part (ADR-066). A backup made before the delete still holds it. An
+  admin account cannot be deleted until its role is taken away, so the **last
+  remaining admin can neither be deleted nor demoted** (prevents admin lockout).
+  A user deleting their own account is not built in 1.0.
 - **F34** **User transcription management:** each user can delete their own
   transcriptions one-by-one or via a delete-all button, on the FE.
 - **F35** **Responsive web FE:** the container website renders landscape and

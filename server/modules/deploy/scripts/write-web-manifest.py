@@ -15,12 +15,14 @@ path:
     <version>
     <relative path> <64 lowercase hex sha256>
 
-The served tree is the three copies the web-fe image recipe makes
-(server/modules/deploy/images/web-fe/Dockerfile:37-39):
+The served tree is the four copies the web-fe image recipe makes
+(server/modules/deploy/images/web-fe/Dockerfile):
 
   1. server/modules/web-fe/src/main/resources/web/  -> the site root
   2. the vendored noble libraries                    -> js/vendor/<lib>/
-  3. shared/modules/ui-tokens/.../tokens.css         -> css/tokens.css
+  3. shared/modules/info-pages/.../info-pages/       -> js/info-pages/
+     (and the repository's NOTICE                    -> js/info-pages/NOTICE.txt)
+  4. shared/modules/ui-tokens/.../tokens.css         -> css/tokens.css
 
 The vendor copy reuses the ONE mapping table in tools/assemble_weblibs_test_tree.py
 (COPY_MAPPING, REWRITE_LIB, REWRITES) so the hashed bytes are the bytes the build
@@ -88,7 +90,7 @@ def _helper():
 def served_tree():
     """[(relative served path, bytes)] for every file the website serves, sorted by path.
 
-    The same three copies the web-fe image recipe makes, with the vendor bytes taken
+    The same four copies the web-fe image recipe makes, with the vendor bytes taken
     from the shared mapping table so the noble-curves rewrites are applied.
     """
     helper = _helper()
@@ -119,7 +121,12 @@ def served_tree():
                 with open(os.path.join(src, *rel.split("/")), "rb") as fh:
                     out.append((url, fh.read()))
 
-    # 3. the shared design tokens, served at css/tokens.css.
+    # 3. the information pages, served at js/info-pages/.
+    for path, source in helper.served_info_pages():
+        with open(source, "rb") as fh:
+            out.append((path, fh.read()))
+
+    # 4. the shared design tokens, served at css/tokens.css.
     with open(TOKENS_CSS, "rb") as fh:
         out.append(("css/tokens.css", fh.read()))
 

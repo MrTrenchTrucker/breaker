@@ -53,6 +53,9 @@
 #                                   CONTEXT (the checkout) with their own
 #                                   recipes, tagged BREAKER_IMAGE_TAG; nothing
 #                                   when off; never pulls
+#   deploy_training_data_fact       before an `up`: export
+#                                   BREAKER_SYNC_API_TRAINING_DATA, maybe or
+#                                   never; always 0
 #   deploy_compose ARGS...          docker compose --env-file ENV_FILE -p
 #                                   breaker -f COMPOSE_FILE [--profile P]... ARGS
 #   deploy_whisper_key_line KEYHOST make ENV_FILE's whisper key line match the
@@ -554,6 +557,56 @@ deploy_training_images() {
     return 0
 }
 
+# The compose project name. deploy_compose passes it to docker and the data
+# fact below looks for its volume. It is never read from the caller.
+DEPLOY_PROJECT=breaker
+
+# deploy_training_data_fact -> export BREAKER_SYNC_API_TRAINING_DATA for the
+# `up` that follows. never: this server has never held a recording. maybe:
+# there may be some. The sign is the volume of the training data: docker makes
+# it the first time training runs, and keeps it. Every doubt is maybe, and a
+# name or a list that can not be read is said on stderr. Always returns 0: a
+# deploy does not stop for this.
+deploy_training_data_fact() {
+    BREAKER_SYNC_API_TRAINING_DATA=maybe
+    export BREAKER_SYNC_API_TRAINING_DATA
+    # On in the env file, or on in the caller's shell (compose prefers that).
+    _dtd_mode=$(deploy_training_mode) || return 0
+    [ "$_dtd_mode" = off ] || return 0
+    case "${BREAKER_TRAINING:-off}" in
+        off) ;;
+        *) return 0 ;;
+    esac
+    _dtd_name=$(awk '/^name:[[:space:]]*/ { sub(/^name:[[:space:]]*/, ""); print; exit }' "${COMPOSE_FILE:-}" 2>/dev/null) || _dtd_name=''
+    # The volume keeps the usual name only when its entry has no body.
+    if [ -z "$DEPLOY_PROJECT" ] || [ "$_dtd_name" != "$DEPLOY_PROJECT" ] || ! awk '
+            /^volumes:[[:space:]]*(#.*)?$/ { inside = 1; next }
+            /^[^[:space:]#]/ { inside = 0; own = 0 }
+            !inside || /^[[:space:]]*(#.*)?$/ { next }
+            own && /^   / { body = 1 }
+            { own = 0 }
+            /^  breaker_training_data:[[:space:]]*(#.*)?$/ { found = 1; own = 1 }
+            END { exit !(found && !body) }
+        ' "${COMPOSE_FILE:-}" 2>/dev/null; then
+        echo "deploy: the name of the training data volume is not certain; recordings may exist" >&2
+        return 0
+    fi
+    if ! _dtd_list=$(docker volume ls --format '{{.Name}}' 2>/dev/null); then
+        echo "deploy: the docker volumes could not be listed; recordings may exist" >&2
+        return 0
+    fi
+    # A whole line, matched by the shell itself: a missing tool can not say never.
+    case "
+$_dtd_list
+" in
+        *"
+${DEPLOY_PROJECT}_breaker_training_data
+"*) return 0 ;;
+    esac
+    BREAKER_SYNC_API_TRAINING_DATA=never
+    return 0
+}
+
 # deploy_compose ARGS... -> run docker compose on the stack: the env file, the
 # fixed project name, the one compose file and, when training is on, the two
 # training profiles. Every compose call of install, update and rollback goes
@@ -567,9 +620,9 @@ deploy_compose() {
         return 1
     }
     if [ "$_dc_mode" = "on" ]; then
-        (unset COMPOSE_PROFILES; docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" --profile training-service --profile training "$@")
+        (unset COMPOSE_PROFILES; docker compose --env-file "$ENV_FILE" -p "$DEPLOY_PROJECT" -f "$COMPOSE_FILE" --profile training-service --profile training "$@")
     else
-        (unset COMPOSE_PROFILES; docker compose --env-file "$ENV_FILE" -p breaker -f "$COMPOSE_FILE" "$@")
+        (unset COMPOSE_PROFILES; docker compose --env-file "$ENV_FILE" -p "$DEPLOY_PROJECT" -f "$COMPOSE_FILE" "$@")
     fi
 }
 

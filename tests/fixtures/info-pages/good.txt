@@ -1,0 +1,43 @@
+#! A source that uses every rule of the format. Both readers are held to the expected output beside this file.
+## first
+title: The first section
+platforms: app web
+picture: art-01-One
+alt: A picture with a sentence.
+
+One paragraph on one line.
+ 	 
+A line of spaces and tabs is an empty line.
+
+## only-app
+title:
+platforms: app
+picture:
+alt:
+
+A section without a heading,
+over two lines.
+
+A second paragraph.
+#one hash is text
+## 2nd-web-1
+title: Quotes "stay", <b>and so does this</b>
+platforms: web
+picture:
+alt:
+
+title: this is text, not a header
+##no space, so this is text
+
+  Spaces at the start stay.
+Colon: and - dash \ backslash & more.
+
+
+
+## a234567890123456789012345678901234567890
+title: 🚛2345678901234567890123456789012345678901234567890123456789012345678901234567890
+platforms: app web
+picture: B
+alt: B
+
+🚛 🚛 🚛

@@ -131,6 +131,7 @@ internal fun buildTranscriptionApi(
         maxRequestBodyBytes = config.maxRequestBodyBytes.toLong(),
         forwarderHealth = forwarderHealth,
         dictationOff = dictationOff,
+        accountEraseKey = config.syncApiServiceKey,
     )
 }
 

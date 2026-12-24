@@ -1,8 +1,6 @@
 # Module: shared_info_pages
 
-Registered 2026-12-24 by the project leader on the owner's order of that day (ADR-065). At registration the
-module holds only this card, its README and its build file; the files below are built by steps 18 and 21 of the 1.0 bug
-list. Facts about other modules are measured at main 673b46fe.
+Decided in ADR-065. Built: the How it works source and the About source, the pictures, both readers and their tests.
 
 ## Purpose
 One source for the two information pages the website and the app both show, How it works and About, so both sides show
@@ -11,8 +9,8 @@ the same sections, words and pictures and can never drift apart again.
 ## Owns
 - `how-it-works.txt`: the one source of the How it works tour. Every section the website or the app shows under How it
   works lives here, in the order shown.
-- `about.txt`: the one source of the About page's written parts (what Breaker is, privacy, credits, open source, share
-  and star, the closing line).
+- `about.txt`: the one source of the About page's written parts (what Breaker is, privacy, the speech engines and
+  the license, share and star, the closing line).
 - `pictures/`: every picture a section names, as PNG (both platforms), plus an optional GIF of the same base name that
   only the website uses.
 - The Kotlin reader (`InfoPages`) that turns a page's source into sections for one platform.
@@ -37,12 +35,20 @@ Files (paths inside `src/main/resources/info-pages/`):
   - An optional first line starting `#!` is a comment and is skipped.
   - A section starts with a line `## <id>`; `<id>` is lower-case letters, digits and `-`, 1 to 40 characters, unique
     within its file.
-  - Then exactly these three header lines, in this order: `title: <text>` (1 to 80 characters; empty after the colon
-    means the section is drawn without a heading), `platforms: <list>` (`app`, `web`, or `app web`, separated by one
-    space), `picture: <base name>` (letters, digits, `-`; empty after the colon means no picture).
-  - Then one empty line, then the body: one or more paragraphs, each one or more non-empty lines; paragraphs are
+  - Then exactly these four header lines, in this order: `title: <text>` (1 to 80 characters, a character outside the
+    basic plane counts as one; empty after the colon means the section is drawn without a heading), `platforms: <list>`
+    (`app`, `web`, or `app web`, separated by one space), `picture: <base name>` (letters, digits, `-`; empty after the
+    colon means no picture), `alt: <text>` (what the still PNG shows, read aloud to a person who cannot see it; needed
+    when `picture:` names a picture, and empty when it does not).
+  - A header value stands after the colon and exactly one space, and neither starts nor ends with a space. An empty
+    header ends at its colon.
+  - Then one empty line with no space in it, then the body: one or more paragraphs, each one or more non-empty lines;
+    paragraphs are
     separated by exactly one empty line; the lines of one paragraph are joined with one space.
-  - A body line may not start with `## ` or `#!`.
+  - A line that starts with `## ` always begins a section, and a body line may not start with `#!` (`BAD_HEADER`).
+  - Two empty lines in a row inside a body are an empty paragraph (`EMPTY_BODY`). Inside a body a line of
+    spaces or tabs is an empty line.
+  - A file whose first line (after the optional comment) is not a section line is refused (`BAD_HEADER`, no section).
   - The body ends at the next `## ` line or at the end of the file. Trailing empty lines are ignored.
   - Text is plain Unicode (emoji allowed, for example the closing convoy line of About); no HTML, no Markdown markup.
 - `pictures/<base name>.png`: required for every picture a section names. `pictures/<base name>.gif`: optional, web only.
@@ -50,8 +56,9 @@ Files (paths inside `src/main/resources/info-pages/`):
 Kotlin (package `dev.breaker.shared.infopages`, file `src/main/kotlin/dev/breaker/shared/infopages/InfoPages.kt`):
 - `enum class InfoPage(val fileName: String) { HOW_IT_WORKS("how-it-works.txt"), ABOUT("about.txt") }`
 - `enum class InfoPlatform { APP, WEB }`
-- `data class InfoSection(val id: String, val title: String?, val paragraphs: List<String>, val picture: String?)`:
-  fields in this order; `title` is null when the header is empty; `picture` is the base name or null.
+- `data class InfoSection(val id: String, val title: String?, val paragraphs: List<String>, val picture: String?, val alt: String?)`:
+  fields in this order; `title` is null when the header is empty; `picture` is the base name or null; `alt` is the text of
+  the picture, null exactly when `picture` is.
 - `enum class InfoPagesError { MISSING_SOURCE, BAD_HEADER, BAD_ID, DUPLICATE_ID, UNKNOWN_PLATFORM, EMPTY_BODY, MISSING_PICTURE }`:
   the closed list of reasons.
 - `class InfoPagesException(val reason: InfoPagesError, val sectionId: String?) : RuntimeException`: thrown by the
@@ -69,8 +76,9 @@ Kotlin (package `dev.breaker.shared.infopages`, file `src/main/kotlin/dev/breake
     section is checked, also the ones the platform does not show.
 
 JavaScript (file `src/main/resources/info-pages/info-pages.js`, an ES module with no imports):
-- `export function parseSections(text, platform)`: `platform` is `'app'` or `'web'`; returns a frozen array of frozen
-  objects `{ id, title, paragraphs, picture }` (`title` and `picture` a string or `null`) in file order, the same
+- `export function parseSections(text, platform)`: `platform` is `'app'` or `'web'`, anything else throws a `TypeError`;
+  returns a frozen array of frozen
+  objects `{ id, title, paragraphs, picture, alt }` (`title`, `picture` and `alt` a string or `null`) in file order, the same
   sections the Kotlin reader returns for that text and platform. On a broken rule it throws an `Error` whose `reason`
   property is the reason name as a string (`'BAD_HEADER'`, ...) and whose `sectionId` is the id or `null`. It does not
   check picture files (the website checks them when it loads them), so `MISSING_PICTURE` never comes from it.
@@ -79,9 +87,10 @@ JavaScript (file `src/main/resources/info-pages/info-pages.js`, an ES module wit
 - shared (registered in modules.toml): the enclosing package only; no code is called.
 
 ## Invariants
-- Exactly one source per page: `how-it-works.txt` and `about.txt`. Once steps 18 and 21 land, no How it works or About
-  sentence lives anywhere else in the repo (the app's `HowItWorksTexts.kt` and `AboutTexts.kt` keep only the live-row
-  words; the text inside `how-page.js` and `about-page.js` gives way to this module).
+- Exactly one source per page: `how-it-works.txt` and `about.txt`. No How it works or About
+  sentence lives in the main sources of the two pages (the app's `HowItWorksTexts.kt` and `AboutTexts.kt` keep only the
+  titles and the live-row words). The first-run pages keep their own words. Tests write the words out, the words of
+  the pictures too, so a changed sentence turns them red.
 - The Kotlin reader and the JavaScript reader return equal sections for the same text and platform: the golden files in
   `tests/fixtures/info-pages/` (inputs and one expected output per platform) are read by both test sets.
 - Every picture a section names exists as PNG in `pictures/`.
@@ -105,8 +114,14 @@ fragile.
 ## Known Gotchas
 - The website must insert titles and paragraphs with `textContent`, never `innerHTML` (plain text by rule; the site's
   hostile-text tests apply).
-- `server_web_fe` serves its files under a hash list (index.html integrity entries, `tools/check_web_sri.py`): the copied
-  `info-pages.js` and the two `.txt` files need entries there in the same commit, or the site refuses them.
+- `server_web_fe` serves this folder at `js/info-pages/`. The copied `info-pages.js` needs its entry in the import maps
+  of `index.html` and `signin.html` (`tools/check_web_sri.py`) in the same commit, or the site refuses it. An import map
+  holds scripts only: the `.txt` files and the pictures stand in the signed list of the served files
+  (`write-web-manifest.py`).
+- The `.gif` files are for the website only and weigh several megabytes. The app's packaging leaves them out; a test
+  that reads a finished app file says so (`tests/unit/tools/test_app_leaves_the_gifs_out.py`).
 - Pictures inside a JVM library jar are read on Android through `InfoPages.picture()` (class-path resource), not from
-  `res/drawable`; keep them small (the website's current `img/hiw-*.png` are the starting set).
+  `res/drawable`; keep them small.
+- A byte order mark: both readers refuse it in the text they are given, but a browser takes it off a fetched text before the
+  reader sees it. The contract test keeps it out of the two sources.
 - The About closing line is a row of truck emoji: the app's font must draw them (check on the emulator screenshot).

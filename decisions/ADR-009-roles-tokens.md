@@ -29,4 +29,6 @@ password change rotates the DEK and box keypair, with no reset-specific case
 needed (ADR-006) — is what bounds that gap (ADR-018).
 Rules out: self-promotion, last-admin deletion.
 
+Amended 2026-12-24 (ADR-066): nobody deletes their own account. An admin deletes another user's account, never an admin's, so the last admin stays.
+
 Amended 2026-11-01: a session token expires 30 days after its last use, and each use moves the expiry to 30 days from that moment (ADR-031). An admin can still revoke a session at once. Agent tokens keep their own optional expiry and are never moved by a use.

@@ -32,6 +32,17 @@ internal interface Trainer {
      */
     val unresponsiveAfterCancel: Boolean
         get() = false
+
+    /**
+     * When the last run's job folder went before the runner had answered for it, in wall clock
+     * milliseconds; null when it had answered or never had the folder. Until [runnerHasSeen] says
+     * otherwise, the runner may still hold the job's clips.
+     */
+    val leftUnansweredAt: Long?
+        get() = null
+
+    /** True when the runner has given a sign, clearly after [removedAt], that it holds nothing of that job. */
+    fun runnerHasSeen(removedAt: Long): Boolean = true
 }
 
 /** No trainer configured: every run fails, so a job with enough samples ends as training_error. */

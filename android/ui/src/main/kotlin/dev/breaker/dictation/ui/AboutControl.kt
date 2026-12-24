@@ -10,7 +10,7 @@ package dev.breaker.dictation.ui
  * and draws the screen again.
  *
  * Before [bind] the two callbacks are absent, so a tap on a row does nothing. Before the first
- * [show] the screen is exactly the two lines it has always shown: no row and no sentence.
+ * [show] the screen has no updater row and no sentence.
  */
 interface AboutControl {
     /**
@@ -26,7 +26,7 @@ interface AboutControl {
      * the status sentence; [installReady] says the install can run, which draws the Install row only
      * together with [updateAvailable]; [checking],
      * [installing] and [failed] are the phase of the last action; [upToDate] says a check finished
-     * and no update is available. The first call replaces the two-line screen; a later call redraws
+     * and no update is available. The first call replaces the screen without rows; a later call redraws
      * from the facts it is given then.
      */
     fun show(admin: Boolean, updateAvailable: Boolean, installReady: Boolean, checking: Boolean, installing: Boolean, failed: Boolean, upToDate: Boolean)
@@ -38,6 +38,13 @@ interface AboutControl {
      * nothing.
      */
     fun setInstallRefused(refused: Boolean) {}
+
+    /**
+     * Shows what the app knows about the server and draws the screen again. [address] null or blank shows no
+     * server line at all; [connected] null says the state is being asked; [version] null or blank shows no
+     * version line. The default does nothing.
+     */
+    fun showServer(address: String?, connected: Boolean?, version: String?) {}
 
     /** Redraws the screen from the last facts the app handed in. */
     fun refresh()

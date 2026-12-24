@@ -4,6 +4,9 @@ import dev.breaker.dictation.ui.screen.Label
 import dev.breaker.dictation.ui.screen.Screen
 import dev.breaker.dictation.ui.screen.TypeRole
 import dev.breaker.dictation.ui.theme.PaletteSlot
+import dev.breaker.shared.infopages.InfoPage
+import dev.breaker.shared.infopages.InfoPages
+import dev.breaker.shared.infopages.InfoPlatform
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -53,8 +56,8 @@ class AboutNoticeLabelsTest {
         val default = AboutScreen().render()
         assertEquals("the default screen must draw no notice label", 0, noticeLabels(default).size)
         assertEquals(
-            "the default screen must carry exactly today's two body lines",
-            listOf(AboutTexts.LINE_1, AboutTexts.LINE_2),
+            "the default screen must carry the parts of the shared source and nothing else",
+            InfoPages.sections(InfoPage.ABOUT, InfoPlatform.APP).flatMap { it.paragraphs },
             labelsOf(default).filter { it.role == TypeRole.BODY }.map { it.text },
         )
     }

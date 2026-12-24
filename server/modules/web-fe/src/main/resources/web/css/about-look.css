@@ -1,6 +1,7 @@
-/* The page About, drawn as the app draws it: the title and two lines of text with no space between them. One dp of the
-   app is var(--u), set by css/screen-scale.css; type sizes are rem. Every colour is a token from css/tokens.css, so the
-   page needs no rule for a theme. This sheet is linked after css/site.css, whose heading look the title sets back. */
+/* The page About: the title, lines of text with a small space between them, the button of the licence notices and, while
+   it is open, the notice. One dp of the app is var(--u), set by css/screen-scale.css; type sizes are rem. Every colour
+   is a token from css/tokens.css, so the page needs no rule for a theme. This sheet stands after css/site.css, whose
+   heading look the title sets back. */
 
 /* One centred column, as wide as Home; on an upright phone it is as wide as the page. */
 #about-root { max-width: calc(480 * var(--u)); margin: 0 auto; }
@@ -19,3 +20,18 @@
 .about-line, .about-licence { margin: 0; font-size: 1.125rem; line-height: 1.33; }
 .about-line { color: var(--color-text); }
 .about-licence { color: var(--color-text-muted); }
+
+/* One space between any two parts of the page. The id makes it stronger than the margins of the classes. */
+#about-root > * + * { margin-top: var(--space-s); }
+
+/* The licence notices: the site's text face, the lines wrapped so that nothing is wider than the column. */
+.about-notice {
+  margin: 0;
+  max-width: 100%;
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  line-height: 1.33;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

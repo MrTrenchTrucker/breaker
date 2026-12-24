@@ -449,6 +449,7 @@ fi
 
 # ---- 7. swap ------------------------------------------------------------
 echo "rollback: swap in the previous tag"
+deploy_training_data_fact
 if ! deploy_compose up -d --pull never; then
     deploy_fail "the swap failed" || exit 1
 fi

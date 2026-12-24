@@ -39,4 +39,7 @@ internal sealed class JobPoll {
     object ResultGone : JobPoll()
 }
 
-internal class IllegalJobTransitionException(message: String) : IllegalStateException(message)
+internal open class IllegalJobTransitionException(message: String) : IllegalStateException(message)
+
+/** The job's row is gone: its account is erased. */
+internal class JobGoneException(message: String) : IllegalJobTransitionException(message)

@@ -20,8 +20,6 @@ class AboutRefusalTextTest {
     /** Every other About text, the failure sentence included. */
     private val others = listOf(
         AboutTexts.TITLE,
-        AboutTexts.LINE_1,
-        AboutTexts.LINE_2,
         AboutTexts.CHECK_LABEL,
         AboutTexts.INSTALL,
         AboutTexts.CHECKING,
@@ -53,8 +51,6 @@ class AboutRefusalTextTest {
     @Test
     fun `the texts from before the refusal keep their words`() {
         assertEquals("About", AboutTexts.TITLE)
-        assertEquals("Breaker turns your voice into text, hands free, on this phone.", AboutTexts.LINE_1)
-        assertEquals("Open source under the Apache License 2.0.", AboutTexts.LINE_2)
         assertEquals("Check for updates", AboutTexts.CHECK_LABEL)
         assertEquals("Install update", AboutTexts.INSTALL)
         assertEquals("Checking for updates...", AboutTexts.CHECKING)

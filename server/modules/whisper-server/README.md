@@ -8,6 +8,17 @@ The job store, the queue worker, the forwarder, the HTTP front and the runnable 
 
 Full module card, including how to run its tests: `AGENTS.md` in this folder.
 
+## Erasing an account
+
+When an admin deletes an account, sync-api calls `POST /internal/v1/account-erase` with the service key in
+`X-Service-Key` and the body `{"account_id":N,"gone":true|false}`. The module removes every job and every waiting sealed
+copy of that account and empties its write-ahead log; `200 {"status":"erased"}` means that the rows are gone, `503`
+means that the caller has to ask again. That is also the answer when `gone` is true and a reader keeps the log busy.
+A busy log is emptied by a later call or the purge. With `gone` true the account's later uploads are refused with 401.
+A call to the transcription service that is under way is not cancelled; its result is dropped. The proxy does not publish
+the route.
+With a blank service key it refuses every call. See the card.
+
 ## HTTP front
 
 `POST /v1/audio/transcriptions` takes a multipart `file` (the audio), the only required part. An optional `model` part is accepted and ignored. An optional `language` part (such as `en` or `en-US`) is forwarded to the transcription service as its primary subtag (`en`); absent, blank or `auto` lets the service detect the language, and any other value also means detect. The upload is capped at 25 MiB; over that is refused. It answers `202 { job_id, status: "queued" }` and wakes the worker. `GET /v1/jobs/{job_id}` answers the job's status and, once done, its result; while the job is queued and the room is one (default, `BREAKER_WHISPER_WORKERS` unset or `1`) it also answers `queue_position` (1 = next in line), capped at 1000 jobs ahead — more than that and the position is omitted. A done result is

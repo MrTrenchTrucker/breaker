@@ -1,7 +1,7 @@
 package dev.breaker.server.whisper.jobs
 
 /**
- * The five store operations the queue worker calls, plus three with default bodies. It is the seam
+ * The five store operations the queue worker calls, plus four with default bodies. It is the seam
  * the worker depends on instead of the concrete [JobStore], so the worker can be tested against a store that fails
  * and so a store outage is retried by the worker rather than fatal to its loop.
  *
@@ -26,7 +26,13 @@ internal interface JobStoreOps {
     /** At start: fails the exhausted and requeues the interrupted jobs a previous process left processing. */
     suspend fun recoverInterrupted(): Int
 
-    /** The box public key kept for a job at enqueue, or null when the job has no seal target. */
+    /** False when the job's row is gone with its erased account. The default serves stores that erase nothing. */
+    suspend fun stillThere(jobId: Long): Boolean = true
+
+    /**
+     * The box public key kept for a job at enqueue, or null when the job has no seal target. A store that erases
+     * throws [JobGoneException] for a job whose row is removed.
+     */
     suspend fun sealTarget(jobId: Long): String? = null
 
     /**

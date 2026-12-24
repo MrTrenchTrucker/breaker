@@ -3,9 +3,8 @@
 OpenAPI 3 spec (`openapi.yaml`) and its Kotlin request and response types: the one contract the
 phone, the website and the server services (`sync-api`, `whisper-server`) share (ADR-017).
 
-**Status:** 45 operations on 39 paths. 36 are built on the server; 9 are specified only (marked
-below). `tests/unit/shared/api-contracts/test_route_spec_drift.py` checks that every server route is
-in the spec and every spec operation has a route, except the 9 it allows with a cite.
+**Status:** 52 operations on 45 paths. `tests/unit/shared/api-contracts/test_route_spec_drift.py`
+checks that every server route is in the spec and every spec operation has a route.
 
 - **jobs** (whisper-server)
   - `POST /v1/audio/transcriptions` — enqueue a transcription job
@@ -42,6 +41,7 @@ in the spec and every spec operation has a route, except the 9 it allows with a 
   - `GET /v1/admin/health` — the server's health and the released GIT tag (admin only)
   - `POST /v1/admin/reset-account` — reset an account: the server deletes its keys, transcriptions, unfetched pending-sealed rows and revokes its tokens, and issues a one-time reset code
   - `POST /v1/admin/clear-store` — clear the transcription store for one user or all users (confirm required)
+  - `POST /v1/admin/delete-account` - delete another user's account and everything it holds on every server part (the name is sent twice to confirm)
   - `GET` / `PUT /v1/admin/wrong-pw-limit` - read or set whether sign-in is locked after five wrong passwords
   - `GET` / `PUT /v1/admin/rate-limits` - read or set whether the rate limits are on, those on register, salt, login and setup among them
   - `GET` / `PUT /v1/admin/registration-open` - read or set whether new accounts may register

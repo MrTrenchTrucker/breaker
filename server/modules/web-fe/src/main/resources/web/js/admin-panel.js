@@ -50,11 +50,13 @@ export function mountAdminPanel(roots, {
   // and the store pick has one, so a server that never answers ends in the box to type the name.
   const usersNet = createAdminUsersNet(net);
   const listNet = createAdminUsersNet({ baseUrl: '', fetchFn: (url, init) => fetchFn(url, withTimeout(init)) });
-  mounts.users(roots.users, { getToken, onSignedOut, net: usersNet, ownUsername, copy });
-  mounts.tokens(roots.tokens, {
+  // A deleted account leaves the token rows, the owner list of the token form and the list of the store pick at once.
+  const onDeleted = () => { tokensView?.flow?.load?.(); tokensView?.reloadUsers?.(); storeView?.reloadUsers?.(); };
+  mounts.users(roots.users, { getToken, onSignedOut, net: usersNet, ownUsername, copy, server: net, onDeleted });
+  const tokensView = mounts.tokens(roots.tokens, {
     getToken, onSignedOut, net: createAdminTokensNet(net), format, copy, listUsers: listNet.listUsers, now,
   });
-  mounts.store(roots.store, { getToken, onSignedOut, net: createAdminStoreNet(net), listUsers: listNet.listUsers });
+  const storeView = mounts.store(roots.store, { getToken, onSignedOut, net: createAdminStoreNet(net), listUsers: listNet.listUsers });
   mounts.settings(roots.settings, { getToken, onSignedOut, net: createAdminSettingsNet(net) });
   const serviceView = mounts.service(roots.service, { getToken, onSignedOut, net: createAdminServiceNet(net), onChanged: () => refreshStatus() });
   mounts.updates(roots.updates, { net: createAdminUpdatesNet(net), onSignedOut });

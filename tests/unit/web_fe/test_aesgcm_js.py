@@ -207,7 +207,12 @@ NODE_MIN_MINOR = 19
 # 3165 = 3107 + 58: admin-service-in-use.test.mjs, the speech service in use and the way back to the server's own setting.
 # 3173 = 3165 + 8: the size of the logo, logo-size.test.mjs; measured on the assembled whole set.
 # 3367 = 3173 + 194: a website take saved to History, the labels, the last day and the owner list of the token form, the Copy buttons, the place of the questions, the user list of the store and the one drop-down; measured on the assembled whole set.
-PASSED_COUNT = 3367
+# 3390 = 3367 + 23: the control that deletes an account, admin-delete-account.test.mjs; measured on the assembled whole set.
+# 3393 = 3390 + 3: the reader of the page's sheets, which follows the imports, page-sheets.test.mjs; measured on the assembled whole set.
+# 3401 = 3393 + 8: the page How it works is given its text by the server, info-mounts.test.mjs; measured on the assembled whole set.
+# 3403 = 3401 + 2: How it works has the spaces of the app between its headings and texts, how-spaces.test.mjs; measured on the assembled whole set.
+# 3420 = 3403 + 17: About has the live rows of the website and the licence notices, about-licences.test.mjs; measured on the assembled whole set.
+PASSED_COUNT = 3420
 
 
 def _run(args, env=None):

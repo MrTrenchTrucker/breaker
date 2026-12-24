@@ -4,6 +4,9 @@ import dev.breaker.dictation.ui.screen.Action
 import dev.breaker.dictation.ui.screen.Label
 import dev.breaker.dictation.ui.screen.ScreenIntent
 import dev.breaker.dictation.ui.screen.TypeRole
+import dev.breaker.shared.infopages.InfoPage
+import dev.breaker.shared.infopages.InfoPages
+import dev.breaker.shared.infopages.InfoPlatform
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,14 +26,15 @@ class AboutScreenRowsTest {
     fun `the default render is today's tree and nothing else`() {
         val rendered = screen.render()
         assertEquals(
-            "the default face must be the title bar, the gap under it and the two body lines",
-            listOf("about.titlebar", "about.rule", AboutNodeIds.BACKGROUND, AboutNodeIds.GAP_HEAD, AboutNodeIds.LINE_1, AboutNodeIds.LINE_2),
+            "the default face must be the title bar, the gap under it, what Breaker is, the privacy line and the closing parts",
+            listOf("about.titlebar", "about.rule", AboutNodeIds.BACKGROUND, AboutNodeIds.GAP_HEAD, AboutNodeIds.LINE_1, AboutNodeIds.LINE_2,
+                "about.gap.more", "about.section.engines", "about.section.share", "about.section.share.1", "about.section.convoy"),
             rendered.nodes.map { it.id },
         )
         val body = rendered.nodes.filterIsInstance<Label>().filter { it.role == TypeRole.BODY }
         assertEquals(
-            "the default face must carry the two body lines",
-            listOf(AboutTexts.LINE_1, AboutTexts.LINE_2),
+            "the default face must carry the parts of the shared source",
+            InfoPages.sections(InfoPage.ABOUT, InfoPlatform.APP).flatMap { it.paragraphs },
             body.map { it.text },
         )
         assertEquals("the default face must have no actions", 0, rendered.nodes.filterIsInstance<Action>().size)

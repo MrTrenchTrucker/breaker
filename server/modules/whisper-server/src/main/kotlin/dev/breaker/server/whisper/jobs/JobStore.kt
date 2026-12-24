@@ -40,6 +40,12 @@ internal class JobStore(
     // resets it (takeSealedCapRefusals), so a refusal is visible without ever naming a copy.
     private val sealedCapRefusals = AtomicLong(0)
 
+    private val accounts = AccountErase(db)
+
+    suspend fun eraseAccount(accountId: Long, forGood: Boolean): Boolean = accounts.erase(accountId, forGood)
+
+    override suspend fun stillThere(jobId: Long): Boolean = db.transaction { readState(it, jobId) != null }
+
     suspend fun enqueue(
         ownerAccountId: Long,
         audio: ByteArray,
@@ -57,6 +63,7 @@ internal class JobStore(
         return db.transaction<Long> { connection ->
             // The caps are read and the row written in one write-locked transaction, so no number of
             // enqueues can pass a cap together. A refused enqueue writes nothing.
+            accounts.refuseGone(ownerAccountId)
             if (countWithStatus(connection, JobStatus.QUEUED) >= maxQueuedJobs) {
                 throw QueueFullException(QueueCap.TOTAL, "whisper-server: the queue is full")
             }
@@ -91,10 +98,20 @@ internal class JobStore(
 
     override suspend fun sealTarget(jobId: Long): String? =
         db.transaction<String?> { connection ->
-            connection.prepareStatement(JobSql.SELECT_SEAL_TARGET).use { statement ->
+            val target = connection.prepareStatement(JobSql.SELECT_SEAL_TARGET).use { statement ->
                 statement.setLong(1, jobId)
                 statement.executeQuery().use { rows -> if (rows.next()) rows.getString(1) else null }
             }
+            // An erased job must not look like one without a target: its audio would be sent out. An id never
+            // handed out has no target.
+            if (target == null && rowRemoved(connection, jobId)) throw JobGoneException("whisper-server: the job is gone")
+            target
+        }
+
+    // True for an id that a row had and no row has: AUTOINCREMENT keeps the highest id it handed out.
+    private fun rowRemoved(connection: Connection, jobId: Long): Boolean =
+        readState(connection, jobId) == null && connection.prepareStatement(JobSql.SELECT_LAST_JOB_ID).use { statement ->
+            statement.executeQuery().use { rows -> rows.next() && jobId <= rows.getLong(1) }
         }
 
     override suspend fun claimNext(): ClaimedJob? {
@@ -117,7 +134,8 @@ internal class JobStore(
     override suspend fun beginRetryAttempt(jobId: Long): Int =
         db.transaction<Int> { connection ->
             val state = readState(connection, jobId)
-            if (state == null || state.status != JobStatus.PROCESSING) {
+            if (state == null) throw JobGoneException("whisper-server: job $jobId is not processing")
+            if (state.status != JobStatus.PROCESSING) {
                 throw IllegalJobTransitionException("whisper-server: job $jobId is not processing")
             }
             if (state.attempts >= JobPolicy.MAX_ATTEMPTS) {
@@ -381,7 +399,7 @@ internal class JobStore(
     private fun requireProcessing(connection: Connection, jobId: Long) {
         val state = readState(connection, jobId)
         if (state == null) {
-            throw IllegalJobTransitionException("whisper-server: job $jobId does not exist")
+            throw JobGoneException("whisper-server: job $jobId does not exist")
         }
         if (state.status != JobStatus.PROCESSING) {
             throw IllegalJobTransitionException(

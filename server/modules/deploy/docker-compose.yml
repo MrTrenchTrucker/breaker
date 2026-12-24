@@ -35,6 +35,12 @@ services:
       # image is built from.
       BREAKER_SYNC_API_GIT_TAG: ${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}
       BREAKER_WHISPER_HEALTH_URL: http://${BREAKER_WHISPER_ADDRESS:?BREAKER_WHISPER_ADDRESS is required}:${BREAKER_WHISPER_PORT:?BREAKER_WHISPER_PORT is required}/health
+      # Deleting an account also erases its recordings on the training server.
+      # The two bare names stay unset in sync-api when nobody gives them.
+      BREAKER_SYNC_API_TRAINING_URL: http://${BREAKER_TRAINING_ADDRESS:?BREAKER_TRAINING_ADDRESS is required}:${BREAKER_TRAINING_PORT:?BREAKER_TRAINING_PORT is required}/
+      BREAKER_TRAINING:
+      # maybe or never, set by the deploy scripts. Never put it in the env file.
+      BREAKER_SYNC_API_TRAINING_DATA:
       # Every client reaches sync-api through the proxy: rate limits key on the
       # X-Forwarded-For entry the proxy adds, not on the proxy (ADR-041, ADR-055).
       BREAKER_TRUSTED_PROXIES: ${BREAKER_PROXY_ADDRESS:?BREAKER_PROXY_ADDRESS is required}

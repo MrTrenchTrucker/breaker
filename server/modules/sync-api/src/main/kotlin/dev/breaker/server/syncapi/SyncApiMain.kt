@@ -1,11 +1,15 @@
 package dev.breaker.server.syncapi
 
+import dev.breaker.server.syncapi.accountdelete.accountDeleter
+import dev.breaker.server.syncapi.accountdelete.runAccountDeleteSweep
 import dev.breaker.server.syncapi.accounts.AccountStore
 import dev.breaker.server.syncapi.accounts.RateLimitCounterStore
 import dev.breaker.server.syncapi.accounts.runRateLimitCounterSweep
 import dev.breaker.server.syncapi.accounts.runSigninAttemptSweep
+import dev.breaker.server.syncapi.admin.adminDeleteAccountRoute
 import dev.breaker.server.syncapi.db.PendingSealedStore
 import dev.breaker.server.syncapi.db.SqliteDatabase
+import dev.breaker.server.syncapi.db.clearOldBytes
 import dev.breaker.server.syncapi.handoff.HandoffStore
 import dev.breaker.server.syncapi.handoff.runHandoffSweep
 import dev.breaker.server.syncapi.reset.ResetStore
@@ -36,6 +40,8 @@ fun main() {
     }
     // Opening the file also brings the schema up to the current version.
     val db = SqliteDatabase.open(config.dbPath)
+    // Before any listener: once per database file, what was deleted before secure_delete was on is cleared.
+    runBlocking { clearOldBytes(db, config.dbPath) }
     val accountStore = AccountStore(db)
     val counterStore = RateLimitCounterStore(db, accountStore.clock)
     // One start line when the proxy list is empty and the limits are on. The admin switch is read once, here: turning
@@ -73,6 +79,10 @@ fun main() {
         launch { runSessionPurgeSweep(tokenStore) }
         launch { ExpiryScheduler.runExpiryScheduler(transcriptionStore, accountStore) }
     }
+    // Deleted accounts that a server part may still hold something of are finished by their own sweep, a
+    // child of the same job, so it stops with the others.
+    val accountDeleter = accountDeleter(System.getenv(), accountStore, tokenStore, serviceKey)
+    CoroutineScope(Dispatchers.Default + sweepJob).launch { runAccountDeleteSweep(accountDeleter) }
     // The internal listener starts first and carries only the routes for the other services of the stack.
     val internalServer = embeddedServer(CIO, host = config.internalHost, port = config.internalPort) {
         internalModule(tokenStore, serviceKey, pendingSealedStore = pendingSealedStore) { accountStore.keysFor(it)?.boxPubkey }
@@ -88,6 +98,7 @@ fun main() {
     }
     val publicServer = embeddedServer(CIO, host = config.host, port = config.port) {
         syncApiModule(accountStore, tokenStore, transcriptionStore, handoffStore, config.manifestFile, config.gitTag, config.whisperHealthUrl, config.trustedProxies)
+        adminDeleteAccountRoute(tokenStore, accountDeleter)
     }
     // When the public listener stops, or fails to start, the internal listener stops, then the sweep
     // stops, and then the database closes, exactly once: no token check or sweep can reach a closed

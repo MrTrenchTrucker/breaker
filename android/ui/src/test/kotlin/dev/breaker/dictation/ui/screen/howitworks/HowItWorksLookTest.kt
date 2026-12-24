@@ -11,6 +11,9 @@ import dev.breaker.dictation.ui.screen.Spacer
 import dev.breaker.dictation.ui.screen.flatten
 import dev.breaker.dictation.ui.screen.onboarding.SetupTexts
 import dev.breaker.dictation.ui.screen.titleBar
+import dev.breaker.shared.infopages.InfoPage
+import dev.breaker.shared.infopages.InfoPages
+import dev.breaker.shared.infopages.InfoPlatform
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -39,31 +42,34 @@ class HowItWorksLookTest {
 
     @Test
     fun `every page has a gap over its heading and a gap under it`() {
-        val pages = listOf("MICROPHONE", "OVERLAY", "NOTIFICATIONS", "ACCESSIBILITY", "KEYBOARD_TILE")
-        val blocks = pages.flatMap { page ->
-            listOf("gap.over", "heading", "gap.under", "why").map { part -> "howitworks.item.$page.$part" }
-        }
+        val plain = listOf("permissions", "microphone", "overlay", "notifications", "accessibility", "keyboard-tile")
+        val pictured = listOf("start-page", "talk", "history", "appearance", "where", "wake", "model", "training", "tile", "move-tile")
+        fun block(id: String, rest: List<String>) = (listOf("gap.over", "heading", "gap.under", "why") + rest).map { "howitworks.item.$id.$it" }
+        val more = listOf("gap.why.1", "why.1", "gap.why.2", "why.2")
+        val blocks = plain.flatMap { block(it, emptyList()) } +
+            pictured.flatMap { block(it, (if (it == "wake") more else emptyList()) + listOf("gap.picture", "picture")) }
         assertEquals(listOf("howitworks.titlebar", "howitworks.rule", "howitworks.background") + blocks, nodes.map { it.id })
     }
 
     @Test
     fun `the gap over a heading is large and the gap under it is small`() {
-        val sizes = nodes.filterIsInstance<Spacer>().map { it.id.substringAfterLast('.') to it.size }
-        assertEquals(List(5) { listOf("over" to Space.L, "under" to Space.XS) }.flatten(), sizes)
+        fun sizesOf(end: String) = nodes.filterIsInstance<Spacer>().filter { it.id.endsWith(end) }.map { it.size }
+        assertEquals(List(16) { Space.L }, sizesOf(".gap.over"))
+        assertEquals(List(16) { Space.XS }, sizesOf(".gap.under"))
     }
 
     @Test
     fun `the words and their order are the title and then each heading with its reason`() {
-        assertEquals(
-            listOf(
-                "How it works",
-                SetupTexts.HEADING_MICROPHONE, SetupTexts.WHY_MICROPHONE,
-                SetupTexts.HEADING_OVERLAY, SetupTexts.WHY_OVERLAY,
-                SetupTexts.HEADING_NOTIFICATIONS, SetupTexts.WHY_NOTIFICATIONS,
-                SetupTexts.HEADING_ACCESSIBILITY, SetupTexts.WHY_ACCESSIBILITY,
-                SetupTexts.HEADING_KEYBOARD_TILE, SetupTexts.WHY_KEYBOARD_TILE,
-            ),
-            nodes.flatMap { it.flatten() }.filterIsInstance<Label>().map { it.text },
+        val first = listOf(
+            "How it works", "Permissions",
+            "Breaker needs a few things from your phone first. Only the microphone is needed to switch Breaker on.",
+            SetupTexts.HEADING_MICROPHONE, SetupTexts.WHY_MICROPHONE,
+            SetupTexts.HEADING_OVERLAY, SetupTexts.WHY_OVERLAY,
+            SetupTexts.HEADING_NOTIFICATIONS, SetupTexts.WHY_NOTIFICATIONS,
+            SetupTexts.HEADING_ACCESSIBILITY, SetupTexts.WHY_ACCESSIBILITY,
+            SetupTexts.HEADING_KEYBOARD_TILE, SetupTexts.WHY_KEYBOARD_TILE.replace(" as the page before.", "."),
         )
+        val rest = InfoPages.sections(InfoPage.HOW_IT_WORKS, InfoPlatform.APP).drop(6).flatMap { listOfNotNull(it.title) + it.paragraphs }
+        assertEquals(first + rest, nodes.flatMap { it.flatten() }.filterIsInstance<Label>().map { it.text })
     }
 }

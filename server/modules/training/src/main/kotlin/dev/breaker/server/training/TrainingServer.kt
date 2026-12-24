@@ -2,6 +2,7 @@ package dev.breaker.server.training
 
 import dev.breaker.server.training.config.TrainingConfig
 import dev.breaker.server.training.db.TrainingDatabase
+import dev.breaker.server.training.http.AccountEraser
 import dev.breaker.server.training.http.HttpTokenCheck
 import dev.breaker.server.training.http.RateLimits
 import dev.breaker.server.training.http.TrainingApi
@@ -12,6 +13,7 @@ import dev.breaker.server.training.trainer.SpoolTrainer
 import dev.breaker.server.training.trainer.Trainer
 import dev.breaker.server.training.trainer.sweepSpool
 import dev.breaker.server.training.worker.TrainingWorker
+import dev.breaker.server.training.worker.eraseEverything
 import java.io.File
 import java.time.Clock
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +47,7 @@ internal fun buildTrainingApi(store: TrainingStore, worker: TrainingWorker, conf
         store,
         HttpTokenCheck(config.syncApiBaseUrl, config.syncApiServiceKey),
         limitsFor(config),
+        AccountEraser(config.syncApiServiceKey) { accountId, gone -> eraseEverything(store, worker, accountId, gone) },
         worker::wake,
     )
 

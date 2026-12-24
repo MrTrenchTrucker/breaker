@@ -6,6 +6,15 @@ Wires Breaker's own containers (whisper-server, sync-api, web-fe, training) onto
 
 Full module card, including how to run its tests: `AGENTS.md` in this folder.
 
+## Deleting an account
+
+An admin deletes an account on the website. Three things to know:
+
+- A backup made before the delete still holds the account. A backup put back by hand brings deleted accounts back, and an id can then be used again. After putting one back, delete those accounts again and restart all servers.
+- If a delete fails, the account can be signed out with part of its data already removed. Press Delete again to finish it.
+- With training switched off, the delete works only when the server never had recordings. The deploy scripts find this out before each start. Run them from a folder that holds the newest release, and switch training on only through them.
+- A training server that you start by hand is asked once at each delete: it removes the recordings, or the delete is refused. After you stop it, a delete goes through, and the recordings made in that time stay on it.
+
 ## Base images
 
 | Service | Base image |

@@ -1,0 +1,7 @@
+/* The looks of the pages Set up, How it works and About and of the microphone, taken in by one link of index.html. The
+   order counts: of two rules with the same weight the later one wins. This file holds nothing but the imports; each
+   sheet keeps its own rules. */
+@import "setup-look.css";
+@import "how-look.css";
+@import "about-look.css";
+@import "mic-look.css";

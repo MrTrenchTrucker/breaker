@@ -30,6 +30,7 @@ class TranscriptionApi internal constructor(
     private val maxRequestBodyBytes: Long = MAX_REQUEST_BODY_BYTES_DEFAULT,
     private val forwarderHealth: (suspend () -> ForwarderHealthState)? = null,
     private val dictationOff: (suspend () -> Boolean)? = null,
+    private val accountEraseKey: String = "",
 ) {
     fun install(app: Application) {
         app.routing {
@@ -46,6 +47,8 @@ class TranscriptionApi internal constructor(
                 forwarderHealth,
                 dictationOff,
             )
+            // Always mounted; with a blank key it refuses every call.
+            accountEraseRoute(store, accountEraseKey)
         }
     }
 }

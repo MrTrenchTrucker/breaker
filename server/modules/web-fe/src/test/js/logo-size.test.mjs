@@ -3,13 +3,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { pageSheets } from './page-sheets.mjs';
 
 const WEB = new URL('../../main/resources/web/', import.meta.url);
 const read = (path) => readFileSync(new URL(path, WEB), 'utf8');
 const HTML = read('index.html');
 const HEADER = HTML.slice(HTML.indexOf('<header'), HTML.indexOf('</header>'));
 const HEAD = HTML.slice(HTML.indexOf('<div class="nav-head">'), HTML.indexOf('<div class="nav-rule"'));
-const SHEETS = [...HTML.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map((match) => match[1]).filter((path) => path !== 'css/tokens.css');
+const SHEETS = pageSheets(read).filter((path) => path !== 'css/tokens.css');
 
 // The picture: its size, the empty edges above and below the drawn part and the height of the capitals, in its own units.
 const ART = { width: 1536, height: 640, above: 146, below: 110, capitals: 132 };

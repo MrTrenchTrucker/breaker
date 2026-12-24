@@ -6,6 +6,7 @@ The per-user voice phrase training service. The phone uploads the user's recorde
 - the Kotlin/Ktor service with the six `/v1/training/*` operations of `openapi.yaml`;
 - the per-account sample and model store;
 - the job worker;
+- the internal account erase that sync-api calls when an admin deletes an account (ADR-066); after a delete for good no table names the account;
 - the check every model archive passes before it is offered;
 - the Python trainer in `trainer/` (ADR-057, proposed): its input, pin, checkpoint and archive checks are unit-tested with fake training steps;
 - the trainer runner in `runner/`: it runs the trainer in its own container, away from the service, and talks to the service only through two shared folders (see Isolation in `AGENTS.md`).

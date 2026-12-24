@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseHash } from '../../main/resources/web/js/web-router.js';
+import { pageSheets } from './page-sheets.mjs';
 
 // The back link of the Settings and History title bars. The app's title bar puts its back arrow first, in front of
 // the title, and the arrow returns to the home screen. The markup is read from index.html and js/site-page.js.
@@ -61,6 +62,7 @@ test('js/site-page.js keeps under 300 lines and names no back link', () => {
 });
 
 test('the page adds no stylesheet link and no script tag', () => {
-  assert.equal((html.match(/<link rel="stylesheet"/g) || []).length, 24, 'index.html: the stylesheet link count changed');
+  assert.equal((html.match(/<link rel="stylesheet"/g) || []).length, 21, 'index.html: the stylesheet link count changed');
+  assert.equal(pageSheets((path) => readFileSync(new URL(path, WEB), 'utf8')).length, 24, 'index.html: the count of the sheets it takes in changed');
   assert.equal((html.match(/<script[\s>]/g) || []).length, 2, 'index.html: the script tag count changed');
 });

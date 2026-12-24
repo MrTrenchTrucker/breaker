@@ -444,11 +444,16 @@ def _trusted_proxies_problem(doc):
     return None
 
 
+# sync-api's two bare names: "not given" has to reach it as missing.
+SYNC_API_BARE_VARS = ('BREAKER_TRAINING', 'BREAKER_SYNC_API_TRAINING_DATA')
+
+
 def _optional_settings_problem(doc):
     """G23: whisper-server's optional settings are listed with no value, so an
     unset one stays unset in the container and keeps its default. A value, even
     an empty default such as ${NAME:-}, would reach whisper-server as a present
-    value, and it refuses a blank one. No other entry in any service is bare."""
+    value, and it refuses a blank one. sync-api carries exactly the two names of
+    SYNC_API_BARE_VARS bare. No other entry in any service is bare."""
     env = _spec(doc, 'whisper-server').get('environment') or {}
     for name in WHISPER_OPTIONAL_VARS:
         if name not in env:
@@ -457,12 +462,16 @@ def _optional_settings_problem(doc):
             return ("whisper-server: %s must be written bare, with no value (got %r); "
                     "compose then passes it only when the env file sets it"
                     % (name, env[name]))
+    sync_env = _spec(doc, 'sync-api').get('environment') or {}
+    for name in SYNC_API_BARE_VARS:
+        if name not in sync_env or sync_env[name] is not None:
+            return "sync-api: %s must be listed bare, with no value" % name
+    bare = {'whisper-server': WHISPER_OPTIONAL_VARS, 'sync-api': SYNC_API_BARE_VARS}
     for service in SERVICES:
         for name, value in (_spec(doc, service).get('environment') or {}).items():
-            if value is None and not (service == 'whisper-server'
-                                      and name in WHISPER_OPTIONAL_VARS):
-                return ("%s: %s has no value; only whisper-server's optional "
-                        "settings are written bare" % (service, name))
+            if value is None and name not in bare.get(service, ()):
+                return ("%s: %s has no value; only the named optional settings "
+                        "are written bare" % (service, name))
     return None
 
 
@@ -1232,6 +1241,36 @@ class FiringControls(unittest.TestCase):
         message = _optional_settings_problem(parse_compose_text(sample))
         self.assertIn('web-fe: BREAKER_WEB_FE_EXTRA has no value', message)
         self.assertIn(message, self._compose_problems(sample))
+
+    def test_a_value_fails_the_bare_sync_api_names_guard(self):
+        for name in ('BREAKER_TRAINING', 'BREAKER_SYNC_API_TRAINING_DATA'):
+            sample = self._mutate(COMPOSE_REL, '      %s:\n' % name,
+                                  '      %s: ${%s:-}\n' % (name, name))
+            message = _optional_settings_problem(parse_compose_text(sample))
+            self.assertIsNotNone(message, 'the guard let the sample through')
+            self.assertIn('sync-api: %s must be listed bare' % name, message)
+            self.assertIn(message, self._compose_problems(sample))
+
+    def test_a_dropped_bare_sync_api_name_fails_the_guard(self):
+        for name in ('BREAKER_TRAINING', 'BREAKER_SYNC_API_TRAINING_DATA'):
+            sample = self._mutate(COMPOSE_REL, '      %s:\n' % name, '')
+            message = _optional_settings_problem(parse_compose_text(sample))
+            self.assertIsNotNone(message, 'the guard let the sample through')
+            self.assertIn('sync-api: %s must be listed bare' % name, message)
+
+    def test_a_third_bare_name_in_sync_api_fails_the_guard(self):
+        sample = self._mutate(COMPOSE_REL, '      BREAKER_TRAINING:\n',
+                              '      BREAKER_TRAINING:\n      BREAKER_SYNC_API_EXTRA:\n')
+        message = _optional_settings_problem(parse_compose_text(sample))
+        self.assertIsNotNone(message, 'the guard let the sample through')
+        self.assertIn('sync-api: BREAKER_SYNC_API_EXTRA has no value', message)
+
+    def test_the_two_names_are_bare_only_in_sync_api(self):
+        line = '      BREAKER_WEB_FE_PORT: ${BREAKER_WEB_FE_PORT:?BREAKER_WEB_FE_PORT is required}\n'
+        sample = self._mutate(COMPOSE_REL, line, line + '      BREAKER_TRAINING:\n')
+        message = _optional_settings_problem(parse_compose_text(sample))
+        self.assertIsNotNone(message, 'the guard let the sample through')
+        self.assertIn('web-fe: BREAKER_TRAINING has no value', message)
 
     def test_a_dropped_proxy_healthcheck_fails_the_healthcheck_guard(self):
         sample = self._mutate(

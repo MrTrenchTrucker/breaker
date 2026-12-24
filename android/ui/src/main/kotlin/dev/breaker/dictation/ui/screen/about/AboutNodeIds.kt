@@ -25,6 +25,24 @@ internal object AboutNodeIds {
     /** The gap between the last button and the status sentence. */
     const val GAP_STATUS = "about.gap.status"
 
+    const val SERVER_ADDRESS = "about.server.address"
+    const val SERVER_STATE = "about.server.state"
+    const val SERVER_VERSION = "about.server.version"
+    const val LICENCES = "about.licences"
+    const val LICENCE_TEXT = "about.licence.text"
+
+    /** The gap over the licences button. */
+    const val GAP_LICENCES = "about.gap.licences"
+
+    /** The gap over the sections after the live rows. */
+    const val GAP_MORE = "about.gap.more"
+
+    /** The id of the row of the licence file at [index], counted from 0. */
+    fun licence(index: Int): String = "about.licence.$index"
+
+    /** The id of the first paragraph of the later section [id] of the shared source. */
+    fun section(id: String): String = "about.section.$id"
+
     /** The id of the notice at [index]: the first keeps NOTICES, each later one adds its index after a dot. */
     fun notice(index: Int): String = if (index == 0) NOTICES else "$NOTICES.$index"
 }

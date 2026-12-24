@@ -26,6 +26,7 @@ private const val NANOS_PER_SECOND = 1_000_000_000L
 private const val CANCEL_ACK_NANOS = 5_000_000_000L
 private const val CANCEL_ATTEMPTS = 2
 private const val ALIVE_STALE_MILLIS = 30_000L
+private const val SEEN_MARGIN_MILLIS = 5_000L
 private const val STATUS_MAX_BYTES = 4_096L
 private const val MAX_TIMEOUT_SECONDS = 86_400L
 
@@ -95,11 +96,16 @@ internal class SpoolTrainer(
     private val maxInputFileBytes: Long = TrainingContract.MAX_SAMPLE_BYTES.toLong(),
     /** The largest total of one job's input, in bytes. */
     private val maxInputBytes: Long = 2L * TrainingContract.MAX_SAMPLES_PER_KIND * TrainingContract.MAX_SAMPLE_BYTES.toLong(),
+    /** How long after a job folder went a heartbeat must be dated to show that the runner saw it go. */
+    private val seenMarginMillis: Long = SEEN_MARGIN_MILLIS,
 ) : Trainer {
 
     /** Set when the last run was cancelled and the runner missed the acknowledgement both times. */
     @Volatile
     private var unresponsive = false
+
+    @Volatile
+    private var unansweredAt: Long? = null
 
     /**
      * Where the reads of the output folder run. One at a time: a read blocked in the kernel holds the
@@ -113,6 +119,19 @@ internal class SpoolTrainer(
     override val unresponsiveAfterCancel: Boolean
         get() = unresponsive
 
+    override val leftUnansweredAt: Long?
+        get() = unansweredAt
+
+    /**
+     * The runner beats only while the folder of its job is there or its scratch is cleared, so a
+     * heartbeat dated clearly after [removedAt] means no clip of that job is left. A heartbeat dated
+     * ahead of the clock does not count.
+     */
+    override fun runnerHasSeen(removedAt: Long): Boolean {
+        val alive = aliveMillis() ?: return false
+        return alive > removedAt + seenMarginMillis && alive <= wallMillis()
+    }
+
     init {
         require(timeoutSeconds in 1L..MAX_TIMEOUT_SECONDS) { "the spool timeout is out of range" }
         require(graceSeconds >= 0L) { "the spool grace is negative" }
@@ -121,6 +140,7 @@ internal class SpoolTrainer(
 
     override suspend fun train(input: File, output: File): TrainerOutcome {
         unresponsive = false
+        unansweredAt = null
         val refusal = withContext(Dispatchers.IO) { inputOutcome(input) }
         if (refusal != null) return refusal
         val id = UUID.randomUUID().toString().replace("-", "")
@@ -142,8 +162,12 @@ internal class SpoolTrainer(
                 // jobIn is renamed out of view before its delete: a runner must never see a visible input folder
                 // without job.json. Staging and jobOut keep the plain delete: staging is already a dot name, and
                 // the output folder needs no hidden name, because the worker is its only reader.
+                val unanswered = Files.exists(jobIn.toPath(), LinkOption.NOFOLLOW_LINKS) && !runnerAnswered(jobOut)
                 deleteTree(staging)
                 hideThenDelete(jobIn)
+                // The runner makes the job's out folder before it copies a clip: without one, after the job folder
+                // is hidden, it holds nothing of this job.
+                if (unanswered && Files.exists(jobOut.toPath(), LinkOption.NOFOLLOW_LINKS)) unansweredAt = wallMillis()
                 deleteTree(jobOut)
             }
         }

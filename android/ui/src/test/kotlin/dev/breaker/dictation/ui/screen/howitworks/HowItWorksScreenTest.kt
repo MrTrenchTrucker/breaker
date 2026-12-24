@@ -5,6 +5,9 @@ import dev.breaker.dictation.ui.screen.firstrun.FirstRunPages
 import dev.breaker.dictation.ui.screen.firstrun.FirstRunWords
 import dev.breaker.dictation.ui.screen.flatten
 import dev.breaker.dictation.ui.screen.onboarding.SetupTexts
+import dev.breaker.shared.infopages.InfoPage
+import dev.breaker.shared.infopages.InfoPages
+import dev.breaker.shared.infopages.InfoPlatform
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -41,9 +44,9 @@ class HowItWorksScreenTest {
         // The title is the only DISPLAY label
         assertEquals(1, headings.size)
         assertEquals(HowItWorksTexts.TITLE, headings.single().text)
-        // Each permission page contributes a heading and a why
-        val permissionPages = FirstRunPages.ORDER.filter { FirstRunWords.heading(it) != null }
-        assertEquals(permissionPages.size, whys.size / 2)
+        // Each permission page of the first run has its heading on the screen
+        val permissionPages = FirstRunPages.ORDER.mapNotNull { FirstRunWords.heading(it) }
+        assertEquals(permissionPages, whys.map { it.text }.filter { it in permissionPages })
         // The whys are the setup texts
         val whyTexts = whys.map { it.text }
         assertTrue(whyTexts.contains(SetupTexts.WHY_MICROPHONE))
@@ -58,16 +61,10 @@ class HowItWorksScreenTest {
         val ids = rendered.nodes.flatMap { it.flatten() }.map { it.id }
         assertTrue(ids.contains(HowItWorksNodeIds.BACKGROUND))
         assertTrue(ids.contains(HowItWorksNodeIds.TITLE))
-        // Each permission page has a heading and a why node
-        for (page in FirstRunPages.ORDER) {
-            val heading = FirstRunWords.heading(page)
-            val why = FirstRunWords.why(page)
-            if (heading != null) {
-                assertTrue(ids.contains("${HowItWorksNodeIds.PREFIX}.${page.name}.heading"))
-            }
-            if (why != null) {
-                assertTrue(ids.contains("${HowItWorksNodeIds.PREFIX}.${page.name}.why"))
-            }
+        // Each section has a heading and a why node
+        for (section in InfoPages.sections(InfoPage.HOW_IT_WORKS, InfoPlatform.APP)) {
+            assertTrue(ids.contains("${HowItWorksNodeIds.PREFIX}.${section.id}.heading"))
+            assertTrue(ids.contains("${HowItWorksNodeIds.PREFIX}.${section.id}.why"))
         }
     }
 
@@ -107,6 +104,6 @@ class HowItWorksScreenTest {
     fun `the keyboard tile page has its heading and its reason on the screen`() {
         val labels = screen.render().nodes.filterIsInstance<dev.breaker.dictation.ui.screen.Label>().map { it.text }
         assertTrue("the keyboard tile heading is not on the screen", labels.contains(SetupTexts.HEADING_KEYBOARD_TILE))
-        assertTrue("the keyboard tile reason is not on the screen", labels.contains(SetupTexts.WHY_KEYBOARD_TILE))
+        assertTrue("the keyboard tile reason is not on the screen", labels.contains(SetupTexts.WHY_KEYBOARD_TILE.replace(" as the page before.", ".")))
     }
 }

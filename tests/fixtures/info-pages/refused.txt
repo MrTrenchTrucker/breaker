@@ -1,0 +1,291 @@
+=== BAD_HEADER - an empty source
+=== BAD_HEADER - text before the first section
+Hello.
+## one
+title: T
+platforms: app web
+picture:
+alt:
+
+Text.
+=== BAD_HEADER - an empty line before the first section
+
+## one
+title: T
+platforms: app web
+picture:
+alt:
+
+Text.
+=== BAD_HEADER - a second comment line
+#! one
+#! two
+## one
+title: T
+platforms: app web
+picture:
+alt:
+
+Text.
+=== BAD_HEADER one no title line
+## one
+platforms: app web
+picture:
+alt:
+
+Text.
+=== BAD_HEADER one no alt line
+## one
+title: T
+platforms: app web
+picture:
+
+Text.
+=== BAD_HEADER one the headers in another order
+## one
+platforms: app web
+title: T
+picture:
+alt:
+
+Text.
+=== BAD_HEADER one no space after the colon
+## one
+title:T
+platforms: app web
+picture:
+alt:
+
+Text.
+=== BAD_HEADER one two spaces after the colon
+## one
+title:  T
+platforms: app web
+picture:
+alt:
+
+Text.
+=== BAD_HEADER one a title of 81 characters
+## one
+title: ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt
+platforms: app web
+picture:
+alt:
+
+Text.
+=== BAD_HEADER one no empty line after the headers
+## one
+title: T
+platforms: app web
+picture:
+alt:
+Text.
+=== BAD_HEADER one a picture name with a folder
+## one
+title: T
+platforms: app web
+picture: a/b
+alt: A.
+
+Text.
+=== BAD_HEADER one a picture without an alt text
+## one
+title: T
+platforms: app web
+picture: art
+alt:
+
+Text.
+=== BAD_HEADER one an alt text without a picture
+## one
+title: T
+platforms: app web
+picture:
+alt: A.
+
+Text.
+=== BAD_HEADER one a comment inside a body
+## one
+title: T
+platforms: app web
+picture:
+alt:
+
+Text.
+#! no
+=== BAD_HEADER ONE the headers are checked before the id, and both are wrong
+## ONE
+title:T
+platforms: app web
+picture:
+alt:
+
+Text.
+=== BAD_ID One a capital letter in the id
+## One
+title: T
+platforms: app web
+picture:
+alt:
+
+Text.
+=== BAD_ID a_b another sign in the id
+## a_b
+title: T
+platforms: app web
+picture:
+alt:
+
+Text.
+=== BAD_ID aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa an id of 41 characters
+## aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+title: T
+platforms: app web
+picture:
+alt:
+
+Text.
+=== DUPLICATE_ID one the same id twice, checked before the platforms
+## one
+title: T
+platforms: app web
+picture:
+alt:
+
+Text.
+
+## one
+title: T
+platforms: web app
+picture:
+alt:
+
+Text.
+=== DUPLICATE_ID one the second one only for the other platform
+## one
+title: T
+platforms: app
+picture:
+alt:
+
+Text.
+
+## one
+title: T
+platforms: web
+picture:
+alt:
+
+Text.
+=== UNKNOWN_PLATFORM one no platform
+## one
+title: T
+platforms:
+picture:
+alt:
+
+Text.
+=== UNKNOWN_PLATFORM one the platforms in the wrong order
+## one
+title: T
+platforms: web app
+picture:
+alt:
+
+Text.
+=== UNKNOWN_PLATFORM one a platform nobody knows
+## one
+title: T
+platforms: app tv
+picture:
+alt:
+
+Text.
+=== EMPTY_BODY one no body
+## one
+title: T
+platforms: app web
+picture:
+alt:
+
+=== EMPTY_BODY two no body in a later section
+## one
+title: T
+platforms: app web
+picture:
+alt:
+
+Text.
+
+## two
+title: T
+platforms: app web
+picture:
+alt:
+
+=== EMPTY_BODY one two empty lines after the headers
+## one
+title: T
+platforms: app web
+picture:
+alt:
+
+
+Text.
+=== EMPTY_BODY one two empty lines between two paragraphs
+## one
+title: T
+platforms: app web
+picture:
+alt:
+
+Text.
+
+
+More.
+=== MISSING_PICTURE one a picture that is not there
+## one
+title: T
+platforms: app web
+picture: absent
+alt: A.
+
+Text.
+=== BAD_HEADER one a space after a header value
+## one
+title: T 
+platforms: app web
+picture:
+alt:
+
+Text.
+=== BAD_HEADER one a space after an empty header
+## one
+title: T
+platforms: app web
+picture: 
+alt:
+
+Text.
+=== BAD_HEADER one a space in the empty line after the headers
+## one
+title: T
+platforms: app web
+picture:
+alt:
+ 
+Text.
+=== UNKNOWN_PLATFORM one the platforms are checked before the body
+## one
+title: T
+platforms: tv
+picture:
+alt:
+
+=== EMPTY_BODY one the body is checked before the picture
+## one
+title: T
+platforms: app web
+picture: absent
+alt: A.
+

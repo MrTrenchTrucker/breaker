@@ -103,10 +103,11 @@ class AboutLookTest {
                 "about.titlebar", "about.rule", AboutNodeIds.BACKGROUND, AboutNodeIds.GAP_HEAD,
                 AboutNodeIds.LINE_1, AboutNodeIds.LINE_2, AboutNodeIds.GAP_ROWS, AboutNodeIds.CHECK,
                 AboutNodeIds.GAP_BETWEEN, AboutNodeIds.INSTALL, AboutNodeIds.GAP_STATUS, AboutNodeIds.STATUS,
+                "about.gap.more", "about.section.engines", "about.section.share", "about.section.share.1", "about.section.convoy",
             ),
             nodes.map { it.id },
         )
-        assertEquals(listOf(Space.L, Space.L, Space.S, Space.S), nodes.filterIsInstance<Spacer>().map { it.size })
+        assertEquals(listOf(Space.L, Space.L, Space.S, Space.S, Space.L), nodes.filterIsInstance<Spacer>().map { it.size })
     }
 
     @Test

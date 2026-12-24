@@ -34,3 +34,6 @@ dependencies {
 extra["repoFileInputs"] = listOf(
     "shared/modules/info-pages/AGENTS.md",
 )
+extra["repoFolderInputs"] = listOf(
+    "tests/fixtures/info-pages",
+)

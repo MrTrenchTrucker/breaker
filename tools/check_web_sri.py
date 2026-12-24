@@ -71,6 +71,10 @@ def served_files():
             else:
                 with open(os.path.join(src, *rel.split("/")), "rb") as fh:
                     out.append((url, fh.read()))
+    for path, source in helper.served_info_pages():
+        if path.endswith(".js"):
+            with open(source, "rb") as fh:
+                out.append(("/" + path, fh.read()))
     return sorted(out)
 
 

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { pageSheets } from './page-sheets.mjs';
 
 // The look of the website chrome against the app's title bar. The header bar is the app's row of one touch size under a
 // gap of 16; its accent rule is the app's rule in the stroke width and the accent colour; the Get the App title is the app's
@@ -156,8 +157,8 @@ function matchRow(selector, element, states, theme) {
 }
 
 // css/tokens.css holds custom properties only and lives in another module, so it is left out.
-const PAGE_RULES = [...read('index.html').matchAll(/<link rel="stylesheet" href="([^"]+)">/g)]
-  .map((link) => link[1]).filter((path) => path !== 'css/tokens.css').flatMap((path) => plainRules(read(path)));
+const PAGE_RULES = pageSheets(read)
+  .filter((path) => path !== 'css/tokens.css').flatMap((path) => plainRules(read(path)));
 
 // The declarations that win on a row, by property.
 function winners(element, states, theme = 'light') {

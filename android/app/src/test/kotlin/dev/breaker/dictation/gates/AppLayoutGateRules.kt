@@ -60,7 +60,7 @@ open class AppLayoutGateRules {
         "wiring/HeldOfferFile.kt",
         "wiring/PackageInstallRun.kt", "wiring/InstallStatusRule.kt", "wiring/InstallNonce.kt", "wiring/InstallAnswerRelay.kt",
         "wiring/UpdaterWiring.kt",
-        "wiring/AboutControlWiring.kt",
+        "wiring/AboutControlWiring.kt", "wiring/AboutServerWiring.kt",
         "wiring/KeptTake.kt", "wiring/TileTapRoute.kt", "wiring/StopTrackingAudio.kt",
     )
 

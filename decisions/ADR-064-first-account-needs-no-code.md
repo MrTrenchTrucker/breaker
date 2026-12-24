@@ -55,3 +55,5 @@ Rules in: a first sign-up without a code, which becomes the admin; `install_code
 Rules out: a code, a token or a file that the first account needs; a change to the lock after the first account; a public bind address.
 
 **Known limit:** a server of an older version asks for its install code at the first account. That account is made on the website of that server, or the server is updated first.
+
+Amended 2026-12-24 (ADR-066): under "Closed after the first", the words "no route deletes an account" are replaced by this: an admin can delete another account, and no route deletes an admin. A server with an account still does not come back to the open state.

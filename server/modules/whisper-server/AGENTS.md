@@ -27,6 +27,19 @@ itself; it queues, shapes the contract, and proxies.
   come first, unchanged.
 - Optional SSE streaming of partial segments (v1.1).
   Planned, not built: no streaming route exists.
+- `POST /internal/v1/account-erase` (internal, ADR-066): sync-api calls it when an admin deletes an account. The proxy
+  answers 404 for everything under `/internal/`. Header `X-Service-Key` (the service key this module shows sync-api);
+  body exactly `{"account_id":N,"gone":true|false}`, N a whole number above 0, at most 4096 bytes. Answers, in the
+  order of the checks: 401 `{"error":"unauthorized"}` (key missing or wrong, compared in constant time before the body
+  is read), 413 `{"error":"payload_too_large"}`, 400 `{"error":"bad_request"}`, 503 `{"error":"unavailable"}` (the
+  store failed, or `gone` is true and the write-ahead log could not be emptied), 200 `{"status":"erased"}`. The call can be repeated any
+  number of times, also for an account that holds nothing. It erases every job of the account in every state, with its
+  languages and seal targets, and every sealed copy of the account that waits for delivery, then empties the
+  write-ahead log, waiting at most 500 ms for a busy file (sync-api gives up after 3 s; every other checkpoint keeps the
+  connection's 5 s). When a reader keeps the log busy, the rows are gone and the id is kept, but erased bytes are still
+  in the log: with `gone` true the answer is 503, and sync-api asks again; with `gone` false it stays 200, because the
+  final call follows. Every later erase call (also with no row left), the purge tick and every start of the server empty
+  the log again. No line is logged.
 - Output formats (once done): JSON / SRT / VTT; word-level timestamps.
   Built: `subtitle/` writes SRT and VTT from the stored segments (one cue per non-empty segment, times
   rounded half up to the millisecond, hours never wrapped), `worker/` parses the downstream `words`
@@ -59,6 +72,11 @@ itself; it queues, shapes the contract, and proxies.
 - Two concurrent requests don't corrupt state (queue works).
 - Existing `/v1/chat/completions` behavior unchanged (regression).
 - A missing, not-live or foreign-scheme token is refused with one plain 401 and nothing is enqueued; an unavailable token check answers 503 (`{"error":"unavailable"}`, error-only) before the upload is read; a foreign account's job id answers the same 404 as a missing id.
+- After an erase with 200 no row of the account is in any table. With `gone` true, 200 also means that no erased byte is
+  in the database file or its log. With `gone` false, a reader that holds the log can delay that.
+- After an erase with `gone` true no later upload of that account is stored (the public route answers 401); an erase with
+  `gone` false never lifts that.
+- With a blank service key the erase route answers 401 to every call, also to a call with an empty header or none.
 
 - two concurrent requests serialize
 - order preserved
@@ -194,6 +212,18 @@ agents, not required: an outside contributor may write the code themselves
 (`.github/CONTRIBUTING.md`).
 
 ## Known Gotchas
+- **The set of gone accounts** (`jobs/AccountErase.kt`) lives in memory. It is read and written only inside store
+  transactions, which run one at a time, so an upload with a token checked before the delete is refused when it
+  arrives after the erase. A check outside the transaction would let it through. A restart empties the set; it also
+  ends every upload under way, and account ids are never used again.
+- **A job that is erased under the worker** ends quietly: `beginRetryAttempt`, `complete`, `completeWithSealed` and
+  `fail` throw `JobGoneException`, which is never retried, and so does `sealTarget` for an id whose row is removed (an
+  id never handed out answers null). The worker asks `stillThere` before each retry pause. Do not add a store call
+  between the claim and the forward: a shutdown that cancels there ends the worker early. A forward that is under
+  way is not cancelled: its result is dropped, and the loop is free when the forward returns, at the latest at the
+  request timeout. A pause that is under way runs to its end.
+- **Sealed copies of an erased account** that the forward loop has read already are still handed over once; sync-api has
+  no such account then, or drops the copy with the account, and the loop's delete finds no row.
 - On main this module has source code: the database, the job store, the queue worker, the forwarder, the HTTP front and the runnable entry point (`WhisperServer.kt`, `WhisperConfig.kt`).
 - On main: a runnable entry point, `main`, configured by `BREAKER_WHISPER_HOST`,
   `BREAKER_WHISPER_PORT`, `BREAKER_WHISPER_DB` and `BREAKER_WHISPER_FORWARDER_URL`; it binds 127.0.0.1 by default,

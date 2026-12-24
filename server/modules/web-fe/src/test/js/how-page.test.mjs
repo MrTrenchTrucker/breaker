@@ -1,39 +1,44 @@
 // The page How it works: the title, the sections that show the phone app, then the steps of this website. The words
-// stand here in full, so a changed sentence turns a named test red. Each of these sections holds a heading, its text
-// and a moving picture, with its first frame for a person who asks for less motion. The look is read from css/how-look.css.
+// stand here in full, so a changed sentence turns a named test red; the page takes them from the shared source
+// (js/info-pages/how-it-works.txt). A section with a picture holds a moving one, with its first frame for a person who
+// asks for less motion. The look is read from css/how-look.css.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { fakeElement, walk, allText } from './site-dom-fixtures.mjs';
+import { parseSections } from '../../main/resources/web/js/info-pages/info-pages.js';
 
 const WEB = new URL('../../main/resources/web/', import.meta.url);
 const read = (path) => (existsSync(new URL(path, WEB)) ? readFileSync(new URL(path, WEB), 'utf8') : '');
 const SOURCE = read('js/how-page.js');
 const CSS = read('css/how-look.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-// The sections in order: the name of the picture files, the heading, the text and the parts below it, if it has any.
+// The sections in order: the name of the picture files (empty: no picture), the heading and the paragraphs.
 const SECTIONS = [
-  ['hiw-00a-install', 'Get the app', 'To download the app from your own server, open Get the App in the menu of this website. Android will ask you to allow installs from your browser the first time.'],
-  ['hiw-00b-permissions', 'Permissions', 'Breaker needs a few things from your phone first. Only the microphone is needed to switch Breaker on.', [
-    ['Microphone', 'Breaker needs the microphone to hear you. It records only when you start it. If Android stops asking, allow it in the app info.'],
-    ['Display over other apps', 'Breaker puts a small tile on your screen. You tap the tile to start. Android calls this "Display over other apps".'],
-    ['Notifications (optional)', 'When notices are allowed, Breaker shows one while it is on. You can skip this step.'],
-    ['Accessibility access', 'This lets Breaker put your words into the field you are typing in.'],
-  ]],
+  ['', 'Get the app', 'To download the app from your own server, open Get the App in the menu of this website. Android will ask you to allow installs from your browser the first time.'],
+  ['', 'Permissions', 'Breaker needs a few things from your phone first. Only the microphone is needed to switch Breaker on.'],
+  ['', 'Microphone', 'Breaker needs the microphone to hear you. It records only when you start it. If Android stops asking, allow it in the app info.'],
+  ['', 'Display over other apps', 'Breaker puts a small tile on your screen. You tap the tile to start. Android calls this "Display over other apps".'],
+  ['', 'Notifications (optional)', 'When notices are allowed, Breaker shows one while it is on. You can skip this step.'],
+  ['', 'Accessibility access', 'This lets Breaker put your words into the field you are typing in.'],
+  ['', 'Floating tile with your keyboard', 'When you open the keyboard to type in any app, Breaker can bring up its tile for you. It uses the same accessibility access.'],
   ['hiw-01-home', 'The start page', 'The start page shows whether Breaker is on, the microphone and your last transcript. The menu leads to History, Settings, How it works and About.'],
   ['hiw-02-talk', 'Talk and get your text', 'Tap the microphone and talk, then tap it again when you are done. Your words go straight to the clipboard.'],
-  ['hiw-03-history', 'History', 'On the phone, History shows what you dictated. Copy takes a text to the clipboard, and Delete removes it.'],
+  ['hiw-03-history', 'History', 'History shows what you dictated. Copy takes a text to the clipboard, and Delete removes it.'],
   ['hiw-04-appearance', 'Appearance', 'In Settings you choose System, Light or Dark. System matches your phone\'s light or dark setting.'],
   ['hiw-05-where', 'Where speech turns into text', 'In Settings you choose Automatic, Phone or Server. Automatic uses the server when it answers, and the phone when it does not.'],
-  ['hiw-06-wake', 'Wake gesture and voice control', 'With Wake gesture you shake the phone to bring the tile back. With Voice control on, Breaker listens for "Breaker Breaker", and a higher Sensitivity hears the phrases more often.'],
+  ['hiw-06-wake', 'Wake gesture and voice control', 'With Wake gesture you shake the phone to bring the tile back.',
+    'Voice control is experimental, and it is off until you switch it on. While it is on, "Breaker Breaker" starts a recording and "And I\'m Gone" sends it. Breaker may hear a phrase you did not say. A higher Sensitivity hears the phrases more often.',
+    'Voice control needs the voice phrases. On Wi-Fi they are downloaded by themselves. On mobile data, press Download phrases in Settings once.'],
   ['hiw-07-model', 'Speech model and server address', 'Under Speech model you download a model, or change to another one with Use this one. Under Server address you add the address of your own server.'],
-  ['hiw-08-training', 'Train your voice', 'Record "Breaker Breaker" and "And I\'m Gone" in your own voice so Breaker hears you better. Sign in and set a server address first.'],
+  ['hiw-08-training', 'Train your voice', 'Record "Breaker Breaker" and "And I\'m Gone" in your own voice, and your server trains Breaker on your recordings. Sign in and set a server address first.'],
   ['hiw-09-tile', 'The floating tile', 'Breaker puts a small tile on your screen, over the app you are using. You tap the tile to start.'],
   ['hiw-10-move-tile', 'Move or remove the tile', 'Drag the tile to the place you want, and it stays there. To remove it, drag it onto the box near the bottom of the screen.'],
 ];
+const PICTURED = SECTIONS.filter(([name]) => name !== '');
 const STEPS = [
-  ['h2', 'Microphone'],
-  ['p', 'Breaker needs the microphone to hear you. It records only when you start it. If your browser blocks the microphone, allow it in the browser settings.'],
+  ['h2', 'The microphone in your browser'],
+  ['p', 'Breaker needs the microphone to hear you. It records only when you start it. If your browser blocks the microphone, allow it in the browser settings. The microphone works only when the address starts with https.'],
   ['h2', 'Tap to talk'],
   ['p', 'Log in and open Home. Tap the microphone to start. Tap the check mark when you are done, or the cross to cancel.'],
   ['h2', 'Your words'],
@@ -44,12 +49,13 @@ const STEPS = [
 const PAGE = [
   ['h1', 'How it works'],
   ['p', 'The pictures show the Breaker app on a phone.'],
-  ...SECTIONS.flatMap(([, heading, text, parts = []]) => [['h2', heading], ['p', text], ...parts.flatMap(([name, why]) => [['h3', name], ['p', why]])]),
+  ...SECTIONS.flatMap(([, heading, ...texts]) => [['h2', heading], ...texts.map((text) => ['p', text])]),
   ['p', 'The next steps are for this website.'],
   ...STEPS,
 ];
-const COUNT = SECTIONS.length;
-const FILES = SECTIONS.flatMap(([name]) => [`img/${name}.gif`, `img/${name}.png`]);
+const COUNT = PICTURED.length;
+const PICTURES = 'js/info-pages/pictures/';
+const FILES = PICTURED.flatMap(([name]) => [`${PICTURES}${name}.gif`, `${PICTURES}${name}.png`]);
 const REDUCED = '(prefers-reduced-motion: reduce)';
 
 // A document that builds elements and nothing else: any other use of it fails the test.
@@ -60,9 +66,12 @@ const strictDocument = () => new Proxy({ createElement: (tag) => fakeElement(tag
   },
 });
 
-async function mounted(root = fakeElement('div', 'how-root')) {
+const readSource = async () => parseSections(read('js/info-pages/how-it-works.txt'), 'web');
+async function mounted(root = fakeElement('div', 'how-root'), load = readSource) {
   const { mountHowPage } = await import('../../main/resources/web/js/how-page.js');
-  return { root, page: mountHowPage({ root, document: strictDocument() }), mountHowPage };
+  const page = mountHowPage({ root, document: strictDocument(), load });
+  await page.ready;
+  return { root, page, mountHowPage };
 }
 const linesOf = (root) => root.children.filter((element) => element.tag !== 'picture').map((element) => [element.tag, element.text]);
 const picturesOf = (root) => root.children.filter((element) => element.tag === 'picture');
@@ -85,20 +94,20 @@ test('how-page: one h1 stands first, then the sections of the phone app in order
   assert.equal(root.children[0].tag, 'h1');
   assert.equal(walk(root).filter((element) => element.tag === 'h1').length, 1);
   const headings = lines.filter(([tag]) => tag === 'h2').map(([, text]) => text);
-  assert.deepEqual(headings.slice(0, COUNT), SECTIONS.map(([, heading]) => heading));
-  assert.deepEqual(headings.slice(COUNT), STEPS.filter(([tag]) => tag === 'h2').map(([, text]) => text));
+  assert.deepEqual(headings.slice(0, SECTIONS.length), SECTIONS.map(([, heading]) => heading));
+  assert.deepEqual(headings.slice(SECTIONS.length), STEPS.filter(([tag]) => tag === 'h2').map(([, text]) => text));
   assert.equal(new Set(headings).size, headings.length, 'two headings have the same words');
 });
 
 test('how-page: each section of the phone app is a heading, its text and its own picture, and the steps have none', async () => {
   const { root } = await mounted();
   let at = root.children.findIndex((element) => element.tag === 'h2');
-  for (const [name, heading, , parts = []] of SECTIONS) {
-    const held = root.children.slice(at, at + 3 + 2 * parts.length);
+  for (const [name, heading, ...texts] of SECTIONS) {
+    const held = root.children.slice(at, at + 1 + texts.length + (name === '' ? 0 : 1));
     at += held.length;
-    assert.equal(held[0].text, heading, name);
-    assert.deepEqual(held.map((element) => element.tag), ['h2', 'p', ...parts.flatMap(() => ['h3', 'p']), 'picture'], name);
-    assert.equal(imageOf(held.at(-1)).getAttribute('src'), `img/${name}.gif`);
+    assert.equal(held[0].text, heading, heading);
+    assert.deepEqual(held.map((element) => element.tag), ['h2', ...texts.map(() => 'p'), ...(name === '' ? [] : ['picture'])], heading);
+    if (name !== '') assert.equal(imageOf(held.at(-1)).getAttribute('src'), `${PICTURES}${name}.gif`);
   }
   assert.equal(picturesOf(root).length, COUNT);
 });
@@ -112,7 +121,7 @@ test('how-page: the page says before the first picture that the pictures show th
 test('how-page: the page holds its pictures, no logo, no link and no control', async () => {
   const { root } = await mounted();
   const inside = walk(root).slice(1);
-  assert.deepEqual(inside.map((element) => element.tag).filter((tag) => !['h1', 'h2', 'h3', 'p'].includes(tag)), SECTIONS.flatMap(() => ['picture', 'source', 'img']));
+  assert.deepEqual(inside.map((element) => element.tag).filter((tag) => !['h1', 'h2', 'p'].includes(tag)), PICTURED.flatMap(() => ['picture', 'source', 'img']));
   assert.deepEqual([...new Set(inside.flatMap((element) => element.listeners.map((listener) => listener.type)))].sort(), ['error', 'load']);
 });
 
@@ -132,7 +141,7 @@ test('how-page: these are the sentences that name History', async () => {
   assert.deepEqual(sentences, [
     'The menu leads to History, Settings, How it works and About.',
     'History',
-    'On the phone, History shows what you dictated.',
+    'History shows what you dictated.',
     'Your words show up on Home, ready to copy, and are saved in your History.',
   ]);
 });
@@ -148,7 +157,8 @@ test('how-page: dispose empties the root, and a second dispose does nothing', as
 
 test('how-page: mounting twice gives one page, and the first dispose leaves the second page alone', async () => {
   const { root, page, mountHowPage } = await mounted();
-  const second = mountHowPage({ root, document: strictDocument() });
+  const second = mountHowPage({ root, document: strictDocument(), load: readSource });
+  await second.ready;
   assert.deepEqual(linesOf(root), PAGE);
   assert.equal(picturesOf(root).length, COUNT);
   page.dispose();
@@ -166,27 +176,27 @@ test('how-page: the page names its picture files on this site, and no others', a
 
 test('how-page: one table gives each picture its size in whole pixels and an alt text of one sentence', async () => {
   const { root } = await mounted();
-  const { HOW_SECTIONS } = await import('../../main/resources/web/js/how-page.js');
-  assert.deepEqual(HOW_SECTIONS.map((section) => section.name), SECTIONS.map(([name]) => name));
+  const { HOW_PICTURE } = await import('../../main/resources/web/js/how-page.js');
+  const named = (await readSource()).filter((section) => section.picture !== null);
+  assert.deepEqual(named.map((section) => section.picture), PICTURED.map(([name]) => name));
   for (const [index, picture] of picturesOf(root).entries()) {
-    const section = HOW_SECTIONS[index];
+    const section = named[index];
     const image = imageOf(picture);
-    assert.equal(section.width, 432, section.name);
-    assert.ok(Number.isInteger(section.height) && section.height > section.width, section.name + ' is not upright');
-    assert.deepEqual([image.getAttribute('width'), image.getAttribute('height')], [String(section.width), String(section.height)]);
+    assert.deepEqual(HOW_PICTURE, { width: 432, height: 828 });
+    assert.deepEqual([image.getAttribute('width'), image.getAttribute('height')], ['432', '828']);
     assert.equal(image.getAttribute('alt'), section.alt);
-    assert.match(section.alt, /^[A-Z][^.]+\.$/, section.name);
+    assert.match(section.alt, /^[A-Z][^.]+\.$/, section.picture);
   }
-  assert.equal(new Set(HOW_SECTIONS.map((section) => section.alt)).size, COUNT, 'two pictures have the same alt text');
+  assert.equal(new Set(named.map((section) => section.alt)).size, COUNT, 'two pictures have the same alt text');
 });
 
 test('how-page: with less motion asked for, each picture is its first frame, also when the setting changes on the open page', async () => {
   const { root } = await mounted();
   for (const [index, picture] of picturesOf(root).entries()) {
-    const [name] = SECTIONS[index];
+    const [name] = PICTURED[index];
     assert.deepEqual(picture.children.map((element) => element.tag), ['source', 'img'], name);
-    assert.deepEqual(picture.children[0].attributes, { media: REDUCED, srcset: `img/${name}.png` });
-    assert.deepEqual([false, true, false].map((reduced) => chosen(picture, reduced)), [`img/${name}.gif`, `img/${name}.png`, `img/${name}.gif`]);
+    assert.deepEqual(picture.children[0].attributes, { media: REDUCED, srcset: `${PICTURES}${name}.png` });
+    assert.deepEqual([false, true, false].map((reduced) => chosen(picture, reduced)), [`${PICTURES}${name}.gif`, `${PICTURES}${name}.png`, `${PICTURES}${name}.gif`]);
   }
 });
 
@@ -210,7 +220,7 @@ test('how-page: a picture is asked for only when it is near, and never before it
     };
     return element;
   };
-  mountHowPage({ root, document: { createElement } });
+  await mountHowPage({ root, document: { createElement }, load: readSource }).ready;
   assert.equal(asked, COUNT);
 });
 
