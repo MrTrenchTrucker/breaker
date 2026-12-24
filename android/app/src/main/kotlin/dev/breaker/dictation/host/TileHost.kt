@@ -151,7 +151,7 @@ internal class TileHost(
             main,
         )
         c.yield.releaseWatch = { releaseWatcher }
-        val wiring = KeyboardTileWiring({ ime, focus, timeMs -> c.onKeyboardReading(ime, focus, timeMs); wake.nudge() }, main)
+        c.keyboardTile.follow = { wakeGate.tileFollowsKeyboard() }; val wiring = KeyboardTileWiring({ ime, focus, timeMs -> c.onKeyboardReading(ime, focus, timeMs); wake.nudge() }, main)
         wiring.start()
         c
     }
@@ -198,8 +198,8 @@ internal class TileHost(
         modelBackground,
         main,
     )
-    /** The speech model's background: the training server calls run on it, so they wait behind a model download or delete. */
-    internal val modelWorker: SerialBackground get() = modelBackground
+    /** The speech model's background: the training server calls run on it, so they wait behind a model download or delete. */ internal val modelWorker: SerialBackground get() = modelBackground
+    /** The voice phrases: their state for the Settings row and the press that downloads them. */ internal val phrases get() = keyword.phrases
     private val deleteSlot = DeleteListenerSlot()
     private val modelSelect: ModelSelectWriter = modelSelectWriterFor(root.settingsStore, root.modelStore)
 
@@ -278,9 +278,9 @@ internal class TileHost(
     /** Makes the installed model [id] the model in use, on the main thread, through the settings store; answers whether it was saved. */
     fun useModel(id: String): Boolean = modelSelect.select(id)
 
-    /** Sets the in-app download listener (called by the activity in onResume). */
+    /** Sets the in-app download listener (called by the activity in onResume, so at each opening of the app: missing voice phrases start their quiet download then). */
     fun setDownloadListener(listener: ModelDownloadNotice?) {
-        forwardingNotice.setListener(listener)
+        forwardingNotice.setListener(listener); if (listener != null) keyword.phrases.onAppOpened()
     }
 
     override fun openLauncher(route: String?) {

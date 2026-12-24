@@ -21,6 +21,9 @@ internal class WakeGestureGate(
     private val keyboardUp: () -> Boolean,
 ) {
 
+    /** True while the setting is Keyboard only: the tile then goes with the keyboard, whoever put it up. Reads live. */
+    fun tileFollowsKeyboard(): Boolean = mode() == WakeGestureMode.KEYBOARD_ONLY
+
     /** True while the Wake Gesture setting permits a shake to reach the coordinator. Reads live. */
     fun mayShake(): Boolean = when (mode()) {
         WakeGestureMode.ALWAYS -> true

@@ -33,6 +33,13 @@ interface ModelInstallPort {
      * that installs; the total is -1 when the length is not known. The default ignores the reports.
      */
     fun install(entry: ModelEntry, onProgress: (received: Long, total: Long) -> Unit): InstallOutcome = install(entry)
+
+    /**
+     * Installs like the form above and says whether the driver allowed a metered network for this one install
+     * ([allowMetered]). Only a port whose fetch stops on a metered network needs the answer; the default ignores it.
+     */
+    fun install(entry: ModelEntry, allowMetered: Boolean, onProgress: (received: Long, total: Long) -> Unit): InstallOutcome =
+        install(entry, onProgress)
 }
 
 /**

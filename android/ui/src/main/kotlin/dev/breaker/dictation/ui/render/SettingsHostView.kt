@@ -15,8 +15,10 @@ import dev.breaker.dictation.ui.screen.ModelActions
 import dev.breaker.dictation.ui.screen.ScreenIntent
 import dev.breaker.dictation.ui.screen.settings.ModelRow
 import dev.breaker.dictation.ui.screen.settings.ModelRowItem
+import dev.breaker.dictation.ui.screen.settings.PhraseActions
 import dev.breaker.dictation.ui.screen.settings.Rendered
 import dev.breaker.dictation.ui.screen.settings.modelControlId
+import dev.breaker.dictation.ui.screen.settings.phraseRowOf
 import dev.breaker.dictation.ui.screen.settings.SettingsIds
 import dev.breaker.dictation.ui.screen.settings.SettingsIntentHandler
 import dev.breaker.dictation.ui.screen.settings.ServerAddressStatus
@@ -102,6 +104,9 @@ internal class SettingsHostView(
 
     /** Asks the app to open the training pages; set once after construction. */
     internal var onOpenTraining: () -> Unit = {}
+
+    /** Asks the app to download the voice phrases; set by [showPhrases]. */
+    private var onPhrasesPress: () -> Unit = {}
 
     /**
      * The single redraw path.
@@ -249,6 +254,7 @@ internal class SettingsHostView(
                 refresh()
             }
             intent is ScreenIntent.Setup && intent.action == TrainingActions.OPEN -> onOpenTraining()
+            intent is ScreenIntent.Setup && intent.action == PhraseActions.DOWNLOAD -> onPhrasesPress()
             intent is ScreenIntent.Home && intent.action == HomeActions.SIGN_IN -> onSignIn()
             intent is ScreenIntent.Home && intent.action == HomeActions.CHANGE_PASSWORD -> onChangePassword?.invoke()
             intent is ScreenIntent.Home && intent.action == HomeActions.DEVICES -> onDevices?.invoke()
@@ -284,6 +290,13 @@ internal class SettingsHostView(
     /** Re-reads the settings and redraws; the settings has no walk-through step. */
     override fun refresh() {
         show(refreshed())
+    }
+
+    /** Takes the app's reading of the voice phrases and what their button asks for, and draws the row. */
+    override fun showPhrases(state: () -> Int, sizeMb: Int, onDownload: () -> Unit) {
+        handler.showingPhrases { phraseRowOf(state(), sizeMb) }
+        onPhrasesPress = onDownload
+        refresh()
     }
 
     /**

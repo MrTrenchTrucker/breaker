@@ -388,6 +388,7 @@ dev.breaker.dictation.gates.HostGateTest
 dev.breaker.dictation.gates.IconLaunchOnceGateTest
 dev.breaker.dictation.gates.InfoScreensHookGateTest
 dev.breaker.dictation.gates.KeptTakeNotPersistedTest
+dev.breaker.dictation.gates.KeyboardOnlyWiringGateTest
 dev.breaker.dictation.gates.KeystoreSessionKeyGateTest
 dev.breaker.dictation.gates.KeywordDownloadPinsTest
 dev.breaker.dictation.gates.KeywordDownloadWiringGateTest
@@ -412,6 +413,7 @@ dev.breaker.dictation.gates.OlderRowsTransportNotWiredGateTest
 dev.breaker.dictation.gates.OnCreateSwitchListenerGateTest
 dev.breaker.dictation.gates.OneShotBackgroundScanTest
 dev.breaker.dictation.gates.OverlayTilePortGateTest
+dev.breaker.dictation.gates.PhraseRowPinsTest
 dev.breaker.dictation.gates.PhraseSingleSendRuleGateTest
 dev.breaker.dictation.gates.ProbeDebugManifestGateTest
 dev.breaker.dictation.gates.ProbeRefreshWiringGateTest
@@ -1301,6 +1303,7 @@ dev.breaker.dictation.ui.screen.settings.SettingsHostRulesTest
 dev.breaker.dictation.ui.screen.settings.SettingsHostSignedOutRulesTest
 dev.breaker.dictation.ui.screen.settings.SettingsIntentHandlerChangePasswordTest
 dev.breaker.dictation.ui.screen.settings.SettingsIntentHandlerDevicesTest
+dev.breaker.dictation.ui.screen.settings.SettingsIntentHandlerPhrasesTest
 dev.breaker.dictation.ui.screen.settings.SettingsIntentHandlerSetupTest
 dev.breaker.dictation.ui.screen.settings.SettingsIntentHandlerSignedOutTest
 dev.breaker.dictation.ui.screen.settings.SettingsIntentHandlerTest
@@ -1310,6 +1313,8 @@ dev.breaker.dictation.ui.screen.settings.SettingsLookTest
 dev.breaker.dictation.ui.screen.settings.SettingsModelDeleteRefusalTest
 dev.breaker.dictation.ui.screen.settings.SettingsModelRowsHostRulesTest
 dev.breaker.dictation.ui.screen.settings.SettingsModelRowsTest
+dev.breaker.dictation.ui.screen.settings.SettingsPhraseHostRulesTest
+dev.breaker.dictation.ui.screen.settings.SettingsPhraseRowTest
 dev.breaker.dictation.ui.screen.settings.SettingsScreenEditTest
 dev.breaker.dictation.ui.screen.settings.SettingsScreenTest
 dev.breaker.dictation.ui.screen.settings.SettingsServerAddressReadersTest
@@ -1526,6 +1531,8 @@ dev.breaker.dictation.wiring.KeptTakeOtherServerTest
 dev.breaker.dictation.wiring.KeptTakeRunnerTest
 dev.breaker.dictation.wiring.KeptTakeTest
 dev.breaker.dictation.wiring.KeyboardCloseReleaseTest
+dev.breaker.dictation.wiring.KeyboardOnlyKeptTakeTest
+dev.breaker.dictation.wiring.KeyboardOnlyTileTest
 dev.breaker.dictation.wiring.KeyboardReevaluationTest
 dev.breaker.dictation.wiring.KeyboardSwitchOffReleaseTest
 dev.breaker.dictation.wiring.KeyboardTileCoordinatorKeyboardTest
@@ -1593,6 +1600,7 @@ dev.breaker.dictation.wiring.PhraseHandlerForSourceTest
 dev.breaker.dictation.wiring.PhraseSendHandlerGapTest
 dev.breaker.dictation.wiring.PhraseSendHandlerIdleTest
 dev.breaker.dictation.wiring.PhraseSendHandlerTest
+dev.breaker.dictation.wiring.PhraseStateTest
 dev.breaker.dictation.wiring.PrivateKeywordsFileWriterTest
 dev.breaker.dictation.wiring.ProbeRefreshingNoticesForwardTest
 dev.breaker.dictation.wiring.ProbeRefreshingSettingsStoreTest
@@ -1778,6 +1786,7 @@ dev.breaker.dictation.wiring.UserModelInstallPinsTest
 dev.breaker.dictation.wiring.UserModelInstallTest
 dev.breaker.dictation.wiring.VoiceControlPhraseTest
 dev.breaker.dictation.wiring.VoiceControlSlotTest
+dev.breaker.dictation.wiring.VoicePhrasesTest
 dev.breaker.dictation.wiring.VoiceTuningTest
 dev.breaker.dictation.wiring.WaitingCopiesBesideRunTest
 dev.breaker.dictation.wiring.WaitingCopiesQuestionHandlerTest

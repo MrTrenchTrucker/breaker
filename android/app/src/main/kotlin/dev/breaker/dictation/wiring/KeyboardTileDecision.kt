@@ -24,7 +24,8 @@ internal const val DEBOUNCE_MS: Long = 250
  *
  * The inputs are exactly six: [imeWindowPresent] (a keyboard window is open), [fieldFocused] (an
  * editable field is focused), [keyboardRaised] (this session raised a tile that was not showing
- * before it started) and [closedDuringSession] (the user closed the tile while this session was
+ * before it started, or the tile follows the keyboard whoever put it up) and
+ * [closedDuringSession] (the user closed the tile while this session was
  * active). [nowMs] is the current monotonic millisecond count and [lastChangeMs] is the count
  * at the last change of the inputs; only their difference is used, never as a calendar time.
  * The result is pure: no state beyond what it is given, so a test can pin every path by calling it.
@@ -45,6 +46,6 @@ internal fun decision(
     if (imeWindowPresent && fieldFocused && closedDuringSession) return KeyboardDecision.NoOp
     // 4. A keyboard open with no editable focus neither shows nor hides the tile.
     if (imeWindowPresent && !fieldFocused) return KeyboardDecision.NoOp
-    // 5. No keyboard window: restore to the pre-keyboard state — hide only if this session raised it.
+    // 5. No keyboard window: hide a tile this session raised, and any tile while the tile follows the keyboard.
     return if (!imeWindowPresent && keyboardRaised) KeyboardDecision.Hide else KeyboardDecision.NoOp
 }

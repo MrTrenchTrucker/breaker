@@ -1,6 +1,6 @@
 # ADR-024: The tile shows busy and loudness, and hides itself when no keyboard is in use
 
-**Status:** accepted, amended 2026-10-12 (busy cue: no spinner; shake, keyboard and battery), amended 2026-10-14 (level feed), amended 2026-10-15 (a shake only shows the tile), amended 2026-10-17 (X and check size and spacing), amended 2026-10-20 (keyboard visibility design note), amended 2026-10-29 (keyboard tile built: hold during a take, close, debounce window), amended 2026-11-02 (how the busy face ends: ADR-037)
+**Status:** accepted, amended 2026-10-12 (busy cue: no spinner; shake, keyboard and battery), amended 2026-10-14 (level feed), amended 2026-10-15 (a shake only shows the tile), amended 2026-10-17 (X and check size and spacing), amended 2026-10-20 (keyboard visibility design note), amended 2026-10-29 (keyboard tile built: hold during a take, close, debounce window), amended 2026-11-02 (how the busy face ends: ADR-037), amended 2026-12-24 (Keyboard only: the tile goes with the keyboard)
 **Date:** 2026-10-12
 
 ## Context
@@ -110,3 +110,14 @@ Amended 2026-10-29: the keyboard show, the held hide and the close record, as bu
 - **Shake.** The shake behaves as before; the shake and the keyboard show now share one check.
 
 Amended 2026-11-02: Decision point 1 names "microphone busy" as a final outcome of a take, and it says nothing about how that face ends. ADR-037 decides it: the busy face is a live reading of the microphone, and it clears by itself when the microphone is free. Point 1 and every other line here are unchanged.
+
+Amended 2026-12-24: with the Wake gesture setting on Keyboard only, the tile goes with the keyboard, whoever put it up. The project owner reported a tile that stayed on the screen after the keyboard had gone: the opened app had put it up, and only a tile the keyboard brought up was taken down.
+
+- **Keyboard only.** A keyboard that goes away takes the tile down, also when the opened app or a shake put it up. During a take the hide is held and applied once when the take ends, as for every keyboard-gone hide.
+- **Opening the app.** The app still asks for the tile when it comes to the front, so a missing permission is still noticed. When the last keyboard reading says that no keyboard is up, the tile goes down again in the same step.
+- **No keyboard reading.** A phone that has not reported its keyboard yet, because the accessibility service is off, shows the tile as with Always. Without a reading nothing could bring the tile back.
+- **Voice.** A take that a spoken phrase starts without a keyboard still shows its tile. That tile goes with the next keyboard that closes.
+- **A kept recording.** A take that could not be sent is sent again by a tap on the tile. So a take that failed on Home brings the tile up, and opening the app leaves a tile that offers a kept recording on the screen. A tile the user closed is not brought back for it.
+- **Always and Off** are unchanged: only a keyboard that brought the tile up takes it down.
+
+The setting is read live at every keyboard that goes away and at every opening of the app. The other lines here are unchanged.

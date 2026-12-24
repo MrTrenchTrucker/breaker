@@ -68,7 +68,10 @@ screen, the settings screen and the history screen, the manifest, and the Gradle
   take is held and applied once when the take ends, and only if the keyboard is still gone. A
   keyboard show, a switch-off or a user close drops a held hide. A user close also forgets that the
   keyboard raised the tile, so a keyboard that goes away later does not hide a tile the user closed or
-  brought back with a shake, unless a keyboard show has raised it since. If the user closes the tile
+  brought back with a shake, unless a keyboard show has raised it since. With the Wake gesture setting on
+  Keyboard only the tile goes with the keyboard whoever put it up, and opening the app leaves no tile on the
+  screen while no keyboard is up; a phone that has not reported its keyboard yet shows the tile as with
+  Always, and a recording that waits to be sent again keeps the tile, because a tap on it sends it. If the user closes the tile
   while the keyboard is up, the tile stays down until the keyboard goes away and comes back; a close made
   while no keyboard is up does not stop the next keyboard show from bringing the tile back.
 - **The user's switch-off.** When the user switches dictation off (the
@@ -146,6 +149,9 @@ of `AGENTS.md` lists the smaller open items.
 - The spoken phrases. The phrases module detects the wake and send phrases in
   heard words. The app wires it: `PhraseSendHandler` in the wiring owns the spoken Send (ADR-004),
   which is active only when a keyword model is installed and Voice control is on. No spoken off word is built.
+  The keyword model is downloaded by the app itself while Voice control is on, and never on a metered network:
+  there the Settings row under the switch asks, and its button is the yes for that one download
+  (`wiring/PhraseState.kt`, `host/KeywordHost.kt`). The row says ready, downloading or missing.
 - The training client. The app implements the module's server port over its HTTP transport and the signed-in
   session (`HttpTrainingServer`, ADR-059); built and unit-tested against a scripted transport, and one
   phrase training ran end to end between a phone and a real server; the training screens call it. An upload is Ok only when a 200 carries the server's receipt for that very sample (`TrainingReplyJson.isReceipt`: the id, the kind, the size in bytes and the count), so a sign-in page that answers 200 never lets the phone's copy go. `TrainingMic` makes a training sample take-like for the microphone: idle listening lets go first and comes back after, as for a take. `TrainingWiring` builds the training parts for the signed-in account in a folder of its own, deletes everything in one call, goes back to the standard phrases, and joins the account-change clear through `TrainingClearHook`. The speech training screens (`TrainingScreens`, opened from the settings column's training row) build those parts on first open: the take runs on the take worker, the server calls on the speech model's worker (shared with model downloads, deletes and keyword-model downloads), and the page state lives in `TrainingFlow`, which is JVM-testable. `trainingRowFor` answers the row: hidden without a signed-in account and a stored server, trained when the user's own keyword model is installed, otherwise standard. Each client's server port is `wiring/AccountBoundServer.kt`, which answers NotSignedIn once the signed-in account has changed. If the account changes while a delete is owed, nothing is sent under the new account. The owed mark survives only when it was written after the change cleared the training folder; a mark written before the change is lost with that folder, and the server keeps those samples until that account deletes again.

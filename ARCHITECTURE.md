@@ -195,7 +195,8 @@ admins.
       receives and passes it to the tile (ADR-024).
 - F41. **Hide without a keyboard:** the tile comes up by itself when a keyboard opens over
       an editable text field, while dictation is switched on. It goes away when the keyboard
-      that brought it up goes. A tile the user closes while that keyboard is up stays closed
+      that brought it up goes; with the Wake gesture setting on Keyboard only it goes with the
+      keyboard whoever put it up (ADR-024). A tile the user closes while that keyboard is up stays closed
       until the next keyboard session, and a shake still brings it back (F4, F38).
 - F42. **Normal-looking text:** a transcript the speech engine prints entirely in
       capitals is turned into lower case, with the capital "I" restored, before it
@@ -507,7 +508,8 @@ ends it.
 is focused, whether the session raised the tile, whether the user closed it during the session,
 and two times, and returns Show, Hide or NoOp. A keyboard window with an editable focus shows the
 tile unless the user closed it in that session; a keyboard window with no editable focus leaves it
-as it is; no keyboard window hides the tile only when the session raised it. A reading within 250 ms
+as it is; no keyboard window hides the tile when the session raised it, and with the Wake gesture
+setting on Keyboard only also a tile that the opened app or a shake put up. A reading within 250 ms
 of the last acted change is held, and the newest held reading is acted on once when that window ends.
 The readings come from the accessibility service on each window
 event: the keyboard window is an input-method window in the window list, and the field is the

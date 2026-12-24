@@ -148,7 +148,8 @@ class ModelDownloader(
 
     /**
      * Starts the download of the model [id] as the form above does; with [allowMetered] true it goes ahead on
-     * a metered network without asking first (for a caller that has asked the driver itself).
+     * a metered network without asking first (for a caller that has asked the driver itself), and the installer is
+     * told so for this one install.
      */
     fun requestDownload(id: String, allowMetered: Boolean, onFinished: (DownloadOutcome) -> Unit = {}) {
         start(id, allowMetered, onFinished)
@@ -193,7 +194,7 @@ class ModelDownloader(
         asked.set(null)
         try {
             notice.downloading(ModelSentences.downloadingFor(entry.sizeMb))
-            background.submit { installAndReport(entry, token, onFinished) }
+            background.submit { installAndReport(entry, allowMetered, token, onFinished) }
         } catch (e: Exception) {
             finish(DownloadOutcome.Failed(ModelSentences.DOWNLOAD_FAILED), onFinished)
         }
@@ -207,9 +208,9 @@ class ModelDownloader(
             true
         }
 
-    private fun installAndReport(entry: ModelEntry, token: Any, onFinished: (DownloadOutcome) -> Unit) {
+    private fun installAndReport(entry: ModelEntry, allowMetered: Boolean, token: Any, onFinished: (DownloadOutcome) -> Unit) {
         val outcome = try {
-            when (val installed = installer.install(entry) { received, total -> postProgress(token, received, total) }) {
+            when (val installed = installer.install(entry, allowMetered) { received, total -> postProgress(token, received, total) }) {
                 is InstallOutcome.Installed -> DownloadOutcome.Done(entry.id)
                 is InstallOutcome.NoSpace -> DownloadOutcome.Failed(ModelSentences.DOWNLOAD_NO_SPACE)
                 is InstallOutcome.Refused ->

@@ -34,10 +34,10 @@ class VoiceControlRowTest {
     fun `the voice control row is drawn in the switches block with its label and its words`() {
         val row: SwitchRow = rowOf(render(NONDEFAULT))
             ?: throw AssertionError("app: no Voice control row is drawn among the settings switches")
-        assertEquals("app: the Voice control row has the wrong label", "Voice control", row.label)
+        assertEquals("app: the Voice control row has the wrong label", "Voice control (experimental)", row.label)
         assertEquals(
             "app: the Voice control row has the wrong help line",
-            "Off: touch only. On: also the spoken wake and send phrases. While it is on, the microphone listens for \"Breaker Breaker\", Android shows its microphone dot, and it uses more battery. Listening may stop while the phone sleeps. Nothing is kept until you say it.",
+            "Experimental: it is still being improved and may hear a phrase you did not say. Off: touch only. On: also the spoken wake and send phrases. While it is on, the microphone listens for \"Breaker Breaker\", Android shows its microphone dot, and it uses more battery. Listening may stop while the phone sleeps. Nothing is kept until you say it.",
             row.help,
         )
     }
