@@ -5,6 +5,8 @@
 // No DOM access, no browser storage. The token is never kept beyond the one call
 // it is used for, and the reset code is handed to the view once and never kept here.
 
+import { readUserList } from './select-field.js';
+
 export const ADMIN_USERS_TEXTS = Object.freeze({
   role_ok: 'The admin role was updated.',
   role_bad_request: 'The role change was not accepted. Check the name and try again.',
@@ -36,14 +38,6 @@ export const ADMIN_USERS_TEXTS = Object.freeze({
 
 function isObject(value) {
   return value !== null && typeof value === 'object';
-}
-
-function extractUsers(body) {
-  // The server returns {users: [...], truncated: boolean}. Unwrap the users array.
-  if (!isObject(body) || !Array.isArray(body.users)) {
-    return null;
-  }
-  return { users: body.users, truncated: body.truncated === true };
 }
 
 export function createAdminUsers({ getToken, net, render }) {
@@ -131,7 +125,7 @@ export function createAdminUsers({ getToken, net, render }) {
     const answer = await call(net.listUsers, token);
     const status = answer.status;
     if (status === 200) {
-      const extracted = extractUsers(answer.body);
+      const extracted = readUserList(answer.body);
       if (extracted === null) {
         render.showMessage(ADMIN_USERS_TEXTS.users_malformed);
         return;

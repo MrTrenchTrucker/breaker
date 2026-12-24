@@ -19,6 +19,7 @@ import { mountAdminUpdates } from './admin-updates-view.js';
 import { createAdminUpdatesNet } from './admin-updates-net.js';
 import { createStatusNet } from './status-net.js';
 import { SPEECH_SERVICE, nextBanner, parseStatus } from './status-banner.js';
+import { withTimeout } from './fetch-timeout.js';
 
 export const PANEL_MESSAGES = Object.freeze({
   all_up: 'Every service is up.',
@@ -42,12 +43,18 @@ function serviceStateOf(parsed) {
 
 // roots: { status, users, tokens, store, settings, gitTag, service, updates }. Answers { refreshStatus } and the memory through onMemory.
 export function mountAdminPanel(roots, {
-  getToken, onSignedOut, fetchFn, format, now, memory = null, onMemory = () => {}, mounts = defaultMounts(), ownUsername = null,
+  getToken, onSignedOut, fetchFn, format, now, memory = null, onMemory = () => {}, mounts = defaultMounts(), ownUsername = null, copy = null,
 }) {
   const net = { baseUrl: '', fetchFn };
-  mounts.users(roots.users, { getToken, onSignedOut, net: createAdminUsersNet(net), ownUsername });
-  mounts.tokens(roots.tokens, { getToken, onSignedOut, net: createAdminTokensNet(net), format });
-  mounts.store(roots.store, { getToken, onSignedOut, net: createAdminStoreNet(net) });
+  // The users view has no time limit on its calls: a reset must not be cut off. The list of names for the token owner
+  // and the store pick has one, so a server that never answers ends in the box to type the name.
+  const usersNet = createAdminUsersNet(net);
+  const listNet = createAdminUsersNet({ baseUrl: '', fetchFn: (url, init) => fetchFn(url, withTimeout(init)) });
+  mounts.users(roots.users, { getToken, onSignedOut, net: usersNet, ownUsername, copy });
+  mounts.tokens(roots.tokens, {
+    getToken, onSignedOut, net: createAdminTokensNet(net), format, copy, listUsers: listNet.listUsers, now,
+  });
+  mounts.store(roots.store, { getToken, onSignedOut, net: createAdminStoreNet(net), listUsers: listNet.listUsers });
   mounts.settings(roots.settings, { getToken, onSignedOut, net: createAdminSettingsNet(net) });
   const serviceView = mounts.service(roots.service, { getToken, onSignedOut, net: createAdminServiceNet(net), onChanged: () => refreshStatus() });
   mounts.updates(roots.updates, { net: createAdminUpdatesNet(net), onSignedOut });

@@ -6,19 +6,21 @@
 // The signed-in admin's own name in the dropdown keeps the three action buttons
 // unavailable, with one muted line saying why (ownUsername answers the name).
 import { createAdminUsers, ADMIN_USERS_TEXTS } from './admin-users.js';
+import { createSelectField, fillUserOptions, SELECT_WORDS } from './select-field.js';
+import { createCopyPart } from './copy-part.js';
 
-export function mountAdminUsers(root, { getToken, onSignedOut, net, ownUsername }) {
+export function mountAdminUsers(root, { getToken, onSignedOut, net, ownUsername, copy = null }) {
   // The dropdown: shows the full user list. The first option is a placeholder
   // that is disabled and selected by default. When the list loads, the
   // placeholder is replaced with the real users. An empty list shows a single
   // disabled option saying "No users found".
-  const username = document.createElement('select');
+  const { select: username } = createSelectField({ document, id: 'admin-users-select', label: 'User' });
   username.disabled = true;
   const placeholder = document.createElement('option');
   placeholder.value = '';
   placeholder.disabled = true;
   placeholder.selected = true;
-  placeholder.textContent = 'Loading users…';
+  placeholder.textContent = SELECT_WORDS.loading;
   username.appendChild(placeholder);
 
   const makeAdminButton = document.createElement('button');
@@ -73,6 +75,7 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net, ownUsername 
   // The dismiss control clears the element, which is the only place the code
   // is held; no variable keeps it past the dismiss.
   const codeBox = document.createElement('div');
+  codeBox.className = 'admin-users-code';
   codeBox.hidden = true;
   const codeText = document.createElement('span');
   const dismissButton = document.createElement('button');
@@ -81,6 +84,9 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net, ownUsername 
   dismissButton.className = 'button-outline';
   codeBox.appendChild(codeText);
   codeBox.appendChild(dismissButton);
+  const copyPart = createCopyPart({ document, copy, read: () => codeText.textContent, failed: 'Could not copy. Mark the code and copy it by hand.' });
+  codeBox.appendChild(copyPart.button);
+  codeBox.appendChild(copyPart.line);
 
   root.appendChild(username);
   root.appendChild(makeAdminButton);
@@ -141,6 +147,7 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net, ownUsername 
   }
 
   function showResetCode(code) {
+    copyPart.clear();
     codeText.textContent = code;
     codeBox.hidden = false;
   }
@@ -150,24 +157,12 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net, ownUsername 
     roleLine.textContent = '';
     codeBox.hidden = true;
     codeText.textContent = '';
+    copyPart.clear();
     onSignedOut();
   }
 
   function showUsers(users) {
-    // Clear the dropdown by removing all children.
-    while (username.children.length > 0) {
-      username.removeChild(username.children[0]);
-    }
-    // Entries that are not objects (null, numbers, strings) are skipped, so one bad entry does not stop the list.
-    const listed = Array.isArray(users) ? users.filter((u) => u !== null && typeof u === 'object') : [];
-    if (listed.length === 0) {
-      const empty = document.createElement('option');
-      empty.value = '';
-      empty.disabled = true;
-      empty.selected = true;
-      empty.textContent = 'No users found';
-      username.appendChild(empty);
-      username.disabled = true;
+    if (fillUserOptions({ document, select: username, users }) === 0) {
       makeAdminButton.disabled = true;
       removeAdminButton.disabled = true;
       resetButton.disabled = true;
@@ -176,13 +171,6 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net, ownUsername 
       ownLine.textContent = '';
       return;
     }
-    for (const u of listed) {
-      const opt = document.createElement('option');
-      opt.value = String(u.username ?? '');
-      opt.textContent = String(u.username ?? '');
-      username.appendChild(opt);
-    }
-    username.disabled = false;
     makeAdminButton.disabled = false;
     removeAdminButton.disabled = false;
     resetButton.disabled = false;
@@ -277,6 +265,7 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net, ownUsername 
   dismissButton.addEventListener('click', () => {
     codeText.textContent = '';
     codeBox.hidden = true;
+    copyPart.clear();
   });
 
   return { render, users };

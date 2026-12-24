@@ -5,16 +5,17 @@
 // for. Every sentence the panel shows is a constant in ADMIN_STORE_TEXTS.
 
 export const ADMIN_STORE_TEXTS = Object.freeze({
-  cleared: 'The store was cleared: {count} rows.',
+  cleared: 'Deleted transcriptions: {count}.',
   bad_request: 'The server refused the request. Check the confirmation and try again.',
   unauthorized: 'You are not signed in. Sign in again to clear the store.',
   forbidden: 'Your account is not an admin. An admin role is required.',
   not_found: 'No such account. The name was not found.',
   unknown: 'The server answered with a status this panel does not understand.',
   network: 'The server is unavailable. Try again in a moment.',
-  confirm_one: 'Clear the store for {username}?',
-  confirm_all: 'Clear the store for all users?',
+  confirm_one: "Delete all of {username}'s saved transcriptions, on the server and on their phones? This cannot be undone.",
+  confirm_all: "Delete every user's saved transcriptions, on the server and on their phones? This cannot be undone.",
   needs_name: 'Type a user name first.',
+  needs_choice: 'Choose a user first.',
 });
 
 function isObject(value) {

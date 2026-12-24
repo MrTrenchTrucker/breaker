@@ -50,7 +50,7 @@ export const HOW_SECTIONS = Object.freeze([
 export const HOW_PARTS = Object.freeze([
   part('Microphone', 'Breaker needs the microphone to hear you. It records only when you start it. If your browser blocks the microphone, allow it in the browser settings.'),
   part('Tap to talk', 'Log in and open Home. Tap the microphone to start. Tap the check mark when you are done, or the cross to cancel.'),
-  part('Your words', 'Your words show up on Home, ready to copy. They are not saved in History, so copy them before you close the page.'),
+  part('Your words', 'Your words show up on Home, ready to copy, and are saved in your History.'),
   part('On your phone', 'The Breaker app can put your words into the field you are typing in. To install it, open Get the App in the menu.'),
 ]);
 

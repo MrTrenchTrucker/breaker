@@ -36,7 +36,7 @@ test('clearOne sends the username with confirm true and shows the cleared count 
   assert.equal(net.calls[0].token, 'tok-abc');
   assert.deepEqual(net.calls[0].options, { username: 'alice@example.com', confirm: true });
   assert.equal(messages.length, 1);
-  assert.equal(messages[0], 'The store was cleared: 7 rows.');
+  assert.equal(messages[0], 'Deleted transcriptions: 7.');
 });
 
 test('clearAll sends a null username with confirm true', async () => {
@@ -46,7 +46,7 @@ test('clearAll sends a null username with confirm true', async () => {
   assert.equal(await flow.clearAll(), 'ok');
   assert.equal(net.calls.length, 1);
   assert.deepEqual(net.calls[0].options, { username: null, confirm: true });
-  assert.equal(messages[0], 'The store was cleared: 12 rows.');
+  assert.equal(messages[0], 'Deleted transcriptions: 12.');
 });
 
 test('400 shows the bad request sentence', async () => {
@@ -133,7 +133,7 @@ test('no message contains the token, for every status', async () => {
 
 test('ADMIN_STORE_TEXTS is frozen and holds the seven status sentences', () => {
   assert.equal(Object.isFrozen(ADMIN_STORE_TEXTS), true);
-  assert.equal(ADMIN_STORE_TEXTS.cleared, 'The store was cleared: {count} rows.');
+  assert.equal(ADMIN_STORE_TEXTS.cleared, 'Deleted transcriptions: {count}.');
   assert.equal(ADMIN_STORE_TEXTS.bad_request, 'The server refused the request. Check the confirmation and try again.');
   assert.equal(ADMIN_STORE_TEXTS.unauthorized, 'You are not signed in. Sign in again to clear the store.');
   assert.equal(ADMIN_STORE_TEXTS.forbidden, 'Your account is not an admin. An admin role is required.');

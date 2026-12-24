@@ -37,7 +37,7 @@ const STEPS = [
   ['h2', 'Tap to talk'],
   ['p', 'Log in and open Home. Tap the microphone to start. Tap the check mark when you are done, or the cross to cancel.'],
   ['h2', 'Your words'],
-  ['p', 'Your words show up on Home, ready to copy. They are not saved in History, so copy them before you close the page.'],
+  ['p', 'Your words show up on Home, ready to copy, and are saved in your History.'],
   ['h2', 'On your phone'],
   ['p', 'The Breaker app can put your words into the field you are typing in. To install it, open Get the App in the menu.'],
 ];
@@ -126,14 +126,14 @@ test('how-page: the steps of the website speak of nothing that only the phone ca
   assert.doesNotMatch(text, /android|app info|other apps|\btile\b|accessibility|notification|notices|keyboard|speech model/i);
 });
 
-test('how-page: History is promised for the phone only', async () => {
+test('how-page: these are the sentences that name History', async () => {
   const { root } = await mounted();
   const sentences = linesOf(root).flatMap(([, text]) => text.split(/(?<=\.)\s/)).filter((sentence) => sentence.includes('History'));
   assert.deepEqual(sentences, [
     'The menu leads to History, Settings, How it works and About.',
     'History',
     'On the phone, History shows what you dictated.',
-    'They are not saved in History, so copy them before you close the page.',
+    'Your words show up on Home, ready to copy, and are saved in your History.',
   ]);
 });
 

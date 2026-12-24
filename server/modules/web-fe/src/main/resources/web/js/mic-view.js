@@ -28,6 +28,7 @@ const STATUS_TEXT = Object.freeze({
 export function mountMic(root, deps) {
   const options = deps && typeof deps === 'object' ? deps : {};
   const getToken = options.getToken;
+  const clock = typeof options.now === 'function' ? options.now : Date.now;
   const requestFrame = typeof options.requestAnimationFrame === 'function'
     ? options.requestAnimationFrame : globalThis.requestAnimationFrame;
   const cancelFrame = typeof options.cancelAnimationFrame === 'function'
@@ -76,6 +77,8 @@ export function mountMic(root, deps) {
   let capture = null;
   let starting = false;
   let detail = Object.freeze({ state: STATES.IDLE });
+  // When the take that is sent ended: History sorts by the time a take was spoken, not by the time its text came.
+  let takenAt = null;
 
   // Lights the first bars of the window and dims the glow. Every bar is lit and the glow is full when no take runs.
   function light(lit, strength) {
@@ -131,6 +134,7 @@ export function mountMic(root, deps) {
   // A finished take hands its text to the page, and a take that ends without words hands it a sentence.
   function setState(state, nextDetail) {
     detail = nextDetail || detail;
+    if (state === STATES.SENDING) takenAt = clock();
     const recording = state === STATES.RECORDING;
     micButton.setAttribute('aria-pressed', recording ? 'true' : 'false');
     micButton.setAttribute('data-state', lookOf(state));
@@ -146,7 +150,7 @@ export function mountMic(root, deps) {
       const text = result && typeof result.text === 'string' ? result.text : '';
       const heard = text.trim() !== '';
       say(heard ? '' : NOTHING_HEARD);
-      if (heard && typeof options.onResult === 'function') options.onResult(text);
+      if (heard && typeof options.onResult === 'function') options.onResult(text, { durationMs: detail.durationMs, takenAt });
     } else if (state === STATES.ERROR || state === STATES.REFUSAL) {
       say(typeof detail.sentence === 'string' ? detail.sentence : '');
     } else {

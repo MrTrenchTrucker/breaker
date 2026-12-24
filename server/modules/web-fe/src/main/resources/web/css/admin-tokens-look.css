@@ -52,6 +52,39 @@
   outline-offset: 2px;
 }
 
+/* A row of the create form: the label, the box over the whole width and the hint stand under each other. */
+.service-row.admin-tokens-form-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-xs);
+}
+
+.admin-tokens-form-row > .admin-tokens-field {
+  flex: 0 0 auto;
+  width: 100%;
+  margin-bottom: 0;
+}
+
+.admin-tokens-form-row > .service-hint {
+  margin: 0;
+}
+
+/* The create button keeps clear of the line under the last row. */
+.admin-tokens-form-row + button {
+  margin-top: var(--space-l);
+}
+
+/* The calendar sign of the date box is drawn by the browser: it follows the theme of the page. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .admin-tokens-form-row > input[type="date"] {
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] .admin-tokens-form-row > input[type="date"] {
+  color-scheme: dark;
+}
+
 .admin-tokens-message {
   color: var(--color-text);
   font-family: var(--font-body);
@@ -59,10 +92,15 @@
 
 .admin-tokens-secret {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   gap: var(--space-s);
   padding: var(--space-l);
   background: var(--color-surface);
+}
+
+.admin-tokens-secret > :not(button) {
+  flex: 1 0 100%;
+  min-width: 0;
 }
 
 .admin-tokens-secret[hidden] {
@@ -79,6 +117,8 @@
   color: var(--color-text);
   font-family: var(--font-mono);
   overflow-wrap: anywhere;
+  word-break: break-all;
+  hyphens: none;
 }
 
 .actions:has(> .admin-tokens-confirm-text) {
@@ -95,4 +135,10 @@
   overflow-wrap: anywhere;
   color: var(--color-text);
   font-family: var(--font-body);
+}
+
+/* The question in the row it asks about: a line of its own under the row's text, with a gap above. */
+.admin-tokens-row > .actions:has(> .admin-tokens-confirm-text) {
+  flex: 1 1 100%;
+  margin-top: var(--space-s);
 }
