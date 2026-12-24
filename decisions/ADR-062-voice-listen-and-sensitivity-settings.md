@@ -1,6 +1,6 @@
 # ADR-062: Voice control gets a listening setting and a sensitivity setting
 
-**Status:** accepted
+**Status:** accepted, amended 2026-12-24 (experimental label; phrases download on any network)
 **Date:** 2026-12-20
 **Approved by:** the owner (typed 2026-12-20: "Both", and "the way you described it would match the app better and a slider might be over thinking it.")
 
@@ -35,3 +35,11 @@ Measured at main e3043902:
 - Tuning as the fix for how often the phrase is heard.
 - Placing the rows after the training row. The rows sit with the switch that turns the phrases on.
 - Any restart requirement for either setting.
+
+## Amendment (2026-12-24): voice control is marked experimental; the standard phrases download on any network and say their state
+
+**Decided 2026-12-24** by the owner (typed 2026-12-24: "except voice control bug fix that can be marked as: "experimental"" and "And needs to be over cellular, or wifi. For the voice phrases."). Measured at main 673b46fe and proven on the emulator: the standard phrase model downloads only on a network that is not metered and says nothing otherwise (`android/app/.../host/KeywordHost.kt`); nothing retries when the network changes; so on mobile data the switch can be on with no model and no word. His trained model came from his server by another path, which is why only training seemed to work.
+
+1. The Settings row reads "Voice control (experimental)" with one help line; README and How it works say the same. It stays off by default.
+2. Switching voice control on with the phrases missing downloads them over cellular or Wi-Fi; opening the app retries a missing download quietly; Settings says "Voice phrases are downloading", "Voice phrases are ready" or "Voice phrases are missing. Download" (the last one a button).
+3. The detection itself is not changed in 1.0; better training (ordinary speech in it, a false-alarm check before a model is handed out) is the next version.

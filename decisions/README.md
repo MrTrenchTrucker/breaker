@@ -115,5 +115,8 @@ existing ADR can then change: amended in place, or superseded by a new one.
 | [ADR-062](ADR-062-voice-listen-and-sensitivity-settings.md) | Voice control gets a listening setting (anywhere or keyboard up only) and a sensitivity setting (low, normal or high), shown under the switch while it is on | accepted |
 | [ADR-063](ADR-063-per-server-signing.md) | Each server signs its own app: the owner of a server holds both release keys, and the project publishes an unsigned APK without a key (supersedes the publisher-key parts of ADR-011) | proposed |
 | [ADR-064](ADR-064-first-account-needs-no-code.md) | The first account needs no code: the first sign-up on a server without an account becomes the admin (replaces points 4 and 6 of ADR-043) | accepted |
+| [ADR-065](ADR-065-info-pages-are-one-shared-module.md) | How it works and About come from one shared module (shared_info_pages) that the website and the app both read. | accepted |
+| [ADR-066](ADR-066-admins-delete-accounts.md) | An admin can delete an account; the delete removes everything it holds on sync-api, the speech queue and the training server; never yourself, never an admin. | accepted |
+| [ADR-067](ADR-067-website-takes-go-to-history.md) | A take made on the website goes to History like a take made in the app. | accepted |
 
-Next free number: **ADR-065** (ADR-055, ADR-056 and ADR-057 are taken by open pull requests or proposals).
+Next free number: **ADR-068** (ADR-055, ADR-056 and ADR-057 are taken by open pull requests or proposals).

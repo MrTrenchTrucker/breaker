@@ -41,6 +41,7 @@ Twenty-nine declarations, SpeechModelChoice included (built, unit-tested, not tr
 - android (registered in modules.toml)
 - android_core (registered in modules.toml)
 - shared_ui_tokens (registered in modules.toml)
+- shared_info_pages (registered in modules.toml): the How it works source, its pictures and its reader (ADR-065)
 
 ## Invariants
 screens render with ui-tokens; light/dark toggle persists.
