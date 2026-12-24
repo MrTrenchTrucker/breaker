@@ -1,6 +1,7 @@
 package dev.breaker.server.whisper.worker
 
 import dev.breaker.server.whisper.jobs.ClaimedJob
+import dev.breaker.server.whisper.jobs.JobGoneException
 import dev.breaker.server.whisper.jobs.JobPolicy
 import dev.breaker.server.whisper.jobs.JobStoreOps
 import dev.breaker.server.whisper.jobs.SealedCopy
@@ -31,6 +32,9 @@ import java.util.logging.Logger
  * [JobPolicy.RETRY_DELAY], so a store outage stalls the worker instead of killing its loop,
  * and an interrupted job is never abandoned. A cancellation always breaks out (it is
  * rethrown before any retry), so a shutdown still leaves the job processing to be recovered.
+ *
+ * A job whose row is gone (its account is erased) ends quietly at the next store call, or before the next retry
+ * pause: nothing is retried, logged or stored. A forward that is under way is not cancelled; its result is dropped.
  */
 class QueueWorker internal constructor(
     private val store: JobStoreOps,
@@ -75,6 +79,8 @@ class QueueWorker internal constructor(
         if (workers > 1) wake()
         return try {
             carryJob(claimed, claimed.job.id, target)
+        } catch (gone: JobGoneException) {
+            true
         } catch (exhausted: StoreExhausted) {
             // A store seam gave up mid-job: the job is already failed by failJobOnExhaustion and
             // the slot is free.
@@ -119,11 +125,15 @@ class QueueWorker internal constructor(
                 retryingStoreCall("fail", jobId) { store.fail(jobId, text) }
                 return true
             }
+            if (!stillThere(jobId)) return true
             // The job stays processing during the wait, so the next job cannot start.
             pause.pause(JobPolicy.RETRY_DELAY)
             attempt += 1
         }
     }
+
+    private suspend fun stillThere(jobId: Long): Boolean =
+        retryingStoreCall("stillThere", jobId) { store.stillThere(jobId) }
 
     /**
      * Drains the store's sealed-copy cap refusals after a job landed and logs one line when any
@@ -185,6 +195,8 @@ class QueueWorker internal constructor(
             } catch (cancellation: CancellationException) {
                 currentCoroutineContext().ensureActive()
                 throw cancellation
+            } catch (gone: JobGoneException) {
+                throw gone
             } catch (failure: Exception) {
                 attempt += 1
                 logStoreFailure(op, jobId, failure)

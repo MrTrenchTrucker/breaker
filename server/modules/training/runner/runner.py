@@ -6,7 +6,8 @@ anything. It talks to this process through two spool folders:
     <in>/<jobid>/                 job folder, made by the service with an atomic rename
     <in>/<jobid>/input/           the trainer's input folder (input/wake, input/send)
     <in>/<jobid>/job.json         {"version": 1, "timeout_s": <int 1..86400>}, written last
-    <in>/<jobid>/cancel           the service asks for cancellation by creating this file
+    <in>/<jobid>/cancel           the service asks for cancellation by creating this file;
+                                  a job folder that is gone asks for the same
     <out>/<jobid>/model.tar.bz2   the archive, only after the trainer exited 0
     <out>/<jobid>/status          {"state": ..., "exit": <int>}, written last
     <out>/<jobid>/cancel_ack      written before a cancelled status
@@ -43,6 +44,7 @@ TIMEOUT_MAX_S = 86400
 JOB_JSON_MAX = 4096
 POLL_S = 0.5
 HEARTBEAT_S = 2.0
+SCRUB_GIVE_UP_S = 60.0  # a scratch that still holds after this long ends the runner
 REAP_BUDGET_S = 120.0  # the pid-1 reap gives up after this long on its clock, and reports pid1-stuck
 ARCHIVE = "model.tar.bz2"
 PARTIAL = ".model.part"
@@ -493,6 +495,35 @@ def _refuse_existing(job_id, out_job):
         log.error("job %s: could not write the refusal status: %s", job_id, exc)
 
 
+def _clear_scratch(scratch, popen, clock, sleeper):
+    """Returns only once the scratch folder is gone: an answer or a heartbeat after it means no clips are left.
+
+    After SCRUB_GIVE_UP_S the runner exits instead. Docker starts the container again, and its /tmp is a
+    tmpfs, so the scratch is empty then.
+    """
+    give_up = clock() + SCRUB_GIVE_UP_S
+    while True:
+        try:
+            if scrub_scratch(scratch, popen):
+                return
+            log.error("scratch %s: not removed; trying again before anything else", scratch)
+        except Exception:
+            log.exception("scratch %s: the removal failed; trying again before anything else", scratch)
+        if clock() >= give_up:
+            log.error("scratch %s: still there; the runner exits", scratch)
+            raise SystemExit(1)
+        sleeper(HEARTBEAT_S)
+
+
+def _write_answer(job_dir, path, data):
+    """Writes an answer file. With the job folder gone, the out folder may be gone too; that is no error."""
+    try:
+        _write_atomic(path, data)
+    except FileNotFoundError:
+        if _dir_mtime(job_dir) is not None:
+            raise
+
+
 def run_job(job_id, in_dir, out_dir, command, clock=time.monotonic, sleeper=time.sleep, on_tick=None,
             killer=kill_tree, popen=subprocess.Popen):
     """Claims one job, runs the trainer, publishes the archive on exit 0, writes the status last.
@@ -517,23 +548,37 @@ def run_job(job_id, in_dir, out_dir, command, clock=time.monotonic, sleeper=time
         return None
     os.chmod(out_job, 0o770)
     scratch = make_scratch(job_id, popen)
+    beat = None
+    if on_tick is not None:
+        def beat():
+            # No heartbeat while the job folder is gone and the scratch is not: the service takes a
+            # later heartbeat as the sign that the clips are cleared.
+            if _dir_mtime(job_dir) is not None:
+                on_tick()
     try:
         # The out folder is held open before the trainer can run, so publish reads the folder made here.
         out_fd = os.open(os.path.join(scratch, "out"), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
         try:
-            return _run_in_scratch(job_id, job_dir, out_job, scratch, out_fd, timeout_s, command, clock,
-                                   sleeper, on_tick, killer, popen)
+            state, exit_code, cancelled = _run_in_scratch(job_id, job_dir, out_job, scratch, out_fd, timeout_s,
+                                                          command, clock, sleeper, beat, killer, popen)
         finally:
             os.close(out_fd)
     finally:
-        scrub_scratch(scratch, popen)
+        _clear_scratch(scratch, popen, clock, sleeper)
+    # The answers come after the scratch is cleared: the service reads either one as "no clips are left".
+    if cancelled:
+        _write_answer(job_dir, os.path.join(out_job, CANCEL_ACK), b"cancelled\n")
+    _write_answer(job_dir, os.path.join(out_job, STATUS), _status_bytes(state, exit_code))
+    log.info("job %s: %s (exit %s)", job_id, state, exit_code)
+    return state
 
 
 def _run_in_scratch(job_id, job_dir, out_job, scratch, out_fd, timeout_s, command, clock, sleeper, on_tick,
                     killer, popen):
     """The job's body, run inside its scratch folder. out_fd is the descriptor of that folder's out folder.
 
-    run_job removes the scratch folder afterwards.
+    Returns (state, exit code, whether a cancel is to be acknowledged). run_job removes the scratch
+    folder afterwards and only then writes the answers.
     """
     input_dir = os.path.join(scratch, "input")
     scratch_out = os.path.join(scratch, "out", ARCHIVE)
@@ -544,14 +589,12 @@ def _run_in_scratch(job_id, job_dir, out_job, scratch, out_fd, timeout_s, comman
         copy_input(os.path.join(job_dir, "input"), input_dir, on_tick)
     except InputRefused as exc:
         log.error("job %s: input refused: %s", job_id, exc)
-        _write_atomic(os.path.join(out_job, STATUS), _status_bytes("failed", REFUSED_EXIT))
-        return "failed"
+        return "failed", REFUSED_EXIT, False
     except (FileNotFoundError, NotADirectoryError):
         # A job folder with no input folder (or an input that is not a folder) is refused like an
         # over-cap input: one log line, no traceback, the status written, and the loop keeps serving.
         log.error("job %s: the input folder is missing; refused", job_id)
-        _write_atomic(os.path.join(out_job, STATUS), _status_bytes("failed", REFUSED_EXIT))
-        return "failed"
+        return "failed", REFUSED_EXIT, False
     env = trainer_environment(os.environ)
     env["TMPDIR"] = scratch
     env["HOME"] = scratch
@@ -570,8 +613,7 @@ def _run_in_scratch(job_id, job_dir, out_job, scratch, out_fd, timeout_s, comman
         )
     except OSError as exc:
         log.error("job %s: cannot start the trainer: %s", job_id, exc)
-        _write_atomic(os.path.join(out_job, STATUS), _status_bytes("failed", 127))
-        return "failed"
+        return "failed", 127, False
 
     deadline = clock() + timeout_s
     outcome = None
@@ -581,14 +623,12 @@ def _run_in_scratch(job_id, job_dir, out_job, scratch, out_fd, timeout_s, comman
             on_tick()
         if proc.poll() is not None:
             break
-        if os.path.lexists(cancel_path):
+        if os.path.lexists(cancel_path) or _dir_mtime(job_dir) is None:
             outcome = "cancelled"
         elif clock() >= deadline:
             outcome = "timeout"
         if outcome is not None:
             _, reaped = kill(proc)
-            if outcome == "cancelled":
-                _write_atomic(os.path.join(out_job, CANCEL_ACK), b"cancelled\n")
             break
         sleeper(POLL_S)
 
@@ -598,9 +638,8 @@ def _run_in_scratch(job_id, job_dir, out_job, scratch, out_fd, timeout_s, comman
         # (pid 1: kill(-1, SIGKILL) and reap orphans), and only then publish the archive and status.
         exit_code = proc.wait()
         kill(proc)
-        if os.path.lexists(cancel_path):
-            # A cancel that arrived as the trainer ended: acknowledge it; the state stays what it is.
-            _write_atomic(os.path.join(out_job, CANCEL_ACK), b"cancelled\n")
+        # A cancel that arrived as the trainer ended is acknowledged; the state stays what it is.
+        cancelled = os.path.lexists(cancel_path) or _dir_mtime(job_dir) is None
         state = "failed"
         if exit_code == 0:
             try:
@@ -611,9 +650,8 @@ def _run_in_scratch(job_id, job_dir, out_job, scratch, out_fd, timeout_s, comman
     else:
         exit_code = _exit_code(proc, reaped)
         state = outcome
-    _write_atomic(os.path.join(out_job, STATUS), _status_bytes(state, exit_code))
-    log.info("job %s: %s (exit %s)", job_id, state, exit_code)
-    return state
+        cancelled = outcome == "cancelled"
+    return state, exit_code, cancelled
 
 
 class _Heartbeat:

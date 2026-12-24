@@ -1,5 +1,6 @@
 package dev.breaker.server.training.http
 
+import dev.breaker.server.training.store.AccountGone
 import dev.breaker.server.training.store.ModelLookup
 import dev.breaker.server.training.store.PutSample
 import dev.breaker.server.training.store.StartJob
@@ -189,12 +190,18 @@ private class Gate(private val tokens: TokenCheck, private val limits: RateLimit
     }
 }
 
-/** Runs a store call; a failure other than cancellation answers 503 with the fixed body and null. */
+/**
+ * Runs a store call; a failure other than cancellation answers 503 with the fixed body and null. An
+ * account that is gone answers the 401 of a dead token.
+ */
 private suspend fun <T : Any> guarded(call: ApplicationCall, block: suspend () -> T): T? =
     try {
         block()
     } catch (cancellation: CancellationException) {
         throw cancellation
+    } catch (_: AccountGone) {
+        call.json(HttpStatusCode.Unauthorized, Errors.UNAUTHORIZED)
+        null
     } catch (_: Exception) {
         call.json(HttpStatusCode.ServiceUnavailable, Errors.UNAVAILABLE)
         null

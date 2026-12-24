@@ -64,3 +64,22 @@ val copyWebLibs = tasks.register<Copy>("copyWebLibs") {
 tasks.named("assemble") {
     dependsOn(copyWebLibs)
 }
+
+// The information pages: the reader, the texts and the pictures of shared/modules/info-pages, served under
+// js/info-pages/, with the repository's NOTICE beside them as NOTICE.txt. served_info_pages() in
+// tools/assemble_weblibs_test_tree.py lists the same files.
+val infoPages = rootProject.layout.projectDirectory.dir("shared/modules/info-pages/src/main/resources/info-pages")
+
+val copyInfoPages = tasks.register<Copy>("copyInfoPages") {
+    group = "build"
+    description = "Copy the shared information pages into the served tree"
+    from(infoPages)
+    from(rootProject.layout.projectDirectory.file("NOTICE")) {
+        rename("NOTICE", "NOTICE.txt")
+    }
+    into(layout.buildDirectory.dir("web/js/info-pages"))
+}
+
+tasks.named("assemble") {
+    dependsOn(copyInfoPages)
+}

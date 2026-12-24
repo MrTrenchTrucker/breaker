@@ -11,7 +11,7 @@ export const TOKEN_FORM_WORDS = Object.freeze({
   scope: 'What it may do',
   expiry: 'Expires (optional)',
   ownerHint: "What the agent sends lands in this account's History.",
-  scopeHint: 'transcribe: can send audio. admin: can also reset accounts; only for an admin owner.',
+  scopeHint: 'transcribe: can send audio. admin: can also reset and delete accounts; only for an admin owner.',
   expiryHint: 'Empty: it does not expire. Otherwise it works until the end of that day, UTC time.',
   noOwner: 'Choose an owner first.',
 });

@@ -27,13 +27,17 @@ class AboutScreenTest {
     }
 
     @Test
-    fun `the screen shows the two ruled lines and no notices line by default`() {
+    fun `the screen shows the written parts and no notices line by default`() {
         val rendered = screen.render()
         val labels = rendered.nodes.filterIsInstance<dev.breaker.dictation.ui.screen.Label>()
         val bodyLabels = labels.filter { it.role == TypeRole.BODY }
-        assertEquals(2, bodyLabels.size)
-        assertEquals("Breaker turns your voice into text, hands free, on this phone.", bodyLabels[0].text)
-        assertEquals("Open source under the Apache License 2.0.", bodyLabels[1].text)
+        assertEquals(6, bodyLabels.size)
+        assertEquals("Breaker is a self-hosted voice-to-text transcription service built by a trucker with 19 years of driving experience, to take the pain out of typing for traveling professionals and everyone else.", bodyLabels[0].text)
+        assertEquals("Your History on the server is sealed with your own key. The server cannot read it.", bodyLabels[1].text)
+        assertEquals("Breaker turns speech into text with Whisper, Parakeet and sherpa-onnx. It is open source under the Apache License 2.0.", bodyLabels[2].text)
+        assertEquals("Like Breaker? Share it, and leave a star on GitHub.", bodyLabels[3].text)
+        assertEquals("github.com/MrTrenchTrucker/breaker", bodyLabels[4].text)
+        assertEquals("🚛 🚛 🚛 🚛 🚛 🚛", bodyLabels[5].text)
     }
 
     @Test

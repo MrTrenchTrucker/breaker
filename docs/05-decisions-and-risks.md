@@ -182,13 +182,15 @@ Logs record events per-user only — never plaintext transcriptions (F32, T22).
 
 **D29 — Agent token scopes.**
 `transcribe` (default) | `admin`. Admin-scoped tokens can trigger an account reset
-(they never set or see the new password; ADR-018) (F31).
+(they never set or see the new password; ADR-018) and delete another account
+(ADR-066) (F31).
 
 **D30 — Account deletion rules.**
-Any user can delete their own account (destructive: purges transcriptions,
-samples, tokens, wrapped DEK — confirmed + type-to-confirm). The last remaining
-admin cannot delete their account or be demoted; with multiple admins, an admin
-can be demoted by another admin first (F33).
+An admin deletes another user's account: it cannot be undone and removes
+everything the account holds on every server part, after a confirm under the
+button. A backup made before the delete still holds the account. Nobody deletes
+their own account. An admin account is deleted only after another admin takes
+the role away, so the last admin stays (F33, ADR-066).
 
 **D31 — User transcription management.**
 Each user can delete their own transcriptions one-by-one or with a delete-all
@@ -263,8 +265,8 @@ An admin-scoped `registration_open` switch (`GET`/`PUT /v1/admin/registration-op
 | R26 | **Model licensing blocks hosting** | Med | Fallback: direct upstream download with pinned checksums [2] |
 | R27 | **CPU training infeasible** | Low | GPU via Local Inference (D26) |
 | R28 | **Admin-scoped agent token leaked** | Med | Scoped tokens, revocation, audit (F31, T19, ADR-018); a leaked admin-scoped token can trigger an account reset (it wipes the account's keys and transcriptions and never sets the password itself) |
-| R29 | **Account deletion data loss** | Med | Destructive + irreversible; confirmation + type-to-confirm + clear warning (F33) |
-| R30 | **Last-admin lockout** | Low | Prevented by rule: last admin cannot delete or be demoted (F33) |
+| R29 | **Account deletion data loss** | Med | Destructive + irreversible; admin only, a confirm under the button that names the account (F33, ADR-066) |
+| R30 | **Last-admin lockout** | Low | Prevented by rule: nobody deletes their own account or an admin's, and the last admin cannot be demoted (F33, ADR-066) |
 | R31 | **How whisper-server learns that a token is live — RULED and BUILT. The client and the sync-api routes are built and used by both job routes** | — | Jobs are to be owned by the token's account, and a missing, unknown, revoked or expired token refused with nothing enqueued, under the same expiry rule as sync-api (ADR-031). The maintainers ruled that whisper-server asks sync-api over HTTP (ADR-015, amended): the enqueue is the use that moves a session token's expiry; polls and the result fetch use a read-only check with the same live rule; if sync-api cannot be reached the request is refused with a plain 503 (nothing enqueued; amended 2026-11-10, a refused token stays a plain 401) and the phone falls back to on-device; the sync-api route is internal only, never on the VPN-facing interface, protected by a service key the server stack makes for itself at first start; a revoke never lags. Rejected: a shared database file, the token code as a shared library, a self-contained signed token. Where the route listens and where the key is kept: T32 in `docs/03-security-threat-model.md`. The job routes check the caller's token, and each job is owned by the account that token resolves to. |
 
 ## Deferred / out of scope (user decisions)

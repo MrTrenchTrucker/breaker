@@ -110,6 +110,19 @@
    whisper-server together, never one alone; the two scripts do that. A newer whisper-server
    beside an older sync-api takes dictations but lets them wait in the queue, because that
    sync-api cannot tell it which transcription service to use.
+   The first start on a database from an earlier release writes that database
+   file anew once, before the server takes any request. It needs free space of
+   about 2.4 times the size of the database in the database's folder. With too
+   little space, with a database larger than 64 MiB, or on any failure, the
+   server starts all the same and tries again at its next start. A database
+   larger than 64 MiB is never cleaned; the server logs one line about it at
+   each start. A clean-up that is stopped by its time limit is tried again at
+   the next start. If the training service restarts at the very moment a delete
+   arrives, recordings in a training job's temporary folder can stay for up to
+   4 minutes before they are removed; if the training runner itself has stopped
+   responding, until it is restarted. After going back to an earlier release
+   and updating again, the clean-up does not run a second time, so what that
+   release deleted in between can stay readable in the file.
 7. Training (phrase training on the server, Step 4.4) is off:
    `BREAKER_TRAINING=off` in `stack.env`. Set it to `on` only for a release that
    includes the training service; the installer then also builds the two

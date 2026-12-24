@@ -31,3 +31,13 @@ Measured at main 673b46fe:
 
 - A delete that leaves voice recordings or trained models behind.
 - Deleting the last admin.
+
+## Amendments
+
+2026-12-24: also when there never was a recording, the delete first makes one erase call to the training address; it goes on only when nobody is there or the answer says that all is erased.
+
+2026-12-24: with training switched off, the delete is refused unless the server can know that there never was a recording. The deploy scripts hand this to sync-api before each start.
+
+2026-12-24: a delete that fails can leave the account signed out with its data on the server parts already removed; pressing Delete again finishes it. A backup made before the delete still holds the account.
+
+2026-12-24: at the first start on a database from an earlier release, sync-api writes the file anew once, so that rows deleted earlier do not stay readable; when it can not, it starts all the same and tries again.

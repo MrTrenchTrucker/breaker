@@ -8,8 +8,9 @@
 import { createAdminUsers, ADMIN_USERS_TEXTS } from './admin-users.js';
 import { createSelectField, fillUserOptions, SELECT_WORDS } from './select-field.js';
 import { createCopyPart } from './copy-part.js';
+import { createDeleteAccount } from './admin-delete-account.js';
 
-export function mountAdminUsers(root, { getToken, onSignedOut, net, ownUsername, copy = null }) {
+export function mountAdminUsers(root, { getToken, onSignedOut, net, ownUsername, copy = null, server = null, onDeleted = () => {} }) {
   // The dropdown: shows the full user list. The first option is a placeholder
   // that is disabled and selected by default. When the list loads, the
   // placeholder is replaced with the real users. An empty list shows a single
@@ -105,8 +106,9 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net, ownUsername,
   // Whether the user list has loaded and the buttons are free to be available.
   let listLoaded = false;
 
-  function signedInName() {
-    return typeof ownUsername === 'function' ? ownUsername() : null;
+  function isOwn(chosen) {
+    const own = typeof ownUsername === 'function' ? ownUsername() : null;
+    return typeof own === 'string' && own !== '' && chosen.toLowerCase() === own.toLowerCase();
   }
 
   // The own-name refusal: while the chosen name is the signed-in admin's own,
@@ -114,8 +116,8 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net, ownUsername,
   // and the one muted line says why. Any other choice leaves the buttons in
   // the state the loaded list gives them and hides the line.
   function refreshOwn() {
-    const own = signedInName();
-    if (own !== null && typeof own === 'string' && own !== '' && name().toLowerCase() === own.toLowerCase()) {
+    deletion?.refresh();
+    if (isOwn(name())) {
       makeAdminButton.disabled = true;
       removeAdminButton.disabled = true;
       resetButton.disabled = true;
@@ -158,6 +160,7 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net, ownUsername,
     codeBox.hidden = true;
     codeText.textContent = '';
     copyPart.clear();
+    deletion?.close();
     onSignedOut();
   }
 
@@ -167,6 +170,7 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net, ownUsername,
       removeAdminButton.disabled = true;
       resetButton.disabled = true;
       listLoaded = false;
+      deletion?.refresh();
       ownLine.hidden = true;
       ownLine.textContent = '';
       return;
@@ -182,6 +186,16 @@ export function mountAdminUsers(root, { getToken, onSignedOut, net, ownUsername,
 
   const render = { showMessage, showRole, showResetCode, showSignedOut, showUsers };
   const users = createAdminUsers({ getToken, net, render });
+
+  // "Delete account" is one more box, the last child of the root. Only one question of this part is open at a time.
+  // onDeleted tells the page that an account left, or was not there, so that other lists can be read again.
+  const deletion = server === null ? null : createDeleteAccount({ ...server, getToken, onSignedOut: showSignedOut,
+    onListStale: () => { users.loadUsers(); onDeleted(); }, getName: () => (listLoaded ? name() : ''), isOwnName: isOwn });
+  if (deletion !== null) {
+    root.appendChild(deletion.box);
+    deletion.box.children[0].addEventListener('click', () => { confirm.hidden = true; pending = null; });
+    for (const other of [makeAdminButton, removeAdminButton, resetButton]) other.addEventListener('click', deletion.close);
+  }
 
   // Load the user list on mount. If it fails, the placeholder stays and the
   // error is shown in the message area.

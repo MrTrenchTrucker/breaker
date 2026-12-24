@@ -146,7 +146,7 @@ stack_stop() {
 }
 
 stack_up() {
-    deploy_compose up -d --pull never --force-recreate sync-api && deploy_compose up -d --pull never whisper-server
+    deploy_training_data_fact && deploy_compose up -d --pull never --force-recreate sync-api && deploy_compose up -d --pull never whisper-server
 }
 
 health_ok() {

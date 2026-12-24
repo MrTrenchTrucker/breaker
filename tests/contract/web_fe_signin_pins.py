@@ -39,6 +39,7 @@ RUNNER_FILES = sorted([
     "rekey-at-signin-cut.test.mjs", "rekey-at-signin-page.test.mjs", "rekey-at-signin-refused.test.mjs",
     "rekey-at-signin.test.mjs",
     "admin-panel-updates.test.mjs",
+    "admin-delete-account.test.mjs",
     "admin-panel.test.mjs",
     "admin-health-net.test.mjs",
     "admin-health-view.test.mjs",
@@ -317,7 +318,10 @@ RUNNER_FILES = sorted([
     "home-a11y.test.mjs", "home-cards-look.test.mjs", "home-holds.test.mjs", "home-keeps.test.mjs",
     "home-reading.test.mjs", "home-says-and-copies.test.mjs",
     "home-status.test.mjs", "mic-look.test.mjs", "mic-room.test.mjs", "page-size-look.test.mjs", "screen-scale.test.mjs",
-    "about-page.test.mjs", "how-page.test.mjs", "info-routes.test.mjs",
+    "about-page.test.mjs", "how-page.test.mjs", "info-routes.test.mjs", "page-sheets.test.mjs",
+    "how-spaces.test.mjs",
+    "about-licences.test.mjs",
+    "info-mounts.test.mjs",
 ])
 LINE_CAP = 300
 ALLOWED_IMPORTS = {

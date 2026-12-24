@@ -1,16 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { pageSheets } from './page-sheets.mjs';
 
 // The setup page takes the look of the app's first-run page: a title, the explanatory line under it, and the column
 // of fields and buttons below. The wrappers sit on the markup of the setup section, and the look is
-// in css/setup-look.css, which the page links once, after css/controls.css.
+// in css/setup-look.css, which the page takes in once, after css/controls.css.
 
 const WEB = new URL('../../main/resources/web/', import.meta.url);
 const read = (path) => readFileSync(new URL(path, WEB), 'utf8');
 
 const HTML = read('index.html');
-const LINK = '<link rel="stylesheet" href="css/setup-look.css">';
+const SHEETS = pageSheets(read);
 const CONTROLS_LINK = '<link rel="stylesheet" href="css/controls.css">';
 
 // The text of one section of the page, from its opening tag to its closing tag.
@@ -29,9 +30,9 @@ test('setup-look-match: the title and the explanatory line open the setup sectio
 });
 
 test('setup-look-match: setup-look.css is linked exactly once, after controls.css', () => {
-  assert.equal(HTML.split(LINK).length - 1, 1);
+  assert.equal(SHEETS.filter((path) => path === 'css/setup-look.css').length, 1);
   assert.ok(HTML.indexOf(CONTROLS_LINK) >= 0, 'controls.css link is missing');
-  assert.ok(HTML.indexOf(LINK) > HTML.indexOf(CONTROLS_LINK), 'setup-look.css is not after controls.css');
+  assert.ok(SHEETS.indexOf('css/setup-look.css') > SHEETS.indexOf('css/controls.css'), 'setup-look.css is not after controls.css');
 });
 
 test('setup-look-match: setup-look.css draws the title, the lines and the button column with tokens', () => {

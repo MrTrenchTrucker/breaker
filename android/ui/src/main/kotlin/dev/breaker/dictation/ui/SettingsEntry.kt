@@ -159,9 +159,8 @@ fun createHistoryView(
 /**
  * Builds the How it works screen as a view for [context].
  *
- * The screen reuses the welcome headings and whys from the first-run pages:
- * each permission page's heading and the short reason under it. The words are
- * the same ones the first-run pages show, so the wording stays in one place.
+ * The screen's sections and pictures come from the shared source of the information
+ * pages, which the website reads too.
  *
  * The colours this screen draws in come from the shared reader [storedTheme], so it
  * stays with the stored choice; its phone's own light or dark mode is resolved there.
@@ -184,9 +183,10 @@ fun createHowItWorksView(
 /**
  * Builds the About screen as a view for [context].
  *
- * The screen shows two lines, what Breaker does and the license, then one line for each
- * model notice the app passes in, in order, then the version line "Version <name> (<code>)"
- * when the app passes both the installed name and the installed code.
+ * The screen shows what Breaker is and the privacy line, then one line for each model notice
+ * the app passes in, in order, then the version line "Version <name> (<code>)" when the app
+ * passes both the installed name and the installed code, then the live rows the app drives
+ * through [AboutControl] and the rest of the shared About source.
  *
  * The colours this screen draws in come from the shared reader [storedTheme], so it
  * stays with the stored choice; its phone's own light or dark mode is resolved there.

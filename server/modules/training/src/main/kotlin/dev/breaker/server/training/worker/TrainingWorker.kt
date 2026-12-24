@@ -10,13 +10,20 @@ import dev.breaker.shared.api.TrainingKind
 import dev.breaker.shared.api.training.TrainingContract
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import java.util.logging.Logger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The one training worker: it runs queued jobs one at a time, oldest first, across all accounts.
@@ -29,6 +36,9 @@ import kotlinx.coroutines.withContext
  * or the disk ends the job failed with training_error. The job's folder is deleted afterwards
  * whatever happened, so no sample stays on disk outside the database.
  *
+ * Each job runs as a child of the loop, so the erase of its account can stop it ([stopJobOf]) while the
+ * loop lives on. Folders a stopped process left under [workRoot] are cleared before the first claim.
+ *
  * The log holds events only: no account, job or sample id, no path and no exception text (F32).
  * The worker waits on a signal ([wake]), never on a clock.
  */
@@ -40,6 +50,53 @@ internal class TrainingWorker(
 ) {
     private val signal = Channel<Unit>(Channel.CONFLATED)
 
+    /** The job in hand. [erased] is set before an erase of its account stops it. */
+    private class Running(val accountId: Long, val child: Job) {
+        @Volatile
+        var erased = false
+    }
+
+    private val current = AtomicReference<Running?>(null)
+
+    /** Folders of erased jobs that could not be removed yet, so that a repeated erase tries them again. */
+    private val leftFolders = ConcurrentHashMap<Long, Set<String>>()
+
+    /**
+     * Stops the job of the account, if one runs, and waits at most [waitMillis] for its end. True when no
+     * job of the account runs any more, so its work folder and its spool copies are gone. A job whose row
+     * is still there (started after the erase) ends failed with training_error.
+     */
+    suspend fun stopJobOf(accountId: Long, waitMillis: Long = 2_000): Boolean {
+        val running = current.get()
+        if (running == null || running.accountId != accountId) return true
+        running.erased = true
+        running.child.cancel()
+        return withTimeoutOrNull(waitMillis) { running.child.join() } != null
+    }
+
+    /** Removes the work folders of the account's erased jobs. False while one of them is still there. */
+    suspend fun clearWorkFolders(accountId: Long, jobIds: List<String>): Boolean = withContext(Dispatchers.IO) {
+        val left = (leftFolders[accountId].orEmpty() + jobIds)
+            .filterNot { removeWorkFolder(File(workRoot, it)) }
+            .toSet()
+        if (left.isEmpty()) leftFolders.remove(accountId) else leftFolders[accountId] = left
+        left.isEmpty()
+    }
+
+    /** Accounts with a job folder the runner has not answered for, with the time the folder went. */
+    private val unanswered = ConcurrentHashMap<Long, Long>()
+
+    /**
+     * False while the runner may still hold clips of the account: it has not answered for a job folder
+     * that is gone and has shown no sign since. Kept in memory only.
+     */
+    suspend fun runnerLetGo(accountId: Long): Boolean = withContext(Dispatchers.IO) {
+        val removedAt = unanswered[accountId] ?: return@withContext true
+        val seen = trainer.runnerHasSeen(removedAt)
+        if (seen) unanswered.remove(accountId, removedAt)
+        seen
+    }
+
     /** Asks the worker to look at the queue. Never blocks; many calls fold into one. */
     fun wake() {
         signal.trySend(Unit)
@@ -47,6 +104,7 @@ internal class TrainingWorker(
 
     /** Runs until cancelled. A job running at cancellation stays running and is recovered on the next start. */
     suspend fun run() {
+        withContext(Dispatchers.IO) { sweepWorkRoot(workRoot) }
         while (true) {
             try {
                 drain()
@@ -67,7 +125,21 @@ internal class TrainingWorker(
         }
     }
 
-    private suspend fun process(job: ClaimedJob) {
+    /** Runs the job as a child, known by its account before the child reads a sample. */
+    private suspend fun process(job: ClaimedJob): Unit = coroutineScope {
+        val child = launch(start = CoroutineStart.LAZY) { runClaimed(job) }
+        val running = Running(job.accountId, child)
+        current.set(running)
+        try {
+            child.join()
+            // Stopped by an erase: a row that is still there must not stay running and block the queue.
+            if (running.erased && child.isCancelled) finishFailedWithRetry(job, TrainingJobFailure.TRAINING_ERROR)
+        } finally {
+            current.set(null)
+        }
+    }
+
+    private suspend fun runClaimed(job: ClaimedJob) {
         val folder = File(workRoot, job.jobId)
         try {
             val ended = runJob(job, folder)
@@ -132,7 +204,11 @@ internal class TrainingWorker(
                 File(File(input, sample.kind.name.lowercase()), "${sample.sampleId}.wav").writeBytes(sample.bytes)
             }
         }
-        val outcome = trainer.train(input, output)
+        val outcome = try {
+            trainer.train(input, output)
+        } finally {
+            trainer.leftUnansweredAt?.let { unanswered[job.accountId] = it }
+        }
         if (outcome != TrainerOutcome.WROTE_ARCHIVE) {
             // The wire failure stays training_error; the log says a wedged runner apart from a trainer failure.
             store.finishFailed(job, TrainingJobFailure.TRAINING_ERROR)

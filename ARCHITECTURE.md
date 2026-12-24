@@ -788,6 +788,14 @@ deleted account is signed out; what it holds locally stays on it. Each user can
 delete their own transcriptions one-by-one or with a delete-all button (F34);
 deletes are meant to propagate via tombstones (built; on the phone only while sync is on).
 
+An account delete ends the account's sessions and tokens, asks the speech queue and the
+training server to erase it (`POST /internal/v1/account-erase` on each, with the service
+key), removes the account only when each asked part answers, and asks them once more; what
+stays open is asked again every 5 minutes. With training switched off it is refused unless
+there has never been a recording and the training address is silent or says that all is erased (`BREAKER_TRAINING`, `BREAKER_SYNC_API_TRAINING_URL`, and
+`BREAKER_SYNC_API_TRAINING_DATA` from the deploy scripts). A backup made before the delete
+still holds the account.
+
 ## 13. Voice Phrase Training
 
 **Why server-side:** sherpa-onnx is inference-only — the phone can record but not

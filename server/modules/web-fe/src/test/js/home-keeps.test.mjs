@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { initSitePage } from '../../main/resources/web/js/site-page.js';
 import { SENTENCES } from '../../main/resources/web/js/mic-flow.js';
 import { BOX_PUB, KEK, KEYLESS_LOGIN, VERIFIER, loginAnswer, poisoned, saltAnswer, sessionText } from './signin-fixtures.mjs';
+import { pageSheets } from './page-sheets.mjs';
 
 const WEB = new URL('../../main/resources/web/', import.meta.url);
 const HTML = readFileSync(new URL('index.html', WEB), 'utf8');
@@ -122,7 +123,7 @@ function rulesOf(css, media = []) {
     at = end;
   }
 }
-const sheets = [...HTML.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map((found) => found[1]).filter((href) => href !== 'css/tokens.css');
+const sheets = pageSheets((path) => readFileSync(new URL(path, WEB), 'utf8')).filter((href) => href !== 'css/tokens.css');
 const RULES = sheets.flatMap((href) => rulesOf(readFileSync(new URL(href, WEB), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')));
 const weight = (selector) => [/#[\w-]+/g, /\.[\w-]+|\[[^\]]+\]|(?<!:):(?!not)[\w-]+/g, /(?<![\w.#:[="-])[a-z][\w-]*/g]
   .map((kind) => (selector.replace(/"[^"]*"/g, '').match(kind) ?? []).length).reduce((sum, count) => sum * 100 + count, 0);

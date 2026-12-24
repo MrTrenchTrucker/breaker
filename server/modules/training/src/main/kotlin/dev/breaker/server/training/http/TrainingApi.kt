@@ -9,18 +9,18 @@ import io.ktor.server.routing.routing
 import kotlinx.coroutines.runBlocking
 
 /**
- * The public type of the module (modules.toml `public = "TrainingApi"`): the six
- * training operations (/v1/training/...) of openapi.yaml plus `GET /health`, installed into a Ktor
- * application. [limits] null means the per-account limits are off (BREAKER_TRAINING_RATE_LIMITS=off).
+ * The module's public type (modules.toml `public = "TrainingApi"`): the six training operations of
+ * openapi.yaml, `GET /health` and the internal erase, closed without an [eraser]. [limits] null: off.
  */
 class TrainingApi internal constructor(
     private val store: TrainingStore,
     private val tokens: TokenCheck = FailClosedTokenCheck,
     private val limits: RateLimits? = null,
+    private val eraser: AccountEraser = NoAccountEraser,
     private val wakeWorker: () -> Unit = {},
 ) {
     fun install(app: Application) {
-        app.routing { trainingRoutes(store, tokens, limits, wakeWorker) }
+        app.routing { trainingRoutes(store, tokens, limits, wakeWorker); accountEraseRoute(eraser) }
     }
 }
 

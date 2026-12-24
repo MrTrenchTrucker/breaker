@@ -43,6 +43,8 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 WEB_SRC = os.path.join(ROOT, 'server', 'modules', 'web-fe', 'src', 'main',
                        'resources', 'web')
 WEBLIBS = os.path.join(ROOT, 'shared', 'modules', 'web-libs')
+INFO_PAGES = os.path.join(ROOT, 'shared', 'modules', 'info-pages', 'src', 'main',
+                          'resources', 'info-pages')
 TOKENS_CSS = os.path.join(ROOT, 'shared', 'modules', 'ui-tokens', 'src',
                           'main', 'resources', 'tokens.css')
 VENDOR_LIBS = ('noble-ciphers', 'noble-hashes', 'noble-curves')
@@ -68,6 +70,11 @@ def expected_paths():
                     continue
                 rel = os.path.relpath(os.path.join(dirpath, name), src)
                 paths.add(('js/vendor/' + lib + '/' + rel).replace(os.sep, '/'))
+    for dirpath, _dirnames, filenames in os.walk(INFO_PAGES):
+        for name in filenames:
+            rel = os.path.relpath(os.path.join(dirpath, name), INFO_PAGES)
+            paths.add(('js/info-pages/' + rel).replace(os.sep, '/'))
+    paths.add('js/info-pages/NOTICE.txt')
     paths.add('css/tokens.css')
     return paths
 

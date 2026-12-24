@@ -16,6 +16,9 @@ web-libs move. It:
      change, and the pinned sources do not.
      libsodium is NEVER copied — it is vendored + pinned but never served
      (ADR-040 CSP has no wasm-unsafe-eval).
+     The information pages of shared/modules/info-pages (served_info_pages()
+     below), with the repository's NOTICE as NOTICE.txt, are copied into
+     <temp>/main/resources/web/js/info-pages/.
   3. Runs `node --test` on every test/js/*.test.mjs file (named, never the folder) in the temp tree.
   4. Prints the real test count and list of test names (before/after evidence).
   5. Removes the temp dir, also on failure.
@@ -43,6 +46,7 @@ WEB_SRC = os.path.join(WEB_FE, "src", "main", "resources", "web")
 TEST_SRC = os.path.join(WEB_FE, "src", "test", "js")
 WEBLIBS = os.path.join(ROOT, "shared", "modules", "web-libs")
 VECTOR_SRC = os.path.join(ROOT, "shared", "modules", "api-contracts", "examples", "sealed_copy_vector.json")
+INFO_PAGES = os.path.join(ROOT, "shared", "modules", "info-pages", "src", "main", "resources", "info-pages")
 
 # ONE mapping table: sub-module folder -> vendor/<lib> destination.
 # Must match web-fe/build.gradle.kts copyWebLibs task exactly. libsodium is
@@ -120,6 +124,22 @@ def _vendor_files(sub_module):
     return sorted(files)
 
 
+def served_info_pages():
+    """Sorted [(served path without a leading slash, absolute source path)] of the information pages.
+
+    The website serves them under js/info-pages/, with the repository's NOTICE beside them as NOTICE.txt, the file the
+    licenses button of About shows. The build copies the same files: the copyInfoPages task in
+    server/modules/web-fe/build.gradle.kts.
+    """
+    out = [("js/info-pages/NOTICE.txt", os.path.join(ROOT, "NOTICE"))]
+    for dirpath, _dirnames, filenames in os.walk(INFO_PAGES):
+        for name in filenames:
+            source = os.path.join(dirpath, name)
+            rel = os.path.relpath(source, INFO_PAGES).replace(os.sep, "/")
+            out.append(("js/info-pages/" + rel, source))
+    return sorted(out)
+
+
 def assemble_and_run():
     tmp = tempfile.mkdtemp(prefix="weblibs-node-test-")
     try:
@@ -134,6 +154,11 @@ def assemble_and_run():
             return 1
         os.makedirs(os.path.join(tmp, "test", "vectors"), exist_ok=True)
         shutil.copy2(VECTOR_SRC, os.path.join(tmp, "test", "vectors", "sealed_copy_vector.json"))
+
+        for path, source in served_info_pages():
+            dst = os.path.join(web_dst, *path.split("/"))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(source, dst)
 
         # 2. Copy noble files into vendor/<lib>/ (never libsodium). The served
         #    REWRITE_LIB files get the REWRITES table applied, byte-exact text.

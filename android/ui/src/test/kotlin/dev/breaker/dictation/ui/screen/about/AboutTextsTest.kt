@@ -28,8 +28,6 @@ class AboutTextsTest {
     fun `every About text is plain ASCII`() {
         val all = listOf(
             AboutTexts.TITLE,
-            AboutTexts.LINE_1,
-            AboutTexts.LINE_2,
             AboutTexts.CHECK_LABEL,
             AboutTexts.INSTALL,
             AboutTexts.CHECKING,

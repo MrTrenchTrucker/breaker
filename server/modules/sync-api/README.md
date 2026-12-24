@@ -13,6 +13,8 @@ The server's main API: accounts and logins (users, tokens, roles), and syncing t
   text and its key_version as pushed. A push is idempotent on the pair (client_id,
   key_version), and a push body is at most 1 MiB.
 - A versioned database schema, migrated to the current version when the server starts.
+- Deleting an account (`POST /v1/admin/delete-account`, admin only): the account and what it holds on this server, in the
+  speech queue and on the training server are removed. What is on the person's phone stays there.
 
 The account HTTP routes (register, salt, login, logout), the admin routes that create, list and revoke an agent token, that end a session, that
 change an account's admin role, that read and flip the wrong-password limit and the registration-open switch (`GET/PUT /v1/admin/registration-open`: read the live switch, flip it with exactly one member `enabled`, literal true or false, admin only, fixed 503 on a store failure), that read the admin-only server health (`GET /v1/admin/health`: the status and the configured git tag, "unknown" when unset; the unauthenticated `GET /health` is a different route), the two internal token-check routes and the three transcription routes

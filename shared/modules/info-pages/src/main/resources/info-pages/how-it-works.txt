@@ -1,0 +1,204 @@
+#! The How it works page of the app and of the website. This file is its only text; the format is on the module's card.
+## phone-pictures
+title:
+platforms: web
+picture:
+alt:
+
+The pictures show the Breaker app on a phone.
+
+## get-the-app
+title: Get the app
+platforms: web
+picture:
+alt:
+
+To download the app from your own server, open Get the App in the menu of this website.
+Android will ask you to allow installs from your browser the first time.
+
+## permissions
+title: Permissions
+platforms: app web
+picture:
+alt:
+
+Breaker needs a few things from your phone first. Only the microphone is needed to switch Breaker on.
+
+## microphone
+title: Microphone
+platforms: app web
+picture:
+alt:
+
+Breaker needs the microphone to hear you. It records only when you start it.
+If Android stops asking, allow it in the app info.
+
+## overlay
+title: Display over other apps
+platforms: app web
+picture:
+alt:
+
+Breaker puts a small tile on your screen. You tap the tile to start.
+Android calls this "Display over other apps".
+
+## notifications
+title: Notifications (optional)
+platforms: app web
+picture:
+alt:
+
+When notices are allowed, Breaker shows one while it is on. You can skip this step.
+
+## accessibility
+title: Accessibility access
+platforms: app web
+picture:
+alt:
+
+This lets Breaker put your words into the field you are typing in.
+
+## keyboard-tile
+title: Floating tile with your keyboard
+platforms: app web
+picture:
+alt:
+
+When you open the keyboard to type in any app, Breaker can bring up its tile for you.
+It uses the same accessibility access.
+
+## start-page
+title: The start page
+platforms: app web
+picture: hiw-01-home
+alt: The start page of the app with its switch, the microphone and the last transcript.
+
+The start page shows whether Breaker is on, the microphone and your last transcript.
+The menu leads to History, Settings, How it works and About.
+
+## talk
+title: Talk and get your text
+platforms: app web
+picture: hiw-02-talk
+alt: The start page of the app after a recording, with the spoken words under Last transcript.
+
+Tap the microphone and talk, then tap it again when you are done. Your words go straight to the clipboard.
+
+## history
+title: History
+platforms: app web
+picture: hiw-03-history
+alt: History in the app, a list of texts with Copy and Delete under each one.
+
+History shows what you dictated. Copy takes a text to the clipboard, and Delete removes it.
+
+## appearance
+title: Appearance
+platforms: app web
+picture: hiw-04-appearance
+alt: The Appearance setting with System, Light and Dark.
+
+In Settings you choose System, Light or Dark. System matches your phone's light or dark setting.
+
+## where
+title: Where speech turns into text
+platforms: app web
+picture: hiw-05-where
+alt: The setting for where speech turns into text, with Automatic, Phone and Server.
+
+In Settings you choose Automatic, Phone or Server.
+Automatic uses the server when it answers, and the phone when it does not.
+
+## wake
+title: Wake gesture and voice control
+platforms: app web
+picture: hiw-06-wake
+alt: The settings for Wake gesture and Voice control.
+
+With Wake gesture you shake the phone to bring the tile back.
+
+Voice control is experimental, and it is off until you switch it on.
+While it is on, "Breaker Breaker" starts a recording and "And I'm Gone" sends it. Breaker may hear a phrase you did not say.
+A higher Sensitivity hears the phrases more often.
+
+Voice control needs the voice phrases. On Wi-Fi they are downloaded by themselves.
+On mobile data, press Download phrases in Settings once.
+
+## model
+title: Speech model and server address
+platforms: app web
+picture: hiw-07-model
+alt: The settings with two speech models and the server address.
+
+Under Speech model you download a model, or change to another one with Use this one.
+Under Server address you add the address of your own server.
+
+## training
+title: Train your voice
+platforms: app web
+picture: hiw-08-training
+alt: The Train your voice page, where a phrase is recorded.
+
+Record "Breaker Breaker" and "And I'm Gone" in your own voice, and your server trains Breaker on your recordings.
+Sign in and set a server address first.
+
+## tile
+title: The floating tile
+platforms: app web
+picture: hiw-09-tile
+alt: The small Breaker tile floats over a chat with AI Agent, above the keyboard.
+
+Breaker puts a small tile on your screen, over the app you are using. You tap the tile to start.
+
+## move-tile
+title: Move or remove the tile
+platforms: app web
+picture: hiw-10-move-tile
+alt: The small Breaker tile at the edge of a chat.
+
+Drag the tile to the place you want, and it stays there.
+To remove it, drag it onto the box near the bottom of the screen.
+
+## website-steps
+title:
+platforms: web
+picture:
+alt:
+
+The next steps are for this website.
+
+## website-microphone
+title: The microphone in your browser
+platforms: web
+picture:
+alt:
+
+Breaker needs the microphone to hear you. It records only when you start it.
+If your browser blocks the microphone, allow it in the browser settings.
+The microphone works only when the address starts with https.
+
+## website-talk
+title: Tap to talk
+platforms: web
+picture:
+alt:
+
+Log in and open Home. Tap the microphone to start.
+Tap the check mark when you are done, or the cross to cancel.
+
+## website-words
+title: Your words
+platforms: web
+picture:
+alt:
+
+Your words show up on Home, ready to copy, and are saved in your History.
+
+## website-phone
+title: On your phone
+platforms: web
+picture:
+alt:
+
+The Breaker app can put your words into the field you are typing in.
+To install it, open Get the App in the menu.

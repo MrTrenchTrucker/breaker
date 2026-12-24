@@ -2629,6 +2629,162 @@ paths:
               example:
                 error: "unavailable"
                 message: "The service is unavailable, try again later"
+  /v1/admin/delete-account:
+    post:
+      summary: Delete an account and everything it holds on every server part
+      description: >-
+        Admin-only: deletes one account, by user name (any letter case), and
+        everything it holds on every server part. It cannot be undone. Callable
+        with an admin session token or an agent token whose effective scope is
+        admin.
+
+        The order of the checks, the first that fails answers: the token (503
+        when the token store fails, then 401), the admin role (403), the size
+        (413, cap 4096 bytes), the body (400: exactly two string members,
+        username and confirm, and confirm equals username character by
+        character), the name (404 for a name that is not valid and for an
+        unknown account), the caller's own account, also the owner of the agent
+        token (409 own_account), an admin account (409 is_admin), then training
+        (409 training_off). Training is switched off and the server can not know
+        that the account never had recordings. Or it knows that, tries the
+        training address once, and a training server is there that gives no good
+        answer, or no address that it can use is set. Up to here nothing is
+        changed, with one exception: a training server that is found running in
+        that try may already have erased the account's recordings.
+
+        Then the account's sessions, agent tokens and sign-in codes are ended.
+        The speech queue removes the account's jobs and sealed results. The
+        training server, when it is asked, removes its voice recordings and
+        trained models. When a part does not answer, the answer is 503 and the
+        account is still there, signed out; what a part removed by then stays
+        removed, and calling again finishes the delete. Only then the account is
+        deleted in one transaction: the account with its keys and password check, its
+        sessions, agent tokens, sign-in codes, sealed results, transcriptions
+        and their delete records, devices, wrong-password rows and rate
+        counters. When the caller is no admin by then (403), the account is gone
+        or the name belongs to another account (404), or the account is an admin
+        by then (409 is_admin), it is not deleted.
+
+        The parts are then asked once more, so that a late upload is removed
+        too. 200 says that everything is done. 202 says that the account is
+        gone and that the server keeps asking the parts by itself until they
+        answer. No answer names a count, an id, an address or a token.
+      operationId: adminDeleteAccount
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteAccountRequest"
+            example:
+              username: "alice"
+              confirm: "alice"
+      responses:
+        "200":
+          description: Everything the account held is deleted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteAccountResponse"
+              example:
+                status: "deleted"
+        "202":
+          description: The account is gone and the server is still asking the other parts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteAccountResponse"
+              example:
+                status: "finishing"
+        "400":
+          description: Bad request. The body is not exactly the two string members, or confirm differs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "bad_request"
+                message: "Invalid request body"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "unauthorized"
+                message: "Invalid or missing token"
+        "403":
+          description: Forbidden (non-admin)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "forbidden"
+                message: "Admin role required"
+        "404":
+          description: Account not found (also for a user name that is not valid)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "not_found"
+                message: "Account not found"
+        "409":
+          description: "Conflict. Nothing is deleted: own account, admin account or training off."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                own_account:
+                  value:
+                    error: "own_account"
+                    message: "You can not delete your own account."
+                is_admin:
+                  value:
+                    error: "is_admin"
+                    message: "Take away the admin role first."
+                training_off:
+                  value:
+                    error: "training_off"
+                    message: "Training is switched off, so recordings can not be removed. Switch it on, then delete."
+        "413":
+          description: Request entity too large. The body is over 4096 bytes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "payload_too_large"
+                message: "Request body exceeds maximum allowed size"
+        "503":
+          description: A store failed, or a server part did not answer. The account is still there.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                unavailable:
+                  value:
+                    error: "unavailable"
+                    message: "The service is unavailable, try again later"
+                speech_queue_unavailable:
+                  value:
+                    error: "speech_queue_unavailable"
+                    message: "The speech queue did not answer, so the account is still there, but signed out. Try again."
+                training_unavailable:
+                  value:
+                    error: "training_unavailable"
+                    message: "The training server did not answer, so the account is still there, but signed out. Try again."
+                server_parts_unavailable:
+                  value:
+                    error: "server_parts_unavailable"
+                    message: "The speech queue and the training server did not answer, so the account is still there, but signed out. Try again."
   /v1/admin/users:
     get:
       summary: List the first 500 accounts ordered by username_lower
@@ -5142,6 +5298,28 @@ components:
       properties:
         username:
           type: string
+    DeleteAccountRequest:
+      type: object
+      required:
+        - username
+        - confirm
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+        confirm:
+          type: string
+          description: The user name once more, equal to username character by character.
+    DeleteAccountResponse:
+      type: object
+      required:
+        - status
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [deleted, finishing]
+          description: deleted when everything is done, finishing while the server still asks the other parts.
     AdminUnlockAccountRequest:
       type: object
       required:

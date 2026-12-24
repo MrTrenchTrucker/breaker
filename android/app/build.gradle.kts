@@ -77,6 +77,11 @@ android {
     testOptions {
         unitTests { isIncludeAndroidResources = true }
     }
+
+    // The information pages' module also holds the website's moving pictures and script; the app reads neither.
+    packaging {
+        resources { excludes += listOf("info-pages/pictures/*.gif", "info-pages/info-pages.js") }
+    }
 }
 
 kotlin {

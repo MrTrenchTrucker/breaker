@@ -43,8 +43,7 @@ import { mountAdminPanel } from './admin-panel.js';
 import { mountSettings } from './settings-view.js';
 import { mountSettingsSections } from './settings-sections.js';
 import { mountMenu } from './menu-toggle.js';
-import { mountHowPage } from './how-page.js';
-import { mountAboutPage } from './about-page.js';
+import { mountHowPage, mountAboutPage } from './info-mounts.js';
 import { PAGE_MESSAGES, formatStamp, bannerText, keyChangeText, signedUpText, changedText, signInWatch } from './site-text.js';
 import { createSeenDates } from './seen-dates.js';
 import { getCoarseBrowserLabel } from './browser-label.js';
@@ -162,8 +161,8 @@ export function initSitePage({
     download: (root) => mounts.download(root, { net: createDownloadNet({ baseUrl: '', fetchFn: (url, init) => fetchFn(url, withTimeout(init)) }), origin: location.origin }).load(),
     reset: (root) => mounts.reset(root, { reset: createReset({ random: randomBytes, derive: crypto.derive, completeReset: createResetNet({ baseUrl: '', fetchFn, getBrowserLabel: getCoarseBrowserLabel }).completeReset, bootstrap: createBootstrapCrypto().bootstrap, postKeys: createBootstrapNet({ baseUrl: '', fetchFn }).postKeys }).run, onReset: () => { go(HOME); say(PAGE_MESSAGES.reset_done); username.focus(); } }),
     home: (root) => { const signedIn = session.signedIn(); home.setSignedIn(signedIn); if (signedIn) live.home = mounts.mic(root, { getToken, copy, onSignedOut: onSignedOutFor(getToken()), onResult: micSave.onResult, onSentence: micSave.onSentence, now, getUserMedia: (constraints) => window.navigator.mediaDevices.getUserMedia(constraints), AudioContext: window.AudioContext, AudioWorkletNode: window.AudioWorkletNode, isSecureContext: () => window.isSecureContext, fetchFn, baseUrl: '' }); },
-    how: (root) => { live.how = mountHowPage({ root, document }); },
-    about: (root) => { live.about = mountAboutPage({ root, document }); },
+    how: (root) => { live.how = mountHowPage({ root, document, fetchFn }); },
+    about: (root) => { live.about = mountAboutPage({ root, document, fetchFn, host: location.host, getToken, isAdmin: session.isAdmin() }); },
     // The setup screen carries the register form: the same form and the same calls the site makes for a
     // first account, mounted fresh each time the screen opens.
     setup: (root) => {

@@ -48,9 +48,15 @@ internal class SqliteDatabase private constructor(
      * Empties the write-ahead log into the main file and truncates it. Returns true
      * when nothing was left behind, false when the checkpoint could not finish. A false
      * stays pending ([hasPendingCheckpoint]) until a later checkpoint finishes.
+     *
+     * [busyWaitMs] bounds the wait for a busy file for this call alone; null keeps the connection's own wait.
      */
-    suspend fun checkpointTruncate(): Boolean = withContext(dispatcher) {
+    suspend fun checkpointTruncate(busyWaitMs: Int? = null): Boolean = withContext(dispatcher) {
         check(!connection.isClosed) { "whisper-server: the database is closed" }
+        truncateLog(busyWaitMs)
+    }
+
+    private fun truncateLog(busyWaitMs: Int?): Boolean {
         // WAL frames keep copies of pages that were already overwritten, so audio and
         // results that were just erased stay readable in the -wal file until it is
         // truncated. The pragma cannot run inside a transaction, so this runs on the
@@ -58,17 +64,36 @@ internal class SqliteDatabase private constructor(
         // a reader that holds the log open makes it report busy, and that is not an
         // error for the caller, whose own change is already committed.
         val finished = try {
-            connection.createStatement().use { statement ->
-                statement.executeQuery("PRAGMA wal_checkpoint(TRUNCATE)").use { rows ->
-                    // The first column is 1 when the checkpoint was blocked.
-                    rows.next() && rows.getInt(1) == 0
+            connection.withBusyWait(busyWaitMs) {
+                createStatement().use { statement ->
+                    statement.executeQuery("PRAGMA wal_checkpoint(TRUNCATE)").use { rows ->
+                        // The first column is 1 when the checkpoint was blocked.
+                        rows.next() && rows.getInt(1) == 0
+                    }
                 }
             }
         } catch (failure: SQLException) {
             false
         }
         checkpointPending.set(!finished)
-        finished
+        return finished
+    }
+
+    // Runs on the lane, so no other statement sees the shorter wait. The old value is put back also on a throw.
+    private fun <T> Connection.withBusyWait(waitMs: Int?, block: Connection.() -> T): T {
+        if (waitMs == null) return block()
+        val before = createStatement().use { statement ->
+            statement.executeQuery("PRAGMA busy_timeout").use { rows ->
+                rows.next()
+                rows.getInt(1)
+            }
+        }
+        executeStatement("PRAGMA busy_timeout = $waitMs")
+        try {
+            return block()
+        } finally {
+            executeStatement("PRAGMA busy_timeout = $before")
+        }
     }
 
     /** True while the last checkpoint did not finish, until a later one does. */
@@ -92,7 +117,11 @@ internal class SqliteDatabase private constructor(
             try {
                 configure(connection, inMemory)
                 Migrations.migrate(connection, steps)
-                return SqliteDatabase(connection)
+                val database = SqliteDatabase(connection)
+                // A killed process can leave erased bytes in the log and takes the pending mark with it,
+                // so every start empties the log, before anything else uses the database.
+                if (!inMemory) database.truncateLog(null)
+                return database
             } catch (failure: Throwable) {
                 // Without this a failed start leaks an open handle on the file.
                 try {

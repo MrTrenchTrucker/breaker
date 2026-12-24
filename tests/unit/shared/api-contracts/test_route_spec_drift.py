@@ -52,6 +52,8 @@ def _collect_code_routes() -> set[tuple[str, str]]:
     Excludes the internal /internal/v1 token-check routes: they are mounted only on
     the internal listener (ServiceCheckRoutes.kt:50-52), never on the public listener
     or the VPN interface, and they are not in openapi.yaml.
+    The account-erase route of whisper-server and training (/internal/v1/account-erase) is on
+    their one listener instead; the proxy answers 404 under /internal/, so it stays out too.
     """
     found: set[tuple[str, str]] = set()
     for root_dir in (SYNC_MAIN, WHISPER_MAIN, TRAINING_MAIN):

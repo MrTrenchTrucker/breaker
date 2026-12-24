@@ -31,6 +31,9 @@ internal sealed class RateLimitResult {
  * Row cap [DEFAULT_MAX_ROWS]. A full table first drops every row that is not live, then evicts the one oldest row
  * that is not a global row, so a new key is always counted and never refused; a global row is never evicted.
  *
+ * A key of one account ([ACCOUNT_PREFIX] and the account id) is written only while that account exists, so a request
+ * that was under way when the account was deleted leaves no row behind.
+ *
  * All of one transaction on the single database lane. The clock is injected:
  * tests pass their own fake [Clock] and never sleep.
  *
@@ -54,6 +57,8 @@ internal class RateLimitCounterStore(
         const val DEFAULT_MAX_ROWS: Int = 10_000
         // The marker address under which the global backstop counter lives.
         const val GLOBAL_ADDRESS: String = "*"
+        // The start of the address of a counter that belongs to one account.
+        const val ACCOUNT_PREFIX: String = "acct:"
     }
 
     /**
@@ -155,6 +160,8 @@ internal class RateLimitCounterStore(
         existing: Pair<Long, Long>?,
         nowMs: Long,
     ) {
+        // Asked in the same transaction as the write, and before a full table would evict a row for it.
+        if (address.startsWith(ACCOUNT_PREFIX) && !accountExists(connection, address.removePrefix(ACCOUNT_PREFIX))) return
         if (existing == null) {
             // Enforce the row cap before inserting a brand-new key.
             val rowCount = connection.prepareStatement("SELECT count(*) FROM rate_limit_counters").use { statement ->
@@ -194,6 +201,12 @@ internal class RateLimitCounterStore(
             }
         }
     }
+
+    private fun accountExists(connection: Connection, accountId: String): Boolean =
+        connection.prepareStatement("SELECT 1 FROM accounts WHERE id = ?").use { statement ->
+            statement.setString(1, accountId)
+            statement.executeQuery().use { it.next() }
+        }
 
     /**
      * Frees one row for a new key when the table is full, in this transaction. First every row that is not live is

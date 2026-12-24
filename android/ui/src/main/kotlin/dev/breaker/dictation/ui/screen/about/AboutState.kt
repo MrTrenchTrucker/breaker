@@ -3,8 +3,7 @@ package dev.breaker.dictation.ui.screen.about
 /**
  * What the About screen knows about the updater, as plain facts the app hands in.
  *
- * Every value is false by default, so a default state is the two-line screen exactly as it was
- * before the rows existed: no row and no sentence. The app owns the updater and the sign-in, so
+ * Every value is false by default, so a default state draws no updater row and no sentence. The app owns the updater and the sign-in, so
  * nothing here reaches either; the screen only draws what it is told.
  *
  * [updateAvailable] drives the status sentence and [installReady] drives the install row, so a

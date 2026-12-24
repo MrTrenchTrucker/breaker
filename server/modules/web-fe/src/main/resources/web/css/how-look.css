@@ -1,9 +1,10 @@
-/* The page How it works, drawn as the app draws it: a plain title, then pairs of a heading and a text, all from the left
-   edge with no space between the lines, told apart by colour. A section that shows the phone app has a picture under its
-   text. The site sheet gives every heading capitals, tracking and margins, and a browser draws it bold; they are set back
-   here. Type sizes are rem and the widths are counts of var(--u), so both follow css/screen-scale.css, which is linked
-   after this sheet. The colours are tokens of css/tokens.css, which holds the light and the dark set, so no theme has a
-   rule of its own. The sheet moves nothing. */
+/* The page How it works, drawn as the app draws it: a plain title, then headings with their texts, all from the left
+   edge, told apart by colour. Every heading has a space over it and every paragraph a small one, as in the app. A
+   section that shows the phone app has a picture under its text. The site sheet gives every heading capitals,
+   tracking and margins, and a browser draws it bold; they are set back here. Type sizes are rem and the widths are
+   counts of var(--u), so both follow css/screen-scale.css, which is linked after this sheet. The colours are tokens
+   of css/tokens.css, which holds the light and the dark set, so no theme has a rule of its own. The sheet moves
+   nothing. */
 
 /* One centred column, as wide as Home. */
 #how-root { max-width: calc(480 * var(--u)); margin: 0 auto; line-height: 1.33; }
@@ -23,7 +24,7 @@
 #how-root > picture { display: block; max-width: calc(288 * var(--u)); margin: var(--space-m) auto var(--space-xl); }
 #how-root > picture > img { display: block; width: 100%; height: auto; }
 
-/* A heading, of a section or of a part of one, has the type of its text, in the text colour of the page. */
+/* A heading of either rank has the type of its text, in the text colour of the page. */
 #how-root > h2, #how-root > h3 {
   margin: 0;
   font-family: var(--font-body);
@@ -33,3 +34,11 @@
   text-transform: none;
 }
 #how-root > p { margin: 0; color: var(--color-text-muted); font-size: 1.125rem; }
+
+/* The space over a heading, as in the app. It comes after any element: a picture that cannot be loaded is hidden and
+   still stands before the heading. */
+#how-root > * + h2 { margin-top: var(--space-l); }
+
+/* The small space over a paragraph, as in the app: under the title, under a heading and between two paragraphs. A
+   picture keeps its own larger space, and a hidden one leaves this space. */
+#how-root > * + p { margin-top: var(--space-xs); }

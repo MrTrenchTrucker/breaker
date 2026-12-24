@@ -20,6 +20,7 @@ Measured at main 673b46fe:
 3. Each section says which platform shows it (`app`, `web` or both), so a part that only fits one side (for example "Get the App in the menu of this website") is still written once.
 4. Once the module is filled (steps 18 and 21 of the 1.0 bug list), the old texts in `HowItWorksTexts.kt`, `AboutTexts.kt`, `how-page.js` and `about-page.js` are removed; no How it works or About sentence lives anywhere else. The live rows of About (app and server versions, server address and state, Check for updates, the Open source licenses button) stay drawn by each screen.
 5. About says, in this order: what Breaker is ("Breaker is a self-hosted voice-to-text transcription service built by a trucker with 19 years of driving experience, to take the pain out of typing for traveling professionals and everyone else."), privacy in one line, the live rows, open source and the licenses button, the speech engines it uses, an ask to share the repository on GitHub and leave a star, and a closing line of truck emoji.
+   - 2026-12-24, the order as built: what Breaker is; privacy; the live rows with the Open source licenses button; the speech engines together with the open source license; the ask to share the repository and leave a star, with its address; the line of truck emoji.
 
 ## Consequences
 

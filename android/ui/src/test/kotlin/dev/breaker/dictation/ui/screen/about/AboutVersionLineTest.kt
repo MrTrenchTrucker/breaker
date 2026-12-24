@@ -64,7 +64,8 @@ class AboutVersionLineTest {
     @Test
     fun `the default render has no version line and no extra node`() {
         assertEquals(
-            listOf("about.titlebar", "about.rule", AboutNodeIds.BACKGROUND, AboutNodeIds.GAP_HEAD, AboutNodeIds.LINE_1, AboutNodeIds.LINE_2),
+            listOf("about.titlebar", "about.rule", AboutNodeIds.BACKGROUND, AboutNodeIds.GAP_HEAD, AboutNodeIds.LINE_1, AboutNodeIds.LINE_2,
+                "about.gap.more", "about.section.engines", "about.section.share", "about.section.share.1", "about.section.convoy"),
             AboutScreen().render().nodes.map { it.id },
         )
     }

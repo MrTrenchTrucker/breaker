@@ -11,7 +11,7 @@ const LABELS = ['Token name', 'Owner', 'What it may do', 'Expires (optional)'];
 const IDS = ['token-name', 'token-owner', 'token-scope', 'token-expiry'];
 const HINT_IDS = ['token-owner-hint', 'token-scope-hint', 'token-expiry-hint'];
 const OWNER_HINT = "What the agent sends lands in this account's History.";
-const SCOPE_HINT = 'transcribe: can send audio. admin: can also reset accounts; only for an admin owner.';
+const SCOPE_HINT = 'transcribe: can send audio. admin: can also reset and delete accounts; only for an admin owner.';
 const EXPIRY_HINT = 'Empty: it does not expire. Otherwise it works until the end of that day, UTC time.';
 const NO_OWNER = 'Choose an owner first.';
 const NOW = Date.parse('2030-06-15T12:00:00Z');
@@ -85,11 +85,10 @@ test('owner, scope and expiry each have their own hint and the name has none', (
   }
 });
 
-test('the scope hint does not speak of deleting accounts', () => {
+test('the scope hint speaks of resetting and deleting accounts', () => {
   const { root } = mount();
   const words = rowsOf(root)[2].children[2].textContent;
-  assert.match(words, /reset accounts/);
-  assert.doesNotMatch(words, /delet/i);
+  assert.match(words, /reset and delete accounts/);
 });
 
 test('the rows stand at places 3 to 6 and the create button at 7', () => {

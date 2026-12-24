@@ -57,15 +57,19 @@ internal sealed interface ModelLookup {
  * carry the account id of the claimed job.
  */
 internal class TrainingStore(
-    private val db: TrainingDatabase,
+    internal val db: TrainingDatabase,
     private val newJobId: () -> String = ::randomJobId,
 ) : WorkerStore {
+
+    /** Accounts gone for good; read and written inside transactions only. Memory is enough: ids are not reused. */
+    internal val goneAccounts = HashSet<Long>()
 
     suspend fun putSample(accountId: Long, kind: TrainingKind, sampleId: String, bytes: ByteArray): PutSample {
         require(bytes.isNotEmpty()) { "training: the sample is empty" }
         require(bytes.size <= TrainingContract.MAX_SAMPLE_BYTES) { "training: the sample is too large" }
         val kindText = kind.wire()
         return db.transaction { c ->
+            refuseGone(accountId)
             ensureAccount(c, accountId)
             val existing = c.prepareStatement(
                 "SELECT size_bytes FROM samples WHERE account_id = ? AND kind = ? AND sample_id = ?",
@@ -104,6 +108,7 @@ internal class TrainingStore(
      */
     suspend fun deleteSamples(accountId: Long) {
         db.transaction { c ->
+            refuseGone(accountId)
             ensureAccount(c, accountId)
             c.prepareStatement("DELETE FROM samples WHERE account_id = ?").use { s ->
                 s.setLong(1, accountId)
@@ -123,6 +128,7 @@ internal class TrainingStore(
     }
 
     suspend fun startJob(accountId: Long): StartJob = db.transaction { c ->
+        refuseGone(accountId)
         val active = c.prepareStatement(
             "SELECT job_id, state FROM jobs WHERE account_id = ? AND state IN ('queued', 'running') ORDER BY seq LIMIT 1",
         ).use { s ->
@@ -203,7 +209,7 @@ internal class TrainingStore(
         require(archive.isNotEmpty() && archive.size <= TrainingContract.MAX_MODEL_BYTES) { "training: bad model size" }
         require(samplesUsed >= 1) { "training: a model needs at least one sample" }
         return db.transaction { c ->
-            requireRunning(c, job)
+            if (!requireRunning(c, job)) return@transaction false
             if (currentGeneration(c, job.accountId) != job.generation) {
                 setFailed(c, job, TrainingJobFailure.TOO_FEW_SAMPLES)
                 return@transaction false
@@ -231,8 +237,7 @@ internal class TrainingStore(
 
     override suspend fun finishFailed(job: ClaimedJob, failure: TrainingJobFailure) {
         db.transaction { c ->
-            requireRunning(c, job)
-            setFailed(c, job, failure)
+            if (requireRunning(c, job)) setFailed(c, job, failure)
         }
     }
 
@@ -272,13 +277,16 @@ internal class TrainingStore(
         }
     }
 
-    private fun requireRunning(c: Connection, job: ClaimedJob) {
+    /** False when the row is gone (its account is erased); a row in another state is a fault. */
+    private fun requireRunning(c: Connection, job: ClaimedJob): Boolean {
         val state = c.prepareStatement("SELECT state FROM jobs WHERE job_id = ? AND account_id = ?").use { s ->
             s.setString(1, job.jobId)
             s.setLong(2, job.accountId)
             s.executeQuery().use { r -> if (r.next()) r.getString(1) else null }
         }
+        if (state == null) return false
         check(state == "running") { "training: the job is not running" }
+        return true
     }
 
     private fun setFailed(c: Connection, job: ClaimedJob, failure: TrainingJobFailure) {

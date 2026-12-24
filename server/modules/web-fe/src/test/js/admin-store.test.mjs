@@ -135,7 +135,7 @@ test('ADMIN_STORE_TEXTS is frozen and holds the seven status sentences', () => {
   assert.equal(Object.isFrozen(ADMIN_STORE_TEXTS), true);
   assert.equal(ADMIN_STORE_TEXTS.cleared, 'Deleted transcriptions: {count}.');
   assert.equal(ADMIN_STORE_TEXTS.bad_request, 'The server refused the request. Check the confirmation and try again.');
-  assert.equal(ADMIN_STORE_TEXTS.unauthorized, 'You are not signed in. Sign in again to clear the store.');
+  assert.equal(ADMIN_STORE_TEXTS.unauthorized, 'You are not signed in. Sign in again to delete transcriptions.');
   assert.equal(ADMIN_STORE_TEXTS.forbidden, 'Your account is not an admin. An admin role is required.');
   assert.equal(ADMIN_STORE_TEXTS.not_found, 'No such account. The name was not found.');
   assert.equal(ADMIN_STORE_TEXTS.unknown, 'The server answered with a status this panel does not understand.');

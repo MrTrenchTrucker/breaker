@@ -4,8 +4,9 @@
 # and the image carries the result; nothing is compiled inside the image:
 #   ./gradlew :server:modules:web-fe:assemble
 #   docker build -f server/modules/deploy/images/web-fe/Dockerfile .
-# assemble depends on copyWebLibs (web-fe/build.gradle.kts:64-65), which writes
-# the vendored libraries to build/web/js/vendor/ (:41-50).
+# assemble depends on copyWebLibs and copyInfoPages (web-fe/build.gradle.kts),
+# which write the vendored libraries to build/web/js/vendor/ and the information
+# pages to build/web/js/info-pages/.
 #
 # Base: debian:trixie-slim, pinned by digest (read 2026-12-14 from registry-1.docker.io,
 # the multi-arch index digest of the tag on that day, so the pin changes no bytes).
@@ -32,11 +33,12 @@ RUN groupadd --gid 10001 breaker \
     && mkdir -p /var/lib/nginx/body \
     && chown -R breaker:breaker /var/lib/nginx
 
-# Static site: the served resources, the vendored library copy, and the design
-# tokens the page links. The tokens file is shared, not part of the web-fe
-# module; the sibling Dockerfile.dockerignore allows exactly that one file.
+# Static site: the served resources, the vendored library copy, the information
+# pages and the design tokens the page links. The tokens file is shared, not
+# part of the web-fe module; the sibling Dockerfile.dockerignore allows exactly that one file.
 COPY server/modules/web-fe/src/main/resources/web/ /usr/share/nginx/html/
 COPY server/modules/web-fe/build/web/js/vendor/ /usr/share/nginx/html/js/vendor/
+COPY server/modules/web-fe/build/web/js/info-pages/ /usr/share/nginx/html/js/info-pages/
 COPY shared/modules/ui-tokens/src/main/resources/tokens.css /usr/share/nginx/html/css/tokens.css
 
 # Recipe assets: the site config template and the entrypoint that renders it.

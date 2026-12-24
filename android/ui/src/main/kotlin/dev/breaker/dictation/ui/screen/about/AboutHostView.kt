@@ -20,6 +20,9 @@ import dev.breaker.dictation.ui.theme.Theme
  * the app's facts. A tap on a row goes to the callback the app bound; before [bind] there is none,
  * so a tap does nothing. The back arrow asks the activity for its own back press.
  *
+ * The server's facts come from the app through [showServer]. The licence files are the app's assets: their
+ * names are read once, and a file's text is read when its row is tapped. The view keeps its scroll place.
+ *
  * Everything here runs on the main thread: taps and drawings. There is no thread, no posted work
  * and no lock.
  */
@@ -36,6 +39,10 @@ internal class AboutHostView(
     /** The two callbacks a row tap calls, set by [bind] and absent before it. */
     private var onCheck: () -> Unit = {}
     private var onInstall: () -> Unit = {}
+
+    init {
+        screen.licences = AboutLicences(shippedNotices())
+    }
 
     init {
         openForBleed()
@@ -57,6 +64,14 @@ internal class AboutHostView(
     /** Stores whether the last install answer was a refusal. It draws nothing: the next drawing shows it. */
     override fun setInstallRefused(refused: Boolean) {
         state = state.copy(installRefused = refused)
+    }
+
+    /** Stores what the app knows about the server and draws the screen from it; facts equal to the held ones draw nothing. */
+    override fun showServer(address: String?, connected: Boolean?, version: String?) {
+        val facts = AboutServer(address, connected, version)
+        if (facts == screen.server) return
+        screen.server = facts
+        draw()
     }
 
     /** Redraws the screen from the last facts the app handed in. */
@@ -82,10 +97,35 @@ internal class AboutHostView(
             return
         }
         if (intent !is ScreenIntent.About) return
+        val changed = screen.licences?.let { toggled(it, intent.action, ::noticeText) }
+        if (changed != null) {
+            screen.licences = changed
+            draw()
+            return
+        }
         if (!AboutIntentHandler.accepts(intent.action, state)) return
         when (intent.action) {
             AboutActions.CHECK -> onCheck()
             AboutActions.INSTALL -> onInstall()
         }
     }
+
+    /** The licence files of the app, read once. A function of its own, so no class made in the constructor names the platform. */
+    private fun shippedNotices(): List<String> = noticeNames(::assetNames)
+
+    /** The names in the asset folder [folder]; none for a file or a folder that cannot be listed. */
+    private fun assetNames(folder: String): List<String> =
+        try {
+            context.assets.list(folder)?.toList().orEmpty()
+        } catch (e: Exception) {
+            emptyList()
+        }
+
+    /** The text of the licence file [name], or null when it cannot be read. */
+    private fun noticeText(name: String): String? =
+        try {
+            context.assets.open("$NOTICES_FOLDER/$name").bufferedReader().use { it.readText() }
+        } catch (e: Exception) {
+            null
+        }
 }

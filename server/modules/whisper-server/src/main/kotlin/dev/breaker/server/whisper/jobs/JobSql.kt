@@ -83,6 +83,9 @@ internal object JobSql {
 
     const val SELECT_SEAL_TARGET = "SELECT box_pubkey FROM job_seal_targets WHERE job_id = ?"
 
+    // The highest job id ever handed out.
+    const val SELECT_LAST_JOB_ID = "SELECT seq FROM sqlite_sequence WHERE name = 'jobs'"
+
     // The sealed outbox: sealed text only, and no foreign key to jobs, so a copy survives the purge.
     const val INSERT_OUTBOX =
         "INSERT INTO sealed_outbox (forward_id, account_id, sealed_b64, created_at_ms, attempts) " +
@@ -109,4 +112,9 @@ internal object JobSql {
     const val DELETE_OUTBOX_OLDER = "DELETE FROM sealed_outbox WHERE created_at_ms <= ?"
 
     const val COUNT_OUTBOX = "SELECT count(*) FROM sealed_outbox"
+
+    // The erase of one account.
+    const val DELETE_ACCOUNT_JOBS = "DELETE FROM jobs WHERE owner_account_id = ?"
+
+    const val DELETE_ACCOUNT_OUTBOX = "DELETE FROM sealed_outbox WHERE account_id = ?"
 }

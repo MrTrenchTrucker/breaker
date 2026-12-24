@@ -9,6 +9,7 @@ import { bannerText, formatStamp, keyChangeText, PAGE_MESSAGES } from '../../mai
 import { createSeenDates } from '../../main/resources/web/js/seen-dates.js';
 import { BOX_PUB, KEK, VERIFIER, loginAnswer, poisoned, saltAnswer, sessionText } from './signin-fixtures.mjs';
 import { fakeDocument, fakeElement } from './site-dom-fixtures.mjs';
+import { pageSheets } from './page-sheets.mjs';
 
 const WEB = new URL('../../main/resources/web/', import.meta.url);
 const read = (path) => readFileSync(new URL(path, WEB), 'utf8');
@@ -92,7 +93,7 @@ test('every page holds one first heading, and Home one for each of its two faces
 });
 
 test('the page links the microphone sheet and then the scale sheet, after every other sheet', () => {
-  const sheets = [...HTML.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map((match) => match[1]);
+  const sheets = pageSheets(read);
   assert.deepEqual(sheets.slice(-2), ['css/mic-look.css', 'css/screen-scale.css']);
   assert.equal(new Set(sheets).size, sheets.length, 'index.html: a sheet is linked twice');
 });

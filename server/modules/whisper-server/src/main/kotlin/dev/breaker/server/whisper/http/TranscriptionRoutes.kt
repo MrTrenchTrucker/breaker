@@ -1,5 +1,6 @@
 package dev.breaker.server.whisper.http
 
+import dev.breaker.server.whisper.jobs.AccountGoneException
 import dev.breaker.server.whisper.jobs.JobPoll
 import dev.breaker.server.whisper.jobs.JobStore
 import dev.breaker.server.whisper.jobs.QueueFullException
@@ -150,6 +151,10 @@ internal fun Route.transcriptionRoutes(
                 }
                 val jobId = try {
                     store.enqueue(account.accountId, audio, code, sealTarget)
+                } catch (gone: AccountGoneException) {
+                    // Deleted while the upload arrived: the answer a dead token gets.
+                    respondError(call, HttpStatusCode.Unauthorized, "unauthorized")
+                    return@post
                 } catch (full: QueueFullException) {
                     call.response.headers.append("Retry-After", QUEUE_FULL_RETRY_AFTER_SECONDS.toString())
                     respondError(call, queueFullStatus(full.cap), full.message.orEmpty().removePrefix("whisper-server: "))

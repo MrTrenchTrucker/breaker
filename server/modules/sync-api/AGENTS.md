@@ -487,6 +487,12 @@ A route or job marked Planned, not built below is not installed on main yet.
   user, but this endpoint cannot itself tell that apart from the admin completing it before handing
   the code over; that risk and its mitigation (DEK/keypair rotation at the account's next password
   change) are ADR-018's to state, not this module's to paper over.
+- `POST /v1/admin/delete-account` - **admin-only** (admin session or agent token with the admin scope), body exactly
+  `{"username","confirm"}`, both strings and equal character by character: deletes one account and all it holds on every
+  server part. Refused for the caller's own account (409 `own_account`), for an admin (409 `is_admin`) and while training
+  is off but may hold recordings (409 `training_off`). 200 `{"status":"deleted"}`; 202 `{"status":"finishing"}` when the
+  account is gone and the server is still telling the other parts; 503 when a part did not answer (the account stays,
+  signed out). Bodies and order: `AdminDeleteAccountRoute.kt` and the API description.
 - `POST /v1/admin/clear-store` — **admin-only**: clear transcriptions per-user (username given)
   or for all users (username null or omitted); confirm must be true. Every live row gets a delete
   record (a new change number each, body cleared), so other devices remove the rows through the
@@ -631,6 +637,25 @@ completes it by rotating the DEK at the account's next password change
 **Build phase:** Phase 11 (keys and re-key in Phase 19; agent tokens, reset and pending-sealed in Phase 20). Needs first: `api-contracts`.
 
 ## Invariants
+- A delete calls whisper-server and training over HTTP with the shared service key: `POST /internal/v1/account-erase`.
+- A delete ends the account's sessions, agent tokens and sign-in codes before it asks any part to erase; the account row
+  goes only after every asked part answered that nothing is left.
+- After the row is gone, `server_settings` holds `account_delete:<id>` until every part has been told a second time; a sweep (at
+  start, then every five minutes) finishes it.
+- When a second admin makes the user an admin while the delete runs, the answer is 409: the speech jobs and the
+  training recordings and models are already gone, the user is signed out and the account stays.
+- The log line of a delete names the admin and the account id, never the deleted name.
+- After a finished delete no table holds the account id or name, until somebody tries to sign in with that name.
+- At the first start on a database from an earlier release, before any port opens, the file is written anew once
+  (`VACUUM`). It needs free space of 2.4 times the database and its log in the database's folder. Too little space, a
+  database larger than 64 MiB, a run stopped at 6 s in the part that can be stopped, or any failure: the server starts
+  all the same, writes one log line and tries again at its next start. Known limit: A database larger than 64 MiB is
+  never cleaned; the server logs one line about it at each start. A clean-up that is stopped by its time limit is tried
+  again at the next start.
+  While it runs it holds its copy in memory, outside the Java heap: up to the size of the database, at most about
+  64 MiB.
+  The clean-up runs once: after going back to an earlier release and updating again it does not run a second time, so
+  what that release deleted in between can stay readable in the file.
 - First registered account is admin; second is user (F22).
 - Admin can promote/demote; users cannot self-promote (T16).
   Built: `POST /v1/admin/roles` (see its entry above).
@@ -742,10 +767,11 @@ Start failures. If the internal listener cannot start (for example, its port is 
 The key reaches whisper-server through the deploy compose file as the environment value BREAKER_WHISPER_SYNC_API_SERVICE_KEY; whisper-server takes it from that setting.
 
 ## Owns
-Auth (users, roles, agent tokens), sync, updates, retention, store clear, log policy.
+Auth (users, roles, agent tokens), sync, updates, retention, store clear, log policy, account deletion across the server parts.
 
 ## Public Interface
 The HTTP surface. `syncApiModule` installs the public routes: `/v1/auth/*`, `/v1/sync`, `/v1/transcriptions` and `/v1/admin/*`. `internalModule` installs the service-key routes `/internal/v1/token/*` on the internal listener, `/internal/v1/pending-sealed` when it is given a pending-sealed store and `/internal/v1/transcription-service` when it is given the transcription-service store (the server main gives it both).
+`adminDeleteAccountRoute` installs `POST /v1/admin/delete-account`; `main` mounts it beside `syncApiModule` and starts its sweep.
 
 ## Depends On
 - server (registered in modules.toml)
@@ -878,6 +904,13 @@ agents, not required: an outside contributor may write the code themselves
 (`.github/CONTRIBUTING.md`).
 
 ## Known Gotchas
+- `signin_attempts` and `rate_limit_counters` name an account without a foreign key: the delete removes their rows itself.
+  A new table that holds an account id or name needs a cascade or a line in `AccountDeleteStore.delete`.
+- Settings: `BREAKER_TRAINING` (`on`; `off` or unset), `BREAKER_SYNC_API_TRAINING_URL`, `BREAKER_SYNC_API_TRAINING_DATA`
+  (only the word `never` lets a delete run without training; sync-api still sends one erase call to the training address first, 1 s, no second try: nobody listens or 200 `erased` = go on; anything else, or no usable address = 409 `training_off`, nobody signed out; after a 200 training is asked once more at the end, after silence only a sweep of an unfinished delete asks again; no 200 from a server that listens then = 202 `finishing`). The speech queue's address comes from
+  `BREAKER_WHISPER_HEALTH_URL`, which must end in `/health`.
+- The database runs with `secure_delete` on, and a delete truncates the write-ahead log. A log that is busy gives 202, and the sweep tries again.
+- Copies of the database made before a delete still hold the account.
 - The rate-limit counter table is capped at 10,000 rows. When it is full, every row that is not live (its window expired, or it started after the clock reading; global rows excepted) is dropped first; if it is still full, the one oldest row that is not a global row is evicted, so a NEW source address is always counted. A global row (address `*`) is never evicted.
 - First account = admin; last admin cannot be deleted/demoted; logs never plaintext (F32).
 - Written in Kotlin on the JVM with Ktor, compiled against api-contracts' Kotlin types (ADR-017).

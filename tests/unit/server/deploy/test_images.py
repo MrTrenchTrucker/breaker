@@ -57,6 +57,7 @@ OWNED_ROOTS = {
     'whisper-server': ('server/modules/whisper-server/',),
     'web-fe': ('server/modules/web-fe/src/main/resources/web/',
                'server/modules/web-fe/build/web/js/vendor/',
+               'server/modules/web-fe/build/web/js/info-pages/',
                'server/modules/deploy/images/web-fe/'),
     'proxy': ('server/modules/deploy/images/proxy/',),
 }
@@ -79,12 +80,14 @@ INSTALL_ALLOW = {
     'sync-api': '!server/modules/sync-api/build/install/sync-api/**',
     'whisper-server': '!server/modules/whisper-server/build/install/whisper-server/**',
 }
-# The two COPY-needed '**' leaves the web-fe allowlist must hold: the served
-# static resources tree and the vendored copy folder copyWebLibs writes. They
-# are the only '**' lines a web-fe allowlist has.
+# The three COPY-needed '**' leaves the web-fe allowlist must hold: the served
+# static resources tree, the vendored copy folder copyWebLibs writes and the
+# information pages copyInfoPages writes. They are the only '**' lines a web-fe
+# allowlist has.
 WEB_FE_STATIC_ALLOWS = (
     '!server/modules/web-fe/src/main/resources/web/**',
     '!server/modules/web-fe/build/web/js/vendor/**',
+    '!server/modules/web-fe/build/web/js/info-pages/**',
 )
 
 # The web-fe site template, and the exact /health answer the host probe needs:

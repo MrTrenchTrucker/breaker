@@ -7,7 +7,7 @@
 export const ADMIN_STORE_TEXTS = Object.freeze({
   cleared: 'Deleted transcriptions: {count}.',
   bad_request: 'The server refused the request. Check the confirmation and try again.',
-  unauthorized: 'You are not signed in. Sign in again to clear the store.',
+  unauthorized: 'You are not signed in. Sign in again to delete transcriptions.',
   forbidden: 'Your account is not an admin. An admin role is required.',
   not_found: 'No such account. The name was not found.',
   unknown: 'The server answered with a status this panel does not understand.',

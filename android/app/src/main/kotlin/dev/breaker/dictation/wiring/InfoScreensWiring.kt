@@ -9,6 +9,7 @@ import dev.breaker.dictation.core.port.SettingsStore
 import dev.breaker.dictation.core.port.UpdateChecker
 import dev.breaker.dictation.host.MainLooperPost
 import dev.breaker.dictation.host.OneShotBackground
+import dev.breaker.dictation.http.JdkHttpTransport
 import dev.breaker.dictation.settings.ModelCatalog
 import dev.breaker.dictation.ui.AboutControl
 import dev.breaker.dictation.ui.createAboutView
@@ -37,8 +38,10 @@ internal class InfoScreensWiring(
     private val aboutInstallAnswers: InstallAnswerRelay,
     private val aboutInstalledBuild: () -> InstalledBuild?,
     private val aboutHeldRelease: () -> ReleaseInfo?,
+    private val aboutServer: (AboutControl) -> AboutServerWiring,
 ) {
     private var aboutRows: AboutControlWiring? = null
+    private var aboutServerRows: AboutServerWiring? = null
     private var howItWorksShown: Boolean = false
     private var aboutShown: Boolean = false
     private var backCallback: android.window.OnBackInvokedCallback? = null
@@ -62,6 +65,7 @@ internal class InfoScreensWiring(
         (view as? AboutControl)?.let { control ->
             aboutRows = AboutControlWiring(control, aboutBackground, aboutMain, aboutChecker, aboutIsAdmin, aboutInstallAnswers, aboutHeldRelease)
                 .also { it.bind() }
+            aboutServerRows = aboutServer(control).also { it.open() }
         }
         activity.setContentView(view)
         applyInsets(view)
@@ -74,6 +78,8 @@ internal class InfoScreensWiring(
         aboutShown = false
         aboutRows?.release()
         aboutRows = null
+        aboutServerRows?.release()
+        aboutServerRows = null
         unregisterBack()
         onReturnHome()
     }
@@ -120,4 +126,16 @@ internal fun infoScreensFor(
     AppUpdater.installAnswers,
     { AppUpdater.installedBuild(app) },
     { AppUpdater.updater(app).heldOffer() },
+    { control -> aboutServerFor(app, control) },
 )
+
+private fun aboutServerFor(app: BreakerApp, control: AboutControl): AboutServerWiring {
+    val root = app.compositionRoot
+    val versionAsk = ServerVersionAsk(JdkHttpTransport(root.serverUrl), root.addressedSession)
+    return AboutServerWiring(
+        control, OneShotBackground("breaker-about-server"), MainLooperPost(), root.serverAddressStatus,
+        { app.settingsStore.load().serverAddressList().firstOrNull().orEmpty() },
+        { root.probe.measureEntries() },
+        versionAsk::ask,
+    )
+}

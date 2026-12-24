@@ -770,6 +770,7 @@ fi
 
 # ---- 9. swap --------------------------------------------------------------
 printf 'install: swap\n'
+deploy_training_data_fact
 if ! deploy_compose up -d --pull never; then
     install_fail "swap failed"
     exit 1

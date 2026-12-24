@@ -31,13 +31,21 @@
   border: var(--stroke) solid var(--color-text-muted);
 }
 
-.admin-users > .actions {
+.admin-users > .delete-account {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+}
+
+.admin-users > .actions,
+.admin-users > .delete-account > .actions {
   background: var(--color-surface);
   padding: var(--space-l);
   border-radius: var(--radius);
 }
 
-.admin-users > .actions > span {
+.admin-users > .actions > span,
+.admin-users > .delete-account > .actions > span {
   font-family: var(--font-body);
   color: var(--color-text);
 }

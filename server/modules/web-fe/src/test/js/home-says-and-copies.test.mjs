@@ -8,6 +8,7 @@ import { initSitePage } from '../../main/resources/web/js/site-page.js';
 import { mountMic } from '../../main/resources/web/js/mic-view.js';
 import { BOX_PUB, KEK, VERIFIER, loginAnswer, poisoned, saltAnswer, sessionText } from './signin-fixtures.mjs';
 import { fakeDocument, walk } from './site-dom-fixtures.mjs';
+import { pageSheets } from './page-sheets.mjs';
 
 const WEB = new URL('../../main/resources/web/', import.meta.url);
 const read = (path) => readFileSync(new URL(path, WEB), 'utf8');
@@ -117,7 +118,7 @@ test('the line for the sentences comes right after the transcript card, inside H
 });
 
 test('no sheet of the page takes the line for the sentences, or a part round it, out of sight', () => {
-  const sheets = [...HTML.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map((match) => match[1]).filter((sheet) => sheet !== 'css/tokens.css');
+  const sheets = pageSheets(read).filter((sheet) => sheet !== 'css/tokens.css');
   let rules = 0;
   for (const sheet of sheets) {
     const css = read(sheet).replace(/\/\*[\s\S]*?\*\//g, '');
