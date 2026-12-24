@@ -45,7 +45,7 @@ class TileCoordinator(
     private var pushed: TileState = TileState.IDLE
     private var generation: Int = 0
     /** The keyboard tile's session gate and anchor, driven by [onKeyboardReading]. Kept separate to stay within the line cap; it names no Android type. */
-    private val keyboardTile = KeyboardTileSession()
+    internal val keyboardTile = KeyboardTileSession()
     private val reevaluation: KeyboardReevaluation = KeyboardReevaluation(delayed) { ime, focus, dueMs -> act(keyboardTile.onKeyboardReading(ime, focus, dueMs)) }
     /** The taken-entry controller (the MIC_BUSY face and its settle). */
     internal val yield = TakeYieldController(
@@ -223,7 +223,7 @@ class TileCoordinator(
         } catch (e: Exception) {
             TileShow.FAILED
         }
-        tileShown = (shown == TileShow.SHOWN)
+        tileShown = (shown == TileShow.SHOWN); if (tileShown) heldHide.holdWhen(keyboardTile.follows() && !(lastFailed && portCalls.keptNow())) // with no keyboard up the push below takes it down
         when (shown) {
             TileShow.SHOWN -> {
                 push(session)
@@ -269,9 +269,9 @@ class TileCoordinator(
             is TakeEnd.Failure -> fail(end.sentence)
         }
     }
-    /** A take that failed on Home is kept: a tile on the screen shows it as a failed take of its own, so a tap sends it. Answers whether it does. */
+    /** A take that failed on Home is kept: a tile on the screen shows it as a failed take of its own, so a tap sends it. With Keyboard only it comes up for this. Answers whether it does. */
     internal fun offerKeptTake(onChange: () -> Unit): Boolean {
-        if (!canOffer() || !portCalls.keptNow()) return false
+        if (keyboardTile.follows() && !tileShowGuard.isClosed && portCalls.keptNow()) onShake(); if (!canOffer() || !portCalls.keptNow()) return false
         fail(KeptSentences.KEPT); offerWatch.start(onChange)
         return offersKeptTake()
     }

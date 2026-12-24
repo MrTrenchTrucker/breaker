@@ -21,7 +21,7 @@ class SettingsTextsTest {
             SettingsTexts.ROUTING_AUTO_HELP,
         )
         assertEquals("Keeps the model ready for a faster start.", SettingsTexts.PRELOAD_HELP)
-        assertEquals("Shake the phone to bring the tile back.", SettingsTexts.WAKE_HELP)
+        assertEquals("Shake the phone to bring the tile back. Keyboard only: the tile comes and goes with the keyboard.", SettingsTexts.WAKE_HELP)
         assertEquals("Spoken lists become lists. Filler words go.", SettingsTexts.FORMATTING_HELP)
         assertEquals("Server address", SettingsTexts.SERVER_ROW_LABEL)
         assertEquals("English", SettingsTexts.LANGUAGE_ENGLISH)

@@ -8,7 +8,8 @@ package dev.breaker.dictation.wiring
  * had not shown before ([keyboardRaised]), that the user closed the tile while the session was live
  * ([closedDuringSession]) — reset at the end of a session — and when the last acting pair change happened
  * ([lastChangeMs], the anchor). The previous (ime, focus) pair is tracked for the gate: initial state is null
- * / anchor 0. It names no Android type, so it reads from a plain JVM test.
+ * / anchor 0. [follow] says whether the tile follows the keyboard whoever put it up (the Keyboard only setting).
+ * It names no Android type, so it reads from a plain JVM test.
  */
 internal class KeyboardTileSession {
 
@@ -23,6 +24,9 @@ internal class KeyboardTileSession {
     /** The user closed the tile while this session was active; reset to false at the end of a session. */
     internal var closedDuringSession: Boolean = false
         private set
+
+    /** True while the tile goes with the keyboard whoever put it up; the tile host reads the Wake gesture setting here. */
+    internal var follow: () -> Boolean = { false }
 
     private var lastChangeMs: Long = 0L
     private var previousPair: Pair<Boolean, Boolean>? = null
@@ -40,7 +44,7 @@ internal class KeyboardTileSession {
         if (previousPair == pair) return KeyboardDecision.NoOp
         // A change inside the debounce window is swallowed; nothing updates yet.
         if (timeMs - lastChangeMs < DEBOUNCE_MS) return KeyboardDecision.NoOp
-        val decision = decision(ime, focus, keyboardRaised, closedDuringSession, timeMs, lastChangeMs)
+        val decision = decision(ime, focus, keyboardRaised || (!ime && follows()), closedDuringSession, timeMs, lastChangeMs)
         // Record the pair and anchor so a later change measures against this moment.
         previousPair = pair
         lastChangeMs = timeMs
@@ -53,6 +57,13 @@ internal class KeyboardTileSession {
             closedDuringSession = false
         }
         return decision
+    }
+
+    /** What [follow] answers now; an answer that throws counts as no. */
+    fun follows(): Boolean = try {
+        follow()
+    } catch (e: Exception) {
+        false
     }
 
     /** Report one SHOW's outcome from the coordinator so this can record that a raised tile was raised. */

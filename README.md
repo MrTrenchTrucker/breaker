@@ -2,7 +2,7 @@
 
 Open-source, privacy-first dictation system: a **phone app + self-hosted
 server** that turns speech into Whisper Flow-style formatted text, with CB-slang
-voice control ("Breaker Breaker" wakes, "And I'm Gone" sends).
+voice control (experimental; "Breaker Breaker" wakes, "And I'm Gone" sends).
 
 **Voice is CB, look is trucking.** White/black/green, light + dark modes, CB mic
 motif with a digital Cobra-style LED bar meter for state. The web FE and Android

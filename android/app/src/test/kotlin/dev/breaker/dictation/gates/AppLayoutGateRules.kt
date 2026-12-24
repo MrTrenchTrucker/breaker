@@ -54,6 +54,7 @@ open class AppLayoutGateRules {
         "wiring/ProbeRefreshingSettingsStore.kt",
         "wiring/PhraseFeedTap.kt", "wiring/PhraseSendHandler.kt", "wiring/PhraseStreamSource.kt", "wiring/PhraseWiring.kt",
         "wiring/KeywordPhraseSource.kt", "wiring/PrivateKeywordsFileWriter.kt", "wiring/KeywordDownload.kt", "wiring/WakeListening.kt", "wiring/WakeGuard.kt", "wiring/PreviousExit.kt", "wiring/WakeNotice.kt","host/DeleteListenerSlot.kt",
+        "wiring/PhraseState.kt",
         "wiring/TileSpokenSend.kt", "wiring/UserModelInstall.kt", "wiring/VoiceTuning.kt",
         "wiring/UpdateKeyList.kt", "wiring/UpdateTimesStore.kt",
         "wiring/HeldOfferFile.kt",

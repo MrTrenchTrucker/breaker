@@ -163,7 +163,7 @@ internal fun routingBlock(held: AppSettings): Box = Box(
 )
 
 /** The dictation block: a heading and the switches, with a hairline between each two rows. */
-internal fun switchesBlock(held: AppSettings, trainingRow: Int = TrainingControl.ROW_HIDDEN): Box = Box(
+internal fun switchesBlock(held: AppSettings, trainingRow: Int = TrainingControl.ROW_HIDDEN, phrases: PhraseRow? = null): Box = Box(
     id = SettingsIds.SWITCHES_BLOCK,
     background = PaletteSlot.BACKGROUND,
     gap = Space.S,
@@ -194,7 +194,7 @@ internal fun switchesBlock(held: AppSettings, trainingRow: Int = TrainingControl
             SettingsIds.KEY_VOICE_CONTROL,
             held.wakeListening,
         ),
-    ) + voiceSettingsRows(held) + trainRow(trainingRow, held.wakeListening),
+    ) + phraseRow(phrases, held.wakeListening) + voiceSettingsRows(held) + trainRow(trainingRow, held.wakeListening),
 )
 
 /** The wake-gesture block: a heading, the three choices as cells with the stored one selected, and one help line. Words are provisional. */

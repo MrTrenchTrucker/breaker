@@ -49,3 +49,13 @@ Rules in: the record gate is the one place that decides whether a take may begin
 Rules out: recording in Local mode without a model; starting a no-model take on an unknown, stale or down server answer or with nobody signed in; writing the kept audio anywhere but memory; sending kept audio from a press of the microphone; a gate that dials the network on the main thread; loading or unpacking a partial or unchecked file; starting a large download on mobile data without the driver's tap.
 
 ADR-013's line "First-run onboarding includes the model download so fallback works immediately" is amended by this ADR: the first run offers the download and lets the driver leave it for later.
+
+## Amended 2026-12-24: the voice phrases ask in Settings
+
+The keyword model hears the two voice phrases. The app downloads it by itself, and on a metered network it starts nothing, so a person who switches Voice control on there needs to be told and asked.
+
+- While Voice control is on, Settings shows one row directly under the switch: the phrases are ready, downloading, or missing. A phone with a model the person trained is ready too.
+- On a metered network the row is the question of part D: "Download the voice phrases (about 18 MB) on mobile data?" with the button Download phrases. On another network a missing model is named as missing, with the same button. The size comes from the registry.
+- The press is the yes, for that one download. It starts at once and is not stopped because the network is metered. Nothing is stored, and the next automatic start asks for an unmetered network again.
+- The automatic download never uses a metered network. It starts when the service goes on, when Voice control is switched on, when the app is opened and after a speech model download ends, and it stops when the network turns metered.
+- No notification is added.

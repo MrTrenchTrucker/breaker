@@ -9,7 +9,8 @@ package dev.breaker.dictation.ui
  * is doing. Both calls come from the main thread.
  *
  * The three download calls have empty defaults, so a view that draws no bar still
- * compiles and the calls do nothing to it.
+ * compiles and the calls do nothing to it. [showPhrases] has one too, for a view with
+ * no row for the voice phrases.
  */
 interface DownloadControl {
     /**
@@ -40,4 +41,28 @@ interface DownloadControl {
 
     /** The download ended, either done or failed; the view reads the model and the line again. */
     fun downloadStopped() {}
+
+    /**
+     * Gives the view the app's reading of the voice phrases, the small model that hears the spoken phrases.
+     *
+     * The view asks [state] at every drawing and draws the answer, one of the PHRASES_ constants, as a row that
+     * stands only while Voice control is on. [sizeMb] is the size of their download in megabytes. [onDownload] is
+     * called when the row's button is pressed; the press is the yes to a download on mobile data. Until this is
+     * called no row is drawn, and the call draws the screen again.
+     */
+    fun showPhrases(state: () -> Int, sizeMb: Int, onDownload: () -> Unit) {}
+
+    companion object {
+        /** The voice phrases can be heard: their model, or a trained one, is on the phone. */
+        const val PHRASES_READY = 1
+
+        /** The download of the voice phrases runs, or waits for another download to end. */
+        const val PHRASES_DOWNLOADING = 2
+
+        /** The voice phrases are missing and the phone is on a metered network, so the view asks. */
+        const val PHRASES_ASK = 3
+
+        /** The voice phrases are missing and the network is not metered: no download has run yet, or one failed. */
+        const val PHRASES_MISSING = 4
+    }
 }

@@ -127,6 +127,7 @@ internal fun buildSettingsRebuilt(
             onOpenTraining = onOpenTraining,
         ).also { (it as? dev.breaker.dictation.ui.ChangePasswordRow)?.onChangePassword = onChangePassword }
         .also { (it as? dev.breaker.dictation.ui.DevicesRow)?.onDevices = onDevices }
+        .also { view -> showPhrasesOn(app, view) }
         .also { view -> app.sessionSync.showSettings(view) { shown -> (shown as? dev.breaker.dictation.ui.DownloadControl)?.refresh() } }
     }
 }

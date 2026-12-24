@@ -31,7 +31,7 @@ internal object SettingsTexts {
     const val PRELOAD_LABEL = "Preload model"
     const val PRELOAD_HELP = "Keeps the model ready for a faster start."
     const val WAKE_LABEL = "Wake gesture"
-    const val WAKE_HELP = "Shake the phone to bring the tile back."
+    const val WAKE_HELP = "Shake the phone to bring the tile back. Keyboard only: the tile comes and goes with the keyboard."
 
     /** The three wake-gesture choices, shown as cells. Words are provisional. */
     const val WAKE_ALWAYS = "Always"
@@ -41,8 +41,15 @@ internal object SettingsTexts {
     const val FORMATTING_HELP = "Spoken lists become lists. Filler words go."
 
     /** The Voice control switch: the label, and the line that says what each state does. */
-    const val VOICE_LABEL = "Voice control"
-    const val VOICE_HELP = "Off: touch only. On: also the spoken wake and send phrases. While it is on, the microphone listens for \"Breaker Breaker\", Android shows its microphone dot, and it uses more battery. Listening may stop while the phone sleeps. Nothing is kept until you say it."
+    const val VOICE_LABEL = "Voice control (experimental)"
+    const val VOICE_HELP = "Experimental: it is still being improved and may hear a phrase you did not say. Off: touch only. On: also the spoken wake and send phrases. While it is on, the microphone listens for \"Breaker Breaker\", Android shows its microphone dot, and it uses more battery. Listening may stop while the phone sleeps. Nothing is kept until you say it."
+
+    /** The voice phrases' row under the Voice control switch: its line in each state and its one button. The sizes are megabytes. */
+    const val PHRASES_READY = "The voice phrases are ready."
+    const val PHRASES_MISSING = "The voice phrases are missing."
+    const val PHRASES_DOWNLOAD = "Download phrases"
+    fun phrasesDownloading(sizeMb: Int): String = "Downloading the voice phrases (about $sizeMb MB)."
+    fun phrasesAsk(sizeMb: Int): String = "Download the voice phrases (about $sizeMb MB) on mobile data?"
 
     /** The Listens row under the Voice control switch: its heading, its cells and its line. */
     const val LISTENS_LABEL = "Listens"

@@ -92,8 +92,9 @@ internal class SettingsScreen {
      * [serverAddressStatus] is the app's own reading of the stored addresses, as
      * it was handed in through the host, or null when no provider was wired. The
      * screen never probes or reads an address itself: it only draws what it is told.
+     * [phrases] is the voice phrases' row in the same way, or null for no row.
      */
-    fun render(settings: AppSettings?, theme: ThemeState, notice: Notice?, model: ModelRow = ModelRow.READY, signedOut: Boolean = false, serverAddressStatus: ServerAddressStatus? = null, trainingRow: Int = TrainingControl.ROW_HIDDEN, changePasswordShown: Boolean = false, devicesShown: Boolean = false): Screen =
+    fun render(settings: AppSettings?, theme: ThemeState, notice: Notice?, model: ModelRow = ModelRow.READY, signedOut: Boolean = false, serverAddressStatus: ServerAddressStatus? = null, trainingRow: Int = TrainingControl.ROW_HIDDEN, changePasswordShown: Boolean = false, devicesShown: Boolean = false, phrases: PhraseRow? = null): Screen =
         Screen(
             id = SCREEN_ID,
             title = TITLE,
@@ -106,7 +107,7 @@ internal class SettingsScreen {
                     add(Spacer(SettingsIds.GAP_ROUTING, Space.L))
                     add(routingBlock(settings))
                     add(Spacer(SettingsIds.GAP_SWITCHES, Space.L))
-                    add(switchesBlock(settings, trainingRow))
+                    add(switchesBlock(settings, trainingRow, phrases))
                     add(Spacer(SettingsIds.GAP_VALUES, Space.XL))
                     add(valuesBlock(settings, model, askedRows ?: storedRowCount(settings), serverAddressStatus))
                 }

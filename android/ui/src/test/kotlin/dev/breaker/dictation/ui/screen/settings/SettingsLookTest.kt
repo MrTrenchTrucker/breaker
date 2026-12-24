@@ -176,7 +176,7 @@ class SettingsLookTest {
                 )
             }
             assertEquals("Keeps the model ready for a faster start.", switchOf(s, "settings.preloadModel").help)
-            assertEquals("Shake the phone to bring the tile back.", labelOf(s, "settings.wakeGesture.help").text)
+            assertEquals("Shake the phone to bring the tile back. Keyboard only: the tile comes and goes with the keyboard.", labelOf(s, "settings.wakeGesture.help").text)
             assertEquals("Spoken lists become lists. Filler words go.", switchOf(s, "settings.formattingEnabled").help)
         }
     }

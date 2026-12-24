@@ -96,6 +96,9 @@ internal class SettingsIntentHandler(
     /** The row that opens the training pages, one of the ROW constants of TrainingControl; hidden until the host sets it. */
     private var trainingRow: Int = TrainingControl.ROW_HIDDEN
 
+    /** Answers the voice phrases' row; null draws none, and nothing is drawn until the host sets it. */
+    private var phrases: () -> PhraseRow? = { null }
+
     /** Sets the speech model row that the screens drawn from now on show. */
     fun showing(row: ModelRow) {
         model = row
@@ -129,6 +132,14 @@ internal class SettingsIntentHandler(
     /** Sets the row that opens the training pages for the screens drawn from now on. */
     fun showingTrainingRow(row: Int) {
         trainingRow = row
+    }
+
+    /**
+     * Sets the reading of the voice phrases for the screens drawn from now on. It is asked once at each drawing,
+     * once the intent is acted on, so the press that turns Voice control on is answered with the row as it is then.
+     */
+    fun showingPhrases(row: () -> PhraseRow?) {
+        phrases = row
     }
 
     /** The screen as it stands now, without acting on anything. */
@@ -244,7 +255,7 @@ internal class SettingsIntentHandler(
      */
     private fun render(): Rendered =
         Rendered(
-            screen = screen.render(known, themes.state, notice, model, signedOut = signedOut, serverAddressStatus = serverAddressStatus, trainingRow = trainingRow, changePasswordShown = changePasswordShown, devicesShown = devicesShown),
+            screen = screen.render(known, themes.state, notice, model, signedOut = signedOut, serverAddressStatus = serverAddressStatus, trainingRow = trainingRow, changePasswordShown = changePasswordShown, devicesShown = devicesShown, phrases = phrases()),
             theme = Themes.of(themes.state.shown),
         )
 }

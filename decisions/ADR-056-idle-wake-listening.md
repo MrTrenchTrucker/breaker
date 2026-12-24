@@ -41,3 +41,7 @@ Rules out: a second Settings switch for the wake phrase; idle listening on by de
 **Known limit: a take has no bound but the phone's memory.** A take of any kind, started by a tap or by the wake phrase, collects its audio in one unbounded queue until it ends (16,000 samples a second as 4-byte floats: about 3.8 MB a minute, about 230 MB an hour, and about twice that at the end while the audio is joined; computed from the code, not measured on a phone). The wake phrase adds no new property here, but a take started by voice is more likely to be forgotten. It is accepted as it is: no time limit and no size limit are added by this decision.
 
 **Known limit: the first words.** The idle microphone is let go before the take opens it, so the first words after "Breaker Breaker" may be lost while the microphone changes hands. This needs a phone to measure.
+
+## Amended 2026-12-24: the missing keyword model is shown and asked for
+
+Part 3 holds for the automatic download: it never uses mobile data. While Voice control is on, Settings says under the switch whether the voice phrases are ready, downloading or missing, and a press on its button Download phrases downloads the keyword model on mobile data too. ADR-054, amended 2026-12-24, holds the rule.

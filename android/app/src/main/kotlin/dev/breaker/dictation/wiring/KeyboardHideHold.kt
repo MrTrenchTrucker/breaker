@@ -22,6 +22,11 @@ internal class KeyboardHideHold {
         return false
     }
 
+    /** Holds a hide for a tile that something else than the keyboard put up, when [follows] says the tile goes with the keyboard. */
+    fun holdWhen(follows: Boolean) {
+        if (follows) held = true
+    }
+
     /** A keyboard show clears the held hide. */
     fun clearOnShow() {
         held = false
