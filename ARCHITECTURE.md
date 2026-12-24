@@ -158,9 +158,12 @@ admins.
       user passwords (admin-only endpoint).
 - F32. **Log policy:** logs record events per-user only — never plaintext
       transcriptions.
-- F33. **Account management:** every user can log out or delete their own
-      account from the FE; the **last remaining admin cannot delete their
-      account or be demoted** (prevents admin lockout).
+- F33. **Account management:** every user can log out; an **admin can delete
+      another user's account** from the FE, removing everything it holds on
+      every server part (ADR-066); an admin account cannot be deleted until its
+      role is taken away, so the **last remaining admin can neither be deleted
+      nor demoted** (prevents admin lockout). A user deleting their own account
+      is not built in 1.0.
 - F34. **User transcription management:** each user can delete their own
       transcriptions one-by-one or via a delete-all button, on the FE.
 - F35. **Responsive web FE:** the container website renders landscape and
@@ -304,7 +307,7 @@ breaker/
 │   └── modules/  (whisper-server · sync-api · web-fe · training · deploy)
 └── shared/
     ├── AGENTS.md
-    └── modules/  (api-contracts · model-registry · format-prompts · ui-tokens)
+    └── modules/  (api-contracts · model-registry · format-prompts · ui-tokens · info-pages)
 ```
 
 ## 4. Android App Architecture
@@ -464,6 +467,11 @@ ends it.
   row says listening may stop while the phone sleeps. A take started by the wake
   phrase has no time limit and may be sent by voice, with no extra setting. Android
   shows its microphone indicator the whole time (ADR-022, amended 2026-10-09).
+- **Voice control is experimental in 1.0 (ADR-062, amended 2026-12-24):** the
+  Settings row reads "Voice control (experimental)". The standard phrases
+  download on Wi-Fi by themselves and on mobile data after one press of
+  "Download phrases"; Settings always says whether they are ready,
+  downloading or missing.
 - **Microphone sharing (F37):** Breaker never competes for the microphone. When
   any other app or a phone call wants it, Breaker releases it at once, with no
   prompt and no retry while it is in use. Wake listening comes back only after
@@ -570,7 +578,11 @@ each push drain, in every build.
 **Web FE (F15):** a Debian container website where the user logs in and views /
 searches / copies their transcriptions from any device on the VPN. Data is
 pulled from the same sync store. This makes "copy what I said earlier" easy from
-a computer — no phone needed. Decryption happens **in the browser** (client-side
+a computer — no phone needed. A take spoken on the website's own microphone is stored in
+the user's History like an app take (sealed with the user's key in the browser,
+ADR-067), and the page says whether the save worked. The website's How it works
+page and the app's How it works screen read one shared source,
+`shared/modules/info-pages` (ADR-065). Decryption happens **in the browser** (client-side
 JS) with a key derived from the user's password — the server stores no
 plaintext and never receives the password or the KEK over the wire (F24,
 ADR-006). That is not the same as "cannot decrypt under any circumstance",
@@ -764,11 +776,13 @@ the account's `reset_at` is new to that device, and "keys last changed on
 something an admin can't quietly suppress the way a working old password
 could imply "nothing happened." See ADR-018 for the full flow.
 
-**Account management (F33):** any user can log out or delete their own account
-from the FE (destructive: purges transcriptions, samples, tokens, and the
-wrapped DEK — confirmed + type-to-confirm). The **last remaining admin cannot
-delete their account or be demoted**; with multiple admins, an admin can be
-demoted by another admin first, then delete their own account. Each user can
+**Account management (F33, ADR-066):** any user can log out. An admin deletes another
+user's account from Admin > Users (confirm under the button; it cannot be undone): sync-api
+removes the account, its keys, sessions, tokens, transcriptions and devices, and asks the
+speech queue and the training server to remove its jobs, recordings and models. Nobody can
+delete their own account, and an admin cannot be deleted until another admin takes the role
+away, so the **last remaining admin can neither be deleted nor demoted**. A phone of a
+deleted account is signed out; what it holds locally stays on it. Each user can
 delete their own transcriptions one-by-one or with a delete-all button (F34);
 deletes are meant to propagate via tombstones (built; on the phone only while sync is on).
 

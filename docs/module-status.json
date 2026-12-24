@@ -489,6 +489,39 @@
    ]
   },
   {
+   "name": "shared_format_prompts",
+   "path": "shared/modules/format-prompts",
+   "items": [
+    {
+     "item": "shared_format_prompts (its own code)",
+     "status": "DONE",
+     "evidence": "1 code files, 3 test files"
+    }
+   ]
+  },
+  {
+   "name": "shared_info_pages",
+   "path": "shared/modules/info-pages",
+   "items": [
+    {
+     "item": "shared_info_pages (its own code)",
+     "status": "NOT_STARTED",
+     "evidence": "registered 2026-12-24 (ADR-065); card, README, build file and contract stub only; built by steps 18 and 21 of the 1.0 bug list"
+    }
+   ]
+  },
+  {
+   "name": "shared_model_registry",
+   "path": "shared/modules/model-registry",
+   "items": [
+    {
+     "item": "shared_model_registry (its own code)",
+     "status": "DONE",
+     "evidence": "1 code files, 5 test files"
+    }
+   ]
+  },
+  {
    "name": "shared_seal",
    "path": "shared/modules/seal",
    "items": [
@@ -501,28 +534,6 @@
      "item": "the sealer SealedBox.seal (S-2b)",
      "status": "DONE",
      "evidence": "shared/modules/seal/src/main/kotlin/dev/breaker/dictation/seal/SealedBox.kt:220 (seal), EphemeralSource.kt; the crypto tests moved into the module"
-    }
-   ]
-  },
-  {
-   "name": "shared_format_prompts",
-   "path": "shared/modules/format-prompts",
-   "items": [
-    {
-     "item": "shared_format_prompts (its own code)",
-     "status": "DONE",
-     "evidence": "1 code files, 3 test files"
-    }
-   ]
-  },
-  {
-   "name": "shared_model_registry",
-   "path": "shared/modules/model-registry",
-   "items": [
-    {
-     "item": "shared_model_registry (its own code)",
-     "status": "DONE",
-     "evidence": "1 code files, 5 test files"
     }
    ]
   },
@@ -590,10 +601,10 @@
   }
  ],
  "summary": {
-  "live": 36,
+  "live": 37,
   "done": 31,
   "partial": 4,
-  "not_started": 1,
+  "not_started": 2,
   "containers": 4,
   "retired": 1
  },

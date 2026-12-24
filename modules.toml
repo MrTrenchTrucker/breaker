@@ -22,7 +22,7 @@ card = "android/app/AGENTS.md"
 path = "android/ui"
 owns = "Screens: home, history, settings, how it works, about, auth, sign-in start, and the first-run flow for the permissions (accessibility service, overlay). Consumes ui-tokens."
 does_not_own = "Business logic (core); platform adapters (modules/*)."
-depends_on = ["android", "android_core", "shared_ui_tokens"]
+depends_on = ["android", "android_core", "shared_ui_tokens", "shared_info_pages"]
 public = "createSettingsView, createFirstRunView, createHistoryView, BreakerSwitch, createHomeView, HomeControl, createHowItWorksView, createAboutView, AboutControl, DownloadControl, ModelStepControl, ServerAddressStatus, createSignInStartView, SignInStartControl, createAuthView, AuthControl, SpeechModelChoice, createTrainingView, TrainingControl, createChangePasswordView, ChangePasswordControl, ChangePasswordRow, createCompleteResetView, CompleteResetControl, CompleteResetSwitch, createDevicesView, DevicesControl, DeviceItem, DevicesRow"
 card = "android/ui/AGENTS.md"
 
@@ -215,7 +215,7 @@ card = "server/modules/sync-api/AGENTS.md"
 path = "server/modules/web-fe"
 owns = "Debian container website (client-side decrypt, Trucking UI), APK/model hosting, admin panel."
 does_not_own = "API logic (sync-api); design tokens (shared/ui-tokens)."
-depends_on = ["server", "server_sync_api", "shared_ui_tokens", "shared_web_libs"]
+depends_on = ["server", "server_sync_api", "shared_ui_tokens", "shared_web_libs", "shared_info_pages"]
 public = "index.html (the website page) with css/site.css and js/site-page.js (its entry script); signin.html (the sign-in page) and js/signin-page.js (its entry script); the 46 ES modules under js/ it serves or will serve: the website set (js/site-page.js, js/web-session.js, js/web-router.js, js/download.js, js/download-view.js, js/login-steps.js, js/admin-panel.js), the sign-in set (js/signin.js, js/signin-crypto.js, js/signin-kdf.js, js/signin-seal.js, js/signin-net.js, js/signin-link.js, js/signin-page.js), js/aesgcm.js, the bootstrap set (js/bootstrap-crypto.js, js/bootstrap-net.js), the conversion set (js/unseal.js, js/conversion-encrypt.js, js/conversion-upload.js, js/pending-sealed.js, js/pending-sealed-net.js), the registration set (js/register.js, js/register-net.js, js/register-policy.js, js/register-view.js), the transcriptions set (js/transcriptions.js, js/transcriptions-net.js, js/transcriptions-view.js), the device set (js/devices.js, js/devices-net.js, js/devices-view.js), the status set (js/status-banner.js, js/status-net.js) and the admin set (js/admin-users.js, js/admin-users-net.js, js/admin-users-view.js, js/admin-tokens.js, js/admin-tokens-net.js, js/admin-tokens-view.js, js/admin-store.js, js/admin-store-net.js, js/admin-store-view.js, js/admin-settings.js, js/admin-settings-net.js, js/admin-settings-view.js)"
 card = "server/modules/web-fe/AGENTS.md"
 
@@ -323,6 +323,14 @@ depends_on = ["shared"]
 public = "tokens.css, tokens.kt"
 card = "shared/modules/ui-tokens/AGENTS.md"
 
+
+[module.shared_info_pages]
+path = "shared/modules/info-pages"
+owns = "The How it works tour and the About page: their one source each (sections, titles, paragraphs, which platform shows each), their pictures, and the two readers of that source (Kotlin for the app, JavaScript for the website)."
+does_not_own = "Drawing the screens (android/ui, server/web-fe); the live rows of About (versions, server, update and licenses buttons); serving files (server/web-fe copies them at assemble); the first-run permission pages (android/ui)."
+depends_on = ["shared"]
+public = "how-it-works.txt, about.txt, pictures/, InfoPages, InfoPage, InfoSection, InfoPlatform, InfoPagesError, InfoPagesException, info-pages.js parseSections"
+card = "shared/modules/info-pages/AGENTS.md"
 [module.agent_skills]
 path = "agent-skills"
 owns = "Working rules and readback skills for AI agents, one pair per rank (project leader, IT manager, worker), and the plan-file skill any rank uses with sub-agents; their pinned hashes and install guide."

@@ -304,6 +304,7 @@ The website page `index.html`, with its stylesheets `css/site.css` and, after it
 - server_sync_api (registered in modules.toml)
 - shared_ui_tokens (registered in modules.toml)
 - shared_web_libs (registered in modules.toml)
+- shared_info_pages (registered in modules.toml): the How it works source, its pictures and its reader (ADR-065)
 
 ## Does Not Own
 - API logic (sync-api)
