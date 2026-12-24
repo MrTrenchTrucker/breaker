@@ -11,7 +11,7 @@
 // textContent only. The wait and the cap timer are injected, so a test drives the whole
 // flow without waiting in real time.
 
-import { encodeWav } from './mic-wav.js';
+import { SAMPLE_RATE, encodeWav } from './mic-wav.js';
 import { createTranscriptionsUpload } from './transcriptions-upload.js';
 
 // The six states of the flow.
@@ -292,6 +292,8 @@ export function createMicFlow(deps) {
       failure(REASONS.FAILED, { capped: takeCapped });
       return;
     }
+    // The length of the take, counted from its samples before they are sent.
+    const durationMs = Math.round(samples.length * 1000 / SAMPLE_RATE);
     const queued = await uploadTake(wav, myRun);
     if (myRun !== run) return;
     if (isObject(queued) && queued.outcome === 'SIGNED_OUT') {
@@ -310,7 +312,7 @@ export function createMicFlow(deps) {
       return;
     }
     if (polled.terminal === undefined) {
-      emit(STATES.RESULT, { capped: takeCapped, result: isObject(polled.result) && isObject(polled.result.result) ? polled.result.result : polled.result });
+      emit(STATES.RESULT, { capped: takeCapped, durationMs, result: isObject(polled.result) && isObject(polled.result.result) ? polled.result.result : polled.result });
       return;
     }
     if (polled.terminal === 'failed-job') {

@@ -340,7 +340,9 @@ updates, and Android does not install that server's APK over yours.
 - **Agent tokens** (Admin panel → Agent Tokens): generate a scoped token and
   give it to an AI agent. The agent calls the Breaker API directly (no Android
   app) and its transcriptions flow through the same FIFO queue, landing in your
-  account and showing up on this site. Tokens are revocable at any time.
+  account and showing up on this site. You can give a token a last day: it works
+  until the end of that day (UTC time). Leave the day empty and the token does
+  not expire. Tokens are revocable at any time.
 
 ## Updates
 

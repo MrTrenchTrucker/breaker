@@ -90,18 +90,18 @@ function mount(options = {}) {
 const listOf = (root) => root.children[0];
 const messageOf = (root) => root.children[1];
 const secretPanelOf = (root) => root.children[2];
-const nameFieldOf = (root) => root.children[3];
-const ownerFieldOf = (root) => root.children[4];
-const scopeFieldOf = (root) => root.children[5];
-const expiresFieldOf = (root) => root.children[6];
+const nameFieldOf = (root) => root.children[3].children[1];
+const ownerFieldOf = (root) => root.children[4].children[1];
+const scopeFieldOf = (root) => root.children[5].children[1];
+const expiresFieldOf = (root) => root.children[6].children[1];
 const createButtonOf = (root) => root.children[7];
 const secretLabelOf = (root) => secretPanelOf(root).children[0];
 const secretValueOf = (root) => secretPanelOf(root).children[1];
 const dismissButtonOf = (root) => secretPanelOf(root).children[2];
 const revokeButtonOf = (row) => row.children[row.children.length - 1];
 const cellOf = (row, index) => row.children[index];
-// root.children[8] is the revoke confirm control.
-const confirmOf = (root) => root.children[8];
+// The revoke confirm is the node of class actions anywhere under the root.
+const confirmOf = (root) => allNodes(root).find((node) => node.className === 'actions');
 const confirmWordsOf = (root) => confirmOf(root).children[0];
 const confirmButtonOf = (root) => confirmOf(root).children[1];
 const cancelButtonOf = (root) => confirmOf(root).children[2];

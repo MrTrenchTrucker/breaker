@@ -115,16 +115,16 @@ test('agent tokens: Create agent token is primary, each Revoke and the revoke co
   assert.deepEqual(looksOf(buttonNamed(root, 'Dismiss')), ['button-outline']);
 });
 
-test("store: Clear this user's store, Clear all users' stores and the Clear confirm are danger, Cancel is outline", () => {
+test("store: Delete this user's transcriptions, Delete all users' transcriptions and the Delete confirm are danger, Cancel is outline", () => {
   const root = fakeElement('div');
   mountAdminStore(root, {
     getToken: () => 'tok',
     onSignedOut() {},
     net: { clearStore: down },
   });
-  assert.deepEqual(looksOf(buttonNamed(root, "Clear this user's store")), ['button-danger']);
-  assert.deepEqual(looksOf(buttonNamed(root, "Clear all users' stores")), ['button-danger']);
-  assert.deepEqual(looksOf(buttonNamed(root, 'Clear')), ['button-danger']);
+  assert.deepEqual(looksOf(buttonNamed(root, "Delete this user's transcriptions")), ['button-danger']);
+  assert.deepEqual(looksOf(buttonNamed(root, "Delete all users' transcriptions")), ['button-danger']);
+  assert.deepEqual(looksOf(buttonNamed(root, 'Delete')), ['button-danger']);
   assert.deepEqual(looksOf(buttonNamed(root, 'Cancel')), ['button-outline']);
 });
 

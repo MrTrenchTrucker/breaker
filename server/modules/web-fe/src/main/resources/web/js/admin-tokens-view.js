@@ -9,23 +9,24 @@
 // the name before the owner, and nothing is sent while a required field is
 // empty.
 import { createAdminTokens, ADMIN_TOKENS_TEXTS } from './admin-tokens.js';
+import { createTokenForm, TOKEN_FORM_WORDS } from './admin-tokens-form.js';
+import { createQuestionPlace } from './question-place.js';
+import { createCopyPart } from './copy-part.js';
 
 const NAME_LABEL = 'Unnamed token';
 const OWNER_LABEL = 'Unknown owner';
+const COPY_FAILED = 'Could not copy. Mark the token and copy it by hand.';
 
-function fieldLook(field, label) {
-  field.className = 'admin-tokens-field';
-  field.ariaLabel = label;
-}
-
-export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
+export function mountAdminTokens(root, { getToken, onSignedOut, net, format, listUsers = null, now, copy = null }) {
   const list = document.createElement('div');
   list.className = 'admin-tokens-list';
   const message = document.createElement('div');
   message.className = 'admin-tokens-message';
   message.ariaLive = 'polite';
+  // It takes the focus when the confirm button goes away with its question; it is no Tab stop.
+  message.tabIndex = -1;
 
-  // The one-time panel: a set label, the token value, and the dismiss control.
+  // The one-time panel: a set label, the token value, the dismiss control, and the Copy button with its line.
   const secretPanel = document.createElement('div');
   secretPanel.className = 'admin-tokens-secret';
   secretPanel.hidden = true;
@@ -37,24 +38,10 @@ export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
   dismissButton.type = 'button';
   dismissButton.textContent = 'Dismiss';
   dismissButton.className = 'button-outline';
+  const copyPart = createCopyPart({ document, copy, read: () => secretValue.textContent, failed: COPY_FAILED });
 
   // The create form.
-  const nameField = document.createElement('input');
-  const ownerField = document.createElement('input');
-  const scopeField = document.createElement('select');
-  const transcribeOption = document.createElement('option');
-  transcribeOption.value = 'transcribe';
-  transcribeOption.textContent = 'transcribe';
-  const adminOption = document.createElement('option');
-  adminOption.value = 'admin';
-  adminOption.textContent = 'admin';
-  scopeField.appendChild(transcribeOption);
-  scopeField.appendChild(adminOption);
-  const expiresField = document.createElement('input');
-  fieldLook(nameField, 'Token name');
-  fieldLook(ownerField, 'Token owner');
-  fieldLook(scopeField, 'Token scope');
-  fieldLook(expiresField, 'Token expiry, optional');
+  const form = createTokenForm({ document, listUsers, getToken, now });
   const createButton = document.createElement('button');
   createButton.type = 'button';
   createButton.textContent = 'Create agent token';
@@ -63,17 +50,17 @@ export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
   secretPanel.appendChild(secretLabel);
   secretPanel.appendChild(secretValue);
   secretPanel.appendChild(dismissButton);
+  secretPanel.appendChild(copyPart.button);
+  secretPanel.appendChild(copyPart.line);
 
   root.appendChild(list);
   root.appendChild(message);
   root.appendChild(secretPanel);
-  root.appendChild(nameField);
-  root.appendChild(ownerField);
-  root.appendChild(scopeField);
-  root.appendChild(expiresField);
+  for (const row of form.rows) root.appendChild(row);
   root.appendChild(createButton);
 
-  // The confirm control: shown only after a click on a row's revoke button.
+  // The confirm control: shown only after a click on a row's revoke button, and
+  // then inside that row. At rest it is hidden, last under the root.
   // Nothing is sent before the confirm button is clicked, and the confirm text
   // names the token it will revoke.
   const confirm = document.createElement('div');
@@ -93,12 +80,16 @@ export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
   confirm.appendChild(confirmButton);
   confirm.appendChild(cancelButton);
   root.appendChild(confirm);
+  const place = createQuestionPlace({ question: confirm, home: root, cancel: cancelButton });
 
   // The token the confirm named, remembered when a revoke button is clicked so
   // the confirm always revokes the token it named.
   let pending = null;
 
   function clearList() {
+    // The question stands in one of these rows: close it and forget its token.
+    pending = null;
+    place.close();
     while (list.firstChild !== null) {
       list.removeChild(list.firstChild);
     }
@@ -156,7 +147,7 @@ export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
         const label = typeof row.name === 'string' && row.name !== '' ? row.name : NAME_LABEL;
         pending = { id: row.id };
         confirmWords.textContent = 'Revoke the agent token ' + label + '? It stops working at once.';
-        confirm.hidden = false;
+        place.openIn(rowEl, { opener: revokeButton });
       });
       rowEl.appendChild(revokeButton);
 
@@ -168,13 +159,29 @@ export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
     message.textContent = text;
   }
 
+  // The answer to a click on the create button stands above the form, so it can be out of sight.
+  function bringIntoView(element) {
+    element.scrollIntoView?.({ block: 'nearest' });
+  }
+
+  function refuse(text) {
+    showMessage(text);
+    bringIntoView(message);
+  }
+
+  // Counts the tokens shown, so a click knows whether its answer is one.
+  let secretsShown = 0;
+
   function showSecret(token) {
+    secretsShown += 1;
+    copyPart.clear();
     secretLabel.textContent = ADMIN_TOKENS_TEXTS.create_201;
     secretValue.textContent = token;
     secretPanel.hidden = false;
   }
 
   function showSignedOut() {
+    copyPart.clear();
     clearList();
     onSignedOut();
   }
@@ -182,20 +189,26 @@ export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
   dismissButton.addEventListener('click', () => {
     secretValue.textContent = '';
     secretPanel.hidden = true;
+    copyPart.clear();
   });
 
   let createBusy = false;
   createButton.addEventListener('click', async () => {
-    // The ordered refusal: the name first, then the owner. Whitespace-only
-    // counts as empty. The first missing field shows one sentence in the
-    // message element and nothing is built and nothing is sent. A refused
+    // The ordered refusal: the name, then the owner, then the expiry.
+    // Whitespace-only counts as empty. The first fault shows one sentence in
+    // the message element and nothing is built and nothing is sent. A refused
     // click never enters the busy state, so the button stays available.
-    if (nameField.value.trim() === '') {
-      showMessage(ADMIN_TOKENS_TEXTS.create_name_required);
+    if (form.name.value.trim() === '') {
+      refuse(ADMIN_TOKENS_TEXTS.create_name_required);
       return;
     }
-    if (ownerField.value.trim() === '') {
-      showMessage(ADMIN_TOKENS_TEXTS.create_owner_required);
+    if (form.owner.value().trim() === '') {
+      refuse(form.owner.listed() ? TOKEN_FORM_WORDS.noOwner : ADMIN_TOKENS_TEXTS.create_owner_required);
+      return;
+    }
+    const expiry = form.expiry.read();
+    if (!expiry.ok) {
+      refuse(expiry.sentence);
       return;
     }
     if (createBusy) return;
@@ -209,12 +222,14 @@ export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
         return;
       }
       const request = {
-        name: nameField.value,
-        owner_username: ownerField.value,
-        scope: scopeField.value,
-        expires_at: expiresField.value === '' ? null : expiresField.value,
+        name: form.name.value,
+        owner_username: form.owner.value(),
+        scope: form.scope.value,
+        expires_at: expiry.value,
       };
-      await flow.createToken(request);
+      const before = secretsShown;
+      const outcome = await flow.createToken(request);
+      if (outcome !== 'signed_out') bringIntoView(secretsShown === before ? message : secretPanel);
     } finally {
       createBusy = false;
       createButton.disabled = false;
@@ -226,10 +241,11 @@ export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
 
   let confirmBusy = false;
   confirmButton.addEventListener('click', async () => {
-    confirm.hidden = true;
+    place.close();
     if (pending === null) return;
     const id = pending.id;
     pending = null;
+    message.focus?.({ preventScroll: true });
     if (confirmBusy) return;
     confirmBusy = true;
     confirmButton.disabled = true;
@@ -242,11 +258,12 @@ export function mountAdminTokens(root, { getToken, onSignedOut, net, format }) {
   });
 
   cancelButton.addEventListener('click', () => {
-    confirm.hidden = true;
+    place.close({ back: true });
     pending = null;
   });
 
   flow.load();
+  form.owner.load();
 
-  return { render, flow };
+  return { render, flow, reloadUsers: form.owner.load };
 }

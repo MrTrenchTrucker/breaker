@@ -206,7 +206,8 @@ NODE_MIN_MINOR = 19
 # 3107 = 3071 + 36: the page asks who may sign up and follows the answer; measured on the assembled whole set.
 # 3165 = 3107 + 58: admin-service-in-use.test.mjs, the speech service in use and the way back to the server's own setting.
 # 3173 = 3165 + 8: the size of the logo, logo-size.test.mjs; measured on the assembled whole set.
-PASSED_COUNT = 3173
+# 3367 = 3173 + 194: a website take saved to History, the labels, the last day and the owner list of the token form, the Copy buttons, the place of the questions, the user list of the store and the one drop-down; measured on the assembled whole set.
+PASSED_COUNT = 3367
 
 
 def _run(args, env=None):

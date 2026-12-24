@@ -48,6 +48,18 @@
   overflow-wrap: anywhere;
 }
 
+.admin-users > .admin-users-code > span {
+  display: block;
+  margin-bottom: var(--space-m);
+  word-break: break-all;
+  hyphens: none;
+}
+
+.admin-users > .admin-users-code > button {
+  margin-right: var(--space-m);
+  margin-bottom: var(--space-m);
+}
+
 .admin-users > .note {
   color: var(--color-text-muted);
 }

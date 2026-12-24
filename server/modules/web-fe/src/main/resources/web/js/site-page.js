@@ -32,6 +32,7 @@ import { createCopy } from './site-copy.js';
 import { createTranscriptionsNet } from './transcriptions-net.js';
 import { mountDevices } from './devices-view.js';
 import { mountMic } from './mic-view.js';
+import { mountMicSave } from './mic-save.js';
 import { createHomeStatus } from './home-status.js';
 import { createStatusNet } from './status-net.js';
 import { withTimeout } from './fetch-timeout.js';
@@ -128,6 +129,7 @@ export function initSitePage({
   // The copy helper the history view receives; the paths it takes live in site-copy.js.
   const copy = createCopy({ window, document, clipboard });
   const home = createHomeStatus({ document, host: location.host, copy, now, getToken, net: createStatusNet({ baseUrl: '', fetchFn: (url, init) => fetchFn(url, withTimeout(init)) }) });
+  const micSave = mountMicSave({ session, fetchFn, home, now });
 
   // Each view is mounted fresh when it is opened, so it loads the current answer and carries nothing from before.
   const mounters = {
@@ -151,7 +153,7 @@ export function initSitePage({
         const mark = sessionMark;
         // Once that session is gone or replaced, a late answer must not refill the memory of the next session.
         mounts.admin(adminRoots, {
-          getToken, onSignedOut: onSignedOutFor(getToken()), fetchFn, format: formatStamp, now, memory: statusMemory,
+          getToken, onSignedOut: onSignedOutFor(getToken()), fetchFn, format: formatStamp, now, copy, memory: statusMemory,
           onMemory: (next) => { if (mark === sessionMark) statusMemory = next; },
           ownUsername: () => session.username(),
         }).refreshStatus();
@@ -159,7 +161,7 @@ export function initSitePage({
     },
     download: (root) => mounts.download(root, { net: createDownloadNet({ baseUrl: '', fetchFn: (url, init) => fetchFn(url, withTimeout(init)) }), origin: location.origin }).load(),
     reset: (root) => mounts.reset(root, { reset: createReset({ random: randomBytes, derive: crypto.derive, completeReset: createResetNet({ baseUrl: '', fetchFn, getBrowserLabel: getCoarseBrowserLabel }).completeReset, bootstrap: createBootstrapCrypto().bootstrap, postKeys: createBootstrapNet({ baseUrl: '', fetchFn }).postKeys }).run, onReset: () => { go(HOME); say(PAGE_MESSAGES.reset_done); username.focus(); } }),
-    home: (root) => { const signedIn = session.signedIn(); home.setSignedIn(signedIn); if (signedIn) live.home = mounts.mic(root, { getToken, copy, onSignedOut: onSignedOutFor(getToken()), onResult: home.showDictation, onSentence: home.showSentence, getUserMedia: (constraints) => window.navigator.mediaDevices.getUserMedia(constraints), AudioContext: window.AudioContext, AudioWorkletNode: window.AudioWorkletNode, isSecureContext: () => window.isSecureContext, fetchFn, baseUrl: '' }); },
+    home: (root) => { const signedIn = session.signedIn(); home.setSignedIn(signedIn); if (signedIn) live.home = mounts.mic(root, { getToken, copy, onSignedOut: onSignedOutFor(getToken()), onResult: micSave.onResult, onSentence: micSave.onSentence, now, getUserMedia: (constraints) => window.navigator.mediaDevices.getUserMedia(constraints), AudioContext: window.AudioContext, AudioWorkletNode: window.AudioWorkletNode, isSecureContext: () => window.isSecureContext, fetchFn, baseUrl: '' }); },
     how: (root) => { live.how = mountHowPage({ root, document }); },
     about: (root) => { live.about = mountAboutPage({ root, document }); },
     // The setup screen carries the register form: the same form and the same calls the site makes for a
@@ -220,12 +222,10 @@ export function initSitePage({
     }
     shown = route;
   }
-
   function go(route) {
     history.replaceState(null, '', hashFor(route));
     render();
   }
-
   function signOut() {
     session.end();
     sync.announce();

@@ -1,0 +1,58 @@
+/* The one drop-down of the website, made by js/select-field.js: the field look of the site, and in place of the thin
+   arrow of the browser a filled triangle in a field of its own, 44 wide, at the right end, with a line to its left.
+   The arrow is drawn with gradients, so no picture is loaded. Its lengths are parts of the token --space-l, which
+   grows with the unit of css/screen-scale.css; colours come from css/tokens.css. The opened list is drawn by the
+   browser itself. */
+
+select.select-field {
+  --select-arrow: var(--color-accent);
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--touch-target-min);
+  margin: 0;
+  padding: var(--space-s) calc(3.5 * var(--space-l)) var(--space-s) var(--space-m);
+  border: var(--stroke) solid var(--color-accent);
+  border-radius: var(--radius);
+  background-color: var(--color-surface);
+  /* The two halves of the triangle, then the line. */
+  background-image:
+    linear-gradient(to top right, transparent 50%, var(--select-arrow) 50%),
+    linear-gradient(to top left, transparent 50%, var(--select-arrow) 50%),
+    linear-gradient(var(--select-arrow), var(--select-arrow));
+  background-repeat: no-repeat;
+  background-size:
+    calc(0.5625 * var(--space-l)) calc(0.6875 * var(--space-l)),
+    calc(0.5625 * var(--space-l)) calc(0.6875 * var(--space-l)),
+    var(--stroke) 100%;
+  background-position:
+    right calc(1.375 * var(--space-l)) center,
+    right calc(0.8125 * var(--space-l)) center,
+    right calc(2.75 * var(--space-l)) center;
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+select.select-field:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+select.select-field:disabled {
+  --select-arrow: var(--color-text-muted);
+  border-color: var(--color-text-muted);
+  color: var(--color-text-muted);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.select-label {
+  display: block;
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-weight: 700;
+}

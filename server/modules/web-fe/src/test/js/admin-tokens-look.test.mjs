@@ -68,7 +68,7 @@ function mount() {
 const listOf = (root) => root.children[0];
 const messageOf = (root) => root.children[1];
 const secretPanelOf = (root) => root.children[2];
-const formControlsOf = (root) => root.children.slice(3, 7);
+const formControlsOf = (root) => root.children.slice(3, 7).map((row) => row.children[1]);
 const confirmOf = (root) => root.children[8];
 
 const SAMPLE = [{ id: 'a1', name: 'ci', owner_username: 'alice', scope: 'transcribe', expires_text: 'never' }];

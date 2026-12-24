@@ -328,3 +328,5 @@ Rules in: the server as the source of truth for an account's transcriptions; dev
 Rules out: a device as the source of truth; peer-to-peer device sync; the server ever holding a key that opens transcriptions.
 
 Update 2026-12-23: the re-key finish on the phone reads the account's list with the pull request, when a previous key is held, in every build, release builds included; it applies nothing to the history store and moves no pull cursor.
+
+Update 2026-12-24: the website is a writer too. A take spoken on the website is sealed in the browser with the account's data key and pushed through `POST /v1/sync`, like a take from a phone (ADR-067), so the phones get it with their next pull.

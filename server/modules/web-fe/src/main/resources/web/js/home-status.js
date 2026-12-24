@@ -37,6 +37,8 @@ export function createHomeStatus({ document, host, copy = null, now = () => Date
   const look = (node, name) => { if (node !== null) node.className = name; };
   // The words the card shows, for Copy; '' while there are none.
   let shown = '';
+  // The sentence in the line under the card; '' while the line is hidden.
+  let line = '';
   // Goes up at each sign-out and at each speech question, so a late answer finds its number gone and writes nothing.
   let session = 0;
   let question = 0;
@@ -93,7 +95,14 @@ export function createHomeStatus({ document, host, copy = null, now = () => Date
     if (el.notice !== null) el.notice.setAttribute('aria-live', saidElsewhere ? 'off' : 'polite');
     write(el.notice, sentence);
     show(el.notice, sentence !== '');
+    line = sentence;
   }
+
+  // Whether these words are the dictation on the page, and whether a new sentence may take the line: it is empty, or
+  // it only says that a copy worked.
+  const shows = (text) => text !== '' && shown === text;
+  const hasWords = () => shown !== '';
+  const lineIsFree = () => line === '' || line === HOME_WORDS.copied;
 
   // The Speech model row: true is Ready with the accent square, false is Not available with the muted square, and
   // null hides the row, because the page has no answer to show.
@@ -145,5 +154,5 @@ export function createHomeStatus({ document, host, copy = null, now = () => Date
   }
   if (el.copy !== null) el.copy.addEventListener('click', copyWords);
 
-  return { setSignedIn, showDictation, showSentence, setSpeech };
+  return { setSignedIn, showDictation, showSentence, setSpeech, shows, hasWords, lineIsFree };
 }

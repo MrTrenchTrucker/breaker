@@ -81,13 +81,15 @@ async function flush() {
   for (let i = 0; i < 30; i += 1) await Promise.resolve();
 }
 
-// root.children[0] form, [1] all button, [2] message, [3] confirm control
+// root.children[0] form, [1] all button, [2] message; the confirm control is in the root or in the form row
 function formOf(root) { return root.children[0]; }
 function nameInputOf(root) { return formOf(root).children[1]; }
-function oneButtonOf(root) { return formOf(root).children[2]; }
+function oneButtonOf(root) { return formOf(root).children.find((child) => child.tag === 'button'); }
 function allButtonOf(root) { return root.children[1]; }
 function messageOf(root) { return root.children[2]; }
-function confirmOf(root) { return root.children[3]; }
+function confirmOf(root) {
+  return [...root.children, ...formOf(root).children].find((child) => child.className === 'actions');
+}
 function confirmWordsOf(root) { return confirmOf(root).children[0]; }
 function confirmButtonOf(root) { return confirmOf(root).children[1]; }
 function cancelButtonOf(root) { return confirmOf(root).children[2]; }
@@ -111,7 +113,7 @@ test('clear one user: the confirm names the target and nothing is sent before it
   await flush();
   assert.equal(net.calls.length, 0, 'nothing is sent before the confirm control is used');
   assert.equal(confirmOf(root).hidden, false);
-  assert.equal(confirmWordsOf(root).textContent, 'Clear the store for ' + USERNAME + '?');
+  assert.equal(confirmWordsOf(root).textContent, "Delete all of " + USERNAME + "'s saved transcriptions, on the server and on their phones? This cannot be undone.");
   confirmButtonOf(root).click();
   await flush();
   assert.equal(net.calls.length, 1, 'exactly one call after the confirm control is used');
@@ -125,7 +127,7 @@ test('clear all users: the confirm names all users and nothing is sent before it
   assert.equal(net.calls.length, 0, 'nothing is sent before the confirm control is used');
   assert.equal(confirmOf(root).hidden, false);
   assert.equal(confirmWordsOf(root).textContent, ADMIN_STORE_TEXTS.confirm_all);
-  assert.equal(confirmWordsOf(root).textContent.includes('all users'), true);
+  assert.equal(confirmWordsOf(root).textContent.includes("every user's"), true);
   confirmButtonOf(root).click();
   await flush();
   assert.equal(net.calls.length, 1, 'exactly one call after the confirm control is used');
@@ -170,7 +172,7 @@ test('a hostile user name renders as literal text and the markup setters are nev
   nameInputOf(root).value = HOSTILE;
   oneButtonOf(root).click();
   await flush();
-  assert.equal(confirmWordsOf(root).textContent, 'Clear the store for ' + HOSTILE + '?');
+  assert.equal(confirmWordsOf(root).textContent, "Delete all of " + HOSTILE + "'s saved transcriptions, on the server and on their phones? This cannot be undone.");
   confirmButtonOf(root).click();
   await flush();
   assert.equal(net.calls.length, 1);
@@ -184,7 +186,7 @@ test('a user name with replacement-pattern characters appears verbatim in the co
   nameInputOf(root).value = 'a$&b$$c';
   oneButtonOf(root).click();
   await flush();
-  assert.equal(confirmWordsOf(root).textContent, 'Clear the store for a$&b$$c?');
+  assert.equal(confirmWordsOf(root).textContent, "Delete all of a$&b$$c's saved transcriptions, on the server and on their phones? This cannot be undone.");
 });
 
 test('after a clear the message shows the cleared count the server answered', async () => {
@@ -193,7 +195,7 @@ test('after a clear the message shows the cleared count the server answered', as
   await flush();
   confirmButtonOf(root).click();
   await flush();
-  assert.equal(messageOf(root).textContent, 'The store was cleared: 7 rows.');
+  assert.equal(messageOf(root).textContent, 'Deleted transcriptions: 7.');
 });
 
 test('401 shows the unauthorized sentence', async () => {
