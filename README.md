@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/images/breaker-banner.jpg" alt="Breaker: self-hosted voice to text, hands free" width="100%"></p>
+
 # Breaker
 
 Open-source, privacy-first dictation system: a **phone app + self-hosted
