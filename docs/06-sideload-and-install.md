@@ -33,6 +33,10 @@
      address or `0.0.0.0` (the installer refuses both).
    - `BREAKER_PROXY_PORT`: the one port phones and browsers use; the
      containers' own ports are never published.
+   - `BREAKER_NETWORK_SUBNET` and one address in it for each service: the stack's own network; the example
+     fits unless you use that range already. The service that keeps the speech models gets no address from
+     you: Docker gives it a free one from `BREAKER_NETWORK_SUBNET`, usually one of the first. So do not
+     give your own servers the first addresses of that network; the example uses .11 to .15.
    - `BREAKER_WHISPER_FORWARDER_URL`: the transcription service the server uses while
      none is saved on the admin page (see "For admins" below).
    - Optional settings are commented lines in `stack.env` (whisper-server's rate
@@ -106,9 +110,13 @@
      install, update or rollback over existing data lie in `/var/backups/breaker`.
 6. Later: `update.sh --remote <git URL>` moves to the newest release, and
    `rollback.sh --remote <git URL>` goes back to the previous one. Both back up
-   the databases first, unless you pass `--no-backup`. Always update sync-api and
-   whisper-server together, never one alone; the two scripts do that. A newer whisper-server
-   beside an older sync-api takes dictations but lets them wait in the queue, because that
+   the databases first, unless you pass `--no-backup`.
+   After a rollback to 1.0.0 the service that keeps the speech models goes on running beside it. It does
+   no harm, and the next update brings it to the right version. Run that next update with the scripts of
+   the new release. With the scripts of 1.0.0 it works as well, but when the new release does not start
+   properly they do not go back to the old one by themselves.
+   Always update sync-api and whisper-server together, never one alone; the two scripts do that. A newer
+   whisper-server beside an older sync-api takes dictations but lets them wait in the queue, because that
    sync-api cannot tell it which transcription service to use.
    The first start on a database from an earlier release writes that database
    file anew once, before the server takes any request. It needs free space of
@@ -144,6 +152,11 @@
    (install or update); later runs keep it, and the app that is served gets the new address too when it is signed with your
    server's keys. Without it the app's address is the server's own
    address and port, and a phone that uses another address refuses the updates.
+   Each new server address keeps one old release folder, `releases/.unfinished-<version>-<code>.<n>` in the Docker
+   volume `breaker_breaker_releases`, about 55 MB, the size of the app. Nothing deletes these folders. You may, when the
+   last install or update ended well. A run that was killed can leave one folder more, `releases/.tmp-again`, about as
+   large. The next run that publishes the same version clears it, and you may delete it when no install or update runs.
+   List the folder `releases` first, then delete one folder by its full name, never by a pattern.
    The app of a new version can be on GitHub up to two hours after the version itself. When the installer says that it
    is not at the release address, run `update.sh --remote <git URL>` again later. When it also says that the release keys
    are missing, and a phone has the app of your server, put them back first (see "Put the copy back" below).
@@ -162,13 +175,16 @@ server accept updates only from your server.
 
 **What you trust.** The project has no key that your phones accept, so it cannot send them an update directly.
 But at an install or update, when your server serves no app or an older one, it fetches the app release of the project,
-signs it with your keys and serves it, and nobody looks at it first. So whoever can change that release at GitHub reaches
-the phones of every server that takes its app from there. The checksum does not protect you from that: it comes from
-the same place as the app and shows only that the download is undamaged. If you do not want this, set
+signs it with your keys and serves it, and nobody looks at it first. At the same version it does so too when the app
+that is served is signed with your keys and holds no server address or an old one. So whoever can change that release
+at GitHub reaches the phones of every server that takes its app from there. The checksum does not protect you from that:
+it comes from the same place as the app and shows only that the download is undamaged. If you do not want this, set
 `BREAKER_APP_RELEASE_BASE=none` in `stack.env`, and your server fetches no app. With that line in place you can build
 the app from source and publish it by hand (`docs/10-release-checklist.md`, section 3). Without the line, an update that
-brings a newer app fetches the release and serves it in place of yours. The line covers the app only: the server's own
-programs and the website come from your `--remote`, and the programs run on the machine that holds the keys.
+brings a newer app fetches the release and serves it in place of yours. So does an update at the same version, when your
+app is signed with your server's keys and holds no server address (an app built from source holds none) or an old one.
+The line covers the app only: the server's own programs and the website come from your `--remote`, and the programs run
+on the machine that holds the keys.
 The website files are used without a signature check while neither the release nor your server names a website key.
 Install and update then say so in one line:
 `this release and the installed one name no key for the website, so the website files are used without a signature check`.
@@ -214,11 +230,32 @@ Each server signs with its own keys, so a phone changes servers by one new insta
 
 1. Uninstall Breaker. Uninstalling deletes what the app keeps on the phone: its settings, the speech model and every transcription that is not on the server.
 2. Open the page **Get the App** of the other server and install from there (Steps 2 and 3).
-3. Enter the other server's address and sign in with an account of that server. Accounts and
-   transcriptions do not move between servers.
+3. Open Breaker. The app from the other server has that server's address in it; when none is set,
+   enter it. Then sign in with an account of that server. Accounts and transcriptions do not move
+   between servers.
 
 Changing only the server address in the app is not enough: the app refuses the other server's
 updates, and Android does not install that server's APK over yours.
+
+### The model copies on your server
+
+The service `model-mirror` keeps checked copies of the speech models for the phones.
+
+- **A stopped download.** Do not stop `model-mirror` alone while it downloads a model. The server then goes on telling
+  phones that the model is coming, and a phone without that model waits. Start it again:
+  `docker compose -p breaker start model-mirror`. At its start it takes the entry out.
+- **Room on the volume.** After a lost or unreadable `manifest.json` the server keeps every archive it finds. The ones it
+  needs are used again; the others stay until you delete them. This lists the archives no manifest names:
+  `docker compose -p breaker exec model-mirror sh -c 'cd /var/lib/breaker/models/archives && for f in *.tar.bz2; do grep -q "${f%.tar.bz2}" ../manifest.json || ls -l "$f"; done'`
+  Delete a file from this list only when `manifest.json` is there and the log
+  (`docker compose -p breaker logs -t model-mirror`) has said `ADDED`, `UPDATED` or `UNCHANGED` for every model since the
+  server last started and since the manifest was lost or unreadable, and delete it by its name.
+- **One processor core is busy while a phone downloads a model.** From the first byte to the last, about one core of the
+  server works at full speed, and about one more for each further download that runs beside it. The busy service is
+  `sync-api`, which hands the model to the phone. The website goes on answering, another phone can start its download,
+  and the load ends when the download ends. Nothing is broken, and there is nothing for you to do. The cause is Ktor
+  3.6.0, a network library built into the server, which tries again and again without a pause while the phone cannot
+  take more. Ktor 3.6.1 waits instead.
 
 ## Step 2 — Enable sideloading (one time)
 1. Settings → Security & privacy → **Install unknown apps**.
@@ -240,7 +277,8 @@ updates, and Android does not install that server's APK over yours.
    `apk_url` in `http://<server address>:<port>/v1/updates/latest.json`. The
    SHA-256 is beside the APK, at the same path ending `breaker.apk.sha256`.
 2. Tap the downloaded file → **Install** → confirm the unknown-app prompt.
-3. Open Breaker and enter the server address from the Prerequisites.
+3. Open Breaker. The app from your server has the server's address in it; when
+   none is set, enter the address from the Prerequisites.
 
 ## Step 4 — First-run onboarding
 1. **Make your account** (username + password), one time, **on the website**: open the
@@ -364,6 +402,8 @@ updates, and Android does not install that server's APK over yours.
 - Breaker checks for updates **once a day** automatically. The app posts one notification per new version to every user who allows notifications, with the title "Breaker update ready" and the text "Version X.Y.Z is available. Tap to install." Tapping it opens the About screen, where every signed-in user can install the update (**Install update**). Your data and settings are preserved.
 - **Admins:** the first account to register is admin by default and has a
   **force-check** button (Home menu → About → Check for updates) for immediate checks.
+  It also offers a newer copy of a model when your server has one, with the button **Update model**.
+  After Update model the old copy is removed once the new one is whole and verified; if an upstream file passes the checks but the engine cannot open it, the model is gone until the next good upload.
 - Updates are **signed APKs** verified against the published SHA-256 before
   install — if the signature or hash doesn't match, the update is refused.
 

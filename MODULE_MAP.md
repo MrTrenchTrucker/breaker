@@ -32,9 +32,10 @@
 |--------|------|-----|
 | `whisper-server` | `server/modules/whisper-server/` | `/v1/audio/transcriptions` + FIFO queue → configured service |
 | `sync-api` | `server/modules/sync-api/` | Auth (users, roles, agent tokens), sync, updates, retention, store clear |
-| `web-fe` | `server/modules/web-fe/` | Debian container website (client-side decrypt, Trucking UI) + APK/model hosting + admin panel |
+| `web-fe` | `server/modules/web-fe/` | Debian container website (client-side decrypt, Trucking UI) + APK hosting + admin panel |
 | `training` | `server/modules/training/` | Per-user voice phrase model training (CPU; GPU via Local Inference) |
 | `deploy` | `server/modules/deploy/` | Git-pull deploy, docker-compose, plain HTTP per ADR-034, APK signing, VPN bind |
+| `model-mirror` | `server/modules/model-mirror/` | Daily upstream check of the models by archive name, integrity only; keeps the verified copies + manifest that sync-api serves to phones (ADR-068) |
 
 ## shared/ — contracts + registry
 | Module | Path | Job |

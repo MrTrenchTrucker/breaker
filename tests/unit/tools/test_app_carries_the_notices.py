@@ -18,8 +18,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.a
 
 ASSETS = "android/app/src/main/assets"
 FOLDER = "notices"
-# NOTICE, LICENSE and eight texts. Fewer compared pairs means the reading found too little.
-LEAST_PAIRS = 10
+# NOTICE, LICENSE and nine texts. Fewer compared pairs means the reading found too little.
+LEAST_PAIRS = 11
 
 
 def files_below(folder):

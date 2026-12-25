@@ -14,6 +14,7 @@ import dev.breaker.dictation.ui.screen.firstrun.FirstRunLayout
 import dev.breaker.dictation.ui.screen.firstrun.FirstRunPage
 import dev.breaker.dictation.ui.screen.firstrun.FirstRunPages
 import dev.breaker.dictation.ui.screen.firstrun.FirstRunPictures
+import dev.breaker.dictation.ui.screen.firstrun.FirstRunSource
 import dev.breaker.dictation.ui.screen.firstrun.FirstRunSwipe
 import dev.breaker.dictation.ui.screen.firstrun.FirstRunTexts
 import dev.breaker.dictation.ui.screen.firstrun.WelcomeTimer
@@ -34,7 +35,8 @@ import dev.breaker.dictation.ui.theme.Theme
 
 /**
  * The first-run page view. Every change replaces the one child; the one exception is the download
- * bar, which takes new numbers in place so the scroll position stays where the user left it.
+ * bar, which takes new numbers in place so the scroll position stays where the user left it; the app's sentence and
+ * the line that says where the model comes from are changed in place too.
  *
  * @param context the context the views are built with, normally an activity's.
  * @param controller the controller that decides the page and what a tap does.
@@ -49,6 +51,7 @@ internal class FirstRunHostView(
 ) : FrameLayout(context), ModelStepControl {
     private val density: Float = context.resources.displayMetrics.density
     private val welcome = WelcomeTimer(ViewDelayedWork(this), this::next)
+    private val source = FirstRunSource()
     private var drawnPage: FirstRunPage? = null
     private var scroller: ScrollView? = null
     private var download: DownloadPage? = null
@@ -73,6 +76,7 @@ internal class FirstRunHostView(
             val builder = PageBuilder(context, theme)
             val content: View = if (shown.page == FirstRunPage.DOWNLOAD) {
                 val page = builder.downloadPage(shown, this::downloadTap, this::downloadModelTap, this::laterTap)
+                showLines(page)
                 if (page.hasBar) download = page
                 page.root
             } else {
@@ -87,6 +91,12 @@ internal class FirstRunHostView(
         }
         drawnPage = shown.page
         scroller?.scrollTo(0, held)
+    }
+
+    /** Puts the app's sentence and the source line, both as they are now, under the bar of [page]. */
+    private fun showLines(page: DownloadPage) {
+        val shown = controller.shown()
+        page.showLines(shown.download.line, source.lineFor(shown.models))
     }
 
     /** The welcome page: the logo for the theme, centred, and a tap that moves on. */
@@ -121,6 +131,7 @@ internal class FirstRunHostView(
 
     /** Asks the controller to start the download of the speech model [id], then draws the page again. */
     private fun downloadModelTap(id: String) {
+        source.pressed(id)
         controller.tapModel(id)
         draw()
     }
@@ -187,6 +198,7 @@ internal class FirstRunHostView(
         val live = download
         if (live != null && controller.shown().download.phase == DownloadPhase.RUNNING) {
             live.showProgress(doneMb, totalMb)
+            showLines(live)
         } else {
             draw()
         }
@@ -199,6 +211,16 @@ internal class FirstRunHostView(
 
     override fun downloadStopped() {
         controller.downloadStopped()
+        draw()
+    }
+
+    override fun showModelSource(line: (id: String) -> String?) {
+        source.reader = line
+        draw()
+    }
+
+    override fun showModelRefusal(sentence: (id: String) -> String?) {
+        controller.takeRefusal(sentence)
         draw()
     }
 }

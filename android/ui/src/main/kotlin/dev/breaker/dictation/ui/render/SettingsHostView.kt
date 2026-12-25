@@ -18,6 +18,8 @@ import dev.breaker.dictation.ui.screen.settings.ModelRowItem
 import dev.breaker.dictation.ui.screen.settings.PhraseActions
 import dev.breaker.dictation.ui.screen.settings.Rendered
 import dev.breaker.dictation.ui.screen.settings.modelControlId
+import dev.breaker.dictation.ui.screen.settings.modelRefusalLine
+import dev.breaker.dictation.ui.screen.settings.modelSourceLine
 import dev.breaker.dictation.ui.screen.settings.phraseRowOf
 import dev.breaker.dictation.ui.screen.settings.SettingsIds
 import dev.breaker.dictation.ui.screen.settings.SettingsIntentHandler
@@ -108,6 +110,12 @@ internal class SettingsHostView(
     /** Asks the app to download the voice phrases; set by [showPhrases]. */
     private var onPhrasesPress: () -> Unit = {}
 
+    /** Answers where the model with that id comes from, or null; set by [showModelSource]. */
+    private var modelSource: (String) -> String? = { null }
+
+    /** Answers why the model with that id was not downloaded, or null; set by [showModelRefusal]. */
+    private var modelRefusal: (String) -> String? = { null }
+
     /**
      * The single redraw path.
      *
@@ -118,6 +126,9 @@ internal class SettingsHostView(
     private val binding = ObserverBinding(themes) { show(refreshed()) }
 
     private val downloadBar: DownloadBarView = DownloadBarView(context, Themes.of(themes.state.shown))
+
+    /** The bar of the voice phrases' download, which stands in their own row. */
+    private val phraseBar = PhraseBar(context, themes)
 
     /** Whether a download runs, so that the bar is placed under the download button. */
     private var running: Boolean = false
@@ -152,6 +163,7 @@ internal class SettingsHostView(
         press.afterRebuild()
         downloadBar.setTheme(rendered.theme)
         if (running) placeBar(column)
+        phraseBar.place(column, handler.phrasesDownloading, rendered.theme)
         setBackgroundColor(rendered.theme.color(PaletteSlot.BACKGROUND).argb)
         scrollTo(0, held)
     }
@@ -174,17 +186,21 @@ internal class SettingsHostView(
     private fun rowNow(): ModelRow = ModelRow(ready = modelReady(), line = downloadLine(), rows = modelRowsNow())
 
     /**
-     * One row per offered model: the app's facts about it (id, label, rating, size) with whether it is on the
-     * phone, whether it is the model in use, and the download sentence under the model that is downloading.
+     * One row per offered model: the app's facts about it (id, label, rating, size, credit) with whether it is on the
+     * phone, whether it is the model in use, where it comes from, the download sentence under the model that is
+     * downloading, and why the model pressed last was not downloaded.
      */
     private fun modelRowsNow(): List<ModelRowItem> {
         val inUse = heldModelId()
         val downloading = downloadingModelId()
         return offeredModels().map { offered ->
+            val installed = installedModel(offered.id)
             offered.copy(
-                installed = installedModel(offered.id),
+                installed = installed,
                 inUse = offered.id == inUse,
                 line = if (offered.id == downloading) downloadLine() else null,
+                source = modelSourceLine(offered.id, installed, offered.id == downloading, modelSource),
+                refusal = modelRefusalLine(offered.id, installed, modelRefusal),
             )
         }
     }
@@ -284,6 +300,42 @@ internal class SettingsHostView(
     override fun downloadStopped() {
         running = false
         downloadBar.setProgress(0, 0)
+        show(refreshed())
+    }
+
+    /** Shows how much of the voice phrases is in, on their own bar. */
+    override fun phrasesProgress(doneMb: Int, totalMb: Int) {
+        phraseBar.progress(doneMb, totalMb)
+        show(refreshed())
+    }
+
+    /** Shows the checking state on the voice phrases' bar. */
+    override fun phrasesChecking() {
+        phraseBar.checking()
+        show(refreshed())
+    }
+
+    /** Clears the voice phrases' bar once their download has ended. */
+    override fun phrasesStopped() {
+        phraseBar.stopped()
+        show(refreshed())
+    }
+
+    /** Shows why a download of the voice phrases was refused, in their row, or takes the sentence away. */
+    override fun phrasesRefused(sentence: String?) {
+        handler.showingPhraseRefusal(sentence)
+        show(refreshed())
+    }
+
+    /** Takes the app's answer to where a speech model comes from, and draws the rows with it. */
+    override fun showModelSource(line: (id: String) -> String?) {
+        modelSource = line
+        show(refreshed())
+    }
+
+    /** Takes the app's answer to why a speech model was not downloaded, and draws the rows with it. */
+    override fun showModelRefusal(sentence: (id: String) -> String?) {
+        modelRefusal = sentence
         show(refreshed())
     }
 

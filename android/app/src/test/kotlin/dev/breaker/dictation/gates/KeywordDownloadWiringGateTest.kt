@@ -24,11 +24,11 @@ internal class KeywordDownloadWiringGateTest {
 
     private val rules: List<Rule> = listOf(
         Rule("KEYWORD_DOWNLOADER_SHARES_THE_MODEL_BACKGROUND", host) { code ->
-            count(code, """\bprivate\s+val\s+keyword\s*=\s*KeywordHost\s*\(\s*context\s*,\s*root\s*\.\s*modelStore\s*,\s*modelBackground\s*,\s*main\s*\)""") == 1 &&
+            count(code, """\bprivate\s+val\s+keyword\s*=\s*KeywordHost\s*\(\s*context\s*,\s*root\s*\.\s*modelStore\s*,\s*modelBackground\s*,\s*main\s*,\s*root\s*\.\s*serverUrl\s*\)""") == 1 &&
                 count(code, """\bKeywordHost\s*\(""") == 1
         },
         Rule("KEYWORD_AUTO_READS_THE_STORE_AND_THE_NETWORK", keywordHost) { code ->
-            count(code, """\bprivate\s+val\s+downloader\s*=\s*keywordDownloaderFor\s*\(\s*store\s*,\s*modelBackground\s*,\s*main\s*,\s*appMeteredNow\s*\(\s*context\s*\)\s*\)""") == 1 &&
+            count(code, """\bprivate\s+val\s+downloader\s*=\s*keywordDownloaderFor\s*\(\s*store\s*,\s*sources\s*,\s*modelBackground\s*,\s*main\s*,\s*KeywordBar\s*\.\s*late\s*\{\s*phrases\s*\}\s*,\s*appMeteredNow\s*\(\s*context\s*\)\s*\)""") == 1 &&
                 count(code, """\bKeywordAutoDownload\s*\(\s*installed\s*=\s*\{\s*keywordModelInstalled\s*\(\s*store\s*\)\s*\}\s*,\s*metered\s*=\s*appMeteredNow\s*\(\s*context\s*\)\s*,\s*request\s*=\s*\{\s*onFinished\s*->\s*downloader\s*\.\s*requestDownload\s*\(\s*KEYWORD_MODEL_ID\s*,\s*thenOnDone\s*\(\s*onFinished\s*\)\s*\{\s*onDone\s*\(\s*\)\s*\}\s*\)\s*\}\s*,?\s*\)""") == 1 &&
                 count(code, """\bfun\s+afterSpeech\s*\(\s*onFinished\s*:\s*\(\s*DownloadOutcome\s*\)\s*->\s*Unit\s*\)\s*:\s*\(\s*DownloadOutcome\s*\)\s*->\s*Unit\s*=\s*thenOnDone\s*\(\s*onFinished\s*\)\s*\{\s*maybeStart\s*\(\s*\)\s*\}""") == 1
         },
@@ -39,27 +39,35 @@ internal class KeywordDownloadWiringGateTest {
                 count(code, """\bdownloader\s*\.\s*requestDownload\s*\(""") == 2 &&
                 count(code, """\bkeyword\s*\.\s*maybeStart\s*\(""") == 2
         },
+        Rule("KEYWORD_REPORTS_REACH_THE_BAR_OF_THE_PHRASES", keywordHost) { code ->
+            count(code, """\bkeywordDownloaderFor\s*\([^{}]*\bKeywordBar\s*\.\s*late\s*\{\s*phrases\s*\}\s*,""") == 1
+        },
     )
 
     private val byName: Map<String, Rule> = rules.associateBy { it.name }
 
     private val firing: List<Sample> = listOf(
         Sample("KEYWORD_AUTO_READS_THE_STORE_AND_THE_NETWORK", "thenOnDone(onFinished) { onDone() }", "onFinished"),
-        Sample("KEYWORD_DOWNLOADER_SHARES_THE_MODEL_BACKGROUND", "KeywordHost(context, root.modelStore, modelBackground, main)", "KeywordHost(context, root.modelStore, SerialBackground(\"keyword\"), main)"),
-        Sample("KEYWORD_DOWNLOADER_SHARES_THE_MODEL_BACKGROUND", "KeywordHost(context, root.modelStore, modelBackground, main)", "KeywordHost(context, LocalModelStore(context.filesDir), modelBackground, main)"),
+        Sample("KEYWORD_DOWNLOADER_SHARES_THE_MODEL_BACKGROUND", "KeywordHost(context, root.modelStore, modelBackground, main, root.serverUrl)", "KeywordHost(context, root.modelStore, SerialBackground(\"keyword\"), main, root.serverUrl)"),
+        Sample("KEYWORD_DOWNLOADER_SHARES_THE_MODEL_BACKGROUND", "KeywordHost(context, root.modelStore, modelBackground, main, root.serverUrl)", "KeywordHost(context, LocalModelStore(context.filesDir), modelBackground, main, root.serverUrl)"),
         Sample("KEYWORD_AUTO_READS_THE_STORE_AND_THE_NETWORK", "metered = appMeteredNow(context),\n        request", "metered = { false },\n        request"),
         Sample("KEYWORD_AUTO_READS_THE_STORE_AND_THE_NETWORK", "installed = { keywordModelInstalled(store) }", "installed = { false }"),
-        Sample("KEYWORD_AUTO_READS_THE_STORE_AND_THE_NETWORK", "keywordDownloaderFor(store, modelBackground, main, appMeteredNow(context))", "keywordDownloaderFor(store, modelBackground, main, { false })"),
+        Sample("KEYWORD_AUTO_READS_THE_STORE_AND_THE_NETWORK", "keywordDownloaderFor(store, sources, modelBackground, main, KeywordBar.late { phrases }, appMeteredNow(context))", "keywordDownloaderFor(store, sources, modelBackground, main, KeywordBar.late { phrases }, { false })"),
+        Sample("KEYWORD_AUTO_READS_THE_STORE_AND_THE_NETWORK", "main, KeywordBar.late { phrases }, appMeteredNow(context)", "main, appMeteredNow(context)"),
         Sample("KEYWORD_AUTO_READS_THE_STORE_AND_THE_NETWORK", "thenOnDone(onFinished) { maybeStart() }", "onFinished"),
         Sample("KEYWORD_DOWNLOAD_STARTS_ON_ARM_AND_AFTER_EACH_SPEECH_DOWNLOAD", "        main.post { if (armed) keyword.maybeStart() }\n", ""),
         Sample("KEYWORD_DOWNLOAD_STARTS_ON_ARM_AND_AFTER_EACH_SPEECH_DOWNLOAD", "downloader.requestDownload(id, keyword.afterSpeech(onFinished))", "downloader.requestDownload(id, onFinished)"),
         Sample("KEYWORD_DOWNLOAD_STARTS_ON_ARM_AND_AFTER_EACH_SPEECH_DOWNLOAD", "downloader.requestDownload(keyword.afterSpeech {})", "downloader.requestDownload()"),
+        Sample("KEYWORD_REPORTS_REACH_THE_BAR_OF_THE_PHRASES", "KeywordBar.late { phrases }", "KeywordBar.NONE"),
+        Sample("KEYWORD_REPORTS_REACH_THE_BAR_OF_THE_PHRASES", "KeywordBar.late { phrases }", "KeywordBar.late { KeywordBar.NONE }"),
+        Sample("KEYWORD_REPORTS_REACH_THE_BAR_OF_THE_PHRASES", "main, KeywordBar.late { phrases }, appMeteredNow(context)", "main, appMeteredNow(context)"),
     )
 
     private val quiet: List<Sample> = listOf(
         Sample("KEYWORD_DOWNLOADER_SHARES_THE_MODEL_BACKGROUND", "private val keyword =", "// KeywordHost(x)\n    private val keyword ="),
         Sample("KEYWORD_AUTO_READS_THE_STORE_AND_THE_NETWORK", "request = { onFinished -> downloader.requestDownload(KEYWORD_MODEL_ID, thenOnDone(onFinished) { onDone() }) },", "request = { onFinished -> downloader.requestDownload(KEYWORD_MODEL_ID, thenOnDone(onFinished) { onDone() }) }"),
         Sample("KEYWORD_DOWNLOAD_STARTS_ON_ARM_AND_AFTER_EACH_SPEECH_DOWNLOAD", "        main.post { if (armed) keyword.maybeStart() }\n", "        main.post { if (armed) keyword.maybeStart() } // the keyword model, never on mobile data\n"),
+        Sample("KEYWORD_REPORTS_REACH_THE_BAR_OF_THE_PHRASES", "KeywordBar.late { phrases }", "KeywordBar.late { /* made below */ phrases }"),
     )
 
     /** The comment-stripped code of the rule's file, with [old] replaced by [new] when given; fails by name when the text is absent. */

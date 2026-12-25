@@ -148,6 +148,43 @@ class HttpModelFetcherTest {
     }
 
     @Test
+    fun `a GitHub 403 with no requests left is Busy with the minutes to the reset and keeps the partial and sidecar`() {
+        val size = payload.size.toLong()
+        seedPartial(staging, payload.copyOf(2000), size)
+        val refusal = reply(403, contentType = "application/json", rateLimitRemaining = "0", rateLimitReset = "1700000661")
+        val opener = FakeOpener(serve(refusal))
+        val outcome = attemptModel(fetcherOf(opener, nowMillis = { 1_700_000_000_000L }), testEntry(sizeBytes = size), staging)
+        assertEquals("661 seconds are twelve minutes", ModelFetcher.Result.Busy(12), outcome.result)
+        assertEquals("one request", 1, opener.requests.size)
+        assertEquals("the partial and its sidecar stay", listOf("tiny.download", "tiny.download.meta"), stagedNames(staging))
+        assertArrayEquals("the partial is kept as it was", payload.copyOf(2000), partialOf(staging).readBytes())
+
+        val next = FakeOpener(serve(partialReply(payload, 2000)))
+        val file = attemptModel(fetcherOf(next), testEntry(sizeBytes = size), staging).fetchedFile("the next try")
+        assertEquals("the next try goes on with the partial", "bytes=2000-", next.requests[0].header("Range"))
+        assertArrayEquals("and ends with the whole file", payload, file.readBytes())
+    }
+
+    @Test
+    fun `a GitHub 429 is Busy with the minutes of Retry-After and leaves nothing when there was no partial`() {
+        val opener = FakeOpener(serve(reply(429, retryAfter = "61")))
+        assertEquals(ModelFetcher.Result.Busy(2), attemptModel(fetcherOf(opener), testEntry(), staging).result)
+        assertEquals("one request", 1, opener.requests.size)
+        assertEquals("nothing is left in staging", emptyList<String>(), stagedNames(staging))
+    }
+
+    @Test
+    fun `a 403 or 429 of the asset host is a plain failure and deletes the partial`() {
+        for (status in listOf(403, 429)) {
+            seedPartial(staging, payload.copyOf(2000), payload.size.toLong())
+            val opener = FakeOpener(serve(redirectTo(HttpFixtures.RELEASE_URL)), serve(reply(status, rateLimitRemaining = "0")))
+            val outcome = attemptModel(fetcherOf(opener), testEntry(sizeBytes = payload.size.toLong()), staging)
+            assertEquals("http $status", outcome.failedReason("status $status after the redirect"))
+            assertEquals("status $status: nothing is left in staging", emptyList<String>(), stagedNames(staging))
+        }
+    }
+
+    @Test
     fun `a checksum list left in staging by an earlier version is left alone by a model fetch`() {
         val other = File(staging, "checksums.txt")
         FileOutputStream(other).use { it.write(1) }

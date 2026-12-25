@@ -1,19 +1,20 @@
-# Breaker stack: one compose file for the six containers.
+# Breaker stack: one compose file for the seven containers.
 #
 # ONE port is published, the proxy's (ADR-055): the phone and the browser use one
 # address, and the proxy forwards each path to sync-api, whisper-server, web-fe or
 # (with the training switch on) training on the compose network. Nothing else
-# publishes a port. training and trainer-runner are defined here once, behind the
+# publishes a port. model-mirror keeps the server's own copies of the speech models;
+# nothing connects to it. training and trainer-runner are defined here once, behind the
 # profiles training-service and training; BREAKER_TRAINING=on makes the scripts
 # select both. There is no second compose file.
 #
 # Compose v2 reads this file with `docker compose`; there is no version: key.
 # The top-level name is fixed, so the named volumes and the containers keep
 # their names across releases. Every host binding goes through BREAKER_BIND_ADDR
-# and every container address is a fixed variable on one network (ADR-042
-# option A). The service key reaches sync-api as a read-only file and
-# whisper-server as an environment value; both names are required and neither
-# value is written in this repository.
+# and the address of every container that something connects to is a fixed
+# variable on one network (ADR-042 option A). The service key reaches sync-api as
+# a read-only file and whisper-server as an environment value; both names are
+# required and neither value is written in this repository.
 name: breaker
 
 services:
@@ -31,6 +32,8 @@ services:
       BREAKER_SYNC_API_DB: /var/lib/breaker/sync-api/sync-api.db
       BREAKER_SYNC_API_SERVICE_KEY_FILE: /run/breaker/keys/sync-api-service-key
       BREAKER_SYNC_API_MANIFEST_FILE: /var/lib/breaker/releases/current/latest.json
+      # The model copies model-mirror keeps: the mount of breaker_models below.
+      BREAKER_SYNC_API_MODELS_DIR: /var/lib/breaker/models
       # The release tag sync-api reports as its version: the same tag every
       # image is built from.
       BREAKER_SYNC_API_GIT_TAG: ${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}
@@ -47,6 +50,7 @@ services:
     volumes:
       - breaker_sync_api_data:/var/lib/breaker/sync-api
       - breaker_releases:/var/lib/breaker/releases:ro
+      - breaker_models:/var/lib/breaker/models:ro
       # The host file's rules are in .env.example above BREAKER_SYNC_API_SERVICE_KEY_HOST.
       - ${BREAKER_SYNC_API_SERVICE_KEY_HOST:?BREAKER_SYNC_API_SERVICE_KEY_HOST is required}:/run/breaker/keys/sync-api-service-key:ro
     healthcheck:
@@ -312,6 +316,39 @@ services:
       retries: 3
       start_period: 30s
 
+  # The server's own copies of the speech models: once a day this job looks for newer archives at
+  # their source, checks them and keeps them in breaker_models, which sync-api serves read-only.
+  # Nothing connects to it, so it has no port, no fixed address, no setting and no health check;
+  # it needs outbound https. In no profile: a plain `up` starts it.
+  model-mirror:
+    build:
+      context: ../../..
+      dockerfile: server/modules/deploy/images/model-mirror/Dockerfile
+    image: breaker/model-mirror:${BREAKER_IMAGE_TAG:?BREAKER_IMAGE_TAG is required}
+    restart: unless-stopped
+    # The one read-write mount of this volume in the stack.
+    volumes:
+      - breaker_models:/var/lib/breaker/models
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # The root filesystem is read-only: the job writes its volume and /tmp, nothing else.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,rw,nosuid,nodev,noexec
+    # Memory plus swap equal to memory: an overrun is a clean out-of-memory kill.
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      breaker:
+
 networks:
   breaker:
     ipam:
@@ -325,3 +362,4 @@ volumes:
   breaker_trainer_in:
   breaker_trainer_out:
   breaker_training_data:
+  breaker_models:

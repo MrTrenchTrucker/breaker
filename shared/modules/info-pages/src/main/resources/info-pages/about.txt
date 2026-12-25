@@ -1,39 +1,27 @@
-#! The About page of the app and of the website. Each screen draws its live rows between privacy and engines.
+#! The About page of the app and of the website. The order of the page is the About layout's; this file holds the words.
 ## what
 title:
 platforms: app web
 picture:
 alt:
 
-Breaker is a self-hosted voice-to-text transcription service built by a trucker with 19 years of driving experience,
-to take the pain out of typing for traveling professionals and everyone else.
+Breaker is a self-hosted voice-to-text transcription service built by MrTrenchTrucker, a professional driver with 19 years on the road, to take the pain out of typing for traveling professionals and everyone else.
 
 ## privacy
-title:
+title: Privacy
 platforms: app web
 picture:
 alt:
 
 Your History on the server is sealed with your own key. The server cannot read it.
 
-## engines
-title:
+## credits
+title: Credits
 platforms: app web
 picture:
 alt:
 
-Breaker turns speech into text with Whisper, Parakeet and sherpa-onnx.
-It is open source under the Apache License 2.0.
-
-## share
-title:
-platforms: app web
-picture:
-alt:
-
-Like Breaker? Share it, and leave a star on GitHub.
-
-github.com/MrTrenchTrucker/breaker
+Speech to text: Parakeet TDT 0.6B v3 by NVIDIA and Zipformer by k2-fsa, run by sherpa-onnx; Whisper on your server; voice control by the sherpa-onnx keyword spotter.
 
 ## convoy
 title:

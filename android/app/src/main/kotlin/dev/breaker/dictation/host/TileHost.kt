@@ -181,20 +181,21 @@ internal class TileHost(
         compositeLevelSink.remove(sink)
     }
 
-    private val forwardingNotice = ForwardingDownloadNotice(notifications)
-    /** The one serial background of the speech model: the download and the delete both run on it, in order. */
-    private val modelBackground = SerialBackground("breaker-model-download")
+    internal val forwardingNotice = ForwardingDownloadNotice(notifications)
+    /** Where the speech models come from; each download reads the server address anew. */ internal val modelSources = dev.breaker.dictation.wiring.ModelSources(root.serverUrl)
+    /** The one serial background of the speech model: the download and the delete both run on it, in order. */ private val modelBackground = SerialBackground("breaker-model-download")
     private val downloader = ModelDownloader(
-        installer = modelInstallPortFor(root.modelStore),
+        installer = modelInstallPortFor(root.modelStore, modelSources),
+        sources = modelSources,
         selectedId = selectedId,
         background = modelBackground,
         main = main,
         notice = forwardingNotice,
         metered = appMeteredNow(context),
     )
-    private val keyword = KeywordHost(context, root.modelStore, modelBackground, main) { root.settingsStore.load().wakeListening }
+    private val keyword = KeywordHost(context, root.modelStore, modelBackground, main, root.serverUrl) { root.settingsStore.load().wakeListening }
     private val modelDeletion = ModelDeletion(
-        StoreModelDelete(root.modelStore, { root.settingsStore.load().modelSize }, { downloader.downloadingId() }),
+        modelSources.forgettingDeleted(StoreModelDelete(root.modelStore, { root.settingsStore.load().modelSize }, { downloader.downloadingId() })),
         modelBackground,
         main,
     )
@@ -256,8 +257,7 @@ internal class TileHost(
         downloader.requestDownload(id, keyword.afterSpeech(onFinished))
     }
 
-    /** The id of the model downloading now, or null when no download runs. */
-    fun downloadingModelId(): String? = downloader.downloadingId()
+    /** The id of the model downloading now, or null when no download runs. */ fun downloadingModelId(): String? = downloader.downloadingId()
 
     /**
      * Deletes the model [id] on the speech model's background, unless it is in use or downloading. [onFinished]

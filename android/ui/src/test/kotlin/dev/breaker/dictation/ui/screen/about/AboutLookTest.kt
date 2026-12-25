@@ -18,14 +18,15 @@ import org.junit.Test
 /*
  * The look of the About screen, checked on its rendered tree: the title bar the other screens
  * have, with its way back, and the raised main button of the training page. One button at a time
- * is the main one: the install row while it is offered, else the check row.
+ * is the main one: the install row while it is offered, else the check row. It stands in the
+ * setup card, and every other button of the page is outlined.
  */
 class AboutLookTest {
 
     private fun nodesOf(state: AboutState): List<Node> = AboutScreen().render(state).nodes
 
     private fun looksOf(state: AboutState): List<Triple<String, KitLook?, Emphasis>> =
-        nodesOf(state).filterIsInstance<Action>().map { Triple(it.id, it.kit, it.emphasis) }
+        updaterRows(AboutScreen().render(state)).map { Triple(it.id, it.kit, it.emphasis) }
 
     private fun allStates(): List<AboutState> = (0 until 256).map { bits ->
         AboutState(
@@ -87,34 +88,41 @@ class AboutLookTest {
     fun `every state with a row has exactly one raised button`() {
         var withRows = 0
         for (state in allStates()) {
-            val looks = looksOf(state)
-            if (looks.isEmpty()) continue
-            withRows += 1
-            assertEquals("raised buttons in $state", 1, looks.count { it.second == KitLook.RAISED })
+            val screen = AboutScreen().render(state)
+            val raised = everyNode(screen).filterIsInstance<Action>().filter { it.kit == KitLook.RAISED }
+            val hasRow = updaterRows(screen).isNotEmpty()
+            if (hasRow) withRows += 1
+            assertEquals("raised buttons in $state", if (hasRow) 1 else 0, raised.size)
+            val card = nodeOf<Box>(screen, "about.part.setup")
+            assertTrue("the raised button of $state must stand in the setup card", card.children.containsAll(raised))
         }
         assertTrue("the loop must meet states with a row", withRows > 0)
     }
 
     @Test
     fun `the gaps keep the text, the buttons and the sentence apart`() {
-        val nodes = nodesOf(AboutState(admin = true, updateAvailable = true, installReady = true))
-        assertEquals(
-            listOf(
-                "about.titlebar", "about.rule", AboutNodeIds.BACKGROUND, AboutNodeIds.GAP_HEAD,
-                AboutNodeIds.LINE_1, AboutNodeIds.LINE_2, AboutNodeIds.GAP_ROWS, AboutNodeIds.CHECK,
-                AboutNodeIds.GAP_BETWEEN, AboutNodeIds.INSTALL, AboutNodeIds.GAP_STATUS, AboutNodeIds.STATUS,
-                "about.gap.more", "about.section.engines", "about.section.share", "about.section.share.1", "about.section.convoy",
-            ),
-            nodes.map { it.id },
-        )
-        assertEquals(listOf(Space.L, Space.L, Space.S, Space.S, Space.L), nodes.filterIsInstance<Spacer>().map { it.size })
+        val state = AboutState(admin = true, updateAvailable = true, installReady = true)
+        val nodes = nodesOf(state)
+        assertEquals("the rows stand in the card and add nothing to the page", PAGE_WITHOUT_FACTS, nodes.map { it.id })
+        val card = nodeOf<Box>(AboutScreen().render(state), "about.part.setup")
+        assertEquals(listOf("about.setup.title", AboutNodeIds.CHECK, AboutNodeIds.INSTALL, AboutNodeIds.STATUS), card.children.map { it.id })
+        assertEquals("the card keeps its children apart", Space.S, card.gap)
+        val aroundTheCard = listOf("about.gap.setup", "about.gap.credits")
+        assertEquals(listOf(Space.L, Space.L), nodes.filterIsInstance<Spacer>().filter { it.id in aroundTheCard }.map { it.size })
     }
 
     @Test
     fun `the node ids of every state are all different`() {
         for (state in allStates()) {
-            val ids = nodesOf(state).map { it.id }
-            assertEquals("ids in $state", ids.size, ids.toSet().size)
+            val screen = AboutScreen(versionName = "1.0.0", versionCode = 100L)
+            screen.server = AboutServer("host", true, "1.0.0")
+            val closed = everyNode(screen.render(state)).map { it.id }
+            assertEquals("ids in $state", closed.size, closed.toSet().size)
+            screen.linkFailed = true
+            screen.licences = AboutLicences(open = true, shown = "NOTICE", text = "t")
+            val open = everyNode(screen.render(state)).map { it.id }
+            assertEquals("ids with the panel open in $state", open.size, open.toSet().size)
+            assertEquals("the sentence, the open text and eleven rows with their titles and lines", closed.size + 35, open.size)
         }
     }
 }

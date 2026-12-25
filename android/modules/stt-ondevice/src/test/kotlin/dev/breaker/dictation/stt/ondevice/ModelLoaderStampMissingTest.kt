@@ -29,7 +29,8 @@ class ModelLoaderStampMissingTest {
         assertEquals("the archive is verified exactly once", 1, rig.calls.verify)
         assertEquals("the engine is created once", 1, rig.calls.create)
         val stamp = checkNotNull(rig.store.readStamp(StampFixture.MODEL)) { "the stamp must be written after the load" }
-        assertTrue("the stamp is for the pin and the four names", stamp.isFor(StampFixture.DIGEST, StampFixture.FILES))
+        assertTrue("the stamp is for the four names", stamp.isFor(StampFixture.FILES))
+        assertEquals("the digest is the one of the archive", StampFixture.DIGEST, stamp.archiveDigest)
         assertEquals(
             "the recorded digests are the real digests of the files",
             StampFixture.FILES.map { Fixtures.independentSha256(unpackedFileOf(rig.store, it).readBytes()) },
@@ -51,7 +52,7 @@ class ModelLoaderStampMissingTest {
     }
 
     @Test
-    fun `a stamp for another pin is treated as a missing stamp`() {
+    fun `a stamp for another pin is trusted and stays`() {
         val rig = StampRig(tmp.newFolder())
         seedStampArchive(rig.store)
         seedStampUnpacked(rig.store)
@@ -64,12 +65,13 @@ class ModelLoaderStampMissingTest {
         ) { "fixture: the unpacked files must measure" }
         rig.store.writeStamp(StampFixture.MODEL, other)
 
-        stampReadyOf(rig.loader.load(StampFixture.MODEL))
+        val ready = stampReadyOf(rig.loader.load(StampFixture.MODEL))
 
-        assertEquals("the archive is verified, because the stamp is for another pin", 1, rig.calls.verify)
+        assertEquals("the archive is not verified, because the stamp says what is installed", 0, rig.calls.verify)
+        assertEquals("the digest is the one of the installed copy", Fixtures.OTHER_PIN, ready.model.digest)
         assertEquals("the engine is created once", 1, rig.calls.create)
         val stamp = checkNotNull(rig.store.readStamp(StampFixture.MODEL)) { "the stamp must still be there" }
-        assertTrue("the other pin's stamp is replaced by one for this pin", stamp.isFor(StampFixture.DIGEST, StampFixture.FILES))
+        assertEquals("the stamp is not replaced", Fixtures.OTHER_PIN, stamp.archiveDigest)
     }
 
     @Test

@@ -100,7 +100,7 @@ existing ADR can then change: amended in place, or superseded by a new one.
 | [ADR-047](ADR-047-phone-30-days-server-3-months.md) | The phone keeps 30 days of transcriptions and delete notes, the server keeps 3 months | accepted |
 | [ADR-048](ADR-048-t4-remember-the-window-at-take-start.md) | T4 window ownership: remember the window at take start, compare at commit | accepted; build planned |
 | [ADR-049](ADR-049-no-paste-fallback-for-accessibility-insert.md) | No ACTION_PASTE fallback for the accessibility insert | accepted |
-| [ADR-050](ADR-050-two-speech-models-user-chooses.md) | Two speech models (Good and Better), the user chooses between them, and each model is pinned by our own sha256; decided, not built | accepted |
+| [ADR-050](ADR-050-two-speech-models-user-chooses.md) | Two speech models (Good and Better), the user chooses between them, and each model is pinned by our own sha256 | accepted, amended 2026-12-24 |
 | [ADR-051](ADR-051-per-user-phrase-training.md) | Per-user voice phrase training: the phone records, the server trains, the phone checks and installs the model; decided; phone client, contract and server container landed, phone install and training screen not built | accepted |
 | [ADR-052](ADR-052-whisper-workers-one-job-per-account.md) | whisper-server runs one job at a time by default; an admin may allow up to N (BREAKER_WHISPER_WORKERS), never two jobs of one account at once; queue_position only when room is one (default) | accepted |
 | [ADR-053](ADR-053-auto-falls-back-to-the-phone-when-the-server-fails.md) | In Auto mode the phone takes over, once, with the same audio when the server attempt fails | accepted |
@@ -118,5 +118,7 @@ existing ADR can then change: amended in place, or superseded by a new one.
 | [ADR-065](ADR-065-info-pages-are-one-shared-module.md) | How it works and About come from one shared module (shared_info_pages) that the website and the app both read. | accepted |
 | [ADR-066](ADR-066-admins-delete-accounts.md) | An admin can delete an account; the delete removes everything it holds on sync-api, the speech queue and the training server; never yourself, never an admin. | accepted |
 | [ADR-067](ADR-067-website-takes-go-to-history.md) | A take made on the website goes to History like a take made in the app. | accepted |
+| [ADR-068](ADR-068-models-come-from-the-owners-server.md) | Phones download speech and keyword models from the owner's server when one is set, else from GitHub by archive name (amended 2026-12-24: public model routes, the served APK carries its server's address); the server checks upstream once a day by archive name, integrity only, no quality test. | accepted |
+| [ADR-069](ADR-069-about-is-one-shared-structure-and-the-app-plays-gifs.md) | About is one shared structure for app and website, licenses only under one button; the app plays the How it works GIFs (amends ADR-065). | accepted |
 
-Next free number: **ADR-068** (ADR-055, ADR-056 and ADR-057 are taken by open pull requests or proposals).
+Next free number: **ADR-070** (ADR-055, ADR-056 and ADR-057 are taken by open pull requests or proposals).

@@ -55,7 +55,7 @@ def kotlin_literal(text, const):
 FREEZE = {
     "small": ("", ("encoder-epoch-99-avg-1.int8.onnx", "decoder-epoch-99-avg-1.onnx",
                    "joiner-epoch-99-avg-1.int8.onnx", "tokens.txt"),
-              (300, 160, 448, 32, 4), "en", True),
+              (320, 160, 448, 32, 4), "en", True),
     "tiny": ("", ("encoder-epoch-99-avg-1.int8.onnx", "decoder-epoch-99-avg-1.onnx",
                   "joiner-epoch-99-avg-1.onnx", "tokens.txt"),
              (128, 80, 160, 32, 4), "en", False),
@@ -63,7 +63,7 @@ FREEZE = {
     "medium": ("whisper", None, None, None, False),
     "parakeet": ("nemo_transducer", ("encoder.int8.onnx", "decoder.int8.onnx",
                                      "joiner.int8.onnx", "tokens.txt"),
-                 (640, 704, 720, 32, 4), "", False),
+                 (768, 816, 816, 32, 4), "", False),
 }
 
 
@@ -118,9 +118,9 @@ class CommittedEngineDataTest(unittest.TestCase):
         self.assertEqual({"parakeet"}, {e["id"] for e in self.speech if e["notice"]})
         self.assertEqual([], [e for e in self.kw if "notice" in e])
 
-    def test_keyword_entries_carry_no_engine_field(self):
+    def test_keyword_entries_carry_no_engine_field_but_files_and_limits(self):
         for e in self.kw:
-            for f in ("model_type", "files", "limits", "language", "default", "notice"):
+            for f in ("model_type", "language", "default", "notice"):
                 self.assertNotIn(f, e)
 
     def test_every_limit_covers_the_pinned_size_and_the_stream_covers_the_rest(self):
@@ -175,8 +175,8 @@ class GeneratedKotlinNamesTest(unittest.TestCase):
             '        modelType = "nemo_transducer",\n'
             '        files = ModelFiles(encoder = "encoder.int8.onnx", decoder = '
             '"decoder.int8.onnx", joiner = "joiner.int8.onnx", tokens = "tokens.txt"),\n'
-            "        limits = ModelLimits(maxEntryBytes = 671088640L, maxWrittenBytes = "
-            "738197504L, maxStreamBytes = 754974720L, maxEntries = 32, maxDepth = 4),\n"
+            "        limits = ModelLimits(maxEntryBytes = 805306368L, maxWrittenBytes = "
+            "855638016L, maxStreamBytes = 855638016L, maxEntries = 32, maxDepth = 4),\n"
             '        language = "",\n        notice = "', self.text)
 
     def test_small_is_the_default_and_whisper_has_a_type_and_nothing_else(self):

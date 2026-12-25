@@ -45,7 +45,7 @@ class ModelRegistryEngineFieldsTest {
             ),
             e.files,
         )
-        assertEquals(ModelLimits(300 * mib, 160 * mib, 448 * mib, 32, 4), e.limits)
+        assertEquals(ModelLimits(320 * mib, 160 * mib, 448 * mib, 32, 4), e.limits)
         assertEquals("en", e.language)
         assertNull(e.notice)
     }
@@ -66,7 +66,7 @@ class ModelRegistryEngineFieldsTest {
             ModelFiles("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"),
             e.files,
         )
-        assertEquals(ModelLimits(640 * mib, 704 * mib, 720 * mib, 32, 4), e.limits)
+        assertEquals(ModelLimits(768 * mib, 816 * mib, 816 * mib, 32, 4), e.limits)
         assertEquals("", e.language)
     }
 
@@ -130,11 +130,19 @@ class ModelRegistryEngineFieldsTest {
     }
 
     @Test
-    fun aKeywordEntryIsNotASpeechModelAndCarriesNoEngineField() {
+    fun aKeywordEntryIsNotASpeechModelAndCarriesOnlyItsFilesAndLimits() {
         val kw = ModelRegistry.KEYWORD_MODELS.single()
         assertNull(kw.modelType)
-        assertNull(kw.files)
-        assertNull(kw.limits)
+        assertEquals(
+            ModelFiles(
+                "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+                "decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
+                "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+                "tokens.txt",
+            ),
+            kw.files,
+        )
+        assertEquals(ModelLimits(16 * mib, 8 * mib, 32 * mib, 32, 4), kw.limits)
         assertNull(kw.language)
         assertNull(kw.notice)
         assertFalse(kw.isDefault)

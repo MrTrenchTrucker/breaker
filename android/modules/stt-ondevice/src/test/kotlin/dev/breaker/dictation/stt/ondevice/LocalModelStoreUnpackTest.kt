@@ -40,7 +40,7 @@ class LocalModelStoreUnpackTest {
     private fun installedWithFiles(store: LocalModelStore, vararg names: String): File {
         val dir = store.directoryFor("tiny")
         Fixtures.writeBytes(File(dir, LocalModelStore.ARCHIVE_NAME), "archive".toByteArray())
-        store.markVerified("tiny", "digest")
+        store.markVerified("tiny", Fixtures.VALID_PIN)
         for (name in names) Fixtures.writeBytes(File(store.extractedDirectory("tiny"), name), name.toByteArray())
         return dir
     }
@@ -157,7 +157,7 @@ class LocalModelStoreUnpackTest {
         assertFalse(store.isExtracted("tiny"))
         assertFalse(store.extractedDirectory("tiny").exists())
         assertTrue("the archive stays", File(dir, LocalModelStore.ARCHIVE_NAME).isFile)
-        assertEquals("digest", store.lastVerifiedDigest("tiny"))
+        assertEquals(Fixtures.VALID_PIN, store.lastVerifiedDigest("tiny"))
         assertTrue(store.isInstalled("tiny"))
     }
 

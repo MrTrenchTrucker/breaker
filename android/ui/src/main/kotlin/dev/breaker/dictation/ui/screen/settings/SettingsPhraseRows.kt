@@ -15,7 +15,8 @@ import dev.breaker.dictation.ui.theme.PaletteSlot
  * The Settings row that says how the voice phrases stand: ready, downloading or missing. The phrases
  * are the small model that hears "Breaker Breaker" and "And I'm gone". While they are missing the row
  * offers one button that asks the app to download them, and on mobile data its line is the question the
- * button answers. The row sits directly under the Voice control switch and is drawn only while the
+ * button answers. When the download that the button asked for is refused, the app's sentence stands under
+ * the line. The row sits directly under the Voice control switch and is drawn only while the
  * switch is on.
  */
 
@@ -24,6 +25,7 @@ internal object SettingsPhraseIds {
     const val HAIRLINE = "settings.hairline.phrases"
     const val ROW = "settings.phrases"
     const val LINE = "settings.phrases.line"
+    const val REFUSED = "settings.phrases.refused"
     const val DOWNLOAD = "settings.phrases.download"
 }
 
@@ -46,6 +48,9 @@ internal sealed class PhraseRow {
 
     /** They are missing and the phone is not on mobile data. */
     object Missing : PhraseRow()
+
+    /** They are still missing, as [row] says, because the download was refused for the reason in [sentence]. */
+    data class Refused(val row: PhraseRow, val sentence: String) : PhraseRow()
 }
 
 /** The row for [state], one of the PHRASES_ constants of [DownloadControl]; null, which draws nothing, for any other number. */
@@ -58,12 +63,25 @@ internal fun phraseRowOf(state: Int, sizeMb: Int): PhraseRow? = when (state) {
 }
 
 /**
+ * [row] with the app's [sentence] for a refused download. The sentence belongs to missing phrases only, so any other
+ * row stays as it is, and so does every row when [sentence] is null or blank.
+ */
+internal fun refusedPhraseRow(row: PhraseRow?, sentence: String?): PhraseRow? = when {
+    row == null || sentence.isNullOrBlank() -> row
+    isMissing(row) -> PhraseRow.Refused(row, sentence)
+    else -> row
+}
+
+private fun isMissing(row: PhraseRow): Boolean =
+    row is PhraseRow.Ask || row is PhraseRow.Missing || row is PhraseRow.Refused
+
+/**
  * The hairline and the row for [state], or an empty list when [state] is null or Voice control is off ([voiceOn]).
  * The download button is drawn only while the phrases are missing.
  */
 internal fun phraseRow(state: PhraseRow?, voiceOn: Boolean): List<Node> {
     if (state == null || !voiceOn) return emptyList()
-    val missing = state is PhraseRow.Ask || state is PhraseRow.Missing
+    val missing = isMissing(state)
     return listOf(
         TrimStripe(SettingsPhraseIds.HAIRLINE),
         Box(
@@ -72,6 +90,7 @@ internal fun phraseRow(state: PhraseRow?, voiceOn: Boolean): List<Node> {
             gap = Space.S,
             children = buildList<Node> {
                 add(bodyLabel(SettingsPhraseIds.LINE, phraseLine(state), if (missing) PaletteSlot.TEXT else PaletteSlot.TEXT_MUTED))
+                if (state is PhraseRow.Refused) add(bodyLabel(SettingsPhraseIds.REFUSED, state.sentence, PaletteSlot.DANGER))
                 if (missing) add(phraseDownloadButton())
             },
         ),
@@ -84,6 +103,7 @@ private fun phraseLine(state: PhraseRow): String = when (state) {
     is PhraseRow.Downloading -> SettingsTexts.phrasesDownloading(state.sizeMb)
     is PhraseRow.Ask -> SettingsTexts.phrasesAsk(state.sizeMb)
     is PhraseRow.Missing -> SettingsTexts.PHRASES_MISSING
+    is PhraseRow.Refused -> phraseLine(state.row)
 }
 
 /** The one button of the row, in the look of the speech model's Download. */

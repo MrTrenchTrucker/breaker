@@ -45,6 +45,12 @@ object InfoPages {
     fun picture(baseName: String): ByteArray =
         bytesOf(picturePath(baseName)) ?: throw InfoPagesException(InfoPagesError.MISSING_PICTURE, null)
 
+    /**
+     * The bytes of the GIF of the picture [baseName], or null when it has none: a GIF is optional, and the screen then
+     * shows the PNG. Whether the bytes can be played is the screen's question.
+     */
+    fun animation(baseName: String): ByteArray? = bytesOf("${ROOT}pictures/$baseName.gif")
+
     /** The sections of [text] that [platform] shows. Every section is checked, also one the platform does not show. */
     fun parse(text: String, platform: InfoPlatform, pictureExists: (String) -> Boolean): List<InfoSection> =
         InfoPagesParser(pictureExists).parse(text, platform)

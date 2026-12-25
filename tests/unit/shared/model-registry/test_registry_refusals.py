@@ -276,7 +276,7 @@ class ParamsTest(unittest.TestCase):
 class BooleanTest(unittest.TestCase):
     def test_hosted_with_a_word_other_than_true_false_is_refused(self):
         planted = replace_once(
-            ts.single_entry_yaml("small"), "hosted: false", "hosted: no")
+            ts.single_entry_yaml("small"), "hosted: true", "hosted: no")
         msg = ts.refuses(planted)
         self.assertIn("hosted", msg)
         self.assertIn("true or false", msg)

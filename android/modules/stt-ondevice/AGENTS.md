@@ -17,7 +17,7 @@ sherpa-onnx local transcription (fallback engine), model lifecycle, checksum ver
 
 ## Public Interface `core.SttEngine` (local path).
 
-**Public classes (the registry list):** `OnDeviceSttEngine` (it implements core's `SttEngine`), `ModelLoader`, `ModelInstaller`, `LocalModelStore`, `ModelFetcher`, `HttpModelFetcher`, `SherpaRecognizerFactory` and `SherpaOnnxRecognizerFactory` are the classes the app uses; the word stream is `SherpaOnnxWordStreamFactory`, which creates a `FedWordStream` (ADR-029). The module declares more public top-level types than these: the others are not part of the interface and are to be made internal (planned, not built).
+**Public classes (the registry list):** `OnDeviceSttEngine` (it implements core's `SttEngine`), `ModelLoader`, `ModelInstaller`, `LocalModelStore`, `ModelFetcher`, `HttpModelFetcher`, `SherpaRecognizerFactory` and `SherpaOnnxRecognizerFactory` are the classes the app uses; the word stream is `SherpaOnnxWordStreamFactory`, which creates a `FedWordStream` (ADR-029). The app also uses `ModelSource`, `SourceResult`, `SourceReason`, `ServerModelEndpoint`, `ResolvedPin`, `PinSource`, `applyTo`, `newerOnServer`, `ModelMessages` (see "Model sources"), `DecodeDeadline` and the keyword types, so they stay public. A public top-level type that neither the app (its tests included) nor a public signature uses is to be made internal (planned, not built).
 
 **In:** 16 kHz mono PCM float32.
 **Out:** `SttResult(text, segments, language)` or a failure result: `SttError.LOCAL_MODEL_MISSING` for model problems, `SttError.OTHER` for audio, engine and store problems. The engine class is `OnDeviceSttEngine`; user sentences come from `ErrorMapping`. A decode that does not finish before its deadline is an `OTHER` failure too (see Engine notes).
@@ -126,7 +126,7 @@ argument of `ModelLoader`; the default there is still `UnavailableRecognizerFact
 - `SherpaOnnxKeywordStreamFactory.create(model)` checks before it writes or opens anything (keyword id and profile, the four files, the install stamp, the token table against the fixed phrases), asks a `KeywordsFileWriter` to put the keywords file on disk, and returns an `OnDeviceWordStream` over `KeywordSpotterBinding`. A refusal is a `SherpaTranscriptionException` with a fixed message.
 - `KeywordSpotterBinding` is the only file that names the library's keyword classes. Each hit is kept as the latest result and the spotter stream is reset once, so a hit is delivered once whether the library keeps or clears the result after a reset. The binding is not run by any unit test.
 - `FixedPhrases` holds the wake and send phrases as constant token lines with no boost and no threshold (the library's defaults); `KeywordsFileText` renders and validates the file. The writer is implemented by the app (private folder, atomic replace).
-- `ModelInstaller.install` takes the keyword entry as it is in the registry (no files, no limits): the keyword profile unpacks it, and `KeywordModelLoader` then answers Ready; an archive that does not match its pin is refused and nothing is left installed (built, unit-tested in `KeywordModelInstallTest` against a made-up archive of the real shape, not tried on a phone or on the real archive). The app's download of it is in the app (`wiring/KeywordDownload.kt`).
+- `ModelInstaller.install` takes the keyword entry: the keyword profile is made from the files and limits the registry holds for it, and `KeywordModelLoader` then answers Ready; an archive that does not match its pin is refused and nothing new is installed (built, unit-tested in `KeywordModelInstallTest` against a made-up archive of the real shape, not tried on a phone or on the real archive). The app's download of it is in the app (`wiring/KeywordDownload.kt`).
 - Not built here: training or calibration (the app listens for the wake phrase while idle when its switch is on, ADR-056), and any measurement on a device (latency, false alarms, the default tuning on a real voice).
 - Hit times after a reset are UNVERIFIED: whether the library restarts them from zero after a reset of the stream is not known and has not been run on a device. If they restart, a second hit of one stream would carry a start time that is too small and the send offset would trim too much of the dictation. The stream is created per take, so the send phrase is normally the first hit of its stream with no reset before it; a device check owes the answer and no fix is built.
 - User keyword model: `UserKeywordStore` keeps one keyword model for both fixed phrases in its own app-private folder, under the user-keywords folder of the files folder (built, unit-tested, not tried on a phone); it never writes the shipped store or the model registry.
@@ -153,8 +153,9 @@ argument of `ModelLoader`; the default there is still `UnavailableRecognizerFact
 - `HttpModelFetcher` is the real `ModelFetcher`. It is built on the platform's `HttpURLConnection`,
   so the fetcher needs no library of its own (the unpack side does, see Known Gotchas).
   `DownloadLimits` holds every bound as a plain parameter, so
-  a test can tighten any of them. Both constructor arguments (`limits`, `cancelled`) have defaults.
-- Where it may connect: https only, on every request. The first request goes to a host in the
+  a test can tighten any of them. `endpoint` is required; `limits` and `cancelled` have defaults.
+- Where it may connect: a url on the configured server's origin is fetched with no redirect and no token (the server
+  rule, see "Model sources" below). Every other url has the GitHub rule: https only, on every request. The first request goes to a host in the
   first-hop set (`api.github.com`); a redirect goes to a host in the redirect set
   (`release-assets.githubusercontent.com`) and nowhere else. An address with user-info or a port
   other than 443 is refused. Redirects (301, 302, 303, 307, 308) are followed by hand, at most 5. No
@@ -189,16 +190,233 @@ argument of `ModelLoader`; the default there is still `UnavailableRecognizerFact
   refused" or "http <status>"), so the next tap starts clean. Progress counts the resumed bytes too,
   and the total is the full size. The one-hour limit counts per fetch call, so a resumed fetch has
   its own hour.
-- The partial and its sidecar are deleted on every other failure: the size cap, a refused address or
+- A 403 or 429 of `api.github.com` and a 429 of the server keep the partial and its sidecar and answer `Busy` with the
+  minutes to wait. The partial and its sidecar are deleted on every other failure: the size cap, a refused address or
   redirect, an unexpected status or content type, an empty body, a staging write failure, and an
   unexpected exception. A complete download deletes the sidecar.
 - The fetcher never hashes. The installer's digest check is the judge of the bytes.
 
+**Model sources (ADR-068 and its Amendment; built, unit-tested, not tried on a phone or against a real server):**
+
+Every model download (speech and keyword) has TWO possible sources, chosen by whether a server address is set, and
+resolves ONE pin that the rest of this module uses (the installer, the fetcher's cap, `ModelIntegrity.verify`, resume,
+the unpack rules, the stamp). Why: a pinned GitHub asset can answer 404, because upstream re-uploads a file of the same
+name with other bytes. Nothing here signs in: the model routes need no token.
+
+Public types (all in this module, package `dev.breaker.dictation.stt.ondevice`):
+
+- `fun interface ServerModelEndpoint { fun origin(): String? }` - the configured server as `scheme://host[:port]`
+  with no path, query or user-info, or null when no address is set. Read on every call, never kept. The app implements
+  it over its configured address and hands ONE endpoint to `ModelSource` and to the fetcher for a download
+  (`ModelSources` in android/app).
+- `enum class PinSource { SERVER, GITHUB }`
+- `data class ResolvedPin(val url: String, val sha256: String, val sizeBytes: Long, val source: PinSource)` - fields
+  in this order. `sha256` is 64 lowercase hex; `sizeBytes` at least 1. `fun ResolvedPin.applyTo(entry: ModelEntry):
+  ModelEntry` = `entry.copy(url = url, sha256 = sha256, sizeBytes = sizeBytes, sizeMb = ceil(sizeBytes / 1,048,576))`;
+  every other field of the registry entry stays (id, release, files, limits, language, label, licence, notice).
+- `enum class SourceReason` - closed list, in this order: `NOT_HOSTED`, `SERVER_FETCHING`, `SERVER_BUSY`,
+  `SERVER_BAD_ANSWER`, `GITHUB_UNREACHABLE`, `GITHUB_BUSY`, `GITHUB_NOT_FOUND`, `GITHUB_NO_CHECKSUM`,
+  `GITHUB_TOO_LARGE`, `GITHUB_BAD_ANSWER`.
+- `class ModelSource(endpoint: ServerModelEndpoint)` (public constructor; an internal one also takes an
+  `HttpOpener` and a clock `() -> Long` for tests) with `fun resolve(entry: ModelEntry): SourceResult`, where
+  `sealed class SourceResult { data class Resolved(val pin: ResolvedPin, val fellBack: Boolean) : SourceResult();
+  data class Refused(val reason: SourceReason, val waitMinutes: Int? = null) : SourceResult() }`. `waitMinutes` is set
+  only for `SERVER_BUSY` and `GITHUB_BUSY`, 1 to 60. `resolve` blocks (it makes one or two requests; a whole answer has
+  60 s, checked before each read) and must run off the main thread. It reads fresh on every call (no cache) and answers, in this order:
+  1. `entry.hosted` is false: `Refused(NOT_HOSTED)`, no request.
+  2. `origin()` is null or blank: go to the GitHub steps (G1 to G6) with `fellBack = false`.
+  3. Server manifest: one `GET <origin>/v1/models/manifest.json`, NO `Authorization` header, `Accept:
+     application/json`, no cookies, no cache, no redirect followed, connect timeout 15 s, read timeout 30 s, body at
+     most 65,536 bytes. The answer decides, closed list:
+     - no answer, a refused connection, a timeout, a reply that is not HTTP, an address that is no http or https
+       address or that holds a user name (it is not opened), a 404 (a server too old for the route, or no copy and no
+       download running) or any 5xx: GitHub steps with `fellBack = true`;
+     - 429: `Refused(SERVER_BUSY, waitMinutes = max(1, ceil(Retry-After seconds / 60)))`, 1 when the header is
+       absent or not a whole number; no fall back;
+     - any 3xx, any other 4xx, any other 2xx, a 200 over the cap or that the reader refuses: `Refused(SERVER_BAD_ANSWER)`; no fall
+       back;
+     - 200: read by the internal `ModelManifestJson` (hand-written and strict, the pattern of the updater's
+       `ManifestJson.kt`: one object, UTF-8, no duplicate key, nothing after it, unknown members ignored). It needs
+       `format` = 1, a `models` array whose items each hold `archive_name` (non-blank, no `/`), `sha256` (64
+       lowercase hex), `size_bytes` (whole number 1 to 2^53) and `path` (exactly `/v1/models/files/` + that same
+       sha256), and a `fetching` array whose items each hold `archive_name` and `started_at` (a string); a missing
+       `fetching` member reads as empty, and values nest at most 8 deep. Two `models` items of one archive name:
+       `SERVER_BAD_ANSWER`.
+  4. A `models` item whose `archive_name` equals `entry.archiveName`: `Resolved(ResolvedPin(origin + item.path,
+     item.sha256, item.sizeBytes, SERVER), fellBack = false)`.
+  5. Else a `fetching` item of that name: `Refused(SERVER_FETCHING)` - the phone waits and NEVER falls back, so phone
+     and server end with the same copy.
+  6. Else (the server has no copy and no download running): GitHub steps with `fellBack = true`.
+
+  GitHub steps (one request; an entry with an empty `release` is `GITHUB_NOT_FOUND` without a request):
+  - G1. One `GET https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/tags/<entry.release>` with `Accept:
+    application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`, `User-Agent: breaker-app`, no token, no
+    cookies, no redirect followed, connect timeout 15 s, read timeout 30 s, body at most 2,097,152 bytes (2 MiB;
+    measured 2026-12-24: the `asr-models` answer lists 570 assets in 892 KB). Same address rules as the fetcher's
+    GitHub hop (https, port 443, host `api.github.com`).
+  - G2. Answer: no answer, refused, timeout: `GITHUB_UNREACHABLE`. 403 or 429: `GITHUB_BUSY` with `waitMinutes` = the
+    minutes until `X-RateLimit-Reset` (epoch seconds, rounded up, at least 1) when `X-RateLimit-Remaining` is `0`,
+    else from `Retry-After` (seconds, rounded up to minutes, at least 1), else 60. 404: `GITHUB_NOT_FOUND`. Any 3xx,
+    any other status, a body over the cap, or JSON the strict reader refuses (an object with an `assets` array whose
+    items have `id` (whole number), `name` (string), `size` (whole number), `state` (string) and `digest` (string or
+    null or absent); unknown members ignored): `GITHUB_BAD_ANSWER`.
+  - G3. The assets whose `name` equals `entry.archiveName` and whose `state` is `uploaded`: none ->
+    `GITHUB_NOT_FOUND`; more than one -> `GITHUB_BAD_ANSWER`.
+  - G4. `size` below 1: `GITHUB_BAD_ANSWER`. `size` above `entry.sizeBytes * 5 / 4` (Long arithmetic): `GITHUB_TOO_LARGE`
+    (a ceiling, not a pin).
+  - G5. Digest: `digest` is `sha256:` + 64 hex digits -> that hex, lower-cased. Otherwise (null, absent or another
+    form): only the known asset is accepted, `id == entry.assetId` AND `size == entry.sizeBytes`, with `entry.sha256`;
+    any other asset -> `GITHUB_NO_CHECKSUM`.
+  - G6. `Resolved(ResolvedPin("https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/assets/<id>", sha, size,
+    GITHUB), fellBack)`.
+
+The types that work on the resolved pin:
+
+- `HttpModelFetcher` takes the endpoint: public constructor
+  `HttpModelFetcher(endpoint: ServerModelEndpoint, limits: DownloadLimits = DownloadLimits(), cancelled: () -> Boolean = { false })`.
+  The rule for the first request is chosen by the url's origin: when it equals `endpoint.origin()` at that moment
+  (scheme, host and port compared), the SERVER rule applies: `http` is allowed only because it is the configured
+  server's own scheme (the rule of the `http` module, android/AGENTS.md module map), NO redirect is followed (any 3xx
+  is `Failed("redirect refused")`), no `Authorization` header is sent. Otherwise the GitHub rule of the Download side
+  above applies (https only, first hop `api.github.com`, redirects only to
+  `release-assets.githubusercontent.com`, at most 5, port 443). Any other address is refused before a socket opens.
+  Headers stay `Accept`, `Accept-Encoding` and `User-Agent`, plus `Range` and `If-Range` on a resume.
+- `ModelFetcher.Result` has `data class Busy(val waitMinutes: Int) : Result()`, after `Failed`. The fetcher
+  answers it, and KEEPS the partial and its sidecar for resume, for: a 403 or 429 from `api.github.com` (minutes as in
+  G2), and a 429 from the server (minutes from `Retry-After` as in step 3). Every other status has the rule of the
+  Download side.
+- `DownloadLimits` holds `firstHopHosts`, `redirectHosts` and `maxRedirects` (the GitHub rule) and the server
+  rule above. `modelCapBytes(entry)`: the resolved entry's `sizeMb` + 1 MiB, so at least the true
+  size, and for a GitHub pin never above `sizeBytes * 5 / 4` + 1 MiB of the registry entry because G4 refused larger.
+- `ModelInstaller.install` takes the RESOLVED entry (`pin.applyTo(registryEntry)`). Two of the `Refusal` values are
+  about it: `SOURCE_BUSY` (the fetcher answered `Busy`; `InstallResult.Refused.waitMinutes` is set only here) and `STAMP_WRITE_FAILED` (below). The install order (rulings R4 and R8):
+  1. Before anything: `recoverSwap(id)` (step 8). When it finds a whole copy in staging that cannot be moved home,
+     or when it cannot tell what is there, the install refuses with `MOVE_FAILED` and deletes nothing. Then what earlier
+     installs of that id left in staging
+     is deleted (`.next`, `.old`, `.extracting`, `.backup`), so that its room counts, and then comes the free-space
+     check: the resolved `sizeBytes` plus the profile's `maxWrittenBytes`, on the staging volume. An installed model is
+     NOT counted as free: the old copy stays on disk until step 7. An unfinished `.next` is no use to anybody: only the
+     download can be resumed.
+  2. Fetch into `.staging/<id>.download` (a partial is resumed, and one whose sidecar names another
+     size than the resolved pin is dropped).
+  3. Verify in staging against the resolved pin (`ModelIntegrity.verify`: size first, then sha256).
+  4. Build the new copy beside the old one, in `<root>/.staging/<id>.next/`: move the archive in under the store's
+     archive name, verify it once more, write `.verified`, unpack into `.staging/<id>.next/files/` with the extractor,
+     write the stamp `.unpacked-stamp` (archive digest = the resolved sha256) into that `files/`. The archive, the
+     marker and the stamp are forced to storage like the unpacked files, so a power cut after the swap finds their
+     bytes; that a folder entry itself is on storage is not proven. A stamp that cannot be measured or written is
+     `STAMP_WRITE_FAILED`: a model with no stamp would be judged against the registry pin at its next load. Any failure
+     in steps 3 and 4 deletes `.staging/<id>.next/` and the download (a failed fetch in step 2 keeps its partial by the
+     fetcher's own rules), and the OLD model, when there is one, is not touched: it stays installed and usable.
+  5. The swap waits for nothing: an engine that has the old files open keeps reading them (on Android's file system
+     a renamed or deleted open file stays readable), and the next load opens the new copy; the keyword spotter takes
+     the new copy at its next arm.
+  6. Swap: rename `<root>/<id>` to `<root>/.staging/<id>.old` (only when something is there), then rename
+     `.staging/<id>.next` to `<root>/<id>`. A `.next` that was seen not to be whole is not swapped in (`MOVE_FAILED`):
+     a delete can run into the unpack. A failed second rename renames `.old` back and refuses with
+     `MOVE_FAILED`; when that fails too, both copies stay in staging and step 8 of a later call brings one home. When
+     `.next` is gone and the copy at `<root>/<id>` has the digest of this install, a load has already brought it home
+     (step 8): the install is done.
+  7. Delete `.staging/<id>.old` (best effort; a leftover goes in step 1 of the next install). Then `Installed`.
+     After Update model the old copy is removed once the new one is whole and verified; if an upstream file passes the checks but the engine cannot open it, the model is gone until the next good upload.
+  8. `recoverSwap(id)` (in `LocalModelStore`, the work is in `ModelSwap`) runs at the start of every `install` and
+     every `load` of that id and in `isInstalled(id)`, because most callers ask that and never load. The crash window
+     is the time between the two renames of step 6. "Installed" means that `<root>/<id>` holds an archive that is not
+     empty; a folder without one hides nothing. When it is seen that none is installed, the best copy is moved home, in
+     this order: a `.next` that is whole (an archive, and a stamp whose four files have their recorded sizes); an `.old`
+     that is whole; an `<id>.backup` that is not empty while `<root>/<id>/files` is there, renamed back to the archive;
+     an `.old` that has at least an archive; a `.next` with an archive and a stamp that says nothing (the stamp is
+     written last, so it was finished). It never deletes a copy: an install may be at work, and only step 1 clears
+     staging. So a crash at any point leaves either the old or the new copy installed after the next call, never no model
+     while one was installed. Its answer has three values: installed, not installed, not known now (a look failed, or the
+     copy cannot be moved). After "not known" a load refuses with `ENGINE_UNUSABLE`, an install with `MOVE_FAILED`, and
+     the next call looks again.
+  9. Every rename, delete and stamp write on an installed copy holds one lock per models folder, the same for every
+     store object on that folder. It is never held during a download, an unpack or a hash.
+  10. Two deletes: `delete(id)`, the user's, removes `.next` and `.old` first and then the model, so nothing comes back
+     (`.backup` stays; while there is one, the unpacked files go before the archive, so it has nothing to come back to);
+     a load's own delete removes only `<root>/<id>`, because `.next` may be the install
+     that is running and `.old` the last good copy.
+  No install writes an `<id>.backup`. A leftover
+  `<id>.backup` is renamed back when only it has the archive (step 8), else step 1 deletes it. A first install takes
+  the same steps with no old copy. Free space: Parakeet needs its archive (about 466 MiB) plus 816 MiB free at step 1,
+  besides the old copy.
+- `ModelLoader` (and through it `KeywordModelLoader`) trusts the install stamp (ruling R4): the stamp is used when it
+  is present and its four file names equal the profile's (`UnpackedStamp.isFor(names)`, which asks nothing about the
+  pin); the archive is then not hashed and the digest is `stamp.archiveDigest`, whatever the registry pin says. Only
+  when there is no stamp that can be used is the archive checked: first against the registry pin (`entry.sha256`,
+  `entry.sizeBytes`), then its own sha256 against the digests its records hold: the `.verified` marker (64 lowercase
+  hex) and a whole stamp whose file names are others. One proof is enough: the model loads and the stamp is written new,
+  so that the next load hashes nothing. An app update or a server copy that changes a pin therefore never deletes an
+  installed model. Every loader and store keeps the plain registry lookup (`ModelRegistry.byId` for speech,
+  `ModelRegistry.byKeywordId` for keyword), and the stamp is the installed pin.
+- Nothing is deleted unless the app has seen that it is bad or spare. A look at a file has three answers (`FileLook`):
+  there with its size, not there, not known. The model is deleted only when no record of it was there, or a whole record
+  names another digest, and the archive was seen to have a wrong size or a wrong sha256 (the tamper rule, T21). A record
+  that is there but cannot be read, is empty or damaged leaves the question open: refused and kept. An archive or an
+  unpacked file that cannot be read is refused and kept too, with `ENGINE_UNUSABLE`; an unpacked file is deleted only
+  when its size or its sha256 was seen to be wrong.
+- A model that can never load again is not called ready: `isExtracted(id)` answers false when a record is there, none can
+  be used, each one that is there was read, and the archive has another size than the registry pins. The app then offers
+  the download, a load answers `NOT_INSTALLED`, and the copy stays until the new one takes its place. A record that
+  could not be read does not count: it may be good at the next look.
+- A load that a swap overtakes: the load reads the old stamp, an install puts the new copy in its place, and the load
+  goes on with the new files. The store counts the swaps of each model. A load notes the count when it starts; every
+  delete and every stamp write takes the lock of step 9 and does nothing when the count has changed; after the engine is
+  created the load compares once more, because the four files are opened one after the other. A changed count releases
+  the engine and starts the load once more, one time only; a second change is an `ENGINE_UNUSABLE` refusal that deletes
+  nothing.
+- `ExtractionProfiles.forEntry` builds the keyword profile from the registry entry's `files` and `limits` like any
+  other entry (ruling R6). The keyword entry has no speech model type and no
+  language, so `isSupported` is not asked of it, and `forModel` looks its id up in the keyword list when the given
+  lookup does not know it. `MAX_PATH_LENGTH` (128) stays here and is pinned equal to model-mirror's.
+- The fixed sentences of `ModelMessages` for a source (the user sees one, never a status code, address or path):
+
+| reason or event | sentence |
+|---|---|
+| `NOT_HOSTED` | "This model cannot be downloaded." |
+| `SERVER_FETCHING` | "Your server is still getting this model. Try again in a few minutes." |
+| `SERVER_BUSY` | "Your server is busy. Try again in N minutes." (N = `waitMinutes`; "1 minute" when N is 1) |
+| `SERVER_BAD_ANSWER` | "Your Breaker server gave an answer the app cannot use, so the model was not downloaded." |
+| `GITHUB_UNREACHABLE` | "GitHub cannot be reached right now, so the model cannot be downloaded. Try again later." |
+| `GITHUB_BUSY` | "GitHub is busy. Try again in N minutes." (as above) |
+| `GITHUB_NOT_FOUND` | "GitHub does not have this model file right now, so it cannot be downloaded." |
+| `GITHUB_NO_CHECKSUM` | "GitHub gives no checksum for this file, so Breaker won't install it." |
+| `GITHUB_TOO_LARGE` | "The file on GitHub is much bigger than expected, so Breaker won't install it." |
+| `GITHUB_BAD_ANSWER` | "GitHub gave an answer the app cannot use, so the model was not downloaded." |
+| install refused `SOURCE_BUSY` | the `SERVER_BUSY` or `GITHUB_BUSY` sentence by the pin's source |
+| install refused `STAMP_WRITE_FAILED` | the existing "could not be downloaded" sentence |
+| source line, `SERVER` | "From your server" |
+| source line, `GITHUB` | "From GitHub (k2-fsa/sherpa-onnx)" |
+| fall back line (`fellBack` true) | "Your server could not give this model, so it came from GitHub (k2-fsa/sherpa-onnx)." |
+
+The flow of one download (the app's wiring calls it; the single-flight guard, the metered rule and the threads are the
+app's, android/app card "Model sources and the seeded address"):
+
+| from | event | to |
+|---|---|---|
+| idle | download tapped (or the keyword download starts) | `ModelSource.resolve(registryEntry)`, off the main thread |
+| resolve | `Refused(reason, wait)` | idle, the reason's sentence shown, nothing written |
+| resolve | `Resolved(pin, fellBack)` | the app's metered rule with `pin.sizeBytes`, then `ModelInstaller.install(pin.applyTo(entry), ...)` with an `HttpModelFetcher(endpoint)` |
+| install | `Installed` | ready; the stamp holds the resolved sha256; the source line (and the fall back line when `fellBack`) shown |
+| install | refused | idle, the refusal's sentence; an installed old copy stays in use |
+
+Integrity: the archive is trusted only when its byte length and sha256 equal the resolved pin (the existing
+`ModelIntegrity.verify`, given the resolved entry). From the server, the server checked it too (GitHub's
+digest or the registry pin, and a read-through within the registry's limits), but the phone does not rely on that.
+From GitHub the phone relies on GitHub's published digest, or for an asset without one on the registry's own pin.
+An installed model works offline, because a load needs no network.
+
+Updates (ruling R5): nothing downloads a newer copy by itself and nothing prompts. This module offers the check the
+app's About uses: `fun ModelSource.newerOnServer(entry: ModelEntry, installedDigest: String): ResolvedPin?` - runs
+steps 1 to 4 only (no GitHub step, no fall back), and answers the server's pin when its `sha256` differs from
+`installedDigest`, else null (also null for every refusal and every case that would fall back).
+
 **Unpack side:**
 - Five files make it up. `ModelExtractor` unpacks a verified archive and is the only file in the
   module that imports the archive library. `ExtractionProfiles` holds no table of models: it reads the registry entry (built, unit-tested, not tried on a phone); for
-  each supported speech entry that has files and limits (today `small`, `tiny`, `parakeet`) it takes the four files the engine opens
-  (encoder, decoder, joiner, tokens) and the bounds from the entry; the registry holds no path length, so one constant, 128, stays in the module, and the keyword model keeps its own profile in code. The profile of the `parakeet` entry writes its four int8 files only (the readme and the sample recordings are read past) within 640 MiB per entry, 704 MiB written and 720 MiB of decompressed stream, from the listing of the real archive (built and pinned by a test against that listing; the extractor has not been run on the real archive). `ModelExtractor.unpackedBytesAllowed(id)` returns the written-bytes bound, and the installer uses it in its free-space check before the download (built). `EntryRules` holds
+  each supported speech entry that has files and limits (`small`, `tiny`, `parakeet`) it takes the four files the engine opens
+  (encoder, decoder, joiner, tokens) and the bounds from the entry; the registry holds no path length, so one constant, 128, stays in the module, and the keyword model's profile is read from its registry entry like the others. The profile of the `parakeet` entry writes its four int8 files only (the readme and the sample recordings are read past) within 768 MiB per entry, 816 MiB written and 816 MiB of decompressed stream, from the listing of the real archive (built and pinned by a test against that listing; the extractor has not been run on the real archive). `ModelExtractor.unpackedBytesAllowed(id)` returns the written-bytes bound, and the installer uses it in its free-space check before the download (built). `EntryRules` holds
   entry's header (name, type flag, declared size). `BoundedStream` counts the decompressed bytes and
   throws past its limit instead of ending the stream early. `ExtractionOutcome` is the result:
   `Extracted`, or `Rejected` with a reason that says whether the archive, the phone or the free
@@ -214,74 +432,49 @@ argument of `ModelLoader`; the default there is still `UnavailableRecognizerFact
   damaged stream or header, a truncated archive, a second top directory, duplicate names, a missing
   or empty needed file, and too little free space. A refusal deletes the work directory, creates no
   target and never touches the archive.
-- The installer unpacks after the second check and the metadata writes, then writes the stamp, and only then reports
-  `Installed`. On any refusal it deletes the whole model directory; a failed delete is reported
-  through the could-not-delete sentence variant (`leftOnDisk`). A model with no profile is refused
-  before anything is downloaded. A re-install over an installed model keeps the previous model usable
-  until the new archive is in place: the old archive is renamed aside to the backup name of the previous
-  archive, the staged archive is moved in, and the old unpacked files are removed only after that move,
-  so a failed move restores the previous model whole, while a failed removal restores its archive but not
-  necessarily its files: `remove` is `deleteRecursively`, so a part-way failure leaves a partly removed
-  `files/` and the loader answers not-installed until a re-install heals it; a failure after the swap
-  (final verify refused, metadata write, unpack rejected, stamp) still
-  deletes the whole model as today and is out of this slice (hand-traced only: not yet run in a Gradle
-  build, not tried on a phone). `ModelInstaller` takes the extractor as its new last constructor parameter,
-  with the real one as the default.
-- New installer refusal values: `UNSUPPORTED_MODEL`, `EXTRACT_REFUSED`, `EXTRACT_FAILED`, `NO_SPACE`.
-  Three new user sentences: the archive could not be unpacked safely, the phone could not unpack it,
+- The installer unpacks after the second check, then writes the stamp, swaps the new copy in and only then reports
+  `Installed` (the order is in "Model sources", steps 1 to 10). On any refusal it deletes the new copy in staging; a
+  failed delete is reported through the could-not-delete sentence variant (`leftOnDisk`), and an installed model is not
+  touched. A model with no profile is refused before anything is downloaded. `ModelInstaller` takes the extractor as a
+  constructor parameter, with the real one as the default.
+- Installer refusal values of the unpack side: `UNSUPPORTED_MODEL`, `EXTRACT_REFUSED`, `EXTRACT_FAILED`, `NO_SPACE`.
+  Three user sentences: the archive could not be unpacked safely, the phone could not unpack it,
   and there is not enough free space to unpack it.
 - Known gotcha: a disk that fills up while the model is being downloaded, after the free-space check passed (for example another app takes the space), is still filed as `STAGING_FAILED`, because telling it apart from other write errors would mean reading exception text, which is fragile.
-- `NO_SPACE` also covers a download that cannot start for lack of free space: before any request, the installer checks the free space of the staging volume against the registry byte size of the archive plus the profile's cap on what the unpack may write (for `parakeet`, 488,251,891 bytes plus the profile's cap of 704 MiB, about 1.14 GiB, which is more than the 1.08 GiB the measured unpack needs), and the fetcher's own check before it writes a byte can refuse too; in both cases the user sees `ModelMessages.DOWNLOAD_NO_SPACE` ("There is not enough free space on the phone to download the model.") and nothing is left installed, and a shortfall found by the installer's check makes no request at all (built, unit-tested, not tried on a phone). The installer takes an optional `usableSpace` reader so a test does not depend on the disk of the machine it runs on.
+- `NO_SPACE` also covers a download that cannot start for lack of free space: before any request, the installer checks the free space of the staging volume against the byte size of the resolved archive plus the profile's cap on what the unpack may write (for `parakeet`, about 488 million bytes plus the profile's cap of 816 MiB, about 1.25 GiB, which is more than the 1.08 GiB the measured unpack needs), and the fetcher's own check before it writes a byte can refuse too; in both cases the refusal carries `ModelMessages.DOWNLOAD_NO_SPACE` ("There is not enough free space on the phone to download the model."), for a speech model the app shows its own "Not enough free space for the speech model. Free up some space.", nothing new is installed and an installed model stays, and a shortfall found by the installer's check makes no request at all (built, unit-tested, not tried on a phone). The installer takes an optional `usableSpace` reader so a test does not depend on the disk of the machine it runs on.
 - The loader answers not-installed, and keeps the archive, when the archive verifies but `files/` does
   not hold all four profile files, each a regular file of at least one byte. That check comes after
   the archive check, so a tampered archive is still judged and deleted first. The loader hands the
   engine factory the `files/` directory.
 - After the unpack, the installer writes a stamp, the file `.unpacked-stamp` in `files/`. It records the
   archive digest and, for each of the four files, its size, modified time and SHA-256. It is written only
-  after the archive verified and the unpack succeeded, so a refused install never writes one. A stamp that
-  cannot be measured or written now keeps the model: the install answers `Installed` with `stampFailed =
-  true`, writes one debug line, and neither refuses nor deletes (hand-traced only: not yet run in a Gradle
-  build, not tried on a phone). The retry on the next start already exists in the loader: it reads the stamp
-  at `ModelLoader.kt:165`, verifies the archive once when the stamp is absent at `ModelLoader.kt:178`,
-  checks the unpacked files at `ModelLoader.kt:196`, writes a first stamp at `ModelLoader.kt:203`, and that
-  write is best effort in `writeFirstStamp`, `ModelLoader.kt:320-328`. A torn or malformed stamp reads as
-  absent. The loader (through `LocalModelStore.readStamp`) and the word stream
-  factory both read it through `UnpackedStamp.read`.
-- The backup of a replaced archive is `<root>/.staging/<id>.backup`: it lives in the staging
-  directory, never in the model directory and never in `files/`. The store therefore never offers it
-  as a model file and never counts it as one: `modelFiles` and `installedModelIds` read only model
-  directories, and `isInstalled` keys off the archive at its canonical path inside one, so a backup
-  left by a crash changes no store answer and the model counts as installed only when that archive is
-  really there. `files/` itself still holds exactly the four pinned names
-  (`LocalModelStoreFourNamesTest`). Nor is the backup part of the stale-staging accounting:
-  `staleStagingBytes` and `sweepStaleStaging` (both in `InstallSupport.kt`) both
-  filter on the `.download` suffix, so a backup left by a crash is neither counted by the free-space
-  check nor removed by the stale-staging sweep - it holds bytes the free-space check does not see and
-  does not reclaim. `delete(modelId)` removes the model directory only, so a backup survives a delete
-  and stays orphaned until the next install of that same id. That install clears it first:
-  `removeStaleBackup` runs at the start of the re-install step, before the rename-aside, so at most one
-  backup of one model is ever kept. When the stale backup cannot be removed, the rename-aside that
-  follows fails and the install is refused with `MOVE_FAILED` after one debug line. The swap is two
-  renames on the same file system, because staging is inside the models root, so neither is a copy;
-  `renameTo` onto an existing name is not a replace on every file system, so the caller empties the
-  destination before `restoreBackup` renames the backup back to the archive path. Two renames are not
-  one transaction (hand-traced only: not yet run in a Gradle build, not tried on a phone).
-- The word-stream window, as a plain statement with its status: `SherpaOnnxWordStreamFactory.create`
-  refuses a model with no stamp (`SherpaOnnxWordStreamFactory.kt:59-61`, `:67`), so a model kept without a
-  stamp after a stamp failure loads through `ModelLoader` and gets its stamp written on that first load,
-  while a word-stream create before that first load still refuses (hand-traced only: not yet run in a
-  Gradle build, not tried on a phone; pinned by `SherpaOnnxWordStreamFactoryStampTest.kt:87` and by the
-  invariant on card lines 315-316). The factory is not changed in this slice.
+  after the archive verified and the unpack succeeded. A stamp that cannot be measured or written refuses the
+  install with `STAMP_WRITE_FAILED`. An installed model with no stamp gets one at its next load: the loader verifies
+  the archive once, checks the unpacked files and writes a first stamp, which is best effort (`writeFirstStamp`). The
+  loader reads the stamp and the `.verified` marker together (`LocalModelStore.records`): one that is torn or malformed
+  is there and cannot be used, which is not the same as missing (the loader rule in "Model sources"). The word stream and
+  keyword factories read the stamp through `UnpackedStamp.read` and refuse without one.
+- What stands in staging is never a model: `modelFiles` and `installedModelIds` read only model directories, and
+  `files/` itself holds exactly the four pinned names (`LocalModelStoreFourNamesTest`). `staleStagingBytes` and
+  `sweepStaleStaging` (both in `InstallSupport.kt`) filter on the `.download` suffix; what an install left there under
+  the other names (`.next`, `.old`, `.extracting`, `.backup`) goes at the next install of that id, before the
+  free-space check. The swap is two renames on the same file system, because staging is inside the models root, so
+  neither is a copy. Two renames are not one transaction; `recoverSwap` heals the time between them.
+- The word stream and the stamp: `SherpaOnnxWordStreamFactory.create` refuses a model with no stamp, so a model with
+  none loads through `ModelLoader` and gets its stamp written on that first load, while a word-stream create before
+  that first load refuses (not tried on a phone; pinned by `SherpaOnnxWordStreamFactoryStampTest`). The factory opens
+  the four files on its own after the load answered: a swap in that short time makes it refuse, or open files of both
+  versions between two of the four opens; it deletes nothing.
 
 **Model lifecycle:**
 - Models from `shared/model-registry` (sizes + SHA-256 + per-model license terms).
-- Download once → app data dir → **verify against our own registry pin (SHA-256 and
+- Download once → app data dir → **verify against the resolved pin (SHA-256 and
   byte size) before load** (N3, T1, T21) [2]. Upstream's checksum list is neither fetched nor consulted, and the install makes one request, for the model (built, unit-tested, not tried on a phone).
 - The check: an archive is trusted only when the SHA-256 of the downloaded
-  archive equals the SHA-256 in its registry entry AND its byte length equals the size in that entry (a size of zero never matches).
+  archive equals the SHA-256 in the resolved entry AND its byte length equals the size in that entry (a size of zero never matches).
   The size is checked before the digest; no upstream list and no archive name is consulted (built, unit-tested, not tried on a phone).
   The archive is checked when it is
-  installed (in staging, and again after the move). A load verifies it too, except when a stamp for the pinned model is present (see the load rules below).
+  installed (in staging, and again after the move). A load verifies it too, except when a stamp is present (see the load rules below).
 - A file that fails the check is deleted at once, with its resume sidecar, never loaded, never kept, so
   the next attempt downloads it fresh. A partial download is never checked, moved or loaded: only a
   complete fetch reaches the check. If the delete itself fails, the refusal
@@ -291,15 +484,15 @@ argument of `ModelLoader`; the default there is still `UnavailableRecognizerFact
   and the code that stored and read the list are removed (built, unit-tested, not tried on a phone), so the recognizer factory
   is called for a model with no checksum file as for any other (built, unit-tested, not tried on a phone) and an installed model
   keeps loading after an update.
-- Load with a stamp: when the stamp for the pinned model is present and the four files are there, the archive is
+- Load with a stamp: when a stamp with the profile's four file names is present and the four files are there, the archive is
   not hashed. The sizes and modified times of the four unpacked files are compared with the stamp. A size that
   differs refuses the load at once, deletes that file and answers not installed, before the engine is opened. When
   every size and every modified time matches, the load proceeds with no hashing. When the sizes match but a modified
   time differs, the loader hashes the four files (not the archive) against the recorded digests: when all of them
   match, the load proceeds and the stored times are refreshed on a best-effort basis; when one differs, that file is
   deleted and the load answers not installed.
-- Load without a usable stamp (missing, unreadable, malformed, or for another pin): the archive is verified once, as
-  before, the unpacked-file check follows, and then the stamp is written from the files as they are. That write is
+- Load without a usable stamp (missing, unreadable, malformed, or with other file names): the archive is verified
+  once, the unpacked-file check follows, and then the stamp is written from the files as they are. That write is
   best effort: a failure only writes a debug line and never fails the load. The stamp is never written before the
   archive has verified.
 - An `OutOfMemoryError` while the engine is created is caught and refused with the existing engine sentence
@@ -396,15 +589,16 @@ it.
 
 ## Test Locations
 - Unit (Kotlin): `android/modules/stt-ondevice/src/test/kotlin/`, created with the module's first code. Run: `./gradlew :android:modules:stt-ondevice:test`
+- Model sources (built, unit-tested, not tried on a phone): `ModelSourceTest` and `ModelSourceGitHubTest` (with a server, the server's pin is used; with no address, the GitHub listing is matched by name and its digest used; the server unreachable, 404 or 5xx gives GitHub with `fellBack`; `fetching` never falls back; 429 gives `SERVER_BUSY` with the minutes; no digest: the known asset (same id and size) takes the registry sha256 and any other is `GITHUB_NO_CHECKSUM`; over the 5/4 ceiling `GITHUB_TOO_LARGE`; a listing over 2 MiB is `GITHUB_BAD_ANSWER`; a 403 with `X-RateLimit-Remaining: 0` gives `GITHUB_BUSY` with the minutes from `X-RateLimit-Reset`; no request is made for `NOT_HOSTED`; the keyword entry takes the same path), `ModelManifestJsonTest`, `GitHubReleaseJsonTest` and `StrictJsonTest` (each refusal, `fetching` missing reads empty), `ModelSourceNewerOnServerTest`, `ResolvedPinTest`, `HttpWaitMinutesTest`, `HttpModelFetcherServerRuleTest` (the server origin only, http only when configured http, no redirect, no `Authorization`; that a GitHub 403 keeps the partial and answers `Busy` is in `HttpModelFetcherTest`), `ModelSourceSentencesTest`, `ModelInstallerBusyTest`, `LocalModelStoreInstalledDigestTest`, `KeywordProfileFromRegistryTest`, `ModelInstallerUpdateTest` and `ModelSwapRecoverTest` (a failed fetch, verify, unpack or stamp leaves the old model loading; the swap; each crash point healed by `recoverSwap`; the space check does not count the old copy as free), `ModelInstallerKeepsInstalledTest`, `ModelLoaderOvertakenTest` (a load that a swap overtakes), `ModelLoaderStampTrustTest` (a model installed from a pin other than the registry's loads and is not deleted; with no stamp the registry pin is used; with no stamp and a registry mismatch the `.verified` digest keeps it; a model matching neither is deleted), `ModelLoaderRecordsTest` (the stamp and the marker each good, missing, empty, damaged and unreadable), `ModelSwapNotKnownTest` (a failed look deletes and swaps nothing) and `LocalModelStoreSpentRecordsTest` (when a model is not called ready, and the download over it).
 - Registry pins: `RegistryTamperTest` loops `ModelRegistry.ALL` (five speech entries) and checks, per entry, that `ModelIntegrity.verify` refuses an archive that does not hash to its pin and an archive whose length is not the pinned byte size, and accepts a stand-in that matches its own pin and size; it works on a stand-in file, so no `tamper_verified` flag flips from it (built, unit-tested, not tried on a phone). The opt-in `RealArchiveTamperTest` (skipped unless `BREAKER_REAL_MODELS_DIR` names a folder that holds the real archives) loops all five speech entries, so it needs all five archives; it was run on 2026-11-13 against the four archives then listed (under the earlier pin rule, not re-run under the size and digest rule), accepted each real archive and refused a copy of it with one flipped byte, which is why `tamper_verified` is true on `small`, `tiny`, `base` and `medium` in `shared/modules/model-registry/models.yaml`; it has not been run with the `parakeet` archive, so that entry is false.
 - The resume tests are `HttpModelFetcherResumeTest` (the fetcher) and `ModelInstallerResumeTest` (the
   sweep, the free-space figure, a resumed install and the digest refusal), with `ResumeFixtures.kt`.
 - The fetcher tests use a scripted opener and no network. One class, `JdkHttpOpenerLoopbackTest`,
   tests the real opener against a plain server on the loopback address only. Exactly one of its
   tests (the read timeout) waits on a real timer, by design: the timer is the behaviour under test.
-- `DownloadPolicyContractTest` reads the real model registry against the default `DownloadLimits`:
-  every registry address must be https on a first-hop host, and every entry must fit under the
-  default size cap.
+- `DownloadPolicyContractTest` holds that the fetcher accepts exactly two kinds of first address (the endpoint's own
+  origin, and an `https://api.github.com/` asset address) and refuses every other, over the real model registry, and
+  that `modelCapBytes` of a resolved entry is at least its `sizeBytes`.
 - `DownloadLimitsSchemeTest` covers `isHttpsScheme` and the scheme guard in
   `DownloadLimits.isAllowed`: the long-s look-alike `http\u017F` is refused, ASCII `https` in any
   letter case is accepted, and `http`, `httpss` and `ftp` are refused.
@@ -473,15 +667,15 @@ agents, not required: an outside contributor may write the code themselves
 
 ## Built and not built (ADR-050)
 
-Decided in ADR-050. Both of its build changes are in the code: this module and the registry entry are built, unit-tested, not tried on a phone, and the first-run, Settings and About screens for the second model are built, unit-tested, not tried on a phone.
+Decided in ADR-050. Both of its build changes are in the code: this module and the registry entry are built, unit-tested, not tried on a phone, and the first-run and Settings screens for the second model are built, unit-tested, not tried on a phone.
 
 - A second model, Parakeet TDT 0.6B v3 (registry id `parakeet`, the sherpa-onnx int8 offline archive of 488,251,891 bytes): its registry entry, its unpack profile and the offline recognizer behind the existing recognizer interface are built, unit-tested, not tried on a phone. The offline native binding is compiled against the library by the project's CI build, every offline library name in it compiles there, and nothing has been decoded with the real model (not verified).
 - A kind switch chosen by the registry entry: built in `SherpaOnnxRecognizerFactory` as a choice by the entry's kind and model type, with no model id in main code (ADR-050 J, models are data), so a model that uses a supported kind and model type is a registry entry and its pin with no app code change; an entry outside the supported set is refused (built, unit-tested, not tried on a phone).
 - The extraction profile for Parakeet, with limits taken from its real archive listing, is now read from its registry entry rather than a table in code: built, unit-tested, not tried on a phone, and pinned by a test against that listing; the `small` limits do not fit that archive, and the extractor has not been run on the real archive.
-- Download limits follow the registry size, as they did before (built, unchanged: the body cap is the registry size in MiB plus one MiB, 467 MiB for `parakeet`).
+- Download limits follow the size of the resolved pin (built: the body cap is that size in MiB, rounded up, plus one MiB).
 - Our own pin (SHA-256, byte size and release-asset id) per model is the verify rule: built, unit-tested, not tried on a phone, in the installer and the loader; the upstream checksum list is never fetched and the refusal for a pin missing from upstream's list no longer exists (built, unit-tested, not tried on a phone).
 - The take shape does not change: one decode after stop, through `OnDeviceSttEngine` (built, unchanged).
-- Built, unit-tested, not tried on a phone: the first-run second button, the settings section, the ratings display, the About notice entry and the NOTICE text, which belong to the `android/ui` and settings modules (the second build change); a model is downloaded from the first-run and settings screens (built, unit-tested, not tried on a phone). Not measured: the memory the Parakeet model needs on a real phone (the check is pending).
+- Built, unit-tested, not tried on a phone: the first-run second button, the settings section, the ratings display, the license row in About and the NOTICE text, which belong to the `android/ui` and settings modules (the second build change); a model is downloaded from the first-run and settings screens (built, unit-tested, not tried on a phone). Not measured: the memory the Parakeet model needs on a real phone (the check is pending).
 
 ## Known Gotchas
 - Every .onnx is untrusted - verify the archive against our own pin (SHA-256 and byte size) before load [2]; the upstream checksum.txt is not consulted (built, unit-tested, not tried on a phone; ADR-050); track #3983 [2].
@@ -497,15 +691,13 @@ Decided in ADR-050. Both of its build changes are in the code: this module and t
   The archive name is not an input of the check; a test in this module
   asserts that the same bytes verify under any file name (built, unit-tested, not tried on a phone).
   A test in this module also asserts that every entry in the registry has a non-blank archiveName.
-- A crash between moving the archive into place and writing the verified
-  marker can leave an archive without the marker. The loader does not read the marker, so this does not stop a load (built, unit-tested, not tried on a phone). The
-  window is the span in `ModelInstaller` from the move to that write,
-  and it includes the second check of the archive. A crash in it leaves the archive and no unpacked files, and the loader then keeps the
-  archive and answers not installed on every load (the unpacked-files check comes after the archive check);
-  installing the model again heals it (built, unit-tested, not tried on a phone).
-  The window now also runs from the unpack to the stamp write: a crash there leaves the
-  archive, the unpacked files and no stamp, and the loader then verifies the archive once and writes the stamp.
-  A torn stamp reads as absent, because its final `end` line is missing.
+- A crash while the new copy is built leaves it unfinished in `.staging/<id>.next` (an archive without the marker, the
+  unpacked files or the stamp). It is never moved home without a stamp, and step 1 of the next install deletes it; an
+  installed model is not touched (built, unit-tested, not tried on a phone). A model installed by an earlier version can
+  lack the marker, the unpacked files or the stamp: without the marker it loads when its archive fits the registry's pin
+  or its stamp; without the unpacked files the loader keeps the archive and answers not installed, and installing the
+  model again heals it; without the stamp the loader verifies the archive once and writes the stamp.
+  A torn stamp is known by its final `end` line, which is missing.
 - The start target (N1) is not met by the engine as it stands: every call creates a recognizer, and preload keeps neither. Model sizes in the registry range from 122 MB
   to 1818 MB. This has not been measured on a device.
 - Engine behaviour not changed yet: the decode catch policy names two `Error` types and not others; a recognizer release
@@ -581,19 +773,14 @@ Decided in ADR-050. Both of its build changes are in the code: this module and t
 - The extractor writes at most the profile's written-bytes bound and needs free space equal to that
   bound before it starts (80 MiB for `tiny`, 160 MiB for `small`). It compares the bound with the
   free space of the staging directory; that is a bound, not a measure of what the files need. A
-  refusal for space deletes the model, so the next try downloads the archive again.
-- A crash between the second check and the rename leaves the verified archive and no `files/`. The
-  store still counts the model as installed (the archive is there), but the loader answers not
-  installed and keeps the archive; installing again heals it. A work directory left in the staging
-  directory by the crash stays until the next install of that model, which removes it first.
+  refusal for space deletes the new copy and its download, so the next try downloads the archive again; an installed
+  model is not touched. A work directory left in the staging directory by a crash stays until the next install of that
+  model, which removes it first.
 - `isExtracted` is true only when the model has an unpack profile, `files/` is a directory, and each
   of the profile's four names is a regular file of at least one byte in it; other files there do
-  not matter. A model with no profile is never extracted. A removal of the earlier unpacked files
-  runs only after the new archive is in place; if it fails, the installer restores the previous
-  archive from the backup, but not necessarily its files: `remove` is `deleteRecursively`, so a part-way
-  failure leaves a partly removed `files/`; when fewer than the four names remain the loader answers
-  not-installed and keeps the archive, and installing again heals it
-  (`ModelInstallerUnpackReinstallTest:189`). The check looks at names, file kind and size above zero only: it does not
+  not matter. A model with no profile is never extracted, and one that can never load again is not called ready (the rule
+  in "Model sources"). The earlier model is removed last, after the swap: when that fails, the install is a success all
+  the same and the rest goes at the next install of that id. The check looks at names, file kind and size above zero only: it does not
   hash the four files (see the next bullet), and the locator checks the same four again before the
   engine opens them.
 - The loader hashes the archive only on a load with no usable stamp. With a stamp it hashes the four unpacked
@@ -601,6 +788,20 @@ Decided in ADR-050. Both of its build changes are in the code: this module and t
   the invariant "corrupt model file: load refused and the file deleted" holds for size changes and for content
   changes that the hash sees. The quick check does not see a file damaged in place with the same size and the
   same modified time (see the next three bullets).
+- A load that is refused and kept, and the way out. With records that are all damaged and an archive of another size than
+  the registry pins, the engine answers "No model installed for '<id>'."; the app asks `isExtracted` first, so a take in
+  Local mode is refused with "Download the speech model in Breaker first.", and the app offers the download, which puts
+  a whole copy in the place of the old one.
+  Two cases are left: both records damaged while the size fits the pin and the hash does not,
+  and a file the phone can never read again. Then a take says "The on-device engine could not transcribe the audio.",
+  the row calls the model installed, and the model in use has neither Delete nor Download; the way out is to download
+  another model, use that one, delete this one and download it again.
+- Three refusals that hang on the state before the download (the model folder is no folder, the archive path is no file,
+  `.next` cannot be made) come after the download, about 466 MB each time.
+- A model without a usable stamp whose archive has the pin's size but another sha256 is hashed twice at that one load.
+- While no copy of a model is installed, an archive of it in staging that can never be looked at makes every install of
+  that id refuse with `MOVE_FAILED` (for a speech model the app says "Could not download the speech model. Open Breaker
+  to retry."). The way out is to clear the app's data: the row of a model that is not installed has no Delete.
 - Storage rot: a file damaged in place with the same size and the same modified time is not detected by the quick
   check. The loader does not hash the four files while the sizes and modified times match, so that damage is found
   only by installing the model again, or by the native library failing on it, which can end the process.
@@ -639,6 +840,13 @@ Decided in ADR-050. Both of its build changes are in the code: this module and t
   validator) is only found by the digest check of the whole file; the installer then deletes it and
   its sidecar, and the next try downloads from zero.
   No checksum list is staged any more (built, unit-tested, not tried on a phone).
+- The archive route on the server is content-addressed
+  (`/v1/models/files/<sha256>`), so a resume never mixes two versions: a new upstream version gets a
+  new path, and the server keeps the previous copy until the next replacement. The server sends
+  `ETag: "<sha256>"`, a strong validator, so the resume rules above apply.
+- Unauthenticated GitHub API calls are limited per address (about 60 an hour, GitHub's documentation, not measured
+  here). A GitHub download uses two: the release listing and the asset (the redirect to the asset host does not
+  count). A 403 or 429 shows "GitHub is busy. Try again in N minutes." and keeps the partial.
 - The download limits and the two host sets are recommended values and are NOT measured on a
   device. The redirect host was read from the live release when the fetcher was written. If the
   release host changes, a download fails closed (the "could not be downloaded" sentence) until the
@@ -646,18 +854,15 @@ Decided in ADR-050. Both of its build changes are in the code: this module and t
 - The channel is the platform's trust store, with no certificate pinning. A certificate authority
   the user installed on the phone can intercept the download, but it cannot defeat the digest
   check, which is the integrity control.
-- The host rate limits unauthenticated API access (the limit itself was not measured). A 403 or 429
-  shows as "could not be downloaded". The install makes one request, for the model, so a
-  network failure shows the model sentence (built, unit-tested, not tried on a phone).
+- The install makes one request, for the model, so a network failure shows the model sentence (built, unit-tested, not
+  tried on a phone).
 - The metered-data and Wi-Fi-only policy, the `INTERNET` permission, running the download off the UI
   thread and allowing one install at a time belong to the app wiring, not to this module.
   `install()` now also unpacks inside the same blocking call, so the whole call must stay off the UI
   thread; how long the unpack takes on a phone has not been measured.
-- The installer is not re-entrant: two overlapping installs of one model would race on the same backup
-  name and on `files/`, and the module adds no lock for that (hand-traced only: not yet run in a Gradle
-  build, not tried on a phone). The app holds the single-flight guard: one installer instance, built in
-  `wiring/ModelSupport.kt`, and a compare-and-set at `wiring/ModelSupport.kt:205` that admits one
-  download at a time. No lock is added in this slice.
+- The installer is not re-entrant: two overlapping installs of one model would race on the same new
+  copy `<id>.next` in staging; the lock of the store covers the renames, the deletes and the stamp writes only. The app
+  holds the single-flight guard: a compare-and-set in `wiring/ModelSupport.kt` that admits one download at a time.
 - Not exercised yet: the real TLS handshake, Android's own `HttpURLConnection` behaviour (the tests
   run on the JDK's) and a full-size download on mobile data. A device check is owed before anyone
   says downloads work.
@@ -674,8 +879,10 @@ Decided in ADR-050. Both of its build changes are in the code: this module and t
 - The limit (30 seconds plus three times the clip length) is a recommended value, not a
   measurement. It has not been tried on a device.
 - Five source files under `src/main` are over the soft line cap of 300 lines and under the hard cap of 500:
-  `OnDeviceWordStream.kt` at 450 lines, `ModelInstaller.kt` at 379 lines, `ModelLoader.kt` at 329 lines,
-  `LocalModelStore.kt` at 371 lines and `OnDeviceSttEngine.kt` at 302 lines. None is split further for now. `HttpModelFetcher.kt` is at the soft cap, 300 lines; its address helpers moved to `HttpFetch.kt` and the resume record to `ResumeState.kt`.
+  `OnDeviceWordStream.kt`, `ModelInstaller.kt`, `ModelLoader.kt`, `LocalModelStore.kt` and `OnDeviceSttEngine.kt`. None is
+  split further for now. The swap is in `ModelSwap.kt`, the look at a file and the two records of a model in
+  `FileLook.kt`, the address helpers of `HttpModelFetcher.kt` in `HttpFetch.kt` and
+  the resume record in `ResumeState.kt`.
 - The test `test_build_file_adds_exactly_one_external_dependency` (in the unpack pins) is false by
   its own name, because the build file now adds two coordinates. It is to be renamed in a later
   change.
@@ -687,5 +894,5 @@ Decided in ADR-050. Both of its build changes are in the code: this module and t
 - The port has no error channel: an Exception from a native call, or one from the update callback, ends the word stream quietly, with nothing thrown and no final update, and `failures` counts it. A link failure (a LinkageError) from the native open ends the run the same way and is counted. Any other Error (an AssertionError or an OutOfMemoryError, for example, or a LinkageError from a later native call) is not caught: it leaves the worker once the native objects are released, and it reaches the uncaught-exception handler of the scope. A release that throws an Exception is counted in `failures` and swallowed; an Error from a release propagates only after both releases have run (if both throw an Error, the recogniser's replaces the stream's). Coroutine cancellation is rethrown and not counted.
 - `onUpdate` must never wait on the thread that calls `stop`: the final update is delivered while that caller is blocked in `stop`, so the app posts each update to its own queue and never blocks.
 - `ModelFetcher.fetchModel` has a three-argument form with a progress callback (bytes received, total from the final reply or -1 when unknown). The two-argument form stays abstract, so a fetcher that only knows it keeps working; the installer guards the callback.
-- Nothing in production can cancel a download; the fetcher and the installer carry a polled cancel signal (built, unit-tested, not tried on a phone); the app does not wire it to a control or to the downloader yet. The fetcher's `cancelled` function is polled, but the app builds the fetcher with the default `{ false }`; a cancel would end the fetch as a Failed("cancelled") result.
+- No control in the app cancels a download. The fetcher and the installer carry a polled cancel signal (built, unit-tested, not tried on a phone). The app uses it in one place: a download of the voice phrases that nobody pressed for stops when the network turns metered (`cancelOnMetered` in the app's `KeywordDownload.kt`), and its partial file stays. Every other fetcher is built with the default `{ false }`. A cancel ends the fetch as a Failed("cancelled") result.
 - NOT REPRODUCED (a defect report): a phone test of APK 8 found the installed model gone after an update; an in-place 6 to 8 update keeps it in the emulator, and APKs 1-5 had different signing keys. The app keeps the model app-private in `filesDir/models` (`LocalModelStore`, built in `BreakerCompositionRoot`), which an update keeps; the loader deletes a model whose archive or unpacked-file check fails, so a change to the pins or the check list is one lead. Required: an update keeps the model.

@@ -1,0 +1,51 @@
+{
+  "parts": [
+    { "id": "intro", "sectionId": "what" },
+    { "id": "privacy", "sectionId": "privacy" },
+    { "id": "setup", "sectionId": null },
+    { "id": "credits", "sectionId": "credits" },
+    { "id": "buttons", "sectionId": null },
+    { "id": "convoy", "sectionId": "convoy" }
+  ],
+  "buttons": [
+    { "id": "source-code", "label": "Source code on GitHub", "url": "https://github.com/MrTrenchTrucker/breaker" },
+    { "id": "report-problem", "label": "Report a problem", "url": "https://github.com/MrTrenchTrucker/breaker/issues" },
+    { "id": "share-and-star", "label": "Share and star on GitHub", "url": "https://github.com/MrTrenchTrucker/breaker" },
+    { "id": "licenses", "label": "Open source licenses", "url": null }
+  ],
+  "setupRows": [
+    { "id": "app-version", "platforms": ["app"] },
+    { "id": "server-version", "platforms": ["app", "web"] },
+    { "id": "server-address", "platforms": ["app", "web"] },
+    { "id": "check-for-updates", "platforms": ["app", "web"] },
+    { "id": "install-update", "platforms": ["app"] }
+  ],
+  "words": {
+    "setupTitle": "Your setup",
+    "appVersionLabel": "App version",
+    "serverVersionLabel": "Server version",
+    "serverAddressLabel": "Server address",
+    "connected": "Connected",
+    "notConnected": "Not connected",
+    "checkingConnection": "Checking the connection...",
+    "checkForUpdates": "Check for updates",
+    "installUpdate": "Install update",
+    "licenseUnreadable": "This license could not be read."
+  },
+  "licenses": [
+    { "title": "Breaker: Apache License 2.0", "file": "LICENSE" },
+    { "title": "Parakeet TDT 0.6B v3 by NVIDIA: CC BY 4.0", "file": "licenses/parakeet-tdt-0.6b-v3.NOTICE.txt" },
+    { "title": "Notices for the parts Breaker uses", "file": "NOTICE" },
+    { "title": "Apache Commons Codec", "file": "licenses/commons-codec.NOTICE.txt" },
+    { "title": "Apache Commons Compress", "file": "licenses/commons-compress.NOTICE.txt" },
+    { "title": "Apache Commons IO", "file": "licenses/commons-io.NOTICE.txt" },
+    { "title": "Apache Commons Lang", "file": "licenses/commons-lang.NOTICE.txt" },
+    { "title": "Bouncy Castle", "file": "licenses/bouncycastle.LICENSE.md" },
+    { "title": "SLF4J API", "file": "licenses/slf4j-api.LICENSE.txt" },
+    { "title": "SQLite JDBC driver", "file": "licenses/sqlite-jdbc.LICENSE.txt" },
+    { "title": "SQLite JDBC driver: Zentus license", "file": "licenses/sqlite-jdbc.LICENSE.zentus.txt" }
+  ],
+  "repoUrl": "https://github.com/MrTrenchTrucker/breaker",
+  "issuesUrl": "https://github.com/MrTrenchTrucker/breaker/issues",
+  "introLink": { "word": "MrTrenchTrucker", "url": "https://github.com/MrTrenchTrucker/breaker" }
+}

@@ -88,7 +88,7 @@ class ModelRatingTextTest {
     @Test
     fun `the size text is the existing model step sentence with the size put in`() {
         assertEquals(
-            "Downloads about 465 MB from GitHub, where the makers of the speech library publish it. Your server is not used. The file is checked before it is used.",
+            "Downloads about 465 MB. Breaker downloads the speech model from your Breaker server, or from GitHub (k2-fsa/sherpa-onnx) when no server is set. The file is checked before it is used.",
             ModelRatingText.sizeText(465),
         )
     }

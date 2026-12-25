@@ -96,12 +96,13 @@ internal class TrustedProxyWiringTest : TempDatabaseTest() {
         assertEquals("the enforcement passes the flag on", 1, count("auth/RateLimitEnforcement.kt", "peerAddress(call, byNetwork)"))
     }
 
-    // Only salt, sync and older go on when their limiter breaks: each of them passes the open rule, and the other routes do not.
+    // Only salt, sync, older and the model routes go on when their limiter breaks: each of them passes the open rule, and the other routes do not.
     @Test
-    fun `only salt, sync and older go on when their limiter breaks`() {
+    fun `only salt, sync, older and the model routes go on when their limiter breaks`() {
         assertEquals("the salt route passes the open rule", 1, count("auth/AuthSaltRoute.kt", "failClosed = false"))
         assertEquals("the sync route passes the open rule", 1, count("transcriptions/SyncRoutes.kt", ".orGoOn(failClosed = false)"))
         assertEquals("the older route passes the open rule", 1, count("transcriptions/OlderRoute.kt", ".orGoOn(failClosed = false)"))
+        assertEquals("the model routes pass the open rule, both through one call", 1, count("models/ModelFilesRoute.kt", "failClosed = false"))
         for (file in listOf("auth/AuthLoginRoute.kt", "auth/AuthRegisterRoute.kt", "auth/AuthCompleteResetRoute.kt")) {
             assertEquals("sync-api: $file does not name failClosed", 0, count(file, "failClosed"))
             assertEquals("sync-api: $file does not name orGoOn", 0, count(file, "orGoOn"))
@@ -110,6 +111,6 @@ internal class TrustedProxyWiringTest : TempDatabaseTest() {
         val openRules = sources.walkTopDown()
             .filter { it.isFile && it.name.endsWith(".kt") }
             .sumOf { Regex(Regex.escape("failClosed = false")).findAll(it.readText()).count() }
-        assertEquals("sync-api: the open rule is passed at three call sites only", 3, openRules)
+        assertEquals("sync-api: the open rule is passed at four call sites only", 4, openRules)
     }
 }

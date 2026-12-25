@@ -7,6 +7,7 @@ import dev.breaker.dictation.ui.screen.Box
 import dev.breaker.dictation.ui.screen.CollapsibleText
 import dev.breaker.dictation.ui.screen.Dot
 import dev.breaker.dictation.ui.screen.Label
+import dev.breaker.dictation.ui.screen.LinkedText
 import dev.breaker.dictation.ui.screen.MenuIcon
 import dev.breaker.dictation.ui.screen.Node
 import dev.breaker.dictation.ui.screen.Rule
@@ -111,6 +112,7 @@ internal fun vocabularyOf(screen: Screen): ScreenVocabulary {
             is CollapsibleText -> slots += node.color.name
             is Rule -> slots += node.color.name
             is Dot -> slots += node.color.name
+            is LinkedText -> slots += node.color.name
             is Spacer -> {
                 spaces += node.size.name
                 spacerSizes += node.size.name
@@ -140,6 +142,7 @@ internal fun kindOf(node: Node): String = when (node) {
     is BackArrow -> "BackArrow"
     is Spacer -> "Spacer"
     is Dot -> "Dot"
+    is LinkedText -> "LinkedText"
     is TouchGap -> "TouchGap"
 }
 
@@ -210,6 +213,13 @@ private fun fieldsOf(node: Node): List<Pair<String, String>> = when (node) {
     is BackArrow -> listOf("intent" to node.intent.toString(), "description" to quotedOrNone(node.description))
     is Spacer -> listOf("size" to node.size.name)
     is Dot -> listOf("color" to node.color.name)
+    is LinkedText -> listOf(
+        "text" to quoted(node.text),
+        "color" to node.color.name,
+        "linkStart" to node.linkStart.toString(),
+        "linkLength" to node.linkLength.toString(),
+        "intent" to node.intent.toString(),
+    )
     is TouchGap -> emptyList()
 }
 

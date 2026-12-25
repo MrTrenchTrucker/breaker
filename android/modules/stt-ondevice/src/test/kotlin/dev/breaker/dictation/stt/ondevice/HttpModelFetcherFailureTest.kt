@@ -40,7 +40,7 @@ class HttpModelFetcherFailureTest {
 
     @Test
     fun `each non-200 status is a failure naming the status`() {
-        for (status in listOf(201, 204, 206, 400, 401, 403, 404, 429, 500, 503)) {
+        for (status in listOf(201, 204, 206, 400, 401, 404, 500, 503)) {
             val body = CloseCounter(BytesStream("error text".toByteArray()))
             val opener = FakeOpener(serve(reply(status, body)))
             val reason = attemptModel(fetcherOf(opener), testEntry(), staging).failedReason("model status $status")

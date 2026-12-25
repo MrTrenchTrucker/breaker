@@ -2,8 +2,7 @@ package dev.breaker.dictation.ui.screen.about
 
 import dev.breaker.dictation.ui.screen.Label
 import dev.breaker.dictation.ui.screen.Screen
-import dev.breaker.dictation.ui.screen.TypeRole
-import dev.breaker.dictation.ui.theme.PaletteSlot
+import dev.breaker.shared.infopages.AboutLayout
 import dev.breaker.shared.infopages.InfoPage
 import dev.breaker.shared.infopages.InfoPages
 import dev.breaker.shared.infopages.InfoPlatform
@@ -12,68 +11,63 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /*
- * The notice labels the About screen draws for the notices it is given: one label per notice, in order, after the
- * second line, each with its own id, and the text reaches the label unchanged. With no notice there is no label.
- * Hand-traced only: nothing here has been compiled or run.
+ * No number of given notices adds anything to the About screen: no label, no id, no word and no web address. The
+ * notice of the speech model is reached through its row in the license panel.
  */
 class AboutNoticeLabelsTest {
 
     private val first = "Notice one: test text only."
-    private val second = "Notice two: test text only."
+    private val second = "Notice two: test text only, see https://example.com/notice."
 
-    private fun labelsOf(screen: Screen): List<Label> = screen.nodes.filterIsInstance<Label>()
-
-    private fun noticeLabels(screen: Screen): List<Label> =
-        labelsOf(screen).filter { label -> label.id.startsWith(AboutNodeIds.NOTICES) }
+    private fun noticeWords(screen: Screen): List<String> =
+        wordsOf(screen).filter { it.contains("Notice", ignoreCase = true) || it.contains("://") }
 
     @Test
-    fun `two passed notices render as two labels with their exact text in the given order`() {
-        val screen = AboutScreen(listOf(first, second)).render()
-        assertEquals(listOf(first, second), noticeLabels(screen).map { it.text })
+    fun `two passed notices draw no label`() {
+        assertEquals(emptyList<String>(), noticeWords(AboutScreen(listOf(first, second)).render()))
     }
 
     @Test
-    fun `the notice labels come right after the second line and before the admin rows`() {
+    fun `the page with notices and updater rows is the page without notices`() {
         val state = AboutState(admin = true, updateAvailable = true, installReady = true)
-        val ids = AboutScreen(listOf(first, second)).render(state).nodes.map { it.id }
-        assertEquals(ids.indexOf(AboutNodeIds.LINE_2) + 1, ids.indexOf(AboutNodeIds.NOTICES))
-        assertEquals(ids.indexOf(AboutNodeIds.NOTICES) + 1, ids.indexOf(AboutNodeIds.notice(1)))
-        assertTrue("the notice labels must come before the check row", ids.indexOf(AboutNodeIds.notice(1)) < ids.indexOf(AboutNodeIds.CHECK))
+        val ids = everyNode(AboutScreen(listOf(first, second)).render(state)).map { it.id }
+        assertEquals(everyNode(AboutScreen().render(state)).map { it.id }, ids)
+        assertTrue("the check row must be on the page that was read", AboutNodeIds.CHECK in ids)
     }
 
     @Test
-    fun `each notice label has its own node id and the first keeps the old id`() {
-        val ids = noticeLabels(AboutScreen(listOf(first, second)).render()).map { it.id }
-        assertEquals(listOf("about.notices", "about.notices.1"), ids)
-        assertEquals("the notice ids must not collide", ids.size, ids.toSet().size)
+    fun `no id is kept for a notice`() {
+        val ids = everyNode(AboutScreen(listOf(first, second)).render()).map { it.id }
+        assertEquals(emptyList<String>(), ids.filter { it.contains("notice") })
     }
 
     @Test
-    fun `an empty notice list draws no notice label and the default screen draws today's two body lines`() {
+    fun `an empty notice list and no list at all draw the parts of the shared source and nothing else`() {
         val empty = AboutScreen(emptyList()).render()
-        assertEquals("an empty list must draw no notice label", 0, noticeLabels(empty).size)
-
         val default = AboutScreen().render()
-        assertEquals("the default screen must draw no notice label", 0, noticeLabels(default).size)
+        assertEquals("an empty list must draw the default page", default, empty)
         assertEquals(
             "the default screen must carry the parts of the shared source and nothing else",
-            InfoPages.sections(InfoPage.ABOUT, InfoPlatform.APP).flatMap { it.paragraphs },
-            labelsOf(default).filter { it.role == TypeRole.BODY }.map { it.text },
+            InfoPages.sections(InfoPage.ABOUT, InfoPlatform.APP).flatMap { listOfNotNull(it.title) + it.paragraphs },
+            wordsOf(default) - listOf(AboutTexts.TITLE, AboutLayout.SETUP_TITLE),
         )
     }
 
     @Test
-    fun `the shown notice text is the given text byte for byte and the test data is plain ASCII`() {
-        val text = noticeLabels(AboutScreen(listOf(first)).render()).single().text
-        assertEquals(first, text)
-        assertTrue("the shown text must match the given text byte for byte", text.toByteArray(Charsets.UTF_8).contentEquals(first.toByteArray(Charsets.UTF_8)))
-        assertTrue("the test data must be plain ASCII", first.all { it.code < 128 } && second.all { it.code < 128 })
+    fun `no web address is written out on the page`() {
+        val screen = AboutScreen(listOf(second), "1.0.0", 100L).render(AboutState(admin = true))
+        assertEquals(emptyList<String>(), wordsOf(screen).filter { it.contains("://") || it.contains("github.com") })
     }
 
     @Test
-    fun `the notice label uses the muted body style`() {
-        val label = noticeLabels(AboutScreen(listOf(first)).render()).single()
-        assertEquals(TypeRole.BODY, label.role)
-        assertEquals(PaletteSlot.TEXT_MUTED, label.color)
+    fun `with the panel open the notice of the speech model is its second row, and the given notices are in no label`() {
+        val screen = AboutScreen(listOf(first, second))
+        val without = AboutScreen()
+        for (page in listOf(screen, without)) page.licences = AboutLicences(open = true)
+        val words = wordsOf(screen.render())
+        assertEquals(emptyList<String>(), words.filter { first in it || second in it })
+        assertEquals("the open panel must be the same with and without notices", without.render(), screen.render())
+        val title = nodeOf<Label>(screen.render(), "about.licence.1.title").text
+        assertTrue("the second row must name the model and its license: $title", title.contains("Parakeet") && title.contains("CC BY 4.0"))
     }
 }

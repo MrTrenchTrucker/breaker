@@ -162,11 +162,11 @@ class ModelInstallerEdgeCasesTest {
     fun `a failed marker write leaves no checksum record when the model cannot be deleted`() {
         // A directory where the verified marker goes makes the metadata write fail.
         val store = newStore(removalWorks = false)
-        val modelDir = store.directoryFor("tiny")
-        File(modelDir, LocalModelStore.VERIFIED_FILE).mkdirs()
-        val refused = refusedOf(install(store, StubFetcher(goodBytes), entryWithPin(pin)))
+        val modelDir = File(store.stagingDirectory(), "tiny.next")
+        val refused = refusedOf(install(store, StubFetcher(goodBytes, beforeTheMarker()), entryWithPin(pin)))
         assertEquals(ModelInstaller.Refusal.STAGING_FAILED, refused.refusal)
         assertTrue("the delete failed, so the model is left", refused.leftOnDisk)
+        assertTrue("fixture: this is the folder that is left", File(modelDir, LocalModelStore.ARCHIVE_NAME).isFile)
         assertFalse("no checksum record is ever written", File(modelDir, LocalModelStore.CHECKSUMS_FILE).exists())
     }
 
@@ -175,11 +175,10 @@ class ModelInstallerEdgeCasesTest {
         // A verified marker that is a link to a device whose writes always fail with a full disk.
         val full = File("/dev/full")
         assumeTrue("needs a Linux device that fails every write", System.getProperty("os.name").startsWith("Linux") && full.exists())
-        val store = newStore()
-        val modelDir = store.directoryFor("tiny")
-        modelDir.mkdirs()
+        val link: (File) -> Unit = { Files.createSymbolicLink(it.toPath(), full.toPath()) }
+        val tried = File(tmp.newFolder(), "tried")
         val linked = try {
-            Files.createSymbolicLink(File(modelDir, LocalModelStore.VERIFIED_FILE).toPath(), full.toPath())
+            link(tried)
             true
         } catch (e: IOException) {
             false
@@ -189,7 +188,7 @@ class ModelInstallerEdgeCasesTest {
         assumeTrue("needs symbolic links", linked)
         // Control: writing to that link fails with an IOException and not with a missing file.
         val failure: IOException? = try {
-            File(modelDir, LocalModelStore.VERIFIED_FILE).writeText("x")
+            tried.writeText("x")
             null
         } catch (e: IOException) {
             e
@@ -197,9 +196,11 @@ class ModelInstallerEdgeCasesTest {
         assertTrue("fixture: the write must fail", failure != null)
         assertFalse("fixture: the failure must not be a missing file", failure is java.io.FileNotFoundException)
 
-        val refused = refusedOf(install(store, StubFetcher(goodBytes), entryWithPin(pin)))
+        val store = newStore()
+        val refused = refusedOf(install(store, StubFetcher(goodBytes, beforeTheMarker(link)), entryWithPin(pin)))
         assertEquals(ModelInstaller.Refusal.STAGING_FAILED, refused.refusal)
         assertEquals(ModelMessages.SAVE_FAILED, refused.detail)
         assertFalse("the model was deleted", store.directoryFor("tiny").exists())
+        assertEquals("nothing of it is left", emptyList<String>(), store.stagingDirectory().list()!!.toList())
     }
 }

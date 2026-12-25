@@ -12,15 +12,20 @@ import javax.net.ssl.SSLException
 /**
  * The real network implementation of [ModelFetcher].
  *
- * It is plain blocking code: one request at a time, redirects followed by
- * hand, every address checked against [DownloadLimits], every body copied
- * with a size cap into a file under the staging directory. It never hashes
- * and never trusts what it fetched; the installer's digest check is the
- * judge of the bytes.
+ * It is plain blocking code: one request at a time, every address checked against
+ * [DownloadLimits], every body copied with a size cap into a file under the staging
+ * directory. It never hashes and never trusts what it fetched; the installer's
+ * digest check is the judge of the bytes.
+ *
+ * Two rules, chosen once per fetch by the first address. An address on the origin [endpoint]
+ * names at that moment follows the server rule: plain http when that is the server's own
+ * scheme, and no redirect at all. Every other address follows the GitHub rule: https on the
+ * listed hosts, redirects followed by hand. Neither sends a credential or a cookie.
  *
  * Failure contract, matching the port: a network problem comes back as
  * [ModelFetcher.Result.Failed] with a short reason that never carries an
- * address, path or query. Only a problem writing to the staging directory is
+ * address, path or query, and a source that takes no more requests as
+ * [ModelFetcher.Result.Busy]. Only a problem writing to the staging directory is
  * thrown, as an [IOException], after the partial file has been deleted. A failed
  * free-space check is thrown as a [NoSpaceException], which is an [IOException], and it
  * keeps the partial so a later fetch can resume it instead of losing what is already there.
@@ -30,8 +35,8 @@ import javax.net.ssl.SSLException
  * (see [ResumeState]) when the first reply carried a validator and a length. The
  * next fetch of the same id sends `Range` and `If-Range` on every hop. A 206 whose
  * Content-Range continues the partial exactly is appended; a 200 starts again from
- * zero; any other reply deletes the partial and fails. Every other failure deletes
- * the partial and its sidecar. The total-time limit counts per fetch call.
+ * zero; a busy source keeps the partial; any other reply deletes the partial and fails.
+ * Every other failure deletes the partial and its sidecar. The total-time limit counts per fetch call.
  *
  * The stop signal (the constructor's [cancelled], or a call's own flag through the
  * four-argument form) is polled before every request and once per chunk of a body.
@@ -45,23 +50,28 @@ import javax.net.ssl.SSLException
  * so on the install path the download goes on instead.
  */
 class HttpModelFetcher internal constructor(
+    private val endpoint: ServerModelEndpoint,
     private val limits: DownloadLimits,
     private val cancelled: () -> Boolean,
     private val opener: HttpOpener,
     private val elapsedMillis: () -> Long,
+    private val nowMillis: () -> Long,
     private val openOutput: (File) -> OutputStream,
     private val usableSpace: (File) -> Long,
     private val openAppend: (File) -> OutputStream = { FileOutputStream(it, true) },
 ) : ModelFetcher {
 
     constructor(
+        endpoint: ServerModelEndpoint,
         limits: DownloadLimits = DownloadLimits(),
         cancelled: () -> Boolean = { false },
     ) : this(
+        endpoint,
         limits,
         cancelled,
         JdkHttpOpener(),
         { System.nanoTime() / 1_000_000L },
+        { System.currentTimeMillis() },
         { FileOutputStream(it) },
         { it.usableSpace },
     )
@@ -94,7 +104,7 @@ class HttpModelFetcher internal constructor(
         /** True while the partial on disk and its sidecar may be continued by a later fetch. */
         var resumable: Boolean = plan != null
 
-        /** True when the fetch ended on a network break-off, the one case that keeps a resumable partial. */
+        /** True when the fetch ended on a network break-off or a busy source; both keep a resumable partial. */
         var brokeOff: Boolean = false
 
         /** True when the free-space check refused the fetch; that path keeps the partial for a later resume. */
@@ -103,8 +113,8 @@ class HttpModelFetcher internal constructor(
 
     /**
      * Fetch [startUrl] into the download's target. The partial file and its sidecar are
-     * deleted on every path except a complete download, a resumable network break-off, and
-     * a refused free-space check (which keeps the partial for a later resume).
+     * deleted on every path except a complete download, a resumable break-off, and a refused
+     * free-space check (which keeps the partial for a later resume).
      */
     private fun fetchTo(
         startUrl: String,
@@ -157,13 +167,20 @@ class HttpModelFetcher internal constructor(
             RANGE_HEADER to "bytes=" + plan.haveBytes + "-",
             IF_RANGE_HEADER to plan.meta.validator,
         )
+        val onServer = limits.isServerAddress(current, endpoint.origin())
         var hop = 0
         while (true) {
             if (stop()) return brokeOff(download, "cancelled")
             if (elapsedMillis() - startedAt > limits.totalTimeoutMillis) return brokeOff(download, "timed out")
-            if (!limits.isAllowed(current, hop)) return ModelFetcher.Result.Failed(refusedReason(current, hop))
+            if (!onServer && !limits.isAllowed(current, hop)) return ModelFetcher.Result.Failed(refusedReason(current, hop))
             val reply = opener.open(current.toString(), headers, limits.connectTimeoutMillis, limits.readTimeoutMillis)
             try {
+                if (onServer && reply.status in 300..399) return ModelFetcher.Result.Failed("redirect refused")
+                val waitMinutes = busyMinutes(reply, onServer, hop, nowMillis)
+                if (waitMinutes != null) {
+                    download.brokeOff = true
+                    return ModelFetcher.Result.Busy(waitMinutes)
+                }
                 if (REDIRECT_STATUSES.contains(reply.status)) {
                     val location = reply.location
                     if (location == null) return ModelFetcher.Result.Failed("redirect without location")
@@ -263,34 +280,6 @@ class HttpModelFetcher internal constructor(
         download.brokeOff = true
         return ModelFetcher.Result.Failed(reason)
     }
-
-    private fun openStaging(target: File, open: (File) -> OutputStream): OutputStream {
-        try {
-            return open(target)
-        } catch (e: IOException) {
-            throw StagingWriteException(e)
-        }
-    }
-
-    private fun writeChunk(output: OutputStream, buffer: ByteArray, count: Int) {
-        try {
-            output.write(buffer, 0, count)
-        } catch (e: IOException) {
-            throw StagingWriteException(e)
-        }
-    }
-
-    private fun finishOutput(output: OutputStream) {
-        try {
-            output.flush()
-            output.close()
-        } catch (e: IOException) {
-            throw StagingWriteException(e)
-        }
-    }
-
-    /** A problem on the staging side, carried past the network-side mapping. */
-    private class StagingWriteException(val failure: IOException) : Exception()
 
     private companion object {
         const val CHUNK_BYTES = 64 * 1024

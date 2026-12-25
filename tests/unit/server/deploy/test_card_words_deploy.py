@@ -18,7 +18,7 @@ PAIRS = [
      "The install, update and rollback steps run it after the health check and stop the stack when a port is exposed. "
      "The deploy preflight accepts only a private or loopback `BREAKER_BIND_ADDR` (`deploy_preflight` in `deploy-common.sh`)."),
     ("the three image recipes, the one compose file and the env example are built and were run on the gate owner's builder",
-     "the six image recipes, the one compose file and the env example are built; the sync-api, whisper-server and web-fe "
+     "the seven image recipes, the one compose file and the env example are built; the sync-api, whisper-server and web-fe "
      "recipes, the compose file and the env example were run on the gate owner's builder"),
     ("fifteen scripts and their tests are built (the eight below, the five release-pipeline scripts described after them "
      "and the two website-manifest scripts)",
@@ -36,10 +36,10 @@ PAIRS = [
     ("The not-built list stays explicit: any key-generating script, the rotation slice (",
      "The not-built list stays explicit: the rotation slice ("),
     ("the three image recipes (`images/sync-api`, `images/whisper-server`, `images/web-fe`), the one compose file and the env example.",
-     "three of the six image recipes (`images/sync-api`, `images/whisper-server`, `images/web-fe`), the one compose file "
-     "and the env example. The proxy, training and trainer-runner recipes were not part of that run (see the deploy facts above)."),
+     "three of the seven image recipes (`images/sync-api`, `images/whisper-server`, `images/web-fe`), the one compose file "
+     "and the env example. The proxy, model-mirror, training and trainer-runner recipes were not part of that run (see the deploy facts above)."),
     ("as well as the three default services",
-     "as well as the four default services"),
+     "as well as the five default services"),
     ("owned by uid 10001 (checked by install.sh:483-491 and update.sh:312-316, not by ServiceKeyFile.kt)",
      "owned by uid 10001 (the uid is checked by install.sh, update.sh and rollback.sh, not by ServiceKeyFile.kt, "
      "which checks the mode only)"),

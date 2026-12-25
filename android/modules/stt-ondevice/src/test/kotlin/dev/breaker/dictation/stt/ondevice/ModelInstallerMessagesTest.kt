@@ -179,10 +179,7 @@ class ModelInstallerMessagesTest {
     @Test
     fun `a metadata write that fails gives the save sentence and sends the exception text to the sink only`() {
         // A directory where the verified marker must go makes the metadata write throw.
-        val outcome = attempt(goodFetcher()) { store ->
-            store.directoryFor("tiny").mkdirs()
-            File(store.directoryFor("tiny"), LocalModelStore.VERIFIED_FILE).mkdirs()
-        }
+        val outcome = attempt(ArchiveFetcher(goodBytes, beforeTheMarker()))
         assertEquals(ModelInstaller.Refusal.STAGING_FAILED, outcome.refused.refusal)
         assertEquals(ModelMessages.SAVE_FAILED, outcome.refused.detail)
         assertNoSeparator("metadata", outcome.refused.detail)

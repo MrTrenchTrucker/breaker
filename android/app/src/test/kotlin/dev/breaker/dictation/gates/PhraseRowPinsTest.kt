@@ -32,7 +32,7 @@ internal class PhraseRowPinsTest {
         Rule("THE_ROW_CARRIES_THE_QUIET_START_AND_THE_DONE_HOOK", keywordHost, """\bquietStart\s*=\s*\{\s*maybeStart\s*\(\s*\)\s*\}\s*,\s*onDone\s*=\s*\{\s*onDone\s*\(\s*\)\s*\}\s*,?\s*\)"""),
         Rule("OPENING_THE_APP_STARTS_THE_QUIET_DOWNLOAD", host, """\bfun\s+setDownloadListener\s*\([^)]*\)\s*\{\s*forwardingNotice\s*\.\s*setListener\s*\(\s*listener\s*\)\s*;?\s*if\s*\(\s*listener\s*!=\s*null\s*\)\s*keyword\s*\.\s*phrases\s*\.\s*onAppOpened\s*\(\s*\)\s*\}"""),
         Rule("EACH_SETTINGS_VIEW_GETS_THE_ROW", launcher, """\.\s*also\s*\{\s*view\s*->\s*showPhrasesOn\s*\(\s*app\s*,\s*view\s*\)\s*\}"""),
-        Rule("A_PRESSED_FETCH_HAS_NO_METERED_STOP", download, """\ballowed\s*=\s*modelInstallPortFor\s*\(\s*store\s*\)"""),
+        Rule("A_PRESSED_FETCH_HAS_NO_METERED_STOP", download, """\ballowed\s*=\s*modelInstallPortFor\s*\(\s*store\s*,\s*sources\s*\)"""),
     )
 
     private val byName: Map<String, Rule> = rules.associateBy { it.name }
@@ -48,8 +48,8 @@ internal class PhraseRowPinsTest {
         Sample("OPENING_THE_APP_STARTS_THE_QUIET_DOWNLOAD", "if (listener != null) keyword.phrases.onAppOpened()", "if (listener == null) keyword.phrases.onAppOpened()"),
         Sample("EACH_SETTINGS_VIEW_GETS_THE_ROW", ".also { view -> showPhrasesOn(app, view) }", ""),
         Sample("EACH_SETTINGS_VIEW_GETS_THE_ROW", "showPhrasesOn(app, view)", "showPhrasesOn(app, settingsView)"),
-        Sample("A_PRESSED_FETCH_HAS_NO_METERED_STOP", "allowed = modelInstallPortFor(store),", "allowed = modelInstallPortFor(store, HttpModelFetcher(cancelled = cancelOnMetered(metered))),"),
-        Sample("A_PRESSED_FETCH_HAS_NO_METERED_STOP", "allowed = modelInstallPortFor(store),", "allowed = stopping,"),
+        Sample("A_PRESSED_FETCH_HAS_NO_METERED_STOP", "allowed = modelInstallPortFor(store, sources),", "allowed = modelInstallPortFor(store, HttpModelFetcher(sources.endpoint, cancelled = cancelOnMetered(metered))),"),
+        Sample("A_PRESSED_FETCH_HAS_NO_METERED_STOP", "allowed = modelInstallPortFor(store, sources),", "allowed = stopping,"),
     )
 
     private val quiet: List<Sample> = listOf(
@@ -58,7 +58,7 @@ internal class PhraseRowPinsTest {
         Sample("THE_ROW_CARRIES_THE_QUIET_START_AND_THE_DONE_HOOK", "onDone = { onDone() },", "onDone = { onDone() }"),
         Sample("OPENING_THE_APP_STARTS_THE_QUIET_DOWNLOAD", "keyword.phrases.onAppOpened()", "keyword.phrases.onAppOpened() // asks for the switch"),
         Sample("EACH_SETTINGS_VIEW_GETS_THE_ROW", "showPhrasesOn(app, view)", "showPhrasesOn( app, view )"),
-        Sample("A_PRESSED_FETCH_HAS_NO_METERED_STOP", "allowed = modelInstallPortFor(store),", "allowed = modelInstallPortFor(store), // pressed"),
+        Sample("A_PRESSED_FETCH_HAS_NO_METERED_STOP", "allowed = modelInstallPortFor(store, sources),", "allowed = modelInstallPortFor(store, sources), // pressed"),
     )
 
     /** The comment-stripped code of [file], with [old] replaced by [new] when given; fails by name when the text is absent. */

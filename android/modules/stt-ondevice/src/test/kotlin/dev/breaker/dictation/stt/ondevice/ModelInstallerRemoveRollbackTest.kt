@@ -8,15 +8,10 @@ import org.junit.Test
 import java.io.File
 
 /**
- * A re-install whose removal of the earlier unpacked files fails AFTER the staged archive has been
- * moved into place. The staged move must not leave the phone holding the new archive with the old
- * files: the new archive goes back to the staging path, the backup is renamed back over the archive
- * path, the staged file is discarded, and the install is refused with MOVE_FAILED. The earlier model
- * stays complete here because the removal deletes nothing before failing; a removal that deletes one
- * file and then fails is a different case, pinned by ModelInstallerPartwayRemovalTest.
- *
- * The order is what makes this reachable: when the removal happens before the staged move, a failed
- * removal never has to undo anything.
+ * A re-install whose removal of the earlier model is refused outright. The removal is the last step, after the new
+ * model has taken its place, so its failure costs room on the phone and nothing else: the install is a success, the
+ * new model is whole, and the next install clears the earlier one away. A removal that deletes one file and then
+ * fails is a different case, pinned by ModelInstallerPartwayRemovalTest.
  */
 class ModelInstallerRemoveRollbackTest : ModelInstallerUnpackFixture() {
 
@@ -26,83 +21,70 @@ class ModelInstallerRemoveRollbackTest : ModelInstallerUnpackFixture() {
 
     private val backupPath = ".staging/tiny" + LocalModelStore.BACKUP_SUFFIX
 
+    private val oldPath = ".staging/tiny.old"
+
     @Test
-    fun `a failed removal after the swap restores the earlier archive and discards the new one`() {
+    fun `a failed removal after the swap keeps the new model and discards nothing`() {
         val root = tmp.newFolder()
-        val stagedFile = File(root, stagedPath)
         val discarded = ArrayList<File>()
-        var discardedBytes: ByteArray? = null
         val store = LocalModelStore(
             root,
             remove = { false },
             discard = { file ->
                 discarded.add(file)
-                discardedBytes = file.readBytes()
                 file.delete()
             },
         )
         installedOf(run(tinyBytes, store))
-        val archiveBefore = store.archiveFile("tiny").readBytes()
         assertTrue("fixture: the earlier install unpacked", store.isExtracted("tiny"))
         assertTrue("fixture: nothing was discarded by the first install", discarded.isEmpty())
 
         val sink = ArrayList<String>()
-        val refused = refusedOf(run(second, store, sink = sink))
+        val installed = installedOf(run(second, store, sink = sink))
 
-        assertEquals(ModelInstaller.Refusal.MOVE_FAILED, refused.refusal)
-        assertEquals(ModelMessages.SAVE_FAILED, refused.detail)
-        assertFalse("the new archive was discarded, so nothing is left on disk", refused.leftOnDisk)
-        assertEquals("one debug line", 1, sink.size)
-        assertTrue(
-            "the sink names the files that could not be removed: $sink",
-            sink.single().contains("cannot remove the earlier unpacked files"),
-        )
-        assertTrue("the earlier archive is still in place", store.archiveFile("tiny").isFile)
+        assertEquals("the digest is the new one", Fixtures.independentSha256(second), installed.digest)
+        assertEquals("no debug line, because nothing went wrong for the user", emptyList<String>(), sink)
+        assertTrue("the new archive is in place", store.archiveFile("tiny").isFile)
         assertArrayEquals(
-            "the earlier archive is byte for byte unchanged",
-            archiveBefore,
+            "the new archive is byte for byte the downloaded one",
+            second,
             store.archiveFile("tiny").readBytes(),
         )
-        assertFilesHold(store, TarFixtures.TINY_FILES, withStamp = true) { TarFixtures.contentOf(it, 48) }
-        assertEquals(
-            "the new archive went back to the staging path and was discarded",
-            listOf(stagedFile),
-            discarded,
-        )
+        assertFilesHold(store, TarFixtures.TINY_FILES, withStamp = true) { TarFixtures.contentOf("v2-$it", 48) }
+        assertEquals("nothing was discarded", emptyList<File>(), discarded)
         assertArrayEquals(
-            "what was discarded is the new archive",
-            second,
-            checkNotNull(discardedBytes) { "fixture: one file must have been discarded" },
+            "the earlier model waits in staging",
+            tinyBytes,
+            File(root, "$oldPath/model.archive").readBytes(),
         )
-        assertFalse("the staged path is empty", stagedFile.exists())
+        assertFalse("the staged path is empty", File(root, stagedPath).exists())
         assertFalse("no backup is left behind", File(root, backupPath).exists())
     }
 
     @Test
-    fun `a failed removal that also cannot discard is reported as left on disk`() {
+    fun `an earlier model that cannot be removed blocks the next install and the installed model still stands`() {
         val root = tmp.newFolder()
         val store = LocalModelStore(root, remove = { false }, discard = { false })
         installedOf(run(tinyBytes, store))
+        installedOf(run(second, store))
         val archiveBefore = store.archiveFile("tiny").readBytes()
-        assertTrue("fixture: the earlier install unpacked", store.isExtracted("tiny"))
+        assertTrue("fixture: the earlier model is still in staging", File(root, oldPath).isDirectory)
 
-        val refused = refusedOf(run(second, store))
+        val refused = refusedOf(run(tinyBytes, store))
 
-        assertEquals(ModelInstaller.Refusal.MOVE_FAILED, refused.refusal)
-        assertTrue("the new archive could not be discarded", refused.leftOnDisk)
+        assertEquals("there is no free name to move the installed one to", ModelInstaller.Refusal.MOVE_FAILED, refused.refusal)
+        assertTrue("the new copy could not be deleted", refused.leftOnDisk)
         assertEquals(ModelMessages.SAVE_FAILED + ModelMessages.COULD_NOT_DELETE, refused.detail)
-        assertTrue("the earlier archive is still in place", store.archiveFile("tiny").isFile)
+        assertTrue("the installed archive is still in place", store.archiveFile("tiny").isFile)
         assertArrayEquals(
-            "the earlier archive is byte for byte unchanged",
+            "the installed archive is byte for byte unchanged",
             archiveBefore,
             store.archiveFile("tiny").readBytes(),
         )
-        assertFilesHold(store, TarFixtures.TINY_FILES, withStamp = true) { TarFixtures.contentOf(it, 48) }
-        assertArrayEquals(
-            "the new archive is still in the staging path",
-            second,
-            File(root, stagedPath).readBytes(),
-        )
+        assertFilesHold(store, TarFixtures.TINY_FILES, withStamp = true) { TarFixtures.contentOf("v2-$it", 48) }
         assertFalse("no backup is left behind", File(root, backupPath).exists())
+
+        installedOf(run(tinyBytes, LocalModelStore(root)))
+        assertFalse("a phone that can delete again is clean after one install", File(root, oldPath).exists())
     }
 }

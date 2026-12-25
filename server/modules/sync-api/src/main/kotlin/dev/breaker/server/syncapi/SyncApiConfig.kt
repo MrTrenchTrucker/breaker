@@ -16,6 +16,7 @@ internal class SyncApiConfig(
     val gitTag: String,
     val whisperHealthUrl: String,
     val trustedProxies: TrustedProxies,
+    val modelsDir: String,
 ) {
 
     companion object {
@@ -29,7 +30,9 @@ internal class SyncApiConfig(
         const val ENV_GIT_TAG = "BREAKER_SYNC_API_GIT_TAG"
         const val ENV_WHISPER_HEALTH_URL = "BREAKER_WHISPER_HEALTH_URL"
         const val ENV_TRUSTED_PROXIES = "BREAKER_TRUSTED_PROXIES"
+        const val ENV_MODELS_DIR = "BREAKER_SYNC_API_MODELS_DIR"
         const val DEFAULT_HOST = "127.0.0.1"
+        const val DEFAULT_MODELS_DIR = "/var/lib/breaker/models"
         private const val DEFAULT_PORT = 8080
         private const val DEFAULT_INTERNAL_HOST = "127.0.0.1"
         private const val DEFAULT_INTERNAL_PORT = 8081
@@ -53,8 +56,9 @@ internal class SyncApiConfig(
             val gitTag = parseGitTag(env[ENV_GIT_TAG])
             val whisperHealthUrl = parseWhisperHealthUrl(env[ENV_WHISPER_HEALTH_URL])
             val trustedProxies = parseTrustedProxies(env[ENV_TRUSTED_PROXIES])
+            val modelsDir = parseModelsDir(env[ENV_MODELS_DIR])
             refuseSameListener(host, port, internalHost, internalPort)
-            return SyncApiConfig(host, port, dbPath, internalHost, internalPort, serviceKeyFile, manifestFile, gitTag, whisperHealthUrl, trustedProxies)
+            return SyncApiConfig(host, port, dbPath, internalHost, internalPort, serviceKeyFile, manifestFile, gitTag, whisperHealthUrl, trustedProxies, modelsDir)
         }
 
         private fun parseHost(raw: String?): String {
@@ -120,6 +124,15 @@ internal class SyncApiConfig(
             if (raw == null) return ""
             require(raw.isNotBlank()) { "sync-api: $ENV_MANIFEST_FILE is set but blank" }
             refuseInvalidPathText(ENV_MANIFEST_FILE, raw)
+            return raw
+        }
+
+        // The folder with the model copies: unset means the place the deploy mounts them at. A relative path would
+        // depend on the folder the server starts in, so only an absolute one is taken.
+        private fun parseModelsDir(raw: String?): String {
+            if (raw == null) return DEFAULT_MODELS_DIR
+            refuseInvalidPathText(ENV_MODELS_DIR, raw)
+            require(Paths.get(raw).isAbsolute) { "sync-api: $ENV_MODELS_DIR must be an absolute path" }
             return raw
         }
 

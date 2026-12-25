@@ -32,25 +32,26 @@ internal class KeywordDownloadPinsTest {
         Rule(name, file) { Regex(pattern).findAll(it).count() == times }
 
     private val setLine: String = "if (askOnMetered) asked.set(token.id)"
-    private val hostLine: String = "main) { root.settingsStore.load().wakeListening }"
+    private val hostLine: String = "main, root.serverUrl) { root.settingsStore.load().wakeListening }"
     private val startLine: String = "whenVoiceControlOn(voiceControl) { auto.maybeStart() }"
-    private val fetcherLine: String = "HttpModelFetcher(cancelled = cancelOnMetered(metered))"
+    private val fetcherLine: String = "HttpModelFetcher(sources.endpoint, cancelled = cancelOnMetered(metered))"
 
     private val rules: List<Rule> = listOf(
         rx("THE_KEYWORD_DOWNLOADER_NEVER_ASKS", "kd", """\baskOnMetered\s*=\s*false\b"""),
-        rx("THE_KEYWORD_FETCH_STOPS_ON_MOBILE_DATA", "kd", """\bHttpModelFetcher\s*\(\s*cancelled\s*=\s*cancelOnMetered\s*\(\s*metered\s*\)\s*\)"""),
-        rx("THE_TILE_HOST_GIVES_THE_HOST_THE_SWITCH", "th", """\bKeywordHost\s*\(\s*context\s*,\s*root\s*\.\s*modelStore\s*,\s*modelBackground\s*,\s*main\s*\)\s*\{\s*root\s*\.\s*settingsStore\s*\.\s*load\s*\(\s*\)\s*\.\s*wakeListening\s*\}"""),
+        rx("THE_KEYWORD_FETCH_STOPS_ON_MOBILE_DATA", "kd", """\bHttpModelFetcher\s*\(\s*sources\s*\.\s*endpoint\s*,\s*cancelled\s*=\s*cancelOnMetered\s*\(\s*metered\s*\)\s*\)"""),
+        rx("THE_TILE_HOST_GIVES_THE_HOST_THE_SWITCH", "th", """\bKeywordHost\s*\(\s*context\s*,\s*root\s*\.\s*modelStore\s*,\s*modelBackground\s*,\s*main\s*,\s*root\s*\.\s*serverUrl\s*\)\s*\{\s*root\s*\.\s*settingsStore\s*\.\s*load\s*\(\s*\)\s*\.\s*wakeListening\s*\}"""),
         rx("THE_HOST_START_GOES_THROUGH_THE_SWITCH", "kh", """\bfun\s+maybeStart\s*\(\s*\)\s*\{\s*whenVoiceControlOn\s*\(\s*voiceControl\s*\)\s*\{\s*auto\s*\.\s*maybeStart\s*\(\s*\)\s*\}\s*\}"""),
         rx("THE_YES_IS_KEPT_ONLY_WHEN_ASKING", "ms", """\bif\s*\(\s*askOnMetered\s*\)\s*asked\s*\.\s*set\s*\(\s*token\s*\.\s*id\s*\)"""),
         rx("EVERY_WRITE_OF_THE_YES_IS_GUARDED", "ms", """\basked\s*\.\s*set\s*\(\s*token\s*\.\s*id\s*\)"""),
-        rx("A_NEVER_ASKING_DOWNLOADER_SKIPS_THE_YES_CHECK", "ms", """\(\s*!\s*askOnMetered\s*\|\|\s*asked\s*\.\s*getAndSet\s*\(\s*null\s*\)\s*!=\s*token\s*\.\s*id\s*\)"""),
+        rx("A_NEVER_ASKING_DOWNLOADER_SKIPS_THE_YES_CHECK", "ms", """\(\s*!\s*askOnMetered\s*\|\|\s*!\s*token\s*\.\s*yes\s*\)"""),
+        rx("THE_YES_COMES_ONLY_FROM_THE_ASK_THAT_STANDS", "ms", """\bval\s+yes\s*=\s*asked\s*\.\s*getAndSet\s*\(\s*null\s*\)\s*==\s*wanted\s*&&\s*\(\s*sources\s*==\s*null\s*\|\|\s*sources\s*\.\s*refusalFor\s*\(\s*wanted\s*\)\s*!=\s*null\s*\)\s*val\s+token\s*=\s*Download\s*\(\s*wanted\s*,\s*yes\s*\)(?![\s\S]*\bDownload\s*\()"""),
     )
     private val firing: List<Sample> = listOf(
         Sample("THE_KEYWORD_DOWNLOADER_NEVER_ASKS", "    askOnMetered = false,\n", ""),
         Sample("THE_KEYWORD_DOWNLOADER_NEVER_ASKS", "askOnMetered = false,", "askOnMetered = true,"),
-        Sample("THE_KEYWORD_FETCH_STOPS_ON_MOBILE_DATA", fetcherLine, "HttpModelFetcher(cancelled = { false })"),
-        Sample("THE_KEYWORD_FETCH_STOPS_ON_MOBILE_DATA", fetcherLine, "HttpModelFetcher()"),
-        Sample("THE_TILE_HOST_GIVES_THE_HOST_THE_SWITCH", hostLine, "main) { true }"),
+        Sample("THE_KEYWORD_FETCH_STOPS_ON_MOBILE_DATA", fetcherLine, "HttpModelFetcher(sources.endpoint, cancelled = { false })"),
+        Sample("THE_KEYWORD_FETCH_STOPS_ON_MOBILE_DATA", fetcherLine, "HttpModelFetcher(sources.endpoint)"),
+        Sample("THE_TILE_HOST_GIVES_THE_HOST_THE_SWITCH", hostLine, "main, root.serverUrl) { true }"),
         Sample("THE_TILE_HOST_GIVES_THE_HOST_THE_SWITCH", " { root.settingsStore.load().wakeListening }\n    private val modelDeletion", "\n    private val modelDeletion"),
         Sample("THE_HOST_START_GOES_THROUGH_THE_SWITCH", startLine, "auto.maybeStart()"),
         Sample("THE_HOST_START_GOES_THROUGH_THE_SWITCH", startLine, "whenVoiceControlOn({ true }) { auto.maybeStart() }"),
@@ -58,8 +59,12 @@ internal class KeywordDownloadPinsTest {
         Sample("THE_YES_IS_KEPT_ONLY_WHEN_ASKING", setLine, "if (!askOnMetered) asked.set(token.id)"),
         Sample("EVERY_WRITE_OF_THE_YES_IS_GUARDED", setLine, "$setLine\n            asked.set(token.id)"),
         Sample("EVERY_WRITE_OF_THE_YES_IS_GUARDED", setLine, ""),
-        Sample("A_NEVER_ASKING_DOWNLOADER_SKIPS_THE_YES_CHECK", "(!askOnMetered || asked.getAndSet(null)", "(asked.getAndSet(null)"),
+        Sample("A_NEVER_ASKING_DOWNLOADER_SKIPS_THE_YES_CHECK", "(!askOnMetered || !token.yes", "(!token.yes"),
         Sample("A_NEVER_ASKING_DOWNLOADER_SKIPS_THE_YES_CHECK", "(!askOnMetered || ", "(askOnMetered || "),
+        Sample("THE_YES_COMES_ONLY_FROM_THE_ASK_THAT_STANDS", "asked.getAndSet(null) == wanted", "asked.get() == wanted"),
+        Sample("THE_YES_COMES_ONLY_FROM_THE_ASK_THAT_STANDS", " && (sources == null || sources.refusalFor(wanted) != null)", ""),
+        Sample("THE_YES_COMES_ONLY_FROM_THE_ASK_THAT_STANDS", "Download(wanted, yes)", "Download(wanted, true)"),
+        Sample("THE_YES_COMES_ONLY_FROM_THE_ASK_THAT_STANDS", "        active.set(token)\n", "        active.set(Download(wanted, true))\n"),
     )
     private val quiet: List<Quiet> = listOf(
         Quiet("kd", "/** The stop signal of the keyword fetch", "/** askOnMetered = false HttpModelFetcher(cancelled = { false }) The stop signal of the keyword fetch"),

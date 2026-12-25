@@ -130,8 +130,7 @@ class UnknownAndKeywordKeyTest(unittest.TestCase):
     def test_a_keyword_entry_with_an_engine_key_is_refused(self):
         block = "\n".join(ts.entry_block("kws-gigaspeech-3m"))
         for key in ("model_type: x", "language: en", "default: false",
-                    "notice: hello", "files_tokens: tokens.txt",
-                    "limit_depth: 4"):
+                    "notice: hello"):
             with self.subTest(key=key):
                 text = ts.models_text().replace(
                     block, block.replace("    size_bytes:", f"    {key}\n    size_bytes:", 1))

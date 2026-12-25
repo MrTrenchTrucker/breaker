@@ -40,7 +40,8 @@ screen, the settings screen and the history screen, the manifest, and the Gradle
 - **Speech engine and model.** The on-device speech engine reads its models from
   a model store in the app's files folder. Its download button sits in the settings view, in the settings column that the Settings item on Home opens.
   "Download the speech model", downloads the model the settings select; the
-  address and the checksum come from the model registry. A tap on the tile's
+  registry names the file, and its address and size are looked up at each
+  download, on your server or on GitHub. A tap on the tile's
   microphone with no model installed starts nothing and says so, in a
   notification and in a sentence beside the tile. The recognizer behind the
   engine is the real one, over the engine library the app packages; it has run on a
@@ -152,6 +153,8 @@ of `AGENTS.md` lists the smaller open items.
   The keyword model is downloaded by the app itself while Voice control is on, and never on a metered network:
   there the Settings row under the switch asks, and its button is the yes for that one download
   (`wiring/PhraseState.kt`, `host/KeywordHost.kt`). The row says ready, downloading or missing.
+  While the phrases download, the row also shows the same progress bar as the speech model; the keyword downloader's
+  notice passes its byte reports on to the Settings view (see the card; built, not tried on a phone).
 - The training client. The app implements the module's server port over its HTTP transport and the signed-in
   session (`HttpTrainingServer`, ADR-059); built and unit-tested against a scripted transport, and one
   phrase training ran end to end between a phone and a real server; the training screens call it. An upload is Ok only when a 200 carries the server's receipt for that very sample (`TrainingReplyJson.isReceipt`: the id, the kind, the size in bytes and the count), so a sign-in page that answers 200 never lets the phone's copy go. `TrainingMic` makes a training sample take-like for the microphone: idle listening lets go first and comes back after, as for a take. `TrainingWiring` builds the training parts for the signed-in account in a folder of its own, deletes everything in one call, goes back to the standard phrases, and joins the account-change clear through `TrainingClearHook`. The speech training screens (`TrainingScreens`, opened from the settings column's training row) build those parts on first open: the take runs on the take worker, the server calls on the speech model's worker (shared with model downloads, deletes and keyword-model downloads), and the page state lives in `TrainingFlow`, which is JVM-testable. `trainingRowFor` answers the row: hidden without a signed-in account and a stored server, trained when the user's own keyword model is installed, otherwise standard. Each client's server port is `wiring/AccountBoundServer.kt`, which answers NotSignedIn once the signed-in account has changed. If the account changes while a delete is owed, nothing is sent under the new account. The owed mark survives only when it was written after the change cleared the training folder; a mark written before the change is lost with that folder, and the server keeps those samples until that account deletes again.
@@ -170,7 +173,9 @@ README and the Known Gotchas section of `AGENTS.md`.
 
 The server formatter slot holds the on-device rule-based formatter. The server engine sends nothing before a signed-in session is plugged in (see the sign-in bullet above).
 
-- Built, unit-tested, not tried on a phone (ADR-050): a second speech model (Parakeet, labelled Better), the second first-run button, the Settings speech-model section with download, delete and use-this-one, the truck ratings, and the third-party notices entry in About. Not built: the delete confirmation, the in-use wording, and any policy for two downloads that run at once.
+- Built, unit-tested, not tried on a phone (ADR-068 and its Amendment): the speech and keyword models download from your own Breaker server when an address is set, and otherwise (or when the server does not answer) from GitHub (k2-fsa/sherpa-onnx), with no sign-in either way. An APK served by a Breaker server carries that server's address, and the app saves it once at its first start when no address is saved. The model screens say where the model came from ("From your server" or "From GitHub (k2-fsa/sherpa-onnx)"). A newer copy on the server is offered only through Check for updates in About; nothing updates by itself.
+- Built, unit-tested, not tried on a phone: each offered speech model's name and maker (its registry `credit`, for example "Parakeet TDT 0.6B v3 by NVIDIA") is passed to the first-run model step and the Settings speech model section, which show it under the model's label.
+- Built, unit-tested, not tried on a phone (ADR-050): a second speech model (Parakeet, labelled Better), the second first-run button, the Settings speech-model section with download, delete and use-this-one, and the truck ratings. Not built: the delete confirmation, the in-use wording, and any policy for two downloads that run at once.
 
 ## Running the tests
 

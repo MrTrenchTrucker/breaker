@@ -37,6 +37,7 @@ import dev.breaker.server.syncapi.auth.authSaltRoute
 import dev.breaker.server.syncapi.auth.authSetupRoute
 import dev.breaker.server.syncapi.db.PendingSealedStore
 import dev.breaker.server.syncapi.handoff.HandoffStore
+import dev.breaker.server.syncapi.models.modelFilesRoute
 import dev.breaker.server.syncapi.tokens.TokenStore
 import dev.breaker.server.syncapi.transcriptions.pendingSealedRoute
 import dev.breaker.server.syncapi.transcriptions.TranscriptionStore
@@ -58,6 +59,7 @@ internal fun Application.syncApiModule(
     gitTag: String = "",
     whisperHealthUrl: String = "",
     trustedProxies: TrustedProxies = TrustedProxies.empty,
+    modelsDir: String = SyncApiConfig.DEFAULT_MODELS_DIR,
 ) {
     val pendingSealedStore = PendingSealedStore(accountStore.db)
     // Unset URL = whisper-server is not listed by the status route.
@@ -72,6 +74,7 @@ internal fun Application.syncApiModule(
             call.respondText("""{"status":"ok"}""", ContentType.Application.Json)
         }
         updatesRoute(manifestFile)
+        modelFilesRoute(modelsDir, counterStore, accountStore.settings)
         authRegisterRoute(accountStore, counterStore)
         authSetupRoute(accountStore, counterStore)
         authSaltRoute(accountStore, counterStore)

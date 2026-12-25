@@ -51,7 +51,7 @@ internal class FirstRunModelWiringGateTest {
             "SETTINGS_PASSES_THE_MODEL_CALLBACKS_WITH_THEIR_BODIES",
             launcher,
             Regex(
-                """\bofferedModels\s*=\s*\{\s*offeredSpeechModels\s*\(\s*\)\s*\}\s*,\s*installedModel\s*=\s*\{\s*id\s*->\s*app\s*\.\s*compositionRoot\s*\.\s*modelStore\s*\.\s*isInstalled\s*\(\s*id\s*\)\s*\}\s*,\s*downloadingModelId\s*=\s*\{\s*app\s*\.\s*tileHost\s*\.\s*downloadingModelId\s*\(\s*\)\s*\}\s*,\s*onDownloadModelId\s*=\s*\{\s*id\s*->\s*app\s*\.\s*tileHost\s*\.\s*requestDownload\s*\(\s*id\s*\)\s*\}\s*,\s*onDeleteModel\s*=\s*\{\s*id\s*->\s*app\s*\.\s*tileHost\s*\.\s*deleteModel\s*\(\s*id\s*\)\s*\}\s*,\s*onUseModel\s*=\s*\{\s*id\s*->\s*app\s*\.\s*tileHost\s*\.\s*useModel\s*\(\s*id\s*\)\s*\}""",
+                """\bofferedModels\s*=\s*\{\s*offeredSpeechModels\s*\(\s*\)\s*\}\s*,\s*installedModel\s*=\s*\{\s*id\s*->\s*modelReady\s*\.\s*isReadyFor\s*\(\s*id\s*\)\s*\}\s*,\s*downloadingModelId\s*=\s*\{\s*app\s*\.\s*tileHost\s*\.\s*downloadingModelId\s*\(\s*\)\s*\}\s*,\s*onDownloadModelId\s*=\s*\{\s*id\s*->\s*app\s*\.\s*tileHost\s*\.\s*requestDownload\s*\(\s*id\s*,\s*selectOnDoneUnlessInUseReady\s*\(\s*modelSelectWriterFor\s*\(\s*app\s*\.\s*settingsStore\s*,\s*app\s*\.\s*compositionRoot\s*\.\s*modelStore\s*\)\s*,\s*modelReady\s*::\s*isReady\s*,\s*app\s*\.\s*sessionSync\s*::\s*redrawHome\s*\)\s*\)\s*\}\s*,\s*onDeleteModel\s*=\s*\{\s*id\s*->\s*app\s*\.\s*tileHost\s*\.\s*deleteModel\s*\(\s*id\s*\)\s*\}\s*,\s*onUseModel\s*=\s*\{\s*id\s*->\s*app\s*\.\s*tileHost\s*\.\s*useModel\s*\(\s*id\s*\)\s*\}""",
             ),
         ),
     )

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The OpenAPI 3 spec for the endpoint groups that exist today (jobs, auth, sync, admin and the updates manifest body; the training group is specified in the contract, unit-tested against the Kotlin types, served by `server/modules/training` and called by the phone's `HttpTrainingServer`, both unit-tested and not run live; streaming is planned, not built), with its Kotlin
+The OpenAPI 3 spec for the endpoint groups that exist today (jobs, auth, sync, admin, the model copies and the updates manifest body; the training group is specified in the contract, unit-tested against the Kotlin types, served by `server/modules/training` and called by the phone's `HttpTrainingServer`, both unit-tested and not run live; streaming is planned, not built), with its Kotlin
 request/response types (ADR-017): the single contract both the Android client (`stt-server`) and the server
 (`whisper-server`) implement.
 
@@ -250,6 +250,10 @@ There is no synchronous 200-with-body variant — every transcription is a job.
   record so other devices remove the rows through the feed; **delete-account** (F33, ADR-066):
   `POST /v1/admin/delete-account` removes another user's account and everything it holds on every
   server part; its checks, answers and order are in the operation description of `openapi.yaml`.
+- **models** - `GET /v1/models/manifest.json` and `GET /v1/models/files/{sha256}` (operations `getModelManifest` and
+  `downloadModelFile`): the server's own model copies, served by sync-api with no sign-in and limited per address
+  (ADR-068 Amendment A1). Kotlin types `ModelManifest`, `ModelManifestEntry` and `ModelManifestFetch`; pinned by
+  `tests/unit/shared/api-contracts/test_models_contract.py`. The answers are in the sync-api card.
 - **training** — six operations under `/v1/training/`: `PUT /v1/training/samples/{kind}/{sample_id}` (an idempotent sample upload), `POST /v1/training/jobs` (start a job), `GET /v1/training/jobs/{job_id}` (its status), `GET /v1/training/jobs/{job_id}/model` (one binary call that carries the sha256, the byte size and the sample count in headers), `DELETE /v1/training/samples` and `DELETE /v1/training/model`.
   Specified in the contract (ADR-051 C), unit-tested against the Kotlin types (`SampleReceipt`, `TrainingJob`, `TrainingJobStatus`, `TrainingKind`, `TrainingJobState`, `TrainingJobFailure`) and by the Python contract tests; the training service (`server/modules/training`) serves it and the phone's `HttpTrainingServer` calls it, both unit-tested and not run live.
   Rules the contract states (built on both sides, unit-tested, not tried on a phone or a live server): every operation takes the user's session token and is scoped to that user, with no user id in any path or body, and an agent token is refused with 403, which the phone reads as Refused; a sample is at most 131072 bytes and each kind keeps at most 20 samples (the 21st distinct id is 409, a repeat of a stored id is 200); the model is at most 32 MiB (33554432 bytes) and arrives with its SHA-256, byte size and sample count in headers; deleting the samples ends any queued or running job without a model, and deleting the model makes the download answer 404 for that job; the deletes answer 204 and are safe to repeat; a job with too few samples is state failed with failure too_few_samples, not an HTTP error; the contract states no retention window. The status codes map one to one to the typed results of the phone's training client port (`android_training_client`): 401 NotSignedIn; 400, 403, 404 and 409 Refused; 413 TooLarge; 429 and 503 Unavailable; NoServer and Network are client-side outcomes with no HTTP answer.

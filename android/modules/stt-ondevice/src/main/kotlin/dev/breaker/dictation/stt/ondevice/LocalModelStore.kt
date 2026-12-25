@@ -4,8 +4,10 @@ import dev.breaker.shared.models.ModelEntry
 import dev.breaker.shared.models.ModelRegistry
 import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
 
 /**
  * Manages the on-disk layout of installed models.
@@ -20,9 +22,9 @@ import java.nio.file.StandardCopyOption
  *
  * A verified archive is unpacked into [EXTRACTED_DIR] inside the model
  * directory: written in a work directory in staging, then moved into place with
- * one rename, so a partly unpacked model is never visible. [delete] removes the
- * archive, the markers and the unpacked files together. [extractedDirectory] and
- * [extractionWorkDirectory] `require` a safe id; [isExtracted] and [removeExtracted] answer safely.
+ * one rename, so a partly unpacked model is never visible. An install builds the whole model in staging and swaps
+ * it in ([ModelSwap]). [delete] removes the archive, the markers and the unpacked files together. [extractedDirectory]
+ * and [extractionWorkDirectory] `require` a safe id; [isExtracted] and [removeExtracted] answer safely.
  *
  * Unsafe ids: [directoryFor] is the one place a bad id must be loud (it `require`s
  * a safe name), because it returns a path that callers will write to. The
@@ -38,14 +40,26 @@ import java.nio.file.StandardCopyOption
  * @param lookup resolves a model id to its registry entry (the unpack profile); the real registry by default.
  * @param beforeMove runs between the temporary file's write and the atomic move of
  *   [writeStamp]; a test can make the move fail.
+ * @param rename moves a model folder or an archive of [ModelSwap]; a test can make it fail.
+ * @param sync puts the bytes of one written file on the disk, so that a power cut after the swap finds them.
+ * @param attributesOf looks at one path for every decision that can cost a model ([FileLook]); a test can make it fail.
  */
 class LocalModelStore(
     private val root: File,
     private val remove: (File) -> Boolean = { it.deleteRecursively() },
     private val discard: (File) -> Boolean = { it.delete() },
     private val beforeMove: (File) -> Unit = {},
+    rename: (File, File) -> Boolean = { from, to -> from.renameTo(to) },
+    private val sync: (File) -> Unit = { file -> RandomAccessFile(file, "rw").use { it.fd.sync() } },
+    attributesOf: (File) -> BasicFileAttributes = ::attributesOnDisk,
     private val lookup: (String) -> ModelEntry? = ModelRegistry::byId,
 ) {
+
+    /** How this store looks at a file before it judges it. */
+    internal val looks = FileLook(attributesOf)
+
+    /** The copies of a model in staging, the swap, and the one lock around them. */
+    internal val swap = ModelSwap(root, File(root, STAGING_DIR), remove, ::discardFailedDownload, rename, looks)
 
     companion object {
         /** Name of the marker file that records the last verified digest. */
@@ -66,11 +80,7 @@ class LocalModelStore(
         /** Suffix of the work directory (inside the staging directory) while a model is being unpacked. */
         const val EXTRACTING_SUFFIX: String = ".extracting"
 
-        /**
-         * Suffix of the previous archive's backup (inside the staging directory) during a
-         * re-install. It is deliberately not the `.download` suffix, so the stale-staging sweep
-         * cannot remove a backup that a rollback still needs.
-         */
+        /** Suffix of the archive an earlier version of the app moved aside (in staging) during a re-install. */
         const val BACKUP_SUFFIX: String = ".backup"
 
         /** Suffix of the temporary stamp file, in the same folder as the stamp. */
@@ -110,18 +120,19 @@ class LocalModelStore(
     /**
      * Returns true when [modelId] is installed: its directory exists and the
      * archive is a regular, non-empty file. A directory at the archive path
-     * is not an installed model.
+     * is not an installed model. When there is no archive, a whole copy that waits in staging
+     * is brought home first ([recoverSwap]), because most callers ask here and never load.
      *
      * An unsafe id answers false rather than throwing - a caller asking
      * "is this installed?" must not crash on a bad id.
      */
-    fun isInstalled(modelId: String): Boolean {
-        if (!isSafeName(modelId)) return false
-        val dir = directoryFor(modelId)
-        if (!dir.isDirectory) return false
-        val archive = archiveFile(modelId)
-        return archive.isFile && archive.length() > 0L
-    }
+    fun isInstalled(modelId: String): Boolean = recoverSwap(modelId) == true
+
+    /**
+     * Finishes a swap a stopped process left half done and answers whether [modelId] is installed; null when that is
+     * not known now, see [ModelSwap.heal]. An unsafe id answers false.
+     */
+    internal fun recoverSwap(modelId: String): Boolean? = if (isSafeName(modelId)) swap.heal(modelId) else false
 
     /**
      * Returns the archive file for [modelId]: `<root>/<id>/model.archive`.
@@ -181,6 +192,17 @@ class LocalModelStore(
     }
 
     /**
+     * Writes the same marker into [copy], a model folder under construction, and puts its archive and the marker on
+     * the disk. An IOException is thrown to the caller.
+     */
+    internal fun markStaged(copy: File, digest: String) {
+        sync(File(copy, ARCHIVE_NAME))
+        val marker = File(copy, VERIFIED_FILE)
+        marker.writeText(digest)
+        sync(marker)
+    }
+
+    /**
      * Returns the last verified digest for [modelId], or null if none
      * has been recorded or the marker file is unreadable.
      *
@@ -198,42 +220,34 @@ class LocalModelStore(
     }
 
     /**
-     * Delete the model directory for [modelId] recursively, and the staging partials of
-     * [modelId] with it: the download partial `<id>.download` and the unpack work directory
-     * `<id>.extracting`. The backup `<id>.backup` survives a delete - see [backupFile]; it is
-     * cleared by [removeStaleBackup] at the next install of the same id, not here.
+     * The user's delete of [modelId]: the model folder, and in staging the download partial `<id>.download`, the
+     * work directory `<id>.extracting` and the copies a swap left there. The backup `<id>.backup` stays; the next
+     * install of the same id clears it. An unsafe id answers false.
      *
-     * An unsafe id answers false rather than throwing - there is nothing
-     * to delete for a name that can never have been a directory.
-     *
-     * @return true if the directory existed and was deleted, false if it
-     *   did not exist or could not be removed. The staging cleanup is best-effort
-     *   and does not change this answer.
+     * @return true if the directory existed and was deleted, false if it did not exist or could not be removed,
+     *   or when a copy in staging stays that would come back.
      */
     fun delete(modelId: String): Boolean {
         if (!isSafeName(modelId)) return false
         clearStagingForDelete(modelId)
-        val dir = directoryFor(modelId)
-        if (!dir.exists()) return false
-        return remove(dir)
+        return swap.deleteAll(modelId)
     }
 
     /**
-     * Removes the staging partials of [modelId] so a delete leaves nothing behind: the
-     * download partial `<id>.download` (a file) and the unpack work directory
-     * `<id>.extracting` (a directory). Best-effort - a partial that cannot be removed does
-     * not change what [delete] reports about the model directory. The backup `<id>.backup`
-     * is deliberately not touched here; see [backupFile].
+     * A load's delete of a copy it judged bad: only the model folder, and only while the count of swaps is still
+     * [seen]. Staging is left alone: a download may be running there, or the last good copy may wait there.
      */
+    internal fun delete(modelId: String, seen: Int): Boolean = isSafeName(modelId) && swap.deleteJudged(modelId, seen)
+
+    /** Removes the partials of [modelId] for [delete]; one that cannot be removed does not change its answer. */
     private fun clearStagingForDelete(modelId: String) {
-        val partial = File(stagingDirectory(), modelId + DOWNLOAD_SUFFIX)
-        if (partial.isFile) discardFailedDownload(partial)
+        discardFailedDownload(File(stagingDirectory(), modelId + DOWNLOAD_SUFFIX))
         val work = extractionWorkDirectory(modelId)
         if (work.isDirectory) {
             try {
                 remove(work)
             } catch (e: Exception) {
-                // Best-effort: the model directory result is what delete reports.
+                // Best effort: the model directory is what delete reports.
             }
         }
     }
@@ -263,11 +277,7 @@ class LocalModelStore(
      */
     fun stagingDirectory(): File = File(root, STAGING_DIR)
 
-    /**
-     * Returns the directory that holds the unpacked files of [modelId]: `<root>/<id>/files`.
-     *
-     * @throws IllegalArgumentException if [modelId] is not a safe name.
-     */
+    /** The directory that holds the unpacked files of [modelId], `<root>/<id>/files`; an unsafe id throws. */
     fun extractedDirectory(modelId: String): File =
         File(directoryFor(modelId), EXTRACTED_DIR)
 
@@ -277,10 +287,30 @@ class LocalModelStore(
      * files do not matter). Anything less answers false, because a half-removed
      * earlier unpack can leave some files behind: a missing, empty or directory
      * name, an absent or plain-file directory, a model with no profile, an unsafe id.
+     *
+     * A model that can never load again ([isUnprovable]) answers false too: the app then offers its download, and the
+     * copy stays on the disk until the new one takes its place.
      */
-    fun isExtracted(modelId: String): Boolean =
+    fun isExtracted(modelId: String): Boolean {
+        if (!hasUnpackedFiles(modelId)) return false
+        val entry = lookup(modelId) ?: ModelRegistry.byKeywordId(modelId) ?: return true
+        return !isUnprovable(modelId, entry.sizeBytes)
+    }
+
+    /** The question about the four files alone. */
+    internal fun hasUnpackedFiles(modelId: String): Boolean =
         isSafeName(modelId) &&
             ExtractionProfiles.forModel(modelId, lookup)?.let { isExtracted(modelId, it) } == true
+
+    /**
+     * True when nothing can prove the installed archive of [modelId] any more: its records are spent
+     * ([ModelRecords.areSpent]) and it was seen to have another size than the registry pins.
+     */
+    internal fun isUnprovable(modelId: String, pinnedBytes: Long): Boolean {
+        if (!records(modelId).areSpent) return false
+        val archive = looks.at(archiveFile(modelId))
+        return archive is Look.There && archive.size != pinnedBytes
+    }
 
     /** The same for a [profile] the caller already resolved from its entry; the store's own lookup is not asked. */
     internal fun isExtracted(modelId: String, profile: ExtractionProfile): Boolean {
@@ -293,24 +323,13 @@ class LocalModelStore(
         }
     }
 
-    /**
-     * Returns the work directory an unpack of [modelId] writes into:
-     * `<root>/.staging/<id>.extracting`, on the same filesystem as the extracted
-     * directory, so moving it into place is a rename.
-     * @throws IllegalArgumentException if [modelId] is not a safe name.
-     */
+    /** The work directory an unpack of [modelId] writes into, `<root>/.staging/<id>.extracting`; an unsafe id throws. */
     fun extractionWorkDirectory(modelId: String): File {
         require(isSafeName(modelId)) { "unsafe model id: '$modelId'" }
         return File(stagingDirectory(), modelId + EXTRACTING_SUFFIX)
     }
 
-    /**
-     * Remove the unpacked files of [modelId], keeping the archive and the markers.
-     * Nothing to remove (absent files, an unsafe id) answers true without asking
-     * the remove function.
-     *
-     * @return true when no unpacked files are left, false when removing them failed.
-     */
+    /** Removes the unpacked files of [modelId], keeping the archive and the markers; true when none are left. */
     fun removeExtracted(modelId: String): Boolean {
         if (!isSafeName(modelId)) return true
         val dir = extractedDirectory(modelId)
@@ -318,27 +337,40 @@ class LocalModelStore(
         return remove(dir)
     }
 
-    /**
-     * Returns the stamp recorded for the unpacked files of [modelId], or null when there is
-     * none, it cannot be read or does not parse, or the id is unsafe.
-     */
+    /** The stamp of [modelId], or null when there is none, it cannot be read or does not parse, or the id is unsafe. */
     internal fun readStamp(modelId: String): UnpackedStamp? {
         if (!isSafeName(modelId)) return null
         return UnpackedStamp.read(extractedDirectory(modelId))
     }
+
+    /** The two records of the installed copy of [modelId], read now. */
+    internal fun records(modelId: String): ModelRecords = ModelRecords(
+        looks.record(File(extractedDirectory(modelId), UnpackedStamp.FILE_NAME)),
+        looks.record(File(directoryFor(modelId), VERIFIED_FILE)),
+    )
+
+    /**
+     * The digest of the archive the installed copy of [modelId] was unpacked from, in lower case. Null means it is
+     * not known: nothing is installed, or no load has written a stamp yet for a copy installed without one.
+     */
+    fun installedDigest(modelId: String): String? = readStamp(modelId)?.archiveDigest
 
     /**
      * Writes [stamp] as the stamp file of the unpacked directory of [modelId]. An IOException
      * is thrown to the caller, as [markVerified] does. An unsafe id does nothing.
      */
     internal fun writeStamp(modelId: String, stamp: UnpackedStamp) {
-        if (!isSafeName(modelId)) return
-        val dir = extractedDirectory(modelId)
-        val temp = File(dir, UnpackedStamp.FILE_NAME + TEMP_SUFFIX)
+        if (isSafeName(modelId)) writeStampInto(extractedDirectory(modelId), stamp)
+    }
+
+    /** The same into the unpacked directory [files] of a copy under construction. */
+    internal fun writeStampInto(files: File, stamp: UnpackedStamp) {
+        val temp = File(files, UnpackedStamp.FILE_NAME + TEMP_SUFFIX)
         try {
             temp.writeText(stamp.encode())
+            sync(temp)
             beforeMove(temp)
-            Files.move(temp.toPath(), File(dir, UnpackedStamp.FILE_NAME).toPath(), StandardCopyOption.ATOMIC_MOVE)
+            Files.move(temp.toPath(), File(files, UnpackedStamp.FILE_NAME).toPath(), StandardCopyOption.ATOMIC_MOVE)
         } catch (e: IOException) {
             discard(temp)
             throw e
@@ -361,36 +393,6 @@ class LocalModelStore(
         return discardFailedDownload(File(extractedDirectory(modelId), name))
     }
 
-    /**
-     * The backup of the previous archive during a re-install: `<root>/.staging/<id>.backup`.
-     *
-     * It lives in the staging directory, never in the model directory, so it is outside `files/`
-     * (where exactly four names are pinned) and outside every name the store lists: [modelFiles]
-     * and [installedModelIds] only read model directories, and [isInstalled] keys off the archive
-     * inside one. It is NOT counted by `staleStagingBytes` and NOT removed by `sweepStaleStaging`
-     * (both in InstallSupport.kt filter on the `.download` suffix), so a backup left by a crash
-     * holds bytes the free-space check does not see and survives [delete]; [removeStaleBackup]
-     * clears it at the next install of the same id.
-     */
-    internal fun backupFile(modelId: String): File =
-        File(stagingDirectory(), modelId + BACKUP_SUFFIX)
-
-    /**
-     * Removes a backup left by an earlier crash so it cannot block the rename-aside of a new
-     * re-install. Returns true when no backup remains. When it returns false the backup is still
-     * in the way, so the caller's rename-aside fails and the install is refused with MOVE_FAILED.
-     */
-    internal fun removeStaleBackup(modelId: String): Boolean =
-        discardFailedDownload(backupFile(modelId))
-
-    /**
-     * Puts the previous archive back after a rename-aside that did not lead to a usable install.
-     * Returns true when the archive is back in place, or when there was nothing to restore. The
-     * caller must leave the destination empty first: renameTo onto an existing target fails on
-     * some file systems. Both paths are inside the models root, so this is a same-filesystem rename.
-     */
-    internal fun restoreBackup(modelId: String): Boolean {
-        val backup = backupFile(modelId)
-        return if (!backup.exists()) true else backup.renameTo(archiveFile(modelId))
-    }
+    /** The archive an earlier version of the app moved aside during a re-install: `<root>/.staging/<id>.backup`. */
+    internal fun backupFile(modelId: String): File = swap.backup(modelId)
 }

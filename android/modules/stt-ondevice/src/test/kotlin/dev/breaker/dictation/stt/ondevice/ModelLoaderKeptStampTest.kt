@@ -11,8 +11,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 
 /**
- * The handoff between the two repaired stamp paths. The installer keeps a model whose stamp it
- * cannot record (Installed with stampFailed), and the loader heals that model on the next start: it
+ * An installed model without a stamp, as earlier versions of the app left one. The loader heals it: it
  * loads once, verifies the archive once, and writes the stamp from the unpacked files.
  *
  * The rig is the one ModelLoaderStampMissingTest uses (StampRig's counted seams, StampCalls and
@@ -23,7 +22,7 @@ class ModelLoaderKeptStampTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    /** Installs a tiny archive with a digest that cannot measure one file, so no stamp is written. */
+    /** Installs a tiny archive and takes its stamp away. */
     private fun installKept(store: LocalModelStore, sink: MutableList<String>): ModelEntry {
         val archive = TarFixtures.tinyArchive()
         val entry = ModelEntry(
@@ -36,25 +35,18 @@ class ModelLoaderKeptStampTest {
             false,
             sizeBytes = archive.size.toLong(),
         )
-        val unmeasurable: (File) -> String? = { file ->
-            if (file.name == TarFixtures.TINY_FILES[2]) null else Fixtures.independentSha256(file.readBytes())
-        }
         val installed = ModelInstaller(
             store,
             ArchiveFetcher(archive),
             ModelDebugSink { sink.add(it) },
             Seams().extractor(),
-            unmeasurable,
             usableSpace = { Long.MAX_VALUE },
         ).install(entry)
         assertTrue(
             "expected an install but got $installed",
             installed is ModelInstaller.InstallResult.Installed,
         )
-        assertTrue(
-            "the install kept the model but could not stamp it",
-            (installed as ModelInstaller.InstallResult.Installed).stampFailed,
-        )
+        assertTrue("the stamp is taken away", File(store.extractedDirectory("tiny"), UnpackedStamp.FILE_NAME).delete())
         return entry
     }
 
@@ -83,7 +75,7 @@ class ModelLoaderKeptStampTest {
         val store = LocalModelStore(tmp.newFolder())
         val sink = ArrayList<String>()
         val entry = installKept(store, sink)
-        assertNull("fixture: the install wrote no stamp", store.readStamp(entry.id))
+        assertNull("fixture: there is no stamp", store.readStamp(entry.id))
         assertTrue("fixture: the install left the model unpacked", store.isExtracted(entry.id))
 
         val calls = StampCalls()
@@ -92,16 +84,12 @@ class ModelLoaderKeptStampTest {
         assertEquals("the archive is verified exactly once", 1, calls.verify)
         assertEquals("the engine is created once", 1, calls.create)
         val stamp = checkNotNull(store.readStamp(entry.id)) { "the load must write the missing stamp" }
-        assertTrue("the stamp is for the pin and the four names", stamp.isFor(entry.sha256, TarFixtures.TINY_FILES))
+        assertTrue("the stamp is for the four names", stamp.isFor(TarFixtures.TINY_FILES))
+        assertEquals("the digest is the one of the archive", entry.sha256, stamp.archiveDigest)
         assertEquals(
             "the recorded digests are the real digests of the files",
             TarFixtures.TINY_FILES.map { Fixtures.independentSha256(File(store.extractedDirectory(entry.id), it).readBytes()) },
             stamp.files.map { it.sha256 },
-        )
-        assertEquals(
-            "the install reported the stamp failure once",
-            1,
-            sink.count { it.contains("could not record the unpacked-file stamp") },
         )
     }
 

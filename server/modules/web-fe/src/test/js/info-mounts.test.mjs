@@ -177,15 +177,95 @@ async function siteAtAbout(role) {
   location.hash = '#about';
   for (const one of listeners) if (one.type === 'hashchange') one.fn();
   await flush();
-  return { calls, texts: document.elements['about-root'].children.map((element) => element.text) };
+  return { calls, texts: walk(document.elements['about-root']).map((element) => element.text) };
 }
 
 test('info-mounts: the website hands About its host, and asks for the version for an admin only', async () => {
   for (const [role, asked] of [['admin', 1], ['user', 0]]) {
     const { calls, texts } = await siteAtAbout(role);
     assert.equal(calls.filter((url) => url === '/v1/auth/login').length, 1, role);
-    assert.ok(texts.includes('Server address: page.test (connected)'), role);
+    assert.ok(texts.includes('Server address: page.test'), role);
     assert.equal(calls.filter((url) => url === '/v1/admin/health').length, asked, role);
     assert.equal(texts.includes('Server version: 1.0.0'), asked === 1, role);
+  }
+});
+
+const RELEASE_PATH = '/v1/updates/latest.json';
+const RELEASE = {
+  version: '1.0.0.1', notes: '', sha256: 'a'.repeat(64), apk_url: 'http://page.test/releases/breaker.apk',
+};
+const json = (body, status = 200) => ({ ok: status < 300, status, json: async () => body });
+const flush = async () => { for (let i = 0; i < 12; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+
+// About on its own, with a server that gives the served files; `release` answers the question for the newest app.
+async function aboutPage(release = async () => json(RELEASE)) {
+  const calls = [];
+  const fetchFn = async (url, init) => {
+    calls.push({ url, init });
+    return url === RELEASE_PATH ? release() : answer(read(url));
+  };
+  const { mountAboutPage } = await mounts();
+  const root = fakeElement('div', 'about-root');
+  const page = mountAboutPage({ root, document: fakeDocument(), fetchFn, host: 'page.test', origin: 'http://page.test' });
+  await page.ready;
+  await flush();
+  return { calls, root, chip: () => walk(root).find((element) => element.className === 'about-chip') };
+}
+
+test('info-mounts: a license file has the name the website serves it by', async () => {
+  const { servedNotice } = await mounts();
+  const names = [
+    ['LICENSE', 'LICENSE.txt'], ['NOTICE', 'NOTICE.txt'], ['licenses/x', 'licenses/x.txt'], ['v1.2/x', 'v1.2/x.txt'],
+    ['licenses/bouncycastle.LICENSE.md', 'licenses/bouncycastle.LICENSE.md'],
+  ];
+  for (const [file, served] of names) assert.equal(servedNotice(file), served, file);
+});
+
+test('info-mounts: each license row asks for its own served file, with no cookie and a time limit, and nothing before the press', async () => {
+  const { ABOUT_LICENSES } = await import('../../main/resources/web/js/info-pages/about-layout.js');
+  const { calls, root } = await aboutPage();
+  assert.deepEqual(calls.map((call) => call.url).sort(), [RELEASE_PATH, 'js/info-pages/about.txt']);
+  const rows = walk(root).filter((element) => element.className === 'about-licence-row');
+  assert.equal(rows.length, 11);
+  for (const [at, row] of rows.entries()) {
+    calls.length = 0;
+    await row.click();
+    const { file } = ABOUT_LICENSES[at];
+    const path = 'js/info-pages/notices/' + (file.split('/').at(-1).includes('.') ? file : file + '.txt');
+    assert.deepEqual(calls.map((call) => call.url), [path]);
+    assert.equal(calls[0].init.credentials, 'omit');
+    assert.ok(calls[0].init.signal instanceof AbortSignal, 'no time limit');
+    assert.deepEqual(Object.keys(calls[0].init).sort(), ['credentials', 'signal']);
+    assert.equal(walk(root).find((element) => element.tag === 'pre').text, read(path), file);
+  }
+});
+
+test('info-mounts: a license file that is not served is a failed read', async () => {
+  const { mountAboutPage } = await mounts();
+  const root = fakeElement('div', 'about-root');
+  const fetchFn = async (url) => answer(url.includes('/notices/') ? 'Not here' : read(url), url.includes('/notices/') ? 404 : 200);
+  await mountAboutPage({ root, document: fakeDocument(), fetchFn, host: 'page.test', origin: 'http://page.test' }).ready;
+  await walk(root).find((element) => element.className === 'about-licence-row').click();
+  const texts = walk(root).map((element) => element.text);
+  assert.ok(texts.includes('This license could not be read.'));
+  assert.equal(texts.includes('Not here'), false);
+});
+
+test('info-mounts: About asks the server once for the newest app, in public and with a time limit, and the chip follows', async () => {
+  const cases = [
+    ['a release', async () => json(RELEASE), 'Connected'],
+    ['no release yet', async () => json({ error: 'not_found' }, 404), 'Connected'],
+    ['a broken answer', async () => json({ version: 7 }), 'Not connected'],
+    ['an error', async () => json(null, 500), 'Not connected'],
+    ['no connection', async () => { throw new TypeError('no connection'); }, 'Not connected'],
+  ];
+  for (const [name, release, word] of cases) {
+    const { calls, chip } = await aboutPage(release);
+    const asked = calls.filter((call) => call.url === RELEASE_PATH);
+    assert.equal(asked.length, 1, name);
+    const { signal, ...plain } = asked[0].init;
+    assert.ok(signal instanceof AbortSignal, 'no time limit');
+    assert.deepEqual(plain, { method: 'GET', credentials: 'omit', cache: 'no-store' }, name);
+    assert.equal(chip().text, word, name);
   }
 });

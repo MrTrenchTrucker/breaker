@@ -14,7 +14,9 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 /*
  * The real HTTP opener against a plain server on the loopback address.
@@ -155,6 +157,9 @@ private class Partial(val status: Int, val declared: Long, val total: Long, val 
 
 class JdkHttpOpenerLoopbackTest {
 
+    @get:Rule
+    val tmp = TemporaryFolder()
+
     @Test
     fun `the real opener sends the binary-stream and identity headers and no credential or cookie`() {
         val claim = "request shape"
@@ -247,6 +252,42 @@ class JdkHttpOpenerLoopbackTest {
         val head = done.heads[0]
         assertTrue("$claim: the Range header was sent: $head", head.contains("Range: bytes=6-"))
         assertTrue("$claim: the If-Range header was sent: $head", head.contains("If-Range: \"v1\""))
+    }
+
+    @Test
+    fun `the real opener hands back the wait headers of a refused request, and null when there are none`() {
+        val claim = "wait headers"
+        val done = exchange(claim, { index, socket, _ ->
+            val fields = if (index == 0) arrayOf("Retry-After: 61", "X-RateLimit-Remaining: 0", "X-RateLimit-Reset: 1700000000") else emptyArray<String>()
+            send(socket, statusHead("HTTP/1.1 403 Forbidden", "Content-Length: 0", *fields))
+        }) { base ->
+            List(2) { openWithRealOpener("$base/model.bin").use { listOf(it.status.toString(), it.retryAfter, it.rateLimitRemaining, it.rateLimitReset) } }
+        }
+
+        assertNull("$claim: ${done.serverProblem}", done.serverProblem)
+        assertEquals("$claim: status, Retry-After, remaining, reset", listOf("403", "61", "0", "1700000000"), done.result[0])
+        assertEquals("$claim: a reply without them", listOf("403", null, null, null), done.result[1])
+    }
+
+    @Test
+    fun `the public fetcher downloads over plain http from its own server and follows no redirect of it`() {
+        val claim = "own server"
+        val payload = ByteArray(1000) { (it * 7).toByte() }
+        val staging = tmp.newFolder("staging")
+        val done = exchange(claim, { index, socket, base ->
+            if (index == 0) send(socket, statusHead("HTTP/1.1 302 Found", "Location: $base/elsewhere", "Content-Length: 0"))
+            else send(socket, statusHead("HTTP/1.1 200 OK", "Content-Type: application/octet-stream", "Content-Length: ${payload.size}"), payload)
+        }) { base ->
+            val fetcher = HttpModelFetcher({ base })
+            List(2) { fetcher.fetchModel(testEntry(url = "$base/v1/models/files/abc", sizeBytes = payload.size.toLong()), staging) }
+        }
+
+        assertNull("$claim: ${done.serverProblem}", done.serverProblem)
+        assertEquals("$claim: the 302 is refused", ModelFetcher.Result.Failed("redirect refused"), done.result[0])
+        val file = (done.result[1] as? ModelFetcher.Result.Fetched)?.file ?: throw AssertionError("$claim: the second fetch gave ${done.result[1]}")
+        assertArrayEquals("$claim: the staged bytes", payload, file.readBytes())
+        assertEquals("$claim: two requests, both for the model file", List(2) { "GET /v1/models/files/abc HTTP/1.1" }, done.heads.map { it.substringBefore(CRLF) })
+        for (head in done.heads) assertTrue("$claim: a credential or cookie was sent: $head", !Regex("(?im)^(proxy-)?authorization:|^cookie:").containsMatchIn(head))
     }
 
     @Test

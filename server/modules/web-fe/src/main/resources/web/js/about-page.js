@@ -1,32 +1,31 @@
-// The page About: its title, the written parts of the shared source and, between the line on privacy and the rest, the
-// live rows of the website: the server's address, its version when it is given, and a button that shows the licence
-// notices. The words of the parts are not in this file: the page is given them, the notice and the version by the
-// functions it is handed. The page is built with createElement and textContent in the root it is given.
+// The page About: its title and, in the order of the shared layout, the written parts, the card with the live rows of
+// this website, the four buttons and the license texts. The layout (js/info-pages/about-layout.js) owns the order, the
+// words, the link targets and the list of licenses; the app draws the same one. The written parts, the license texts,
+// the version and the release come from the functions the page is handed. Every word is set with textContent.
 
-export const ABOUT_TEXTS = Object.freeze({
-  title: 'About',
-  server: 'Server address: ',
-  connected: ' (connected)',
-  version: 'Server version: ',
-  open: 'Open source licenses',
-  close: 'Close the licenses',
-});
+import {
+  ABOUT_BUTTONS, ABOUT_LICENSES, ABOUT_PARTS, ABOUT_WORDS, INTRO_LINK, aboutSection, linkStart, setupRows,
+} from './info-pages/about-layout.js';
+import { MESSAGES } from './download.js';
+
+export const ABOUT_TEXTS = Object.freeze({ title: 'About' });
+export const ABOUT_UPDATE = Object.freeze({ newest: 'The newest app is ', getApp: 'Get the App' });
 export const ABOUT_FAILED = 'This page could not be loaded. Reload the website to try again.';
-export const NOTICE_FAILED = 'The licenses could not be loaded. Try again.';
 
-// The live rows stand after this section, and these sections are written in the muted colour.
-const BEFORE_ROWS = 'privacy';
-const MUTED = Object.freeze(['privacy', 'engines']);
+const PANEL_ID = 'about-licenses';
+const OUTLINED = 'button button-outline';
+const PRIMARY = 'button button-primary';
 
 function clear(root) {
   while (root.firstChild !== null) root.removeChild(root.firstChild);
 }
 
 // Fills the root with the title, in place of anything in it, and with the rest when load() has answered. ready
-// resolves when the page or the failure line stands, never rejects, and does not wait for the version. dispose()
-// empties the root as long as it holds this page, and an answer that comes after it or after a later mount draws
-// nothing.
-export function mountAboutPage({ root, document, host, load, loadNotice, loadVersion = null }) {
+// resolves when the page or the failure line stands, never rejects, and does not wait for the version or the release.
+// dispose() empties the root as long as it holds this page, and an answer that comes after it or after a later mount
+// draws nothing. loadNotice(file) gives the text of one license file; loadRelease() answers an object with a kind and
+// never rejects.
+export function mountAboutPage({ root, document, host, load, loadNotice, loadVersion = null, loadRelease }) {
   function make(tag, text, className) {
     const element = document.createElement(tag);
     element.className = className;
@@ -34,105 +33,209 @@ export function mountAboutPage({ root, document, host, load, loadNotice, loadVer
     return element;
   }
 
-  function add(tag, text, className) {
+  function add(parent, tag, text, className) {
     const element = make(tag, text, className);
-    root.appendChild(element);
+    parent.appendChild(element);
     return element;
   }
 
-  // Puts the element directly after the mark: what stands behind the mark is taken out and put back after it.
-  function putAfter(mark, element) {
-    const all = Array.from(root.children);
-    const behind = all.slice(all.indexOf(mark) + 1);
-    for (const one of behind) root.removeChild(one);
-    root.appendChild(element);
-    for (const one of behind) root.appendChild(one);
+  function addButton(parent, text, className) {
+    const button = add(parent, 'button', text, className);
+    button.type = 'button';
+    return button;
+  }
+
+  // A link that leaves the website opens in a new tab, which gets no hold on this page.
+  function addOutsideLink(parent, text, url, className) {
+    const link = add(parent, 'a', text, className);
+    link.setAttribute('href', url);
+    link.setAttribute('target', '_blank');
+    link.setAttribute('rel', 'noopener noreferrer');
   }
 
   clear(root);
-  const title = add('h1', ABOUT_TEXTS.title, 'about-title');
+  const title = add(root, 'h1', ABOUT_TEXTS.title, 'about-title');
   // True only while this page is the one in the root.
   const current = () => root.firstChild === title;
+  // Asked once at the mount, so that the answer is on its way while the text is read.
+  const firstAnswer = loadRelease();
 
-  function addSection({ id, title: heading, paragraphs }) {
-    if (heading !== null) add('p', heading, 'about-line');
-    paragraphs.forEach((text, index) => add('p', text, MUTED.includes(id) || index > 0 ? 'about-licence' : 'about-line'));
+  // A paragraph with the link word in it holds the link between the text before and the text after the word.
+  function addIntro(text) {
+    const start = linkStart(text);
+    const line = add(root, 'p', start < 0 ? text : text.slice(0, start), 'about-line');
+    if (start < 0) return;
+    addOutsideLink(line, INTRO_LINK.word, INTRO_LINK.url, 'about-link');
+    add(line, 'span', text.slice(start + INTRO_LINK.word.length), '');
   }
 
-  function addLicences() {
-    const button = add('button', ABOUT_TEXTS.open, 'button');
-    let notice = null;
-    let failure = null;
-    let reading = false;
-    let shown = false;
-    const show = () => {
-      putAfter(button, notice);
-      shown = true;
-      button.textContent = ABOUT_TEXTS.close;
+  function addWritten(id, section) {
+    if (section === null) return;
+    if (section.title !== null) add(root, 'h2', section.title, 'about-heading');
+    for (const text of section.paragraphs) {
+      if (id === 'intro') addIntro(text);
+      else add(root, 'p', text, id === 'convoy' ? 'about-line' : 'about-muted');
+    }
+  }
+
+  // The line stands in its place, hidden and empty, until the version is known. A tag fills it; every other answer
+  // takes it out, and nothing else on the page is moved.
+  function addVersion(card) {
+    if (loadVersion === null) return;
+    const line = add(card, 'p', '', 'about-muted');
+    line.hidden = true;
+    const draw = (tag) => {
+      if (!current()) return;
+      if (typeof tag !== 'string' || tag === '') {
+        card.removeChild(line);
+        return;
+      }
+      line.textContent = `${ABOUT_WORDS.serverVersionLabel}: ${tag}`;
+      line.hidden = false;
     };
-    // The notice is read at the first press and kept; a read that failed is made again at the next press.
+    loadVersion().then(draw, () => draw(null));
+  }
+
+  // Answers the function that shows on the chip whether the server gave this answer. No release yet is an answer too.
+  function addAddress(card) {
+    const row = add(card, 'p', '', 'about-row');
+    add(row, 'span', `${ABOUT_WORDS.serverAddressLabel}: ${host}`, 'about-muted');
+    const chip = add(row, 'span', ABOUT_WORDS.checkingConnection, 'about-chip');
+    chip.setAttribute('data-state', 'checking');
+    return ({ kind }) => {
+      const connected = kind === 'release' || kind === 'none';
+      chip.textContent = connected ? ABOUT_WORDS.connected : ABOUT_WORDS.notConnected;
+      chip.setAttribute('data-state', connected ? 'connected' : 'not-connected');
+    };
+  }
+
+  function addCheck(card, answered) {
+    const button = addButton(card, ABOUT_WORDS.checkForUpdates, PRIMARY);
+    const line = add(card, 'p', '', 'about-muted');
+    line.setAttribute('aria-live', 'polite');
+    let running = false;
     button.addEventListener('click', async () => {
-      if (reading) return;
-      if (shown) {
-        root.removeChild(notice);
-        shown = false;
-        button.textContent = ABOUT_TEXTS.open;
+      if (running) return;
+      running = true;
+      line.textContent = MESSAGES.loading;
+      const answer = await loadRelease();
+      running = false;
+      if (!current()) return;
+      answered(answer);
+      if (answer.kind !== 'release') {
+        line.textContent = answer.kind === 'none' ? MESSAGES.none : MESSAGES.failed;
         return;
       }
-      if (notice !== null) {
-        show();
-        return;
-      }
-      if (failure !== null) root.removeChild(failure);
-      failure = null;
-      reading = true;
-      try {
-        const text = await loadNotice();
-        if (!current()) return;
-        notice = make('pre', text, 'about-notice');
-        show();
-      } catch {
-        if (!current()) return;
-        failure = make('p', NOTICE_FAILED, 'about-licence');
-        putAfter(button, failure);
-      } finally {
-        reading = false;
-      }
+      line.textContent = `${ABOUT_UPDATE.newest}${answer.version}. `;
+      add(line, 'a', ABOUT_UPDATE.getApp, 'about-link').setAttribute('href', '#download');
     });
   }
 
-  // The line stands in its place, hidden and empty, before the version is asked for. A tag fills it; every other
-  // answer takes it out. Nothing else on the page is moved, so the button and an open notice stay where they are.
-  function addVersion() {
-    const line = add('p', '', 'about-licence');
-    line.hidden = true;
-    return () => {
-      const draw = (tag) => {
-        if (!current()) return;
-        if (typeof tag !== 'string' || tag === '') {
-          root.removeChild(line);
+  // The chip follows the answer to the mount and the answer to every check. The answer to the mount is the oldest one,
+  // so it is not drawn once a check has answered.
+  function addSetup() {
+    const card = add(root, 'section', '', 'about-card');
+    add(card, 'h2', ABOUT_WORDS.setupTitle, 'about-heading');
+    let showState = () => {};
+    let checked = false;
+    const rows = {
+      'server-version': () => addVersion(card),
+      'server-address': () => { showState = addAddress(card); },
+      'check-for-updates': () => addCheck(card, (answer) => { checked = true; showState(answer); }),
+    };
+    for (const { id } of setupRows('web')) rows[id]();
+    firstAnswer.then((answer) => { if (current() && !checked) showState(answer); });
+  }
+
+  // One row for each license. A file is read at the first press on its row and kept; a read that failed is made again at
+  // the next press. One text stands open at a time, and the row that was pressed last decides which. The text goes in
+  // directly after its row and no row is moved, so the focus stays where it is. A long text that closes above the row
+  // would take the row off the screen, so the row is brought back into sight: right after the press, and with its text
+  // only when it is still in sight, so that a slow file does not pull back a reader who has scrolled on.
+  function addRows(panel) {
+    let open = null;
+    let wanted = null;
+    const close = () => {
+      if (open === null) return;
+      panel.removeChild(open.below);
+      open.row.setAttribute('aria-expanded', 'false');
+      open = null;
+    };
+    // An element that cannot say where it stands counts as in sight.
+    const inSight = (row) => {
+      const box = row.getBoundingClientRect?.();
+      return box === undefined || (box.bottom > 0 && box.top < document.documentElement.clientHeight);
+    };
+    const bringBack = (row) => row.scrollIntoView?.({ block: 'nearest' });
+    const show = (row, below, isText) => {
+      const seen = inSight(row);
+      close();
+      row.after(below);
+      row.setAttribute('aria-expanded', String(isText));
+      open = { row, below, isText };
+      if (seen) bringBack(row);
+    };
+    for (const { title: name, file } of ABOUT_LICENSES) {
+      const row = addButton(panel, name, 'about-licence-row');
+      row.setAttribute('aria-expanded', 'false');
+      let notice = null;
+      let reading = false;
+      row.addEventListener('click', async () => {
+        wanted = row;
+        if (reading) return;
+        const wasOpen = open !== null && open.row === row && open.isText;
+        close();
+        if (wasOpen) return;
+        bringBack(row);
+        if (notice !== null) {
+          show(row, notice, true);
           return;
         }
-        line.textContent = ABOUT_TEXTS.version + tag;
-        line.hidden = false;
-      };
-      loadVersion().then(draw, () => draw(null));
-    };
+        reading = true;
+        try {
+          notice = make('pre', await loadNotice(file), 'about-notice');
+        } catch {
+          notice = null;
+        }
+        reading = false;
+        if (!current() || wanted !== row) return;
+        if (notice === null) show(row, make('p', ABOUT_WORDS.licenseUnreadable, 'about-muted'), false);
+        else show(row, notice, true);
+      });
+    }
+  }
+
+  function addLicences(label) {
+    const button = addButton(root, label, OUTLINED);
+    const panel = add(root, 'div', '', 'about-licences');
+    panel.id = PANEL_ID;
+    panel.hidden = true;
+    button.setAttribute('aria-expanded', 'false');
+    button.setAttribute('aria-controls', PANEL_ID);
+    button.addEventListener('click', () => {
+      panel.hidden = !panel.hidden;
+      button.setAttribute('aria-expanded', String(!panel.hidden));
+    });
+    addRows(panel);
+  }
+
+  function addButtons() {
+    for (const { label, url } of ABOUT_BUTTONS) {
+      if (url === null) addLicences(label);
+      else addOutsideLink(root, label, url, OUTLINED);
+    }
   }
 
   function draw(sections) {
     if (!current()) return;
-    const found = sections.findIndex((section) => section.id === BEFORE_ROWS);
-    const cut = found < 0 ? sections.length : found + 1;
-    sections.slice(0, cut).forEach(addSection);
-    add('p', ABOUT_TEXTS.server + host + ABOUT_TEXTS.connected, 'about-licence');
-    const askVersion = loadVersion === null ? null : addVersion();
-    addLicences();
-    sections.slice(cut).forEach(addSection);
-    if (askVersion !== null) askVersion();
+    for (const { id } of ABOUT_PARTS) {
+      if (id === 'setup') addSetup();
+      else if (id === 'buttons') addButtons();
+      else addWritten(id, aboutSection(id, sections));
+    }
   }
 
-  const failed = () => { if (current()) add('p', ABOUT_FAILED, 'about-licence'); };
+  const failed = () => { if (current()) add(root, 'p', ABOUT_FAILED, 'about-muted'); };
   const ready = load().then(draw, failed);
   return { ready, dispose() { if (current()) clear(root); } };
 }

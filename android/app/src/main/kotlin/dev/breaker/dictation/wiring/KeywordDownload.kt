@@ -22,15 +22,72 @@ internal fun keywordModelInstalled(store: LocalModelStore): Boolean =
     }
 
 /**
+ * What shows how far the keyword download is. Every call is made on the main thread. [progress] says that bytes are
+ * arriving, in whole megabytes, with a total of 0 when it is not known; [checking] says that every byte is in and the
+ * archive is being checked; [stopped] says that the download ended, done or failed.
+ */
+internal interface KeywordBar {
+    fun progress(doneMb: Int, totalMb: Int)
+    fun checking()
+    fun stopped()
+
+    companion object {
+        /** A bar that shows nothing. */
+        val NONE: KeywordBar = object : KeywordBar {
+            override fun progress(doneMb: Int, totalMb: Int) {}
+            override fun checking() {}
+            override fun stopped() {}
+        }
+
+        /** The bar that [bar] answers, asked at each call: for a bar that is made after the downloader, and from it. */
+        fun late(bar: () -> KeywordBar): KeywordBar = object : KeywordBar {
+            override fun progress(doneMb: Int, totalMb: Int) = bar().progress(doneMb, totalMb)
+            override fun checking() = bar().checking()
+            override fun stopped() = bar().stopped()
+        }
+    }
+}
+
+/**
  * The notice of the keyword download: it shows no sentence of its own. The download notices and their sentences
  * belong to the speech model ("Could not download the speech model"); the Settings row of the voice phrases says how
- * the keyword download stands, so this notice only tells [onChange] that a download began or ended. A failed keyword
- * download is tried again at the next trigger, or at a press on that row. An [onChange] that throws stops nothing.
+ * the keyword download stands, so this notice tells [onChange] that a download began or ended, and gives [bar] the
+ * begin, each byte report and the end. A failed keyword download is tried again at the next trigger, or at a press on
+ * that row. An [onChange] or a [bar] that throws stops nothing. [onChange] is the last parameter, so that a trailing
+ * lambda binds to it.
  */
-internal class QuietDownloadNotice(private val onChange: () -> Unit = {}) : ModelDownloadNotice {
-    override fun downloading(sentence: String) = changed()
-    override fun done() = changed()
-    override fun failed(sentence: String) = changed()
+internal class QuietDownloadNotice(
+    private val bar: KeywordBar = KeywordBar.NONE,
+    private val onChange: () -> Unit = {},
+) : ModelDownloadNotice {
+    /** The source is asked first; the row and the bar already show a download then. */
+    override fun looking() = began()
+    override fun downloading(sentence: String) = began()
+
+    private fun began() {
+        changed()
+        tellBar { it.progress(0, 0) }
+    }
+
+    override fun progress(sentence: String, doneMb: Int, totalMb: Int) = tellBar {
+        if (sentence == ModelSentences.CHECKING) it.checking() else it.progress(doneMb, totalMb)
+    }
+
+    override fun done() = ended()
+    override fun failed(sentence: String) = ended()
+
+    private fun ended() {
+        changed()
+        tellBar { it.stopped() }
+    }
+
+    private fun tellBar(call: (KeywordBar) -> Unit) {
+        try {
+            call(bar)
+        } catch (e: Exception) {
+            // The bar could not be moved; the download goes on.
+        }
+    }
 
     private fun changed() {
         try {
@@ -67,23 +124,27 @@ internal class KeywordInstallPort(
  * false), and its fetch stops when the network turns metered while it runs ([cancelOnMetered]; the fetcher
  * keeps the partial file, so the next trigger on an unmetered network goes on from it). A download the driver pressed
  * for carries the yes with it (`allowMetered`) and is fetched without that stop ([KeywordInstallPort]). [onChange] is
- * called on the main thread each time a keyword download begins or ends.
+ * called on the main thread each time a keyword download begins or ends, and [bar] gets its byte reports there too.
+ * [sources] says where the model comes from, and holds the server both fetches use.
  */
 internal fun keywordDownloaderFor(
     store: LocalModelStore,
+    sources: ModelSources,
     background: Background,
     main: MainPost,
+    bar: KeywordBar,
     metered: () -> Boolean,
     onChange: () -> Unit,
 ): ModelDownloader = keywordDownloaderOver(
     KeywordInstallPort(
-        stopping = modelInstallPortFor(store, HttpModelFetcher(cancelled = cancelOnMetered(metered))),
-        allowed = modelInstallPortFor(store),
+        stopping = modelInstallPortFor(store, HttpModelFetcher(sources.endpoint, cancelled = cancelOnMetered(metered))),
+        allowed = modelInstallPortFor(store, sources),
     ),
     background,
     main,
     metered,
-    QuietDownloadNotice(onChange),
+    QuietDownloadNotice(bar, onChange),
+    sources,
 )
 
 /** The same over an [installer] given by the caller, with nobody told of a change; a test hands in a fake one. */
@@ -101,6 +162,7 @@ internal fun keywordDownloaderOver(
     main: MainPost,
     metered: () -> Boolean,
     notice: ModelDownloadNotice,
+    sources: ModelSources? = null,
 ): ModelDownloader = ModelDownloader(
     installer = installer,
     selectedId = { KEYWORD_MODEL_ID },
@@ -110,6 +172,7 @@ internal fun keywordDownloaderOver(
     notice = notice,
     metered = metered,
     askOnMetered = false,
+    sources = sources,
 )
 
 /** The stop signal of the keyword fetch: true when the network is metered now; a reading that throws counts as metered. */

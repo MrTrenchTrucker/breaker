@@ -212,7 +212,9 @@ NODE_MIN_MINOR = 19
 # 3401 = 3393 + 8: the page How it works is given its text by the server, info-mounts.test.mjs; measured on the assembled whole set.
 # 3403 = 3401 + 2: How it works has the spaces of the app between its headings and texts, how-spaces.test.mjs; measured on the assembled whole set.
 # 3420 = 3403 + 17: About has the live rows of the website and the licence notices, about-licences.test.mjs; measured on the assembled whole set.
-PASSED_COUNT = 3420
+# 3443 = 3420 + 23: About is drawn from the shared layout, with its chip, buttons and license texts, about-layout-web.test.mjs; measured on the assembled whole set.
+# 3445 = 3443 + 2: the check button of About is the filled one and as wide as its card, about-page.test.mjs; measured on the assembled whole set.
+PASSED_COUNT = 3445
 
 
 def _run(args, env=None):

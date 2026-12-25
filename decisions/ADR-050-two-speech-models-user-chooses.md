@@ -1,6 +1,6 @@
 # ADR-050: Two speech models, the user chooses between them; each model pinned by our own sha256
 
-**Status:** accepted (both build changes are built, unit-tested, not tried on a phone: see Build status below)
+**Status:** accepted, amended 2026-12-24 (a download in Settings) (both build changes are built, unit-tested, not tried on a phone: see Build status below)
 **Date:** 2026-11-18
 **Approved by:** project owner (typed approval, 2026-11-18)
 
@@ -89,3 +89,5 @@ J. **Models are data, not code (owner, typed 2026-11-19).** The owner, verbatim:
 Rules in: each registry entry carries its own pin, size, label and rating. The first-run step and the settings section read the registry. The notices name each model. An install touches only its own id. The upstream checksum.txt is advisory. The model in use is never deleted.
 
 Rules out: a model that is not in the registry; deleting the model in use; a rule that an upstream checksum line must exist for a model to install; any new speech model that ships without its own pin and its own notice text; a star rating in place of trucks until the owner asks for it.
+
+Amended 2026-12-24: part D says what each model's row offers and not what a finished download does to the choice. A model downloaded in Settings becomes the model in use when the model in use is not ready as that download ends; a model in use that is ready is never swapped. The project owner's first page sends people to Settings for the download, and one download has to be enough.

@@ -14,7 +14,7 @@ import org.junit.Test
 internal class ModelChoiceSizeUnitsTest {
     /** The number the download sentence for [sizeMb] mebibytes shows, read out of its "(N MB)" part. */
     private fun sentenceMb(sizeMb: Int): Int =
-        ModelSentences.downloadingFor(sizeMb).substringAfter("(").substringBefore(" MB)").toInt()
+        ModelSentences.downloadingFor(sizeMb).substringAfterLast("(").substringBefore(" MB)").toInt()
 
     @Test
     fun `each offered speech model shows the size its download sentence shows`() {

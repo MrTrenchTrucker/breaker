@@ -23,6 +23,9 @@ models/
 # model-registry: its Kotlin package is named models; the line above would hide that source code
 !shared/modules/model-registry/src/main/kotlin/dev/breaker/shared/models/
 !shared/modules/model-registry/src/test/kotlin/dev/breaker/shared/models/
+# sync-api: the package of the two model routes is named models too
+!server/modules/sync-api/src/main/kotlin/dev/breaker/server/syncapi/models/
+!server/modules/sync-api/src/test/kotlin/dev/breaker/server/syncapi/models/
 
 # Secrets & keys
 *.pem

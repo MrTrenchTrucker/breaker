@@ -28,9 +28,11 @@ operator-configured service (the address is required: there is no default target
 - `sync-api` — auth (users, roles, agent tokens), sync, updates, retention,
   store clear, log policy
 - `web-fe` — Debian container website (client-side decrypt, Trucking UI),
-  APK + model hosting, admin panel
+  APK hosting, admin panel (the models are model-mirror's and sync-api's, ADR-068)
 - `training` — per-user voice phrase model training (CPU; GPU via Local Inference)
 - `deploy` — VPN wiring, TLS, API key, APK signing, git-pull, NOTICE, volumes
+- `model-mirror` — the daily check and verified copies of the hosted models, served to phones by
+  sync-api (ADR-068; built, unit-tested, not run on a real server)
 
 **Build phase:** Container. It groups the server modules and holds no code.
 

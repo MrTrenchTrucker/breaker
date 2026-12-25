@@ -48,6 +48,12 @@ internal class AboutControlWiring(
         const val STATUS_ABORTED: Int = 3
     }
 
+    /**
+     * Runs on [background] after each check, once the answer has been handed to [main], so whatever it asks never holds
+     * the app's own answer up. The screen sets it before [bind].
+     */
+    var afterCheck: () -> Unit = {}
+
     private var checking: Boolean = false
     private var failed: Boolean = false
     /** Whether the last install was refused by the updater; a refusal sets it, and it is cleared with [failed]. */
@@ -141,6 +147,7 @@ internal class AboutControlWiring(
                     }
                     show()
                 }
+                afterCheck()
             }
         } catch (e: Exception) {
             checking = false

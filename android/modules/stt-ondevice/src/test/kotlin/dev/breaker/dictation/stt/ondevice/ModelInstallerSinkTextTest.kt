@@ -135,16 +135,13 @@ class ModelInstallerSinkTextTest {
     fun `a move that fails names both paths in the sink`() {
         val outcome = attempt(StubFetcher(goodBytes, wrapModel = unmovable))
         val staged = File(outcome.store.stagingDirectory(), "model.archive").absolutePath
-        val archive = outcome.store.archiveFile("tiny").absolutePath
+        val archive = File(outcome.store.stagingDirectory(), "tiny.next/model.archive").absolutePath
         assertRefused(outcome, ModelInstaller.Refusal.MOVE_FAILED, ModelMessages.SAVE_FAILED, "cannot move $staged to $archive")
     }
 
     @Test
     fun `a metadata write that fails sends the failure text to the sink`() {
-        val outcome = attempt(goodFetcher()) { store ->
-            store.directoryFor("tiny").mkdirs()
-            File(store.directoryFor("tiny"), LocalModelStore.VERIFIED_FILE).mkdirs()
-        }
+        val outcome = attempt(StubFetcher(goodBytes, wrapModel = beforeTheMarker()))
         val expectedStart = "install refused (STAGING_FAILED): cannot record model metadata: "
         assertEquals(ModelInstaller.Refusal.STAGING_FAILED, outcome.refused.refusal)
         assertEquals(ModelMessages.SAVE_FAILED, outcome.refused.detail)

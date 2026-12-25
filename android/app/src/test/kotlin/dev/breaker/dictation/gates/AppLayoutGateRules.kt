@@ -24,7 +24,7 @@ open class AppLayoutGateRules {
         "wiring/DictationComponent.kt", "wiring/DictationRunner.kt", "wiring/TakeStartRecorder.kt", "wiring/Insets.kt", "wiring/LazyHistoryStore.kt", "wiring/FirstRunDoneStore.kt",
         "wiring/UnavailableSlots.kt", "wiring/UuidIdSource.kt", "wiring/Rebuilt.kt", "wiring/ClockText.kt",
         "wiring/TilePorts.kt", "wiring/TilePortCalls.kt", "wiring/DelayedPost.kt", "wiring/NoticeClearingTilePort.kt", "wiring/TileStateMap.kt", "wiring/TileCoordinator.kt", "wiring/SentHold.kt", "wiring/TileShowGuard.kt", "wiring/WakeGestureGate.kt", "wiring/KeyboardHideHold.kt", "wiring/KeyboardReevaluation.kt", "wiring/TakePortAdapter.kt", "wiring/NoopPorts.kt", "wiring/KeyboardTileDecision.kt", "wiring/KeyboardTileSession.kt", "wiring/BlockGuard.kt", "wiring/KeyboardTileWiring.kt",
-        "wiring/ArmedSwitch.kt", "wiring/DisplayWatch.kt", "wiring/LaunchRule.kt", "wiring/IconLaunchOnce.kt", "wiring/OffStore.kt", "wiring/ModelSupport.kt", "wiring/ModelInstallPort.kt", "wiring/ModelReadiness.kt", "wiring/RecordReadiness.kt", "wiring/ModelSelectWiring.kt", "wiring/ModelChoices.kt", "wiring/ThemeModeSupport.kt", "wiring/Swaps.kt",
+        "wiring/ArmedSwitch.kt", "wiring/DisplayWatch.kt", "wiring/LaunchRule.kt", "wiring/IconLaunchOnce.kt", "wiring/OffStore.kt", "wiring/ModelSupport.kt", "wiring/ModelSentences.kt", "wiring/ModelSources.kt", "wiring/ModelInstallPort.kt", "wiring/ModelReadiness.kt", "wiring/RecordReadiness.kt", "wiring/ModelSelectWiring.kt", "wiring/ModelChoices.kt", "wiring/ThemeModeSupport.kt", "wiring/Swaps.kt",
         "wiring/BreakerSwitchAdapter.kt", "wiring/ForwardingDownloadNotice.kt",
         "wiring/HandoffIntentRule.kt", "wiring/SignInReturnStore.kt", "wiring/SignInStartWiring.kt", "wiring/HandoffReturnFlow.kt", "wiring/SignInStartScreen.kt",
         "wiring/SessionLive.kt", "wiring/SessionRefusalSentences.kt", "wiring/SessionEnd.kt", "wiring/SessionSync.kt",
@@ -33,6 +33,7 @@ open class AppLayoutGateRules {
         "wiring/HomeTakeAdapter.kt", "wiring/EndingTexts.kt", "wiring/HomeSentences.kt", "wiring/TakeOwner.kt", "wiring/MicBusyPort.kt",
         "wiring/DeviceName.kt",
         "wiring/ServerWaitCap.kt",
+        "wiring/ServerAddressSeed.kt",
         "wiring/CompositeLevelSink.kt", "wiring/HomeLevelFeed.kt", "wiring/LevelMap.kt", "wiring/LevelMeter.kt", "wiring/LevelFeed.kt", "wiring/LevelTap.kt", "wiring/NoiseFloor.kt",
         "wiring/AuthHttpAdapter.kt", "wiring/AuthFailureLine.kt", "wiring/HttpTrainingServer.kt", "wiring/TrainingReplyJson.kt", "wiring/TrainingMic.kt", "wiring/TrainingWiring.kt", "wiring/TrainingFlow.kt", "wiring/TrainingClearHook.kt", "wiring/TrainingOutcomes.kt", "wiring/TrainingFacts.kt", "wiring/TrainingFlowDeletes.kt", "wiring/TrainingFlowInstall.kt", "wiring/AccountBoundServer.kt",
         "wiring/AuthServiceWiring.kt", "wiring/AccountKeyPortsWiring.kt", "wiring/RekeyConverterWiring.kt", "wiring/AccountNoticeHome.kt",
@@ -60,7 +61,7 @@ open class AppLayoutGateRules {
         "wiring/HeldOfferFile.kt",
         "wiring/PackageInstallRun.kt", "wiring/InstallStatusRule.kt", "wiring/InstallNonce.kt", "wiring/InstallAnswerRelay.kt",
         "wiring/UpdaterWiring.kt",
-        "wiring/AboutControlWiring.kt", "wiring/AboutServerWiring.kt",
+        "wiring/AboutControlWiring.kt", "wiring/AboutServerWiring.kt", "wiring/AboutModelRows.kt",
         "wiring/KeptTake.kt", "wiring/TileTapRoute.kt", "wiring/StopTrackingAudio.kt",
     )
 

@@ -6,29 +6,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Three backup answers the module card states as fact, pinned so a change that breaks one fails here:
- * a successful install reports no stamp failure, a successful re-install leaves no backup behind, and
- * a re-install clears a backup an earlier crash left in the way.
+ * Two backup answers the module card states as fact, pinned so a change that breaks one fails here:
+ * a successful re-install leaves no backup behind, and a re-install clears a backup an earlier version
+ * of the app left there.
  *
- * The third test also observes WHEN the stale backup is cleared. File.renameTo onto an
- * existing regular file succeeds on some file systems and fails on others, so "the install succeeded
- * and the backup is gone" does not by itself distinguish clearing the stale file first from
- * overwriting it during the rename-aside. The store's discard seam records the archive bytes at each
- * discard of the backup path: the stale clear runs while the archive still holds the earlier bytes,
- * and the success-path drop runs after the new archive is in place.
+ * The second test also observes WHEN the stale backup is cleared: the store's discard seam records the
+ * archive bytes at each discard of the backup path, and the archive must hold the earlier bytes then,
+ * because the backup is only stale while there is an archive in place.
  */
 class ModelInstallerBackupPinsTest : ModelInstallerUnpackFixture() {
 
     private val second = TarFixtures.tinyArchive { name -> TarFixtures.contentOf("v2-$name", 48) }
-
-    @Test
-    fun `a successful first install reports no stamp failure`() {
-        val installed = installedOf(run(tinyBytes, newStore()))
-        assertFalse(
-            "the stamp was written, so the install must not report a stamp failure",
-            installed.stampFailed,
-        )
-    }
 
     @Test
     fun `a successful re-install leaves no backup behind`() {

@@ -1,0 +1,15 @@
+# Upstream archive listing for the small pin: one line per tar entry, 'name size' (directories end with /, size 0).
+# Name and size columns of the upstream archive listing (tar -tvjf). Used by test_limit_headroom.py.
+sherpa-onnx-streaming-zipformer-en-2023-06-21-mobile/ 0
+sherpa-onnx-streaming-zipformer-en-2023-06-21-mobile/notes.md 209
+sherpa-onnx-streaming-zipformer-en-2023-06-21-mobile/test_wavs/ 0
+sherpa-onnx-streaming-zipformer-en-2023-06-21-mobile/test_wavs/trans.txt 449
+sherpa-onnx-streaming-zipformer-en-2023-06-21-mobile/test_wavs/8k.wav 77244
+sherpa-onnx-streaming-zipformer-en-2023-06-21-mobile/test_wavs/1.wav 534924
+sherpa-onnx-streaming-zipformer-en-2023-06-21-mobile/test_wavs/0.wav 212044
+sherpa-onnx-streaming-zipformer-en-2023-06-21-mobile/joiner-epoch-99-avg-1.int8.onnx 259335
+sherpa-onnx-streaming-zipformer-en-2023-06-21-mobile/decoder-epoch-99-avg-1.onnx 2092566
+sherpa-onnx-streaming-zipformer-en-2023-06-21-mobile/encoder-epoch-99-avg-1.onnx 276577303
+sherpa-onnx-streaming-zipformer-en-2023-06-21-mobile/tokens.txt 5048
+sherpa-onnx-streaming-zipformer-en-2023-06-21-mobile/encoder-epoch-99-avg-1.int8.onnx 111205459
+sherpa-onnx-streaming-zipformer-en-2023-06-21-mobile/README.md 231

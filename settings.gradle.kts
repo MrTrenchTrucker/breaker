@@ -83,6 +83,7 @@ include(":android:modules:updater")
 // ── local server ────────────────────────────────────────────────────────────
 include(":server")
 include(":server:modules:deploy")
+include(":server:modules:model-mirror")
 include(":server:modules:sync-api")
 include(":server:modules:training")
 include(":server:modules:web-fe")

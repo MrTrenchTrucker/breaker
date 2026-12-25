@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # fetch-release-apk.sh - download the unsigned release APK of one app tag, check
-# it against SHA256SUMS, put this server's update key list into it, align it,
-# and print its path. sign-apk.sh takes the result as its --in.
+# it against SHA256SUMS, put this server's update key list and address into it,
+# align it, and print its path. sign-apk.sh takes the result as its --in.
 #
 # Usage: fetch-release-apk.sh --tag T --release-base URL --keys FILE
 #                             --out-dir DIR [--signer-image IMG]
@@ -26,14 +26,21 @@
 # The checksum comes from the same place as the APK: it proves an undamaged
 # download, not who made it.
 #
-# Refused: an APK that holds assets/update_keys.txt, one that is signed (a
-# signature file in META-INF or a signing block), one that holds a name twice,
-# one with a stored entry off its place (4 bytes, 4096 for a stored .so).
+# Refused: an APK that holds assets/update_keys.txt or assets/server_address.txt,
+# one that is signed (a signature file in META-INF or a signing block), one that
+# holds a name twice, one with a stored entry off its place (4 bytes, 4096 for a
+# stored .so).
 #
 # --keys is the public key list of this server, one base64 key of 32 bytes on a
 # line. It is checked by the rule the app reads it with, and goes in as it is, as
 # the stored entry assets/update_keys.txt, after all other entries. So no other
 # entry moves.
+#
+# ENV_FILE in the environment names the env file of the stack. With it the address
+# of this server goes in too, as the stored entry assets/server_address.txt: what
+# deploy_stamp_address of deploy-common.sh, beside this script, makes of that file.
+# The app takes it at its first start. No ENV_FILE, or no address that a phone
+# could reach: no such entry.
 #
 # Method: the work happens in DIR/breaker-A.B.C.D-unsigned.apk.part (mode 0700).
 # zipalign -f -p 4 runs in the signer image, then zipalign -c -p 4 with the folder
@@ -146,6 +153,13 @@ helper="$script_dir/fetch-release-apk.py"
 if [ "$probe" = 1 ]; then
     exec python3 -I "$helper" probe --url "$base/$tag" --name "$name"
 fi
+if [ -n "${ENV_FILE:-}" ]; then
+    # Said here: an address that is left out without a word is found on a phone only.
+    if [ ! -f "$ENV_FILE" ] || [ ! -r "$ENV_FILE" ]; then
+        refuse "the env file cannot be read"
+    fi
+    [ -f "$script_dir/deploy-common.sh" ] || refuse "deploy-common.sh is missing beside this script"
+fi
 
 case "$image" in
     ""|-*) refuse "signer image is not valid" ;;
@@ -193,7 +207,16 @@ mkdir "$part" 2>/dev/null || refuse "the work folder cannot be created"
 # ---- download, check, stamp ----------------------------------------------
 python3 -I "$helper" fetch --url "$base/$tag" --name "$name" \
     --apk "$part/in.apk" --sums "$part/SHA256SUMS" || exit $?
-python3 -I "$helper" stamp --apk "$part/in.apk" --keys "$keys" || exit $?
+addr=''
+if [ -n "${ENV_FILE:-}" ]; then
+    # deploy-common.sh finds its sibling scripts through SCRIPT_DIR.
+    # shellcheck disable=SC2034
+    SCRIPT_DIR=$script_dir
+    # shellcheck disable=SC1091
+    . "$script_dir/deploy-common.sh"
+    addr=$(deploy_stamp_address) || refuse "the address of this server cannot be read"
+fi
+python3 -I "$helper" stamp --apk "$part/in.apk" --keys "$keys" ${addr:+--address "$addr"} || exit $?
 
 # ---- align, then check with the folder read-only -------------------------
 uidgid="$(id -u):$(id -g)"

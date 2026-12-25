@@ -57,6 +57,12 @@ internal data class Label(
     val description: String? = null,
 ) : Node()
 
+/**
+ * A run of body text in which one word is a link: the [linkLength] characters from [linkStart]. A tap on the link
+ * reports [intent]. A range that does not lie inside [text] draws the text without a link.
+ */
+internal data class LinkedText(override val id: String, val text: String, val color: PaletteSlot, val linkStart: Int, val linkLength: Int, val intent: ScreenIntent) : Node()
+
 /** A control the user can act on. It is at least the token touch-target size. */
 internal data class Action(
     override val id: String,

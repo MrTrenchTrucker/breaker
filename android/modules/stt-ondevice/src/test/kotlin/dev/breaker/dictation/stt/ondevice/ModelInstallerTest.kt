@@ -164,18 +164,15 @@ class ModelInstallerTest {
 
     @Test
     fun `install refuses with STAGING_FAILED when model metadata cannot be recorded`() {
-        // The step-7 metadata write goes into the model directory, so an
+        // The metadata write goes into the new copy in staging, so an
         // IOException there is the same staging-write shape as the fetch.
         val bytes = "test model bytes".toByteArray()
         val digest = sha256Hex(bytes)
         val entry = ModelEntry("tiny", ModelFamily.SHERPA_ONNX, "https://example.com/model", digest, 1, "Apache-2.0", false, sizeBytes = bytes.size.toLong())
-        val fetcher = FakeFetcher(bytes)
-        val installer = ModelInstaller(store, fetcher, usableSpace = { Long.MAX_VALUE })
-        // A DIRECTORY where the .verified marker must go makes the step-7 write
+        // A DIRECTORY where the .verified marker must go makes the write
         // fail with an IOException.
-        val modelDir = store.directoryFor("tiny")
-        modelDir.mkdirs()
-        File(modelDir, LocalModelStore.VERIFIED_FILE).mkdirs()
+        val fetcher = ArchiveFetcher(bytes, beforeTheMarker())
+        val installer = ModelInstaller(store, fetcher, usableSpace = { Long.MAX_VALUE })
         val result = installer.install(entry)
         assertFalse(result.isInstalled)
         val refused = result as ModelInstaller.InstallResult.Refused

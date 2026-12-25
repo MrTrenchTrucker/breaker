@@ -1,4 +1,4 @@
-"""tools/model_registry_engine.py - the engine fields of a speech entry in the
+"""tools/model_registry_engine.py - the engine fields of an entry in the
 model registry (ADR-050 J: models are data), split out of
 tools/model_registry_fields.py.
 
@@ -16,8 +16,11 @@ model of a supported kind is a registry entry and its pin with no app code:
 * `default`: true on exactly one offered entry;
 * `notice`: optional plain text the About screen shows.
 
-The rules live in check_engine_fields (per entry) and check_default_count (the
-whole speech list). The set of supported (kind, model_type) pairs is
+A keyword entry may carry the `files_*` names and the `limit_*` bounds, under the
+same rules, and none of the other fields (check_keyword_fields).
+
+The rules live in check_engine_fields (per speech entry) and check_default_count
+(the whole speech list). The set of supported (kind, model_type) pairs is
 tools/model_types.py. Built: these checks and the Kotlin lines
 (render_engine_fields). Not built: an engine path for any pair outside the
 supported set; the app code that reads these fields is another module's work.
@@ -31,8 +34,9 @@ import model_types
 FILE_FIELDS = ("files_encoder", "files_decoder", "files_joiner", "files_tokens")
 LIMIT_FIELDS = ("limit_entry_bytes", "limit_written_bytes", "limit_stream_bytes",
                 "limit_entries", "limit_depth")
-ENGINE_FIELDS = (("model_type", "language", "default", "notice")
-                 + FILE_FIELDS + LIMIT_FIELDS)
+# The engine fields a keyword entry may not carry.
+SPEECH_ENGINE_FIELDS = ("model_type", "language", "default", "notice")
+ENGINE_FIELDS = SPEECH_ENGINE_FIELDS + FILE_FIELDS + LIMIT_FIELDS
 
 DIGITS = re.compile(r"^[1-9][0-9]*$")
 TYPE_SHAPE = re.compile(r"^([a-z][a-z0-9_]*)?$")
@@ -101,6 +105,15 @@ def _group(raw, names, label, line_of, what):
             f"{label}line {line_of(present[0])}: the {what} are given in part; "
             f"missing: {', '.join(missing)}")
     return bool(present)
+
+
+def check_keyword_fields(raw, out, label, line_of):
+    """Validate the file names and limits of one keyword entry and add those it
+    carries to `out` (which already holds size_bytes). Raises EngineFieldError."""
+    if _group(raw, FILE_FIELDS, label, line_of, "files_* fields"):
+        out["files"] = _check_files(raw, label, line_of)
+    if _group(raw, LIMIT_FIELDS, label, line_of, "limit_* fields"):
+        out["limits"] = _check_limits(raw, label, line_of, out["size_bytes"])
 
 
 def check_engine_fields(raw, out, label, line_of):
@@ -181,7 +194,7 @@ def check_default_count(entries):
 
 def render_engine_fields(e, kotlin_str):
     """The Kotlin argument lines (8 spaces of indent) for the engine fields of
-    one converted speech entry; a field the entry does not carry is omitted and
+    one converted entry; a field the entry does not carry is omitted and
     takes its default. ModelFiles and ModelLimits are one line each, so no entry
     argument line is a bare `),` and no extra bare `    )` line appears."""
     lines = []

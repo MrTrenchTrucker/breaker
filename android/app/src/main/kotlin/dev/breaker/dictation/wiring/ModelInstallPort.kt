@@ -70,15 +70,19 @@ class InstallerPort(
         }
 }
 
+/** The real install port over [store], fetching with the module's network fetcher from the server [sources] holds, or from GitHub. */
+internal fun modelInstallPortFor(store: LocalModelStore, sources: ModelSources): ModelInstallPort =
+    modelInstallPortFor(store, HttpModelFetcher(sources.endpoint))
+
 /**
- * The real install port over [store]: the speech engine module's installer, fetching through [fetcher]
- * (the module's network fetcher unless another is handed in). It reports the fetch progress too.
+ * The real install port over [store]: the speech engine module's installer, fetching through [fetcher].
+ * It reports the fetch progress too.
  * [usableSpace] is the installer's free-space reader; the default asks the file system, and a test may
  * hand in another so that the result does not depend on the disk of the machine it runs on.
  */
 fun modelInstallPortFor(
     store: LocalModelStore,
-    fetcher: ModelFetcher = HttpModelFetcher(),
+    fetcher: ModelFetcher,
     usableSpace: (File) -> Long = { it.usableSpace },
 ): ModelInstallPort {
     val modelInstaller = ModelInstaller(store, fetcher, usableSpace = usableSpace)

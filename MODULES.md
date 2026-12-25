@@ -13,7 +13,7 @@ breaker/
 ├── agent-skills/         <- skills that set up AI agents to work here, by rank
 ├── docs/                 <- requirements, security, build order, sideload how-to
 ├── android/              <- Kotlin / native Android app (the phone client)
-├── server/               <- Local Server services (STT, sync, web, training, deploy)
+├── server/               <- Local Server services (STT, sync, web, training, model mirror, deploy)
 └── shared/               <- contracts, model registry, formatting prompts
 ```
 
@@ -84,6 +84,7 @@ commands ("copy #27") deferred to v1.2.
 | `web-fe` | Debian container website (view/search/copy, client-side decrypt) + APK + **model hosting** + **Trucking theme (light/dark, responsive)** + **admin panel (service config, agent tokens, store clear)** + **account management** | `server/modules/web-fe/` | Coding |
 | `training` | Per-user voice phrase model training container | `server/modules/training/` | Coding |
 | `deploy` | Git-pull deploy, docker-compose, VPN bind, plain HTTP on Local Server per ADR-034 (TLS is the admin's choice via any reverse proxy), NOTICE | `server/modules/deploy/` | Bug Hunt + Orchestration |
+| `model-mirror` | Daily job that keeps the server's own checked copies of the hosted speech and keyword models (ADR-068); no network route | `server/modules/model-mirror/` | Coding |
 | `api-contracts` | OpenAPI spec for transcription + sync + auth endpoints | `shared/modules/api-contracts/` | Orchestration |
 | `model-registry` | Model sizes, URLs, SHA-256 pins, per-model licenses | `shared/modules/model-registry/` | Orchestration |
 | `format-prompts` | Strict non-destructive formatting prompts for the server LLM | `shared/modules/format-prompts/` | Orchestration |

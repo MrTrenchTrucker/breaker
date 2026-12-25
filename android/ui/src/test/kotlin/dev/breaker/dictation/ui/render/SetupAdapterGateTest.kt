@@ -271,13 +271,13 @@ private fun statusProblemsIn(text: String): List<String> {
 private fun forbiddenIn(text: String): List<String> =
     withoutCommentsAndStrings(text).let { code -> FORBIDDEN.filter { (_, shape) -> shape.containsMatchIn(code) }.map { it.first } }
 
-/** The first-column declarations of the four entry functions and the switch, which must be exactly the five promised. */
+/** The first-column declarations of the four entry functions, the address rule and the switch, which must be exactly the six promised. */
 private fun surfaceProblemsIn(entry: String, switch: String): List<String> {
     val declared = { text: String ->
         withoutComments(text).lines().filter { FIRST_COLUMN.containsMatchIn(it) }.map { it.substringBefore("(").removeSuffix("{").trim() }
     }
     val problems = mutableListOf<String>()
-    if (declared(entry) != listOf("fun createSettingsView", "fun createHistoryView", "fun createHowItWorksView", "fun createAboutView")) problems.add("entry file declares ${declared(entry)}")
+    if (declared(entry) != listOf("fun createSettingsView", "fun createHistoryView", "fun createHowItWorksView", "fun createAboutView", "fun acceptServerAddress")) problems.add("entry file declares ${declared(entry)}")
     if (declared(switch) != listOf("interface BreakerSwitch")) problems.add("switch file declares ${declared(switch)}")
     return problems
 }
@@ -418,7 +418,7 @@ class SetupAdapterGateTest {
     }
 
     @Test
-    fun `the module offers exactly the four entry functions and the switch interface, with the result nested`() {
+    fun `the module offers exactly the four entry functions, the address rule and the switch interface, with the result nested`() {
         assertEquals("surface: ", emptyList<String>(), surfaceProblemsIn(entry, switch))
         assertFires("a renamed settings entry", surfaceProblemsIn(edit(entry, "fun createSettingsView(", "fun createSettingsScreen("), switch), "entry file declares")
         assertFires("an extra function", surfaceProblemsIn(entry + "\nfun createThird(): Int = 1\n", switch), "entry file declares")

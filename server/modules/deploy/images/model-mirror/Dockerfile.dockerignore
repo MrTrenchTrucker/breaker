@@ -1,0 +1,8 @@
+# Allowlist for the model-mirror build context (the repository root).
+#
+# The first non-comment line is '*': everything in the context is denied unless
+# a later '!' line allows it. The recipe COPYs the installDist tree
+# server/modules/model-mirror/build/install/model-mirror/, so that tree is the
+# only path re-included here.
+*
+!server/modules/model-mirror/build/install/model-mirror/**

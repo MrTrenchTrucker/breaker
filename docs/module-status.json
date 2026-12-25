@@ -342,6 +342,11 @@
      "evidence": "server/modules/deploy/scripts/{sign-manifest,write-manifest,build-apk,sign-apk,serve-release,install}.sh; server/modules/deploy/docker-compose.yml; server/modules/deploy/images/web-fe/nginx.conf.template; tests/unit/server/deploy/{test_sign_manifest,test_write_manifest,test_build_apk,test_sign_apk,test_serve_release,test_install_first_account}.py; server/modules/deploy/scripts/verify-web-manifest.sh, server/modules/deploy/scripts/write-web-manifest.py, server/modules/deploy/scripts/make-manifest-key.sh; tests/unit/server/deploy/test_verify_web_manifest.py, tests/unit/server/deploy/test_write_web_manifest.py, tests/unit/server/deploy/test_make_manifest_key.py, tests/unit/server/deploy/test_make_manifest_key_docs.py"
     },
     {
+     "item": "the model-mirror image, its compose service and volume, and the server address in the served app (ADR-068)",
+     "status": "DONE",
+     "evidence": "server/modules/deploy/images/model-mirror/Dockerfile, server/modules/deploy/docker-compose.yml, server/modules/deploy/scripts/fetch-release-apk.py and deploy-common.sh; tests/unit/server/deploy/{test_model_mirror_compose,test_model_mirror_build_link,test_running_tag_model_mirror,test_server_address_stamp,test_server_address_publish}.py; tested with a stub docker, not run on a real server"
+    },
+    {
      "item": "the one-port proxy (ADR-055): its image recipe, the compose service as the only published port, the health and bind steps through it, and their tests",
      "status": "DONE",
      "evidence": "server/modules/deploy/images/proxy/; server/modules/deploy/docker-compose.yml; server/modules/deploy/scripts/{deploy-common,install,update,rollback}.sh; tests/unit/server/deploy/{test_proxy_routes,test_compose,test_images,test_deploy_common}.py"
@@ -364,6 +369,17 @@
    ]
   },
   {
+   "name": "server_model_mirror",
+   "path": "server/modules/model-mirror",
+   "items": [
+    {
+     "item": "the daily job that keeps the server's own copies of the hosted models",
+     "status": "DONE",
+     "evidence": "server/modules/model-mirror/src/main/kotlin/dev/breaker/server/modelmirror/MirrorRun.kt, MirrorStore.kt and MirrorSchedule.kt with their tests and tests/contract/test_model_mirror_contract.py; unit-tested against a stand-in for GitHub, not run on a real server"
+    }
+   ]
+  },
+  {
    "name": "server_sync_api",
    "path": "server/modules/sync-api",
    "items": [
@@ -371,6 +387,11 @@
      "item": "accounts, tokens, sessions, sync push and change feed, roles, reset, keys, change-password, store clear, retention purge, admin health, updates route",
      "status": "DONE",
      "evidence": "sync-api card: built routes, mounted in SyncApiApplication.kt, with tests"
+    },
+    {
+     "item": "the two public model routes (the manifest and the archives by SHA-256), limited per address",
+     "status": "DONE",
+     "evidence": "server/modules/sync-api/src/main/kotlin/dev/breaker/server/syncapi/models/ModelFilesRoute.kt; tests ModelManifestRouteTest, ModelFileRouteTest, ModelArchiveStreamTest, ModelRoutesLimitTest and ModelRoutesWiringTest in server/modules/sync-api/src/test/kotlin/dev/breaker/server/syncapi/models; unit-tested, not run on a real server"
     },
     {
      "item": "pending-sealed table and route",
@@ -482,6 +503,11 @@
      "evidence": "api-contracts card: shipped groups; spec and Kotlin types with tests"
     },
     {
+     "item": "model paths and types",
+     "status": "DONE",
+     "evidence": "shared/modules/api-contracts/openapi.yaml (the two /v1/models paths) and shared/modules/api-contracts/src/main/kotlin/dev/breaker/shared/api/ModelManifest.kt; tests shared/modules/api-contracts/src/test/kotlin/dev/breaker/shared/api/ModelManifestTest.kt and tests/unit/shared/api-contracts/test_models_contract.py"
+    },
+    {
      "item": "training paths and types",
      "status": "DONE",
      "evidence": "shared/modules/api-contracts/openapi.yaml at lines 3282, 3413, 3476, 3555, 3653, 3789 (the six /v1/training paths); shared/modules/api-contracts/src/main/kotlin/dev/breaker/shared/api/TrainingJob.kt, TrainingJobState.kt, TrainingJobStatus.kt, TrainingJobFailure.kt, TrainingKind.kt and training/TrainingContract.kt; tests shared/modules/api-contracts/src/test/kotlin/dev/breaker/shared/api/TrainingContractTest.kt and tests/unit/shared/api-contracts/test_training_contract.py; served by server/modules/training/src/main/kotlin/dev/breaker/server/training/http/TrainingApi.kt and called by android/app/src/main/kotlin/dev/breaker/dictation/wiring/HttpTrainingServer.kt"
@@ -506,7 +532,7 @@
     {
      "item": "shared_info_pages (its own code)",
      "status": "DONE",
-     "evidence": "shared/modules/info-pages/src/main/resources/info-pages/how-it-works.txt, about.txt, info-pages.js and pictures/, and shared/modules/info-pages/src/main/kotlin/dev/breaker/shared/infopages/InfoPages.kt and InfoPagesParser.kt; tests shared/modules/info-pages/src/test/kotlin/dev/breaker/shared/infopages/InfoPagesGoldenTest.kt and InfoPagesSourcesTest.kt, tests/unit/shared/info-pages/info-pages.test.mjs and tests/contract/test_info_pages_contract.py"
+     "evidence": "shared/modules/info-pages/src/main/resources/info-pages/how-it-works.txt, about.txt, info-pages.js, about-layout.js and pictures/, and shared/modules/info-pages/src/main/kotlin/dev/breaker/shared/infopages/InfoPages.kt, InfoPagesParser.kt and AboutLayout.kt; tests shared/modules/info-pages/src/test/kotlin/dev/breaker/shared/infopages/InfoPagesGoldenTest.kt, InfoPagesSourcesTest.kt, InfoPagesAnimationTest.kt and AboutLayoutTest.kt, tests/unit/shared/info-pages/info-pages.test.mjs and about-layout.test.mjs and tests/contract/test_info_pages_contract.py"
     }
    ]
   },
@@ -601,8 +627,8 @@
   }
  ],
  "summary": {
-  "live": 37,
-  "done": 32,
+  "live": 38,
+  "done": 33,
   "partial": 4,
   "not_started": 1,
   "containers": 4,

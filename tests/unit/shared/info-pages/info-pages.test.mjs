@@ -81,7 +81,7 @@ test('both real sources can be read for both platforms, and each platform has it
   assert.equal(tourApp.length, 16);
   assert.equal(tourWeb.length, 23);
   assert.deepEqual(tourApp.filter((id) => !tourWeb.includes(id)), []);
-  for (const platform of PLATFORMS) assert.deepEqual(ids('about.txt', platform), ['what', 'privacy', 'engines', 'share', 'convoy']);
+  for (const platform of PLATFORMS) assert.deepEqual(ids('about.txt', platform), ['what', 'privacy', 'credits', 'convoy']);
 });
 
 test('every picture a source names is there as a PNG and as a GIF, and no picture lies there unnamed', () => {

@@ -1,7 +1,6 @@
 package dev.breaker.shared.infopages
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -36,10 +35,10 @@ class InfoPagesSourcesTest {
     }
 
     @Test
-    fun `About has the same five parts on both platforms and none has a heading`() {
+    fun `About has the same four parts on both platforms, and privacy and credits have a heading`() {
+        val headings = listOf("what" to null, "privacy" to "Privacy", "credits" to "Credits", "convoy" to null)
         for (platform in InfoPlatform.entries) {
-            assertEquals(listOf("what", "privacy", "engines", "share", "convoy"), ids(InfoPage.ABOUT, platform))
-            for (section in InfoPages.sections(InfoPage.ABOUT, platform)) assertNull(section.id, section.title)
+            assertEquals(headings, InfoPages.sections(InfoPage.ABOUT, platform).map { it.id to it.title })
         }
     }
 

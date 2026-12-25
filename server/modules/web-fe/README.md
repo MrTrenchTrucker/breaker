@@ -7,6 +7,15 @@ The sign-in hand-off page is built and enabled: `js/signin-crypto.js:4` is `expo
 Built now: an AES-GCM layer for the page (wrap and unwrap the data key, seal and open records) on vendored
 @noble/ciphers 2.4.0, imported by `js/login-steps.js` (which `js/signin.js` and `js/web-session.js` use); with `available` true the form is enabled. Mounted by the website page: the device list (`js/devices*.js`), the registration modules, the transcriptions modules, and in the admin view the admin panel clients and the status banner (`js/status-*.js`). The transcriptions reader is strict (R1 bodies only, shared `isStrictBody`), and the view re-applies the search term after a delete.
 
+About on the website draws the same shared About layout as the app
+(`shared/modules/info-pages`, `about-layout.js`): what Breaker is with the MrTrenchTrucker link to the repo, Privacy, a
+"Your setup" card (Server version for admins, Server address with a Connected / Not connected chip, Check for updates),
+Credits, the four buttons (Source code on GitHub, Report a problem, Share and star on GitHub, Open source licenses) and
+the truck convoy line. Every license sits ONLY in the panel the "Open source licenses" button opens in place: Breaker's
+Apache License 2.0, the Parakeet notice, NOTICE and the files of the repo's `licenses/`, served under
+`js/info-pages/notices/`, with readable names, not in capitals. The card's
+paragraph "Built: About" is the rule.
+
 Full module card, including how to run its tests: `AGENTS.md` in this folder.
 
 History order (ADR-061): the website History shows the newest take first by the time it was spoken. Built (`sortRows` in `js/transcriptions.js`).

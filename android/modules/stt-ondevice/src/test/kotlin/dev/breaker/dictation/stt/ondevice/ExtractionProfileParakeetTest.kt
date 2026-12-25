@@ -39,9 +39,9 @@ class ExtractionProfileParakeetTest {
     private val fileSizes = listOf(652_282_294L, 11_845_274L, 6_355_277L, 93_939L)
     private val realLimits = ExtractionLimits(
         maxEntries = 32,
-        maxEntryBytes = 671_088_640L,
-        maxWrittenBytes = 738_197_504L,
-        maxStreamBytes = 754_974_720L,
+        maxEntryBytes = 805_306_368L,
+        maxWrittenBytes = 855_638_016L,
+        maxStreamBytes = 855_638_016L,
         maxPathLength = 128,
         maxDepth = 4,
     )
@@ -114,19 +114,19 @@ class ExtractionProfileParakeetTest {
     @Test
     fun `the parakeet limits equal the stated figures`() {
         assertEquals(realLimits, parakeet().limits)
-        assertEquals("entry limit is 640 MiB", 640L * mib, parakeet().limits.maxEntryBytes)
-        assertEquals("written limit is 704 MiB", 704L * mib, parakeet().limits.maxWrittenBytes)
-        assertEquals("stream limit is 720 MiB", 720L * mib, parakeet().limits.maxStreamBytes)
+        assertEquals("entry limit is 768 MiB", 768L * mib, parakeet().limits.maxEntryBytes)
+        assertEquals("written limit is 816 MiB", 816L * mib, parakeet().limits.maxWrittenBytes)
+        assertEquals("stream limit is 816 MiB", 816L * mib, parakeet().limits.maxStreamBytes)
     }
 
     @Test
-    fun `the parakeet profile is the registry entry data, 640 704 and 720 MiB and 32 entries`() {
+    fun `the parakeet profile is the registry entry data, 768 816 and 816 MiB and 32 entries`() {
         val registry = ModelRegistry.PARAKEET.limits
         assertNotNull("the registry entry carries limits", registry)
         // The registry data itself, pinned: a change to the entry goes red here by name.
-        assertEquals("entry bytes 640 MiB", 640L * mib, registry!!.maxEntryBytes)
-        assertEquals("written bytes 704 MiB", 704L * mib, registry.maxWrittenBytes)
-        assertEquals("stream bytes 720 MiB", 720L * mib, registry.maxStreamBytes)
+        assertEquals("entry bytes 768 MiB", 768L * mib, registry!!.maxEntryBytes)
+        assertEquals("written bytes 816 MiB", 816L * mib, registry.maxWrittenBytes)
+        assertEquals("stream bytes 816 MiB", 816L * mib, registry.maxStreamBytes)
         assertEquals("entries", 32, registry.maxEntries)
         // The production profile, read from the profile and not from a constant of this test.
         val limits = parakeet().limits
@@ -169,7 +169,7 @@ class ExtractionProfileParakeetTest {
     @Test
     fun `the extractor reads the written-bytes bound from the profile`() {
         val extractor = ModelExtractor()
-        assertEquals(738_197_504L, extractor.unpackedBytesAllowed("parakeet"))
+        assertEquals(855_638_016L, extractor.unpackedBytesAllowed("parakeet"))
         assertEquals(167_772_160L, extractor.unpackedBytesAllowed("small"))
         assertNull(extractor.unpackedBytesAllowed("base"))
         assertNull(extractor.unpackedBytesAllowed("unknown"))

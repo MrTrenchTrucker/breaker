@@ -76,6 +76,7 @@ class ModelLoaderPinTest {
     @Test
     fun `a wrong pinned size refuses and deletes the model even with a good checksums file`() {
         seed()
+        store.markVerified("tiny", Fixtures.OTHER_PIN)
         Fixtures.writeLegacyChecksums(store, "tiny", "model.archive\t$digest")
         val refused = loader(entry(bytes.size.toLong() + 1L)).load("tiny") as ModelLoader.LoadResult.Refused
         assertEquals(ModelLoader.Refusal.VERIFICATION_REFUSED, refused.refusal)
@@ -85,6 +86,7 @@ class ModelLoaderPinTest {
     @Test
     fun `an entry with no pinned size refuses`() {
         seed()
+        store.markVerified("tiny", Fixtures.OTHER_PIN)
         val refused = loader(entry(0L)).load("tiny") as ModelLoader.LoadResult.Refused
         assertEquals(ModelLoader.Refusal.VERIFICATION_REFUSED, refused.refusal)
     }

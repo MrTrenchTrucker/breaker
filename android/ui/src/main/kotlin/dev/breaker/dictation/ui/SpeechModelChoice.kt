@@ -7,6 +7,7 @@ package dev.breaker.dictation.ui
  *
  * [id] is the model's registry id, [label] the short name it is offered under, [rating] its count of
  * trucks from 0 to 3, and [sizeMb] its download size in decimal megabytes. Only offered models are
- * passed, so the label and the rating are always present.
+ * passed, so the label and the rating are always present. [credit] is the model's name and maker as the
+ * registry holds it, drawn as given under the model's label; null or blank draws nothing.
  */
-data class SpeechModelChoice(val id: String, val label: String, val rating: Int, val sizeMb: Int)
+data class SpeechModelChoice(val id: String, val label: String, val rating: Int, val sizeMb: Int, val credit: String? = null)

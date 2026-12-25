@@ -21,6 +21,7 @@ import dev.breaker.dictation.ui.screen.Rule
 import dev.breaker.dictation.ui.screen.CollapsibleText
 import dev.breaker.dictation.ui.screen.KitLook
 import dev.breaker.dictation.ui.screen.Label
+import dev.breaker.dictation.ui.screen.LinkedText
 import dev.breaker.dictation.ui.render.controls.SwitchView
 import dev.breaker.dictation.ui.screen.MenuIcon
 import dev.breaker.dictation.ui.screen.Node
@@ -80,6 +81,7 @@ internal class ScreenRenderer(private val context: Context) {
         when (node) {
             is Box -> boxOf(node, theme, onIntent)
             is Label -> labelOf(node, theme)
+            is LinkedText -> linkedTextView(context, node, theme, onIntent).apply { layoutParams = rowParams() }
             is Action -> {
                 val kit = node.kit
                 if (kit == null) actionOf(node, theme, onIntent) else kitActionOf(kit, node, theme, onIntent)

@@ -321,6 +321,7 @@ RUNNER_FILES = sorted([
     "about-page.test.mjs", "how-page.test.mjs", "info-routes.test.mjs", "page-sheets.test.mjs",
     "how-spaces.test.mjs",
     "about-licences.test.mjs",
+    "about-layout-web.test.mjs",
     "info-mounts.test.mjs",
 ])
 LINE_CAP = 300

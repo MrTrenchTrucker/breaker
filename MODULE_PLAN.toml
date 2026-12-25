@@ -131,6 +131,10 @@ issue = 22
 expected_subs = []
 issue = 24
 
+[plan.server_model_mirror]
+# no documented sub-module plan
+expected_subs = []
+
 [plan.shared_api_contracts]
 # no documented sub-module plan
 expected_subs = []

@@ -2,6 +2,8 @@ package dev.breaker.dictation.stt.ondevice
 
 import dev.breaker.shared.models.ModelEntry
 import java.io.File
+import java.net.URI
+import java.net.URISyntaxException
 
 /**
  * Support for [ModelInstaller] that has no reason to sit in the installer class:
@@ -120,6 +122,24 @@ internal fun refuseInstall(
     val sentence = if (leftOnDisk) sentenceIfLeft else userSentence
     return ModelInstaller.InstallResult.Refused(refusal, sentence, leftOnDisk)
 }
+
+/**
+ * The refusal for a source that takes no more requests for now. The entry holds the address the fetcher
+ * asked, and only GitHub's own host is GitHub: every other address is the user's server.
+ */
+internal fun refuseBusy(debug: ModelDebugSink, entry: ModelEntry, waitMinutes: Int): ModelInstaller.InstallResult.Refused {
+    val reason = if (isGitHub(entry.url)) SourceReason.GITHUB_BUSY else SourceReason.SERVER_BUSY
+    val sentence = ModelMessages.sourceRefused(reason, waitMinutes)
+    return refuseInstall(debug, ModelInstaller.Refusal.SOURCE_BUSY, sentence, "${reason.name}: $waitMinutes minutes")
+        .copy(waitMinutes = waitMinutes)
+}
+
+private fun isGitHub(address: String): Boolean =
+    try {
+        URI(address).host in DownloadLimits().firstHopHosts
+    } catch (e: URISyntaxException) {
+        false
+    }
 
 /**
  * The free-space pre-check, run before any byte is fetched. The disk holds the archive and the

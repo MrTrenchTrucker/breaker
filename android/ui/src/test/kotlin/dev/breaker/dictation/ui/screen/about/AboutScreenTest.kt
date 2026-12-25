@@ -1,5 +1,8 @@
 package dev.breaker.dictation.ui.screen.about
 
+import dev.breaker.dictation.ui.screen.Action
+import dev.breaker.dictation.ui.screen.Label
+import dev.breaker.dictation.ui.screen.LinkedText
 import dev.breaker.dictation.ui.screen.TypeRole
 import dev.breaker.dictation.ui.screen.flatten
 import org.junit.Assert.assertEquals
@@ -7,13 +10,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /*
- * The About screen, checked on its rendered tree.
+ * The About screen before the app has handed in any fact, checked on its rendered tree.
  *
- * The screen shows exactly two lines: what Breaker does and the license.
- * No version line unless one already exists on main.
- *
- * The screen is static: it has no actions, no intents, and no state. It is
- * described as nodes and nothing else, so the test reads the tree it renders.
+ * It shows what Breaker is, the privacy line, the setup card with nothing but its title, the
+ * credits, four buttons and the convoy line. The sentences are the project owner's words, so
+ * they are written out here again.
  */
 class AboutScreenTest {
 
@@ -29,15 +30,20 @@ class AboutScreenTest {
     @Test
     fun `the screen shows the written parts and no notices line by default`() {
         val rendered = screen.render()
-        val labels = rendered.nodes.filterIsInstance<dev.breaker.dictation.ui.screen.Label>()
-        val bodyLabels = labels.filter { it.role == TypeRole.BODY }
-        assertEquals(6, bodyLabels.size)
-        assertEquals("Breaker is a self-hosted voice-to-text transcription service built by a trucker with 19 years of driving experience, to take the pain out of typing for traveling professionals and everyone else.", bodyLabels[0].text)
-        assertEquals("Your History on the server is sealed with your own key. The server cannot read it.", bodyLabels[1].text)
-        assertEquals("Breaker turns speech into text with Whisper, Parakeet and sherpa-onnx. It is open source under the Apache License 2.0.", bodyLabels[2].text)
-        assertEquals("Like Breaker? Share it, and leave a star on GitHub.", bodyLabels[3].text)
-        assertEquals("github.com/MrTrenchTrucker/breaker", bodyLabels[4].text)
-        assertEquals("🚛 🚛 🚛 🚛 🚛 🚛", bodyLabels[5].text)
+        val intro = nodeOf<LinkedText>(rendered, "about.part.intro")
+        assertEquals("Breaker is a self-hosted voice-to-text transcription service built by MrTrenchTrucker, a professional driver with 19 years on the road, to take the pain out of typing for traveling professionals and everyone else.", intro.text)
+        val bodyLabels = everyNode(rendered).filterIsInstance<Label>().filter { it.role == TypeRole.BODY }
+        assertEquals(
+            listOf(
+                "Privacy",
+                "Your History on the server is sealed with your own key. The server cannot read it.",
+                "Your setup",
+                "Credits",
+                "Speech to text: Parakeet TDT 0.6B v3 by NVIDIA and Zipformer by k2-fsa, run by sherpa-onnx; Whisper on your server; voice control by the sherpa-onnx keyword spotter.",
+                "🚛 🚛 🚛 🚛 🚛 🚛",
+            ),
+            bodyLabels.map { it.text },
+        )
     }
 
     @Test
@@ -46,24 +52,29 @@ class AboutScreenTest {
         val ids = rendered.nodes.flatMap { it.flatten() }.map { it.id }
         assertTrue(ids.contains(AboutNodeIds.BACKGROUND))
         assertTrue(ids.contains(AboutNodeIds.TITLE))
-        assertTrue(ids.contains(AboutNodeIds.LINE_1))
-        assertTrue(ids.contains(AboutNodeIds.LINE_2))
+        assertTrue(ids.contains("about.part.intro"))
+        assertTrue(ids.contains("about.part.privacy"))
     }
 
     @Test
-    fun `the screen has no actions`() {
+    fun `the screen has the four buttons of the page and no updater row`() {
         val rendered = screen.render()
-        val actions = rendered.nodes.filterIsInstance<dev.breaker.dictation.ui.screen.Action>()
-        assertEquals(0, actions.size)
+        assertEquals(
+            listOf("about.button.source-code", "about.button.report-problem", "about.button.share-and-star", "about.button.licenses"),
+            everyNode(rendered).filterIsInstance<Action>().map { it.id },
+        )
+        assertEquals(emptyList<Action>(), updaterRows(rendered))
     }
 
     @Test
     fun `the screen has no version line`() {
         val rendered = screen.render()
-        val labels = rendered.nodes.filterIsInstance<dev.breaker.dictation.ui.screen.Label>()
-        val texts = labels.filter { it.id != AboutNodeIds.NOTICES }.map { it.text }
+        val labels = everyNode(rendered).filterIsInstance<Label>()
+        // The credits name a model by its version ("0.6B v3"); every other text must be free of version words.
+        assertEquals(1, labels.count { it.id == "about.part.credits" })
+        val texts = labels.filter { it.id != "about.part.credits" }.map { it.text }
         assertTrue(texts.none { it.contains("version", ignoreCase = true) })
         assertTrue(texts.none { it.contains("v\\d".toRegex()) })
-        assertTrue(labels.none { it.id == AboutNodeIds.NOTICES })
+        assertTrue(labels.none { it.id.startsWith("about.notices") })
     }
 }

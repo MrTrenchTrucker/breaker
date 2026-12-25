@@ -55,6 +55,8 @@ in the store (migration 5); the DELETE route is built; the read side of the feed
 page object, the 400 and the 410) is built; the pulled number and the purge of delete records are built. The
 pending-sealed table is built (migration 10); the reset, the password change and the first key store after a reset clear the account's rows in it. `POST /internal/v1/pending-sealed` (service key, internal listener only) writes it, at most 100 rows per account and 786,368 decoded bytes per row; whisper-server's forward loop calls it with the sealed copies in its outbox, and `POST /v1/sync` deletes the account's pending row with that client id in the same transaction as the push that lands (not on a refused push), so the 100-row cap cannot strand a user whose rows get converted.
 
+Built, unit-tested, not run on a real server (ADR-068 and its Amendment): two read-only routes that hand the server's own model copies to phones, `GET /v1/models/manifest.json` and `GET /v1/models/files/{sha256}`. They need no token (a fresh phone downloads its model before anyone signs in) and are rate limited per address: 30 manifest reads and 6 archive requests a minute per address, 600 and 60 from all addresses together, then 429 with Retry-After. A missing manifest answers 404, which tells the phone to take GitHub. The files come from the `breaker_models` volume, which server/modules/model-mirror fills and sync-api only reads. The card has the full answers.
+
 ## Run it
 
 Set `BREAKER_SYNC_API_HOST` (default `127.0.0.1`), `BREAKER_SYNC_API_PORT` (default `8080`) and `BREAKER_SYNC_API_DB` (required: the path of the SQLite file), then start `main`. The entry point `main` is not covered by unit tests, because it needs a real socket; everything it calls is.

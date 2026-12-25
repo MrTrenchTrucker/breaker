@@ -1,7 +1,10 @@
 package dev.breaker.dictation.ui.screen.about
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.view.ViewGroup
 import android.widget.ScrollView
 import dev.breaker.dictation.ui.AboutControl
@@ -20,8 +23,9 @@ import dev.breaker.dictation.ui.theme.Theme
  * the app's facts. A tap on a row goes to the callback the app bound; before [bind] there is none,
  * so a tap does nothing. The back arrow asks the activity for its own back press.
  *
- * The server's facts come from the app through [showServer]. The licence files are the app's assets: their
- * names are read once, and a file's text is read when its row is tapped. The view keeps its scroll place.
+ * The server's facts come from the app through [showServer]. The licence files are the app's assets, and a file's
+ * text is read when its row is tapped. A tap on a link opens the phone's browser; the sentence that no app could
+ * open it goes away with the next tap. The view keeps its scroll place.
  *
  * Everything here runs on the main thread: taps and drawings. There is no thread, no posted work
  * and no lock.
@@ -40,9 +44,9 @@ internal class AboutHostView(
     private var onCheck: () -> Unit = {}
     private var onInstall: () -> Unit = {}
 
-    init {
-        screen.licences = AboutLicences(shippedNotices())
-    }
+    /** The callbacks of the two model update buttons, set by [bindModelUpdates] and absent before it. */
+    private var onUpdateSpeech: () -> Unit = {}
+    private var onUpdatePhrases: () -> Unit = {}
 
     init {
         openForBleed()
@@ -74,6 +78,20 @@ internal class AboutHostView(
         draw()
     }
 
+    /** Stores the callbacks of the two model update buttons. A tap before this call does nothing. */
+    override fun bindModelUpdates(onSpeech: () -> Unit, onPhrases: () -> Unit) {
+        onUpdateSpeech = onSpeech
+        onUpdatePhrases = onPhrases
+    }
+
+    /** Stores the model updates and draws the screen from them; facts equal to the held ones draw nothing. */
+    override fun showModelUpdates(speechMb: Int?, speechLine: String?, phrasesMb: Int?, phrasesLine: String?, busy: Boolean) {
+        val facts = AboutModelUpdates(speechMb?.let { AboutModelUpdate(it, speechLine) }, phrasesMb?.let { AboutModelUpdate(it, phrasesLine) }, busy)
+        if (facts == screen.modelUpdates) return
+        screen.modelUpdates = facts
+        draw()
+    }
+
     /** Redraws the screen from the last facts the app handed in. */
     override fun refresh() {
         draw()
@@ -88,8 +106,8 @@ internal class AboutHostView(
     }
 
     /**
-     * Back goes to the activity, which closes the screen the way its own Back does. A row tap goes to
-     * the callback the app bound for the action it reports.
+     * Back goes to the activity, which closes the screen the way its own Back does. A link and the list of
+     * licences are handled here; a row tap goes to the callback the app bound for the action it reports.
      */
     private fun onIntent(intent: ScreenIntent) {
         if (intent == ScreenIntent.Back) {
@@ -97,10 +115,23 @@ internal class AboutHostView(
             return
         }
         if (intent !is ScreenIntent.About) return
-        val changed = screen.licences?.let { toggled(it, intent.action, ::noticeText) }
+        if (screen.linkFailed) {
+            screen.linkFailed = false
+            draw()
+        }
+        val link = AboutActions.linkIn(intent.action)
+        if (link != null) {
+            openLink(link)
+            return
+        }
+        val changed = screen.licences.let { toggled(it, intent.action, ::noticeText) }
         if (changed != null) {
             screen.licences = changed
             draw()
+            return
+        }
+        if (screen.modelUpdates.offers(intent.action)) {
+            if (intent.action == AboutActions.UPDATE_MODEL) onUpdateSpeech() else onUpdatePhrases()
             return
         }
         if (!AboutIntentHandler.accepts(intent.action, state)) return
@@ -110,16 +141,20 @@ internal class AboutHostView(
         }
     }
 
-    /** The licence files of the app, read once. A function of its own, so no class made in the constructor names the platform. */
-    private fun shippedNotices(): List<String> = noticeNames(::assetNames)
-
-    /** The names in the asset folder [folder]; none for a file or a folder that cannot be listed. */
-    private fun assetNames(folder: String): List<String> =
+    /** Hands [url] to the phone's browser. An address that is not one of the page's own links does nothing. */
+    private fun openLink(url: String) {
+        if (!AboutActions.isKnownLink(url)) return
         try {
-            context.assets.list(folder)?.toList().orEmpty()
-        } catch (e: Exception) {
-            emptyList()
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: ActivityNotFoundException) {
+            screen.linkFailed = true
+            draw()
+        } catch (e: SecurityException) {
+            // The phone can refuse the page as well, and a tap may not close the app.
+            screen.linkFailed = true
+            draw()
         }
+    }
 
     /** The text of the licence file [name], or null when it cannot be read. */
     private fun noticeText(name: String): String? =

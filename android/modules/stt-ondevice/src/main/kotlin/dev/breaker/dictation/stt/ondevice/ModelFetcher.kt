@@ -24,6 +24,12 @@ interface ModelFetcher {
 
         /** The fetch failed; [reason] is a short, safe explanation. */
         data class Failed(val reason: String) : Result()
+
+        /**
+         * The source takes no more requests for now; ask again in [waitMinutes] (at least 1).
+         * A partial download that can be continued is kept for that next try.
+         */
+        data class Busy(val waitMinutes: Int) : Result()
     }
 
     /**
@@ -32,7 +38,7 @@ interface ModelFetcher {
      * The implementation must request the asset as a binary stream (see
      * class KDoc) and write the bytes to a file under [stagingDir].
      *
-     * @return [Result.Fetched] with the staged file, or [Result.Failed].
+     * @return [Result.Fetched] with the staged file, [Result.Failed] or [Result.Busy].
      */
     fun fetchModel(entry: ModelEntry, stagingDir: File): Result
 

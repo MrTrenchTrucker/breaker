@@ -46,14 +46,14 @@ class ModelInstallerStampTest : ModelInstallerUnpackFixture() {
     }
 
     @Test
-    fun `the stamp carries the verified archive digest and is for the pin`() {
+    fun `the stamp carries the verified archive digest and is for the four names`() {
         val store = newStore()
         installedOf(install(store))
         val stamp = store.readStamp("tiny")
         assertNotNull("a stamp was written", stamp)
         assertEquals(tinyPin, stamp!!.archiveDigest)
-        assertTrue("the stamp is for the pin", stamp.isFor(tinyPin, tinyNames))
-        assertFalse("the stamp is not for another pin", stamp.isFor(Fixtures.OTHER_PIN, tinyNames))
+        assertTrue("the stamp is for the four names", stamp.isFor(tinyNames))
+        assertFalse("the stamp is not for other names", stamp.isFor(tinyNames.take(3)))
     }
 
     @Test
@@ -61,13 +61,13 @@ class ModelInstallerStampTest : ModelInstallerUnpackFixture() {
         val store = newStore()
         val seen = ArrayList<String>()
         val spy: (File) -> String? = { file ->
-            val stampThere = File(store.extractedDirectory("tiny"), UnpackedStamp.FILE_NAME).exists()
+            val stampThere = File(file.parentFile, UnpackedStamp.FILE_NAME).exists()
             seen.add("exists=${file.isFile} extracted=${store.isExtracted("tiny")} stamp=$stampThere")
             Fixtures.independentSha256(file.readBytes())
         }
         installedOf(install(store, digestOf = spy))
         assertEquals("the four unpacked files are measured, once each", 4, seen.size)
-        assertEquals(List(4) { "exists=true extracted=true stamp=false" }, seen)
+        assertEquals(List(4) { "exists=true extracted=false stamp=false" }, seen)
     }
 
     @Test
@@ -95,13 +95,13 @@ class ModelInstallerStampTest : ModelInstallerUnpackFixture() {
     }
 
     @Test
-    fun `a stamp that cannot be measured keeps the model and reports the stamp as failed`() {
+    fun `a stamp that cannot be measured refuses the install and leaves nothing behind`() {
         val store = newStore()
         val sink = ArrayList<String>()
         val unmeasurable: (File) -> String? = { file ->
             if (file.name == tinyNames[2]) null else Fixtures.independentSha256(file.readBytes())
         }
-        val installed = installedOf(
+        val refused = refusedOf(
             ModelInstaller(
                 store,
                 ArchiveFetcher(tinyBytes),
@@ -111,11 +111,10 @@ class ModelInstallerStampTest : ModelInstallerUnpackFixture() {
                 usableSpace = { Long.MAX_VALUE },
             ).install(entry("tiny", tinyPin, tinyBytes.size.toLong())),
         )
-        assertTrue("the stamp failure is reported, not refused", installed.stampFailed)
-        assertEquals("the digest is the verified one", tinyPin, installed.digest)
-        assertTrue("the archive is still installed", store.isInstalled("tiny"))
-        assertTrue("the archive bytes are unchanged", tinyBytes.contentEquals(store.archiveFile("tiny").readBytes()))
-        assertFilesHold(store, tinyNames, withStamp = false) { TarFixtures.contentOf(it, 48) }
+        assertEquals("the reason", ModelInstaller.Refusal.STAMP_WRITE_FAILED, refused.refusal)
+        assertEquals("the sentence", ModelMessages.MODEL_DOWNLOAD_FAILED, refused.detail)
+        assertFalse("nothing is installed", store.isInstalled("tiny"))
+        assertEquals("nothing is left in staging", emptyList<String>(), store.stagingDirectory().list()!!.toList())
         assertNull("no stamp was written", store.readStamp("tiny"))
         assertEquals("exactly one debug line", 1, sink.size)
         assertTrue("the line: $sink", sink.single().contains("could not record the unpacked-file stamp for 'tiny'"))

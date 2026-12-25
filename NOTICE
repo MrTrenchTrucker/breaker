@@ -115,13 +115,15 @@ Vendored code and dependencies:
    - In the app as a user-selectable model. It is downloaded
      on demand, not bundled in the app file.
    - Upstream: NVIDIA Corporation, https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
-     (sherpa-onnx packaging: k2-fsa/sherpa-onnx release asset).
+     (sherpa-onnx packaging: the k2-fsa/sherpa-onnx GitHub release; the app downloads it from your Breaker server,
+     or from that release, found by its file name, when no server is set).
    - License: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
    - Attribution text, as it must appear in the app and in this file:
 
      This app includes the Parakeet TDT 0.6B v3 model by NVIDIA Corporation (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Model weights were converted/quantized from the original.
 
    - No endorsement by NVIDIA is implied, and NVIDIA logos are not used.
+   - Attribution text file: licenses/parakeet-tdt-0.6b-v3.NOTICE.txt
 
 12. Bouncy Castle 1.86
    - Ships as:

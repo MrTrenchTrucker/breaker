@@ -10,7 +10,9 @@ import dev.breaker.dictation.stt.ondevice.UserKeywordLoader
 import dev.breaker.dictation.wiring.Background
 import dev.breaker.dictation.wiring.DownloadOutcome
 import dev.breaker.dictation.wiring.KeywordAutoDownload
+import dev.breaker.dictation.wiring.KeywordBar
 import dev.breaker.dictation.wiring.MainPost
+import dev.breaker.dictation.wiring.ModelSources
 import dev.breaker.dictation.wiring.VoicePhrases
 import dev.breaker.dictation.wiring.appMeteredNow
 import dev.breaker.dictation.wiring.keywordDownloaderFor
@@ -29,20 +31,25 @@ import dev.breaker.dictation.wiring.whenVoiceControlOn
  * called on the main thread when the service goes on and when the app is opened, and [afterSpeech] wraps a speech
  * download's answer so a `Done` starts it too. [onDone] is called after a keyword download that ends `Done`.
  * [phrases] is what the Settings screen shows of it, with the press that downloads on mobile data too; the screen is
- * drawn again, in a post of its own, each time a keyword download begins or ends.
+ * drawn again, in a post of its own, each time a keyword download begins or ends. [phrases] is also the bar of the
+ * downloader, handed over as a late reference because it is made from the downloader. The model comes from the server at
+ * [serverUrl], read once for each download, or from GitHub.
  */
 internal class KeywordHost(
     private val context: Context,
     store: LocalModelStore,
     modelBackground: Background,
     main: MainPost,
+    serverUrl: () -> String,
     private val voiceControl: () -> Boolean,
 ) {
 
     /** Called on the main thread when the keyword download ends `Done`; the tile host sets it to start idle wake listening. */
     var onDone: () -> Unit = {}
 
-    private val downloader = keywordDownloaderFor(store, modelBackground, main, appMeteredNow(context)) { main.post { phrases.redraw() } }
+    private val sources = ModelSources(serverUrl)
+
+    private val downloader = keywordDownloaderFor(store, sources, modelBackground, main, KeywordBar.late { phrases }, appMeteredNow(context)) { main.post { phrases.redraw() } }
 
     private val auto = KeywordAutoDownload(
         installed = { keywordModelInstalled(store) },

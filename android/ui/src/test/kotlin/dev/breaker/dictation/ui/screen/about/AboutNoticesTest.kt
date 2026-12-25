@@ -1,49 +1,56 @@
 package dev.breaker.dictation.ui.screen.about
 
-import dev.breaker.dictation.ui.screen.Action
 import dev.breaker.dictation.ui.screen.Label
+import dev.breaker.dictation.ui.screen.Screen
 import dev.breaker.dictation.ui.screen.TypeRole
 import dev.breaker.dictation.ui.theme.PaletteSlot
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/*
+ * The app hands the About screen the notice of a speech model. The page does not show it: a license text stands only
+ * behind the "Open source licenses" button, where the same notice is the second row.
+ */
 class AboutNoticesTest {
 
     private val ownerText = "This app includes the Parakeet TDT 0.6B v3 model by NVIDIA Corporation (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Model weights were converted/quantized from the original."
 
     private val screen = AboutScreen(listOf(ownerText))
+    private val everyRow = AboutState(admin = true, updateAvailable = true, installReady = true)
+
+    /** The text of a node names every field it has, so the notice is found in any kind of node. */
+    private fun holdsNotice(page: Screen): Boolean = page.nodes.joinToString("\n").contains(ownerText)
 
     @Test
-    fun `the notice text reaches the screen unchanged`() {
-        assertEquals(ownerText, screen.render().nodes.filterIsInstance<Label>().single { it.id == AboutNodeIds.NOTICES }.text)
+    fun `the notice text does not reach the page`() {
+        assertFalse(holdsNotice(screen.render()))
+        assertTrue("the search must find a notice that is drawn", holdsNotice(Screen("s", "t", listOf(noticeLabel()))))
     }
 
     @Test
-    fun `the notices node is a body label in muted colour`() {
-        val label = screen.render().nodes.filterIsInstance<Label>().single { it.id == AboutNodeIds.NOTICES }
-        assertEquals(ownerText, label.text)
-        assertEquals(TypeRole.BODY, label.role)
-        assertEquals(PaletteSlot.TEXT_MUTED, label.color)
+    fun `no node has the id of a notice`() {
+        assertEquals(emptyList<String>(), everyNode(screen.render()).map { it.id }.filter { it.startsWith("about.notices") })
     }
 
     @Test
-    fun `the notices node is present in the admin tree as a label and not an action`() {
-        val nodes = screen.render(AboutState(admin = true, updateAvailable = true, installReady = true)).nodes
-        assertEquals(1, nodes.filterIsInstance<Label>().count { it.id == AboutNodeIds.NOTICES })
-        assertTrue(nodes.filterIsInstance<Action>().none { it.id == AboutNodeIds.NOTICES })
+    fun `the notice is not in the admin tree either`() {
+        val page = screen.render(everyRow)
+        assertEquals("the updater rows of an admin are on the page that was read", 2, updaterRows(page).size)
+        assertFalse(holdsNotice(page))
+        assertEquals(emptyList<String>(), everyNode(page).map { it.id }.filter { it.startsWith("about.notices") })
     }
 
     @Test
-    fun `the notices node comes right after the second line`() {
-        val ids = screen.render().nodes.map { it.id }
-        assertEquals(ids.indexOf(AboutNodeIds.LINE_2) + 1, ids.indexOf(AboutNodeIds.NOTICES))
+    fun `the page is the same with and without a notice`() {
+        assertEquals(AboutScreen().render(), screen.render())
     }
 
     @Test
-    fun `the notices node comes right after the second line and before the admin rows`() {
-        val ids = screen.render(AboutState(admin = true, updateAvailable = true, installReady = true)).nodes.map { it.id }
-        assertEquals(ids.indexOf(AboutNodeIds.LINE_2) + 1, ids.indexOf(AboutNodeIds.NOTICES))
-        assertTrue(ids.indexOf(AboutNodeIds.NOTICES) < ids.indexOf(AboutNodeIds.CHECK))
+    fun `the page of an admin is the same with and without a notice`() {
+        assertEquals(AboutScreen().render(everyRow), screen.render(everyRow))
     }
+
+    private fun noticeLabel() = Label("n", ownerText, TypeRole.BODY, PaletteSlot.TEXT)
 }

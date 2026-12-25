@@ -11,6 +11,9 @@ import dev.breaker.dictation.host.MainLooperPost
 import dev.breaker.dictation.host.OneShotBackground
 import dev.breaker.dictation.http.JdkHttpTransport
 import dev.breaker.dictation.settings.ModelCatalog
+import dev.breaker.dictation.stt.ondevice.KEYWORD_MODEL_ID
+import dev.breaker.dictation.stt.ondevice.ModelSource
+import dev.breaker.dictation.stt.ondevice.newerOnServer
 import dev.breaker.dictation.ui.AboutControl
 import dev.breaker.dictation.ui.createAboutView
 import dev.breaker.dictation.ui.createHowItWorksView
@@ -39,9 +42,11 @@ internal class InfoScreensWiring(
     private val aboutInstalledBuild: () -> InstalledBuild?,
     private val aboutHeldRelease: () -> ReleaseInfo?,
     private val aboutServer: (AboutControl) -> AboutServerWiring,
+    private val aboutModels: (AboutControl) -> AboutModelRows,
 ) {
     private var aboutRows: AboutControlWiring? = null
     private var aboutServerRows: AboutServerWiring? = null
+    private var aboutModelRows: AboutModelRows? = null
     private var howItWorksShown: Boolean = false
     private var aboutShown: Boolean = false
     private var backCallback: android.window.OnBackInvokedCallback? = null
@@ -63,7 +68,10 @@ internal class InfoScreensWiring(
         val build = aboutInstalledBuild()
         val view = createAboutView(activity, settings, ModelCatalog.all().mapNotNull { it.notice }, build?.name, build?.code)
         (view as? AboutControl)?.let { control ->
+            val models = aboutModels(control).also { it.attach() }
+            aboutModelRows = models
             aboutRows = AboutControlWiring(control, aboutBackground, aboutMain, aboutChecker, aboutIsAdmin, aboutInstallAnswers, aboutHeldRelease)
+                .also { it.afterCheck = models::ask }
                 .also { it.bind() }
             aboutServerRows = aboutServer(control).also { it.open() }
         }
@@ -80,6 +88,8 @@ internal class InfoScreensWiring(
         aboutRows = null
         aboutServerRows?.release()
         aboutServerRows = null
+        aboutModelRows?.release()
+        aboutModelRows = null
         unregisterBack()
         onReturnHome()
     }
@@ -127,7 +137,22 @@ internal fun infoScreensFor(
     { AppUpdater.installedBuild(app) },
     { AppUpdater.updater(app).heldOffer() },
     { control -> aboutServerFor(app, control) },
+    { control -> aboutModelsFor(app, control) },
 )
+
+private fun aboutModelsFor(app: BreakerApp, control: AboutControl): AboutModelRows {
+    val root = app.compositionRoot
+    val source = ModelSource { originOf(root.serverUrl()) }
+    return AboutModelRows(
+        control, MainLooperPost(),
+        installed = { comparableModels(root.settingsStore.load().modelSize, root.modelStore::installedDigest) },
+        newer = { entry, digest -> source.newerOnServer(entry, digest) },
+        update = { id, onFinished ->
+            if (id == KEYWORD_MODEL_ID) app.tileHost.phrases.download(onFinished) else app.tileHost.requestDownload(id, onFinished)
+        },
+        forget = app.tileHost.modelSources::forget,
+    )
+}
 
 private fun aboutServerFor(app: BreakerApp, control: AboutControl): AboutServerWiring {
     val root = app.compositionRoot

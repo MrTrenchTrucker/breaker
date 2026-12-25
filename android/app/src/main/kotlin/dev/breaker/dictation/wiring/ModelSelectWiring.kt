@@ -83,3 +83,15 @@ fun modelSelectWriterFor(settings: SettingsStore, store: LocalModelStore): Model
 fun selectOnDone(writer: ModelSelectWriter): (DownloadOutcome) -> Unit = { outcome ->
     if (outcome is DownloadOutcome.Done) writer.select(outcome.modelId)
 }
+
+/**
+ * The callback of a download asked for in Settings. The downloaded model becomes the model in use when [inUseReady],
+ * asked as the download ends, says that the model in use is not on the phone; a model in use that is ready is never
+ * swapped. [redrawHome] runs after that, because Home can be on show by then. Any other outcome changes nothing.
+ */
+fun selectOnDoneUnlessInUseReady(writer: ModelSelectWriter, inUseReady: () -> Boolean, redrawHome: () -> Unit): (DownloadOutcome) -> Unit = { outcome ->
+    if (outcome is DownloadOutcome.Done) {
+        if (!inUseReady()) selectOnDone(writer)(outcome)
+        redrawHome()
+    }
+}

@@ -140,9 +140,9 @@ class NodeModelTest {
     }
 
     @Test
-    fun `there are exactly seventeen kinds of node`() {
+    fun `there are exactly eighteen kinds of node`() {
         assertEquals(
-            setOf("Box", "Label", "Action", "TrimStripe", "TagPill", "CollapsibleText", "SegmentedRow", "SwitchRow", "ValueField", "MenuIcon", "Switch", "Rule", "BottomStripes", "BackArrow", "Spacer", "Dot", "TouchGap"),
+            setOf("Box", "Label", "Action", "TrimStripe", "TagPill", "CollapsibleText", "SegmentedRow", "SwitchRow", "ValueField", "MenuIcon", "Switch", "Rule", "BottomStripes", "BackArrow", "Spacer", "Dot", "TouchGap", "LinkedText"),
             permittedNames(Node::class.java),
         )
     }
