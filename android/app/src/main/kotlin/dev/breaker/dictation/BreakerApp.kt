@@ -278,6 +278,8 @@ class BreakerApp : android.app.Application() {
             },
             onFailure = { e -> Log.w("BreakerApp", "start-up purge failed", e) },
         ); dev.breaker.dictation.wiring.startWakeGuard(this, SystemClockAdapter::nowEpochMillis)
+        // Before anything asks for the server address: a new phone takes the one its own server put into this app.
+        dev.breaker.dictation.wiring.seedServerAddressAtStart(assets::open, settingsStore, filesDir)
         dictationServiceController.setStateObserver { armed, reason ->
             armedSwitch.onStateChanged(armed, reason)
             tileHost.onArmedChanged(armed)

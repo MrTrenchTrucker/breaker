@@ -201,10 +201,13 @@ admins.
 - F42. **Normal-looking text:** a transcript the speech engine prints entirely in
       capitals is turned into lower case, with the capital "I" restored, before it
       is formatted (ADR-023).
-- F43. **Say where the model comes from:** the model step and the download notice
-      state that the speech model is downloaded from GitHub, the public page of the
-      speech library makers, that the Local Server is not used, and that the file is
-      checked before use; the size shown comes from the registry (ADR-025). Decided (ADR-050), built, unit-tested, not tried on a phone: the second model's line in Settings names its own size and source the same way.
+- F43. **Say where the model comes from:** the model step says that the speech model
+      comes from the user's Breaker server, or from GitHub (k2-fsa/sherpa-onnx) when no
+      server is set, and that the file is checked before it is used. The download notice
+      names the source of that download at its start, and the model's row in Settings
+      names it until the app ends. The size in the model step comes from the registry, the
+      size in the notice from the source that was chosen (ADR-025, ADR-068). Built,
+      unit-tested, not tried on a phone.
 - F44. **App menu:** the app opens on Home. A menu button (three lines) at the top
       left of Home opens a menu with Settings, History, How it works and About;
       each one opens as a screen of its own, and Back returns to Home. Settings
@@ -228,9 +231,12 @@ admins.
 **Non-functional**
 - N1. Dictation starts < 1 s after wake phrase (models preloaded where possible).
 - N2. No telemetry; the app's network calls are to the Local Server and, once per
-      model, the speech-model download from GitHub (F43, N3).
-- N3. Model files **named by release-asset id** (upstream can re-point an id, so our own pin is the check) and checked against
-      its own SHA-256 pin and byte size before use [2]. ADR-050: the pin is the rule for every model, built, unit-tested, not tried on a phone, in the speech module and the registry; upstream's checksum.txt is advisory and never fetched on install.
+      model, the model download from the Local Server or, with no server set or the server not answering, from GitHub (F43, N3; ADR-068 Amendment).
+- N3. Model files are found **by archive name** and checked before use against the SHA-256 and byte size their source
+      gives [2]. The registry's own pin (release-asset id, SHA-256, size; ADR-050) decides for a file that GitHub gives no
+      digest for, and its SHA-256 and size are tried first for a copy on the phone without a usable install stamp. Built,
+      unit-tested, not tried on a phone; upstream's checksum.txt is advisory and never fetched on install.
+      **ADR-068 and its Amendment (built, unit-tested, not tried on a phone or against a real server):** two sources, one resolved pin. With a server address set (saved, or seeded once from the served APK), the phone downloads from the owner's server: the server part `server_model_mirror` checks the upstream release once a day BY ARCHIVE NAME, integrity only (GitHub's published sha256, and that it unpacks with the registry's files inside the registry's limits; no quality test), and sync-api serves the copy and a manifest with no sign-in, rate limited per address. With no address, or a server that does not answer or has no copy, the phone finds the archive itself BY NAME in the registry entry's GitHub release and checks it against GitHub's published sha256 (no digest: only the registry's known asset id, size and sha256). Either way the phone checks the bytes against the resolved pin, and the loader then trusts the install stamp's own digest, so a later pin change never deletes an installed model.
 - N4. Battery-friendly: sensor + overlay listeners idle when not dictating.
 - N5. Android 11+ (min SDK 30), arm64-v8a primary target.
 - N6. Audio never leaves the device in local/fallback mode (except user-initiated sync).
@@ -276,6 +282,7 @@ admins.
 │  whisper-server ── /v1/audio/transcriptions                                   │
 │  sync-api ── /v1/sync (push/pull transcriptions) + /v1/auth (users, tokens)   │
 │  web-fe ── Debian container: website (view/search/copy) + APK hosting         │
+│  model-mirror ── checked copies of the speech models, served by sync-api      │
 │  training ── per-user voice phrase model training container                   │
 │  deploy ── git pull (latest tagged from local GIT) · docker-compose           │
 └────────────────────────────────────────────────────────────────────────────────┘
@@ -305,7 +312,7 @@ breaker/
 │                  crypto)
 ├── server/
 │   ├── AGENTS.md
-│   └── modules/  (whisper-server · sync-api · web-fe · training · deploy)
+│   └── modules/  (whisper-server · sync-api · web-fe · training · deploy · model-mirror)
 └── shared/
     ├── AGENTS.md
     └── modules/  (api-contracts · model-registry · format-prompts · ui-tokens · info-pages)
@@ -584,7 +591,8 @@ a computer — no phone needed. A take spoken on the website's own microphone is
 the user's History like an app take (sealed with the user's key in the browser,
 ADR-067), and the page says whether the save worked. The website's How it works
 page and the app's How it works screen read one shared source,
-`shared/modules/info-pages` (ADR-065). Decryption happens **in the browser** (client-side
+`shared/modules/info-pages` (ADR-065); the app plays the same GIFs (ADR-069). About is one shared structure
+for the app and the website, all licensing only under its Open source licenses button (ADR-069). Decryption happens **in the browser** (client-side
 JS) with a key derived from the user's password — the server stores no
 plaintext and never receives the password or the KEK over the wire (F24,
 ADR-006). That is not the same as "cannot decrypt under any circumstance",
@@ -852,11 +860,10 @@ This is Security Review fix #2 done right: the broken updater (pointed at the or
 author's releases, plaintext signing key) is deleted [1], and the new one points
 at OUR server with the signing key stored securely (never in git) [1].
 
-**Model hosting (F30, planned, not built):** the web-fe may later serve the
-on-device model + checksums (licensing permitting) so the phone downloads it from
-the Breaker container instead of upstream. Until then the phone downloads it from
-GitHub and treats it as untrusted until checked (F43, ADR-025, [2]); moving the
-host changes the model registry and ADR-025 together.
+**Model hosting (F30; built, unit-tested, not run on a real server):** server/modules/model-mirror keeps
+verified copies; sync-api serves them with no sign-in, rate limited per address; a phone with a server
+address downloads from it, and a phone without one (or whose server does not answer) downloads from
+GitHub by archive name against GitHub's digest (ADR-068 and its Amendment; ADR-025 amended 2026-12-24).
 **Undoing a bad release (D28, superseded 2026-11-18):** the phone has no way back to an older build.
 Decided 2026-11-18 by the project owner: no button and no action on the phone for it.
 A bad release is undone by a server re-offer of an older build under a higher version
@@ -904,7 +911,7 @@ in-app updater [1], (3) change package id [1], (4) pin Gradle SHA-256 [1].
 **Licensing:** NOTICE file crediting XIAOMI CORPORATION (vendored sherpa-onnx,
 upstream Apache-2.0) + upstream OpenWhispr authors; state modifications; keep
 Apache-2.0 — cannot relicense a derivative closed [1]. Runtime ASR models carry
-their own upstream terms [1]. Decided (ADR-050), built, unit-tested, not tried on a phone: Parakeet TDT 0.6B v3 is CC BY 4.0, so its attribution text is in NOTICE item 11 and on the About screen, and no terms of use may restrict the model files.
+their own upstream terms [1]. Decided (ADR-050), built, unit-tested, not tried on a phone: Parakeet TDT 0.6B v3 is CC BY 4.0, so its attribution text is in NOTICE item 11 and under About's Open source licenses button (ADR-069; About itself names the model only), and no terms of use may restrict the model files.
 
 **Caveat (Security Review):** code was never built or run — Phase 0 includes a build +
 smoke-test gate [1].
@@ -931,7 +938,7 @@ smoke-test gate [1].
       leads to at the moment of the connection, for jobs and for the
       connectivity test (F26, ADR-008).
 - T21. **Tampered model / transducer OOB write (#3983)** — models named by
-      release-asset id, with our own SHA-256 pin and byte size verified (ADR-050; upstream's list is advisory and never fetched on install; built, unit-tested, not tried on a phone); track the
+      release-asset id, with our own SHA-256 pin and byte size verified (ADR-050; upstream's list is advisory and never fetched on install; built, unit-tested, not tried on a phone); from ADR-068 and its Amendment the phone takes the owner's server copy when a server is set (the server verifies upstream's published sha256 and the archive's file list and limits) and otherwise the GitHub asset found by name with GitHub's published sha256 (no digest: only the registry's known asset), and verifies the bytes against that resolved pin and unpacks within the registry's limits; track the
       upstream decoder fix [2].
 - T22. **Plaintext leakage via logs** — log policy: events only, per-user, never
       plaintext transcriptions (F32).

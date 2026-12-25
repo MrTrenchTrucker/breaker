@@ -18,6 +18,8 @@ What is pinned:
 - /health is the proxy's own answer and /health/<service> reaches that service;
 - X-Forwarded-For is replaced by the peer the proxy saw, the access log holds no query string, header or
   body, server_tokens is off, the audio upload limit fits whisper's 25 MiB;
+- one address holds at most 4 open model downloads (the fifth gets 429), counted by the address the proxy
+  saw, and nothing else has a limit;
 - the entrypoint refuses a missing or malformed setting before nginx starts.
 
 Each pin has a control that breaks the real template (or input) on purpose and
@@ -331,6 +333,61 @@ def unpublished_problems(config, training):
     return problems
 
 
+MODEL_FILES = '/v1/models/files/'
+MODEL_ZONE = 'limit_conn_zone $binary_remote_addr zone=model_files:1m'
+LIMITS = r'limit_(?:conn|req|rate)(?!_zone)\w*'
+
+
+def directives(text, name=r'\w+'):
+    """The simple directives of text whose name matches, one space between words, without the ';'."""
+    bare = re.sub(r'(?m)[ \t]#.*$', '', strip_comments(text))
+    found = [' '.join(piece.split()) for piece, end in re.findall(r'([^;{}]*)([;{}])', bare) if end == ';']
+    return [line for line in found if re.match(name + r'(?: |$)', line)]
+
+
+def model_fence_problems(config, training):
+    """{rule: messages}: at most 4 open model downloads for one address, and no limit on anything else."""
+    problems = {'place': [], 'lines': [], 'key': [], 'elsewhere': []}
+    http, locs = http_block(config), locations(config, training)
+    own = [body for modifier, loc, body in locs if (modifier, loc) == ('^~', MODEL_FILES)]
+    if len(own) != 1:
+        problems['place'].append('there must be one location ^~ %s, found %d' % (MODEL_FILES, len(own)))
+    picked = resolve(locs, MODEL_FILES + 'a' * 64)
+    if picked != (MODEL_FILES, ('forward', 'sync-api')):
+        problems['place'].append('a model archive goes to %r; it must go to sync-api through location %s'
+                                 % (picked, MODEL_FILES))
+
+    forward = [line for _, loc, body in locs if loc == '/v1/' for line in directives(body, 'proxy_pass')]
+    want = ['limit_conn model_files 4', 'limit_conn_status 429', 'send_timeout 60s'] + forward
+    got = [line for body in own for line in directives(body)]
+    if sorted(got) != sorted(want):
+        problems['lines'].append('location %s must hold exactly %r, the proxy_pass of /v1/ included; it holds %r'
+                                 % (MODEL_FILES, want, got))
+    if [line for line in got + forward if re.match(r'proxy_pass http://[^/]*/', line)]:
+        problems['lines'].append('proxy_pass must name no URI, or sync-api gets another path than the client sent')
+
+    zones = directives(http, r'limit_(?:conn|req)_zone')
+    if zones != [MODEL_ZONE]:
+        problems['key'].append('the one zone must be %r, so that the key is the address nginx saw and nothing a '
+                               'client can send; found %r' % (MODEL_ZONE, zones))
+    if directives(http, r'(?:set_real_ip_from|real_ip_header)'):
+        problems['key'].append('no real_ip directive: it would let a header choose the address the limit counts')
+
+    limits = directives(http, LIMITS)
+    for _, loc, body in locs:
+        found = directives(body, LIMITS)
+        for line in found:
+            if line in limits:
+                limits.remove(line)
+        if found and loc != MODEL_FILES:
+            problems['elsewhere'].append('location %s holds %r; only %s has a limit' % (loc, found, MODEL_FILES))
+    if limits:
+        problems['elsewhere'].append('%r stands outside every location and would limit every path' % limits)
+    if resolve(locs, '/v1/models/manifest.json')[0] != '/v1/':
+        problems['elsewhere'].append('the model list must stay under location /v1/, which has no limit')
+    return problems
+
+
 # -- tests ---------------------------------------------------------------------
 
 class ProxyRoutes(unittest.TestCase):
@@ -365,6 +422,79 @@ class ProxyRoutes(unittest.TestCase):
         self.assertEqual(0, code, err)
         self.assertNotIn('${', config + training)
         self.assertIn('listen %s;' % PROXY_PORT, config)
+
+
+class ModelRoutes(unittest.TestCase):
+    """The phone asks for the model list and the archives at the same address as everything else."""
+
+    PATHS = ('/v1/models/manifest.json', '/v1/models/files/' + 'a' * 64)
+
+    def _services(self, template_text=None):
+        code, err, config, training = render(template_text=template_text)
+        self.assertEqual(0, code, err)
+        return [resolve(locations(config, training), path)[1] for path in self.PATHS]
+
+    def test_both_model_paths_reach_sync_api(self):
+        self.assertEqual([('forward', 'sync-api')] * 2, self._services())
+
+    def test_a_control_sending_the_model_paths_to_the_website_is_seen(self):
+        catch_all = '        location ^~ /v1/ {'
+        sample = read_template().replace(
+            catch_all, '        location ^~ /v1/models/ {\n            proxy_pass '
+            'http://${BREAKER_PROXY_WEB_FE_UPSTREAM};\n        }\n' + catch_all, 1)
+        # The archives have a longer location of their own, so the edit sends that one to the website too.
+        archives = 'send_timeout 60s;\n            proxy_pass http://${BREAKER_PROXY_%s_UPSTREAM};'
+        sample = sample.replace(archives % 'SYNC_API', archives % 'WEB_FE', 1)
+        self.assertNotEqual(read_template(), sample, 'the one edit must change the template')
+        self.assertEqual([('forward', 'web-fe')] * 2, self._services(sample))
+
+
+class ModelDownloadFence(unittest.TestCase):
+    """The archives are public and large: one address holds at most 4 open downloads, the fifth gets 429."""
+
+    def _problems(self, rule, template_text=None):
+        code, err, config, training = render(template_text=template_text)
+        self.assertEqual(0, code, err)
+        return '\n'.join(model_fence_problems(config, training)[rule])
+
+    def _assert_holds(self, rule):
+        problems = self._problems(rule)
+        self.assertFalse(problems, problems)
+
+    def test_the_archives_have_their_own_location_and_reach_sync_api(self):
+        self._assert_holds('place')
+
+    def test_the_location_holds_the_limit_the_status_the_timeout_and_the_target(self):
+        self._assert_holds('lines')
+
+    def test_the_limit_counts_by_the_address_the_proxy_saw(self):
+        self._assert_holds('key')
+
+    def test_nothing_else_has_a_limit(self):
+        self._assert_holds('elsewhere')
+
+    def test_a_control_for_each_rule_is_seen(self):
+        timed = 'send_timeout 60s;\n            proxy_pass http://${BREAKER_PROXY_SYNC_API_UPSTREAM}'
+        api, server, inside = 'location ^~ /v1/ {', '    server {', '\n            '
+        req_zone = (server, '    limit_req_zone $binary_remote_addr zone=v1:1m rate=1r/s;\n' + server)
+        for rule, *edits in (
+                ('place', ('location ^~ /v1/models/files/ {', 'location ^~ /v1/models/file/ {')),
+                ('lines', ('limit_conn model_files 4;', '')),
+                ('lines', ('limit_conn_status 429;', 'limit_conn_status 503;')),
+                ('lines', (timed + ';', timed + '/v1/models/files/;')),
+                ('key', ('limit_conn_zone $binary_remote_addr', 'limit_conn_zone $http_x_forwarded_for')),
+                ('key', ('    limit_conn_zone', '    real_ip_header X-Forwarded-For;\n    limit_conn_zone')),
+                ('key', req_zone),
+                ('elsewhere', (api, api + inside + 'limit_conn model_files 4;')),
+                ('elsewhere', (api, api + inside + 'limit_rate 10k;')),
+                ('elsewhere', (api, api + inside + 'limit_req zone=v1;'), req_zone),
+                ('elsewhere', (server, '    limit_conn model_files 4;\n' + server))):
+            with self.subTest(rule=rule, edits=edits):
+                sample = read_template()
+                for old, new in edits:
+                    self.assertTrue(old in sample, 'the template must hold %r for this edit' % old)
+                    sample = sample.replace(old, new, 1)
+                self.assertTrue(self._problems(rule, sample), 'the broken template must report a problem')
 
 
 class EntrypointRefusals(unittest.TestCase):

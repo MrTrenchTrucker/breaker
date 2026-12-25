@@ -142,7 +142,7 @@ class SettingsLauncherActivity : android.app.Activity(), ModelDownloadNotice {
             offeredModels = { dev.breaker.dictation.wiring.offeredSpeechModels() },
             modelReadyFor = { id -> modelReady.isReadyFor(id) },
             onDownloadModelId = firstRunDownloadById(app), onLater = { done.markDone(); recreate() },
-        )
+        ).also { dev.breaker.dictation.wiring.showModelSourceOn(app, it) }
         firstRunView = view
         firstRunShown = true
         setContentView(view)
@@ -284,7 +284,7 @@ class SettingsLauncherActivity : android.app.Activity(), ModelDownloadNotice {
         downloadSentence = sentence
         downloadControlOf(firstRunShown, firstRunView, settingsView)?.downloadStopped()
     }
-
+    override fun looking() { downloadSentence = null; downloadControlOf(firstRunShown, firstRunView, settingsView)?.downloadProgress(0, 0) }
     override fun progress(sentence: String, doneMb: Int, totalMb: Int) {
         downloadSentence = sentence
         val control = downloadControlOf(firstRunShown, firstRunView, settingsView)

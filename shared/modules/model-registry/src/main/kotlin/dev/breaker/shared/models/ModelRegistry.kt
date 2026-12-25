@@ -39,6 +39,7 @@ data class ModelEntry(
     val licence: String,
     val hosted: Boolean,
     val archiveName: String = "",
+    val release: String = "",
     val kind: ModelKind = ModelKind.STREAMING,
     val sizeBytes: Long = 0L,
     val assetId: Long = 0L,
@@ -51,6 +52,7 @@ data class ModelEntry(
     val language: String? = null,
     val isDefault: Boolean = false,
     val notice: String? = null,
+    val credit: String? = null,
 ) {
     /** True when the engine can run this entry: it carries its model type,
      *  files, limits and language and its (kind, modelType) pair is supported. */
@@ -68,8 +70,9 @@ object ModelRegistry {
         sha256 = "b97e7ff75a27136f4dd33c99bb7d5f493094397501be4739578c6cd95ea7f422",
         sizeMb = 349,
         licence = "Apache-2.0",
-        hosted = false,
+        hosted = true,
         archiveName = "sherpa-onnx-streaming-zipformer-en-2023-06-21-mobile.tar.bz2",
+        release = "asr-models",
         kind = ModelKind.STREAMING,
         sizeBytes = 365748162L,
         assetId = 191972150L,
@@ -78,9 +81,10 @@ object ModelRegistry {
         offered = true,
         modelType = "",
         files = ModelFiles(encoder = "encoder-epoch-99-avg-1.int8.onnx", decoder = "decoder-epoch-99-avg-1.onnx", joiner = "joiner-epoch-99-avg-1.int8.onnx", tokens = "tokens.txt"),
-        limits = ModelLimits(maxEntryBytes = 314572800L, maxWrittenBytes = 167772160L, maxStreamBytes = 469762048L, maxEntries = 32, maxDepth = 4),
+        limits = ModelLimits(maxEntryBytes = 335544320L, maxWrittenBytes = 167772160L, maxStreamBytes = 469762048L, maxEntries = 32, maxDepth = 4),
         language = "en",
         isDefault = true,
+        credit = "Zipformer (streaming, English) by k2-fsa",
     )
 
     val TINY: ModelEntry = ModelEntry(
@@ -92,6 +96,7 @@ object ModelRegistry {
         licence = "Apache-2.0",
         hosted = false,
         archiveName = "sherpa-onnx-streaming-zipformer-en-20M-2023-02-17.tar.bz2",
+        release = "asr-models",
         kind = ModelKind.STREAMING,
         sizeBytes = 127887156L,
         assetId = 143510207L,
@@ -111,6 +116,7 @@ object ModelRegistry {
         licence = "MIT",
         hosted = false,
         archiveName = "sherpa-onnx-whisper-base.en.tar.bz2",
+        release = "asr-models",
         kind = ModelKind.OFFLINE,
         sizeBytes = 208576005L,
         assetId = 196350763L,
@@ -127,6 +133,7 @@ object ModelRegistry {
         licence = "MIT",
         hosted = false,
         archiveName = "sherpa-onnx-whisper-medium.en.tar.bz2",
+        release = "asr-models",
         kind = ModelKind.OFFLINE,
         sizeBytes = 1905872689L,
         assetId = 179372814L,
@@ -141,8 +148,9 @@ object ModelRegistry {
         sha256 = "a2bc508667e1016024d4a335627c1f3d866a0b9e70a2279fed299b18e756e3d1",
         sizeMb = 466,
         licence = "CC-BY-4.0",
-        hosted = false,
+        hosted = true,
         archiveName = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
+        release = "asr-models",
         kind = ModelKind.OFFLINE,
         sizeBytes = 488251891L,
         assetId = 877710225L,
@@ -151,9 +159,10 @@ object ModelRegistry {
         offered = true,
         modelType = "nemo_transducer",
         files = ModelFiles(encoder = "encoder.int8.onnx", decoder = "decoder.int8.onnx", joiner = "joiner.int8.onnx", tokens = "tokens.txt"),
-        limits = ModelLimits(maxEntryBytes = 671088640L, maxWrittenBytes = 738197504L, maxStreamBytes = 754974720L, maxEntries = 32, maxDepth = 4),
+        limits = ModelLimits(maxEntryBytes = 805306368L, maxWrittenBytes = 855638016L, maxStreamBytes = 855638016L, maxEntries = 32, maxDepth = 4),
         language = "",
         notice = "This app includes the Parakeet TDT 0.6B v3 model by NVIDIA Corporation (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Model weights were converted/quantized from the original.",
+        credit = "Parakeet TDT 0.6B v3 by NVIDIA",
     )
 
     val KWS_GIGASPEECH_3M: ModelEntry = ModelEntry(
@@ -163,10 +172,13 @@ object ModelRegistry {
         sha256 = "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a",
         sizeMb = 17,
         licence = "Apache-2.0",
-        hosted = false,
+        hosted = true,
         archiveName = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2",
+        release = "kws-models",
         sizeBytes = 17626723L,
         assetId = 166405338L,
+        files = ModelFiles(encoder = "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", decoder = "decoder-epoch-12-avg-2-chunk-16-left-64.onnx", joiner = "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", tokens = "tokens.txt"),
+        limits = ModelLimits(maxEntryBytes = 16777216L, maxWrittenBytes = 8388608L, maxStreamBytes = 33554432L, maxEntries = 32, maxDepth = 4),
     )
 
     val ALL: List<ModelEntry> = listOf(SMALL, TINY, BASE, MEDIUM, PARAKEET)

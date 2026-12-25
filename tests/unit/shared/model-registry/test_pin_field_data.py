@@ -91,7 +91,7 @@ class RenderedKotlinTest(unittest.TestCase):
         return m.group(0)
 
     def test_the_data_class_appends_the_new_fields_after_archive_name(self):
-        want = ('    val archiveName: String = "",\n'
+        want = ('    val archiveName: String = "",\n    val release: String = "",\n'
                 "    val kind: ModelKind = ModelKind.STREAMING,\n"
                 "    val sizeBytes: Long = 0L,\n    val assetId: Long = 0L,\n"
                 "    val label: String? = null,\n    val rating: Int? = null,\n"
@@ -101,7 +101,7 @@ class RenderedKotlinTest(unittest.TestCase):
                 "    val limits: ModelLimits? = null,\n"
                 "    val language: String? = null,\n"
                 "    val isDefault: Boolean = false,\n"
-                "    val notice: String? = null,\n) {")
+                "    val notice: String? = null,\n    val credit: String? = null,\n) {")
         self.assertIn(want, self.text)
         self.assertIn("enum class ModelKind {\n    STREAMING,\n    OFFLINE,\n}",
                       self.text)
@@ -110,7 +110,7 @@ class RenderedKotlinTest(unittest.TestCase):
         block = self.block("PARAKEET")
         self.assertTrue(block.startswith(
             "    val PARAKEET: ModelEntry = ModelEntry(\n"), block[:60])
-        want = ('        archiveName = "' + PARAKEET_ARCHIVE + '",\n'
+        want = ('        archiveName = "' + PARAKEET_ARCHIVE + '",\n        release = "asr-models",\n'
                 "        kind = ModelKind.OFFLINE,\n        sizeBytes = 488251891L,\n"
                 "        assetId = 877710225L,\n        label = \"Better\",\n"
                 "        rating = 2,\n        offered = true,\n")

@@ -5,17 +5,17 @@ with tools/yaml_subset.py, so it stays inside that reader's subset: whole-line
 comments only, no document marker, no multi-line scalars, no anchors. Each guard
 below has a control test that mutates the REAL file with one edit, checks the
 text really changed, and requires the guard's own message. The guards cover:
-the fixed project name, exactly the six services, the build blocks and image
+the fixed project name, exactly the seven services, the build blocks and image
 lines, the restart policy, the profile gate (training and trainer-runner behind
-their profiles, the other four never), the required-variable form, one
-fixed-subnet network with one fixed address per service, every host variable
-equal to its own address variable and never a wildcard, ONE published port (the
-proxy's, starting with the bind variable; ADR-055), the proxy's upstreams (each
-service's own public address and port, never the sync-api internal port),
-sync-api trusting the proxy's address for X-Forwarded-For, the secret-name form,
-the forbidden keys, the hardening keys, the health checks, the named data
-volumes, the single read-only service-key bind mount, and the env example names
-and placeholders.
+their profiles, the other five never), the required-variable form, one
+fixed-subnet network with one fixed address per service but trainer-runner and
+model-mirror, which have none, every host variable equal to its own address
+variable and never a wildcard, ONE published port (the proxy's, starting with
+the bind variable; ADR-055), the proxy's upstreams (each service's own public
+address and port, never the sync-api internal port), sync-api trusting the
+proxy's address for X-Forwarded-For, the secret-name form, the forbidden keys,
+the hardening keys, the health checks, the named data volumes, the single
+read-only service-key bind mount, and the env example names and placeholders.
 
 Run: python3 -m unittest discover -s tests/unit/server/deploy -p 'test_compose.py'
 """
@@ -39,8 +39,8 @@ ENV_EXAMPLE_REL = 'server/modules/deploy/.env.example'
 
 # spec: the trainer runner joins the fixed service set (ruling, round 2); it sits in the training profile only
 # spec: changed: the proxy joins the set (ADR-055); training stays in this file behind its profile (one definition, one switch)
-SERVICES = ('sync-api', 'whisper-server', 'web-fe', 'proxy', 'training', 'trainer-runner')
-DEFAULT_SERVICES = ('sync-api', 'whisper-server', 'web-fe', 'proxy')
+SERVICES = ('sync-api', 'whisper-server', 'web-fe', 'proxy', 'training', 'trainer-runner', 'model-mirror')
+DEFAULT_SERVICES = ('sync-api', 'whisper-server', 'web-fe', 'proxy', 'model-mirror')
 # spec: the trainer runner's own pins (ruling, round 2): the one defaulted variable and its key, and the spool mounts
 RUNNER = 'trainer-runner'
 # spec: the default is the measured worst-case peak x1.5, rounded up to the next 100 MiB: 1600m
@@ -201,10 +201,10 @@ def split_volume(entry):
 # -- guards: each returns its own message, or None ----------------------------
 
 def _services_problem(doc):
-    """G1: exactly the six services, no more and no fewer."""
-    # spec: four services became five with the trainer runner (ruling, round 2); five became six with the proxy (ADR-055)
+    """G1: exactly the seven services, no more and no fewer."""
+    # spec: four services became five with the trainer runner (ruling, round 2); five became six with the proxy (ADR-055); six became seven with the model mirror (ADR-068)
     if set(doc.get('services') or {}) != set(SERVICES):
-        return ("the compose file must hold exactly the six services: %s"
+        return ("the compose file must hold exactly the seven services: %s"
                 % ', '.join(SERVICES))
     return None
 
@@ -220,7 +220,7 @@ def _project_name_problem(doc):
 
 
 def _build_problem(doc):
-    """G3: the four default services build from the repo root; training and the runner do not."""
+    """G3: the five default services build from the repo root; training and the runner do not."""
     for service in DEFAULT_SERVICES:
         build = _spec(doc, service).get('build')
         if not isinstance(build, dict):
@@ -269,7 +269,7 @@ def _restart_problem(doc):
 
 
 def _profiles_problem(doc):
-    """G7: training and the runner are gated behind their profiles; the default four are not."""
+    """G7: training and the runner are gated behind their profiles; the default five are not."""
     # spec: training service moved to profile training-service (neither a plain up nor --profile training selects it)
     if _spec(doc, 'training').get('profiles') != ['training-service']:
         return "training: profiles must be [training-service]"
@@ -345,7 +345,8 @@ def _network_problem(doc):
     # spec: the trainer runner has no network (network_mode none), so it names no networks and gets no address (ruling, round 2)
     if 'networks' in _spec(doc, RUNNER):
         return "trainer-runner: the service must not name any network (network_mode none)"
-    addressed = [service for service in SERVICES if service != RUNNER]
+    # spec: nothing connects to the model mirror, so it has no address; test_model_mirror_compose.py pins its network
+    addressed = [service for service in SERVICES if service not in (RUNNER, 'model-mirror')]
     for service in addressed:
         snets = _spec(doc, service).get('networks')
         if not isinstance(snets, dict) or set(snets) != {NETWORK_NAME}:
@@ -575,7 +576,8 @@ def _hardening_problem(doc):
         return "proxy: pids_limit must be set"
     for service in SERVICES:
         # spec: training carries its own read-only root (training service moved to its own profile); the rule holds for the rest
-        if service not in (RUNNER, 'training', 'proxy') and 'read_only' in _spec(doc, service):
+        # spec: the model mirror has a read-only root too, pinned in test_model_mirror_compose.py
+        if service not in (RUNNER, 'training', 'proxy', 'model-mirror') and 'read_only' in _spec(doc, service):
             return "%s: read_only is not part of this slice" % service
     return None
 

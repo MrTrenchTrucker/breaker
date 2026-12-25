@@ -29,20 +29,22 @@ models:
     upstream_commit: 9a65b6ea94c311ca770c2bf895b30f456a22d703
     tamper_verified: true
     license: Apache-2.0
-    hosted: false
+    hosted: true
     archive_name: sherpa-onnx-streaming-zipformer-en-2023-06-21-mobile.tar.bz2
+    release: asr-models
     kind: streaming
     size_bytes: 365748162
     asset_id: 191972150
     label: Good
     rating: 1
+    credit: Zipformer (streaming, English) by k2-fsa
     offered: true
     model_type: ""
     files_encoder: encoder-epoch-99-avg-1.int8.onnx
     files_decoder: decoder-epoch-99-avg-1.onnx
     files_joiner: joiner-epoch-99-avg-1.int8.onnx
     files_tokens: tokens.txt
-    limit_entry_bytes: 314572800
+    limit_entry_bytes: 335544320
     limit_written_bytes: 167772160
     limit_stream_bytes: 469762048
     limit_entries: 32
@@ -70,6 +72,7 @@ models:
     license: Apache-2.0
     hosted: false
     archive_name: sherpa-onnx-streaming-zipformer-en-20M-2023-02-17.tar.bz2
+    release: asr-models
     kind: streaming
     size_bytes: 127887156
     asset_id: 143510207
@@ -103,6 +106,7 @@ models:
     license: MIT
     hosted: false
     archive_name: sherpa-onnx-whisper-base.en.tar.bz2
+    release: asr-models
     kind: offline
     size_bytes: 208576005
     asset_id: 196350763
@@ -132,6 +136,7 @@ models:
     license: MIT
     hosted: false
     archive_name: sherpa-onnx-whisper-medium.en.tar.bz2
+    release: asr-models
     kind: offline
     size_bytes: 1905872689
     asset_id: 179372814
@@ -159,22 +164,24 @@ models:
     sha256: a2bc508667e1016024d4a335627c1f3d866a0b9e70a2279fed299b18e756e3d1
     tamper_verified: false
     license: CC-BY-4.0
-    hosted: false
+    hosted: true
     archive_name: sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2
+    release: asr-models
     kind: offline
     size_bytes: 488251891
     asset_id: 877710225
     label: Better
     rating: 2
+    credit: Parakeet TDT 0.6B v3 by NVIDIA
     offered: true
     model_type: nemo_transducer
     files_encoder: encoder.int8.onnx
     files_decoder: decoder.int8.onnx
     files_joiner: joiner.int8.onnx
     files_tokens: tokens.txt
-    limit_entry_bytes: 671088640
-    limit_written_bytes: 738197504
-    limit_stream_bytes: 754974720
+    limit_entry_bytes: 805306368
+    limit_written_bytes: 855638016
+    limit_stream_bytes: 855638016
     limit_entries: 32
     limit_depth: 4
     language: ""
@@ -209,8 +216,8 @@ models:
 
 # Keyword-spotting models. An id may hold single hyphens here (the generated
 # constant turns them into underscores), params may carry a decimal point, and
-# upstream_commit is optional (it is checked when it is given). Nothing in the
-# app downloads or loads these entries yet.
+# upstream_commit is optional (it is checked when it is given). The
+# app downloads and loads them for the voice phrases.
 keyword_models:
   - id: kws-gigaspeech-3m
     family: sherpa-onnx
@@ -220,10 +227,20 @@ keyword_models:
     sha256: f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a
     tamper_verified: false
     license: Apache-2.0
-    hosted: false
+    hosted: true
     archive_name: sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2
+    release: kws-models
     size_bytes: 17626723
     asset_id: 166405338
+    files_encoder: encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx
+    files_decoder: decoder-epoch-12-avg-2-chunk-16-left-64.onnx
+    files_joiner: joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx
+    files_tokens: tokens.txt
+    limit_entry_bytes: 16777216
+    limit_written_bytes: 8388608
+    limit_stream_bytes: 33554432
+    limit_entries: 32
+    limit_depth: 4
     notes: >-
       A keyword spotter (open vocabulary, English, BPE tokens, one stream at a
       time), the FULL build of the 2024-01-01 model, released in the
@@ -233,7 +250,6 @@ keyword_models:
       README states Apache License 2.0. No upstream source revision is recorded
       for this entry, so upstream_commit is left out rather than invented, and
       tamper_verified is false: the tamper test has not been run on this archive.
-      hosted stays false: the model is not served from the Breaker container.
       WHY THE FULL BUILD, NOT THE MOBILE ONE: the mobile build's encoder fails
       to decode in sherpa-onnx 1.13.8 - its bundled test wavs with its own test
       keywords raise `Reshape node '/downsample/Reshape_1'`, 8/8 attempts, fp32

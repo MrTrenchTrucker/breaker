@@ -296,7 +296,9 @@ cleanup() {
     if [ -n "${tmpdir:-}" ] && [ -d "$tmpdir" ]; then
         rm -rf -- "${tmpdir:?}"
     fi
-    if [ "$made_final" -eq 1 ] && [ -n "${final:-}" ] && [ -d "$final" ]; then
+    # Not when `current` names it: a signal can come right after the switch.
+    if [ "$made_final" -eq 1 ] && [ -n "${final:-}" ] && [ -d "$final" ] &&
+            [ "$(readlink "$root/current")" != "releases/$release" ]; then
         rm -rf -- "${final:?}"
     fi
 }

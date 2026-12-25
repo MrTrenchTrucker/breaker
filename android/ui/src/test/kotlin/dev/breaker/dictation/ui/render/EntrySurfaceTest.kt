@@ -151,13 +151,14 @@ class EntrySurfaceTest {
         "fun createHistoryView(context: android.content.Context, history: Any): android.view.View"
 
     @Test
-    fun `the entry file offers four declarations of settings view, history view, how it works view and about view`() {
+    fun `the entry file offers five declarations, the settings, history, how it works and about views and the address rule`() {
         val offered = offeredDeclarations(sourceOf("SettingsEntry.kt"))
-        assertEquals("exactly four declarations may be offered by the entry file", 4, offered.size)
+        assertEquals("exactly five declarations may be offered by the entry file", 5, offered.size)
         assertTrue("the first offered declaration must be the settings view", offered.any { it.startsWith("fun createSettingsView(") })
         assertTrue("the second offered declaration must be the history view", offered.any { it.startsWith("fun createHistoryView(") })
         assertTrue("the third offered declaration must be the how it works view", offered.any { it.startsWith("fun createHowItWorksView(") })
         assertTrue("the fourth offered declaration must be the about view", offered.any { it.startsWith("fun createAboutView(") })
+        assertTrue("the fifth offered declaration must be the address rule", offered.any { it.startsWith("fun acceptServerAddress(") })
 
         val control = offeredDeclarations(CONTROL_WITH_FOUR_OFFERED)
         assertEquals("the scan must catch a fourth offered declaration", 4, control.size)

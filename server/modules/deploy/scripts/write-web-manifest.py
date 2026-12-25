@@ -21,7 +21,7 @@ The served tree is the four copies the web-fe image recipe makes
   1. server/modules/web-fe/src/main/resources/web/  -> the site root
   2. the vendored noble libraries                    -> js/vendor/<lib>/
   3. shared/modules/info-pages/.../info-pages/       -> js/info-pages/
-     (and the repository's NOTICE                    -> js/info-pages/NOTICE.txt)
+     (and the repository's license files             -> js/info-pages/notices/)
   4. shared/modules/ui-tokens/.../tokens.css         -> css/tokens.css
 
 The vendor copy reuses the ONE mapping table in tools/assemble_weblibs_test_tree.py

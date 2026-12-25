@@ -49,7 +49,7 @@ class ModelInstallerUnpackTest : ModelInstallerUnpackFixture() {
         val observing = ModelExtractor(
             usableSpace = { Long.MAX_VALUE },
             rename = { from, to ->
-                seen.add("digest=${store.lastVerifiedDigest("tiny")}")
+                seen.add("digest=${File(to.parentFile, LocalModelStore.VERIFIED_FILE).readText()}")
                 seen.add("checksums=${File(store.directoryFor("tiny"), LocalModelStore.CHECKSUMS_FILE).exists()}")
                 seen.add("extracted=${store.isExtracted("tiny")}")
                 renames++
@@ -172,7 +172,7 @@ class ModelInstallerUnpackTest : ModelInstallerUnpackFixture() {
             assertEquals(expected.first, refused.refusal)
             assertTrue("${expected.first}: the model is still on disk", refused.leftOnDisk)
             assertEquals(expected.second + " The file could not be deleted.", refused.detail)
-            assertTrue("${expected.first}: the model directory stays", store.directoryFor("tiny").isDirectory)
+            assertTrue("${expected.first}: the new copy stays", File(store.stagingDirectory(), "tiny.next").isDirectory)
             assertTrue("${expected.first}: the sink notes the failed delete: $sink", sink.single().endsWith("; delete failed"))
             checked++
         }
@@ -184,11 +184,11 @@ class ModelInstallerUnpackTest : ModelInstallerUnpackFixture() {
     }
 
     @Test
-    fun `a refusal asks the store to delete the model directory exactly once`() {
+    fun `a refusal asks the store to delete the new copy exactly once and nothing else`() {
         val asked = ArrayList<File>()
         val store = LocalModelStore(tmp.newFolder(), remove = { asked.add(it); it.deleteRecursively() })
         refusedOf(run(TarFixtures.notBzip2(), store))
-        assertEquals(listOf(store.directoryFor("tiny")), asked)
+        assertEquals(listOf(File(store.stagingDirectory(), "tiny.next")), asked)
     }
 
     @Test

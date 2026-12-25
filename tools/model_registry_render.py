@@ -7,7 +7,8 @@ bytes. The generated names other code reads:
 
 * `ModelFiles(encoder, decoder, joiner, tokens)` and `ModelLimits(maxEntryBytes,
   maxWrittenBytes, maxStreamBytes, maxEntries, maxDepth)`;
-* the `ModelEntry` fields modelType, files, limits, language, isDefault, notice;
+* the `ModelEntry` fields release, modelType, files, limits, language,
+  isDefault, notice, credit;
 * `ModelRegistry.SUPPORTED_TYPES`: Set<Pair<ModelKind, String>>, the pairs of
   tools/model_types.py;
 * `ModelEntry.isSupported`: true when the entry has modelType, files, limits and
@@ -62,6 +63,7 @@ HEADER = [
     "    val licence: String,",
     "    val hosted: Boolean,",
     '    val archiveName: String = "",',
+    '    val release: String = "",',
     "    val kind: ModelKind = ModelKind.STREAMING,",
     "    val sizeBytes: Long = 0L,",
     "    val assetId: Long = 0L,",
@@ -74,6 +76,7 @@ HEADER = [
     "    val language: String? = null,",
     "    val isDefault: Boolean = false,",
     "    val notice: String? = null,",
+    "    val credit: String? = null,",
     ") {",
     "    /** True when the engine can run this entry: it carries its model type,",
     "     *  files, limits and language and its (kind, modelType) pair is supported. */",
@@ -123,6 +126,7 @@ def render_kotlin(entries, keyword_entries=()):
             f"        licence = {kotlin_str(e['licence'])},",
             f"        hosted = {str(e['hosted']).lower()},",
             f"        archiveName = {kotlin_str(e['archive_name'])},",
+            f"        release = {kotlin_str(e['release'])},",
             *mrf.render_fields(e, kotlin_str),
             "    )",
             "",

@@ -4341,6 +4341,196 @@ paths:
               example:
                 error: "unavailable"
                 message: "The service is unavailable, try again later"
+  /v1/models/manifest.json:
+    get:
+      summary: List the model copies this server keeps
+      description: >-
+        Open to anyone: a phone downloads its models with or without a sign-in,
+        and an Authorization header is not looked at. Models are public files.
+        The answer is the server's manifest file as it is. An archive that
+        stands in neither list is not on this server, and the phone takes it
+        from its upstream release.
+      operationId: getModelManifest
+      security: []
+      responses:
+        "200":
+          description: The copies that are ready, and the downloads that are running
+          headers:
+            Cache-Control:
+              description: Always no-store
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelManifest"
+              example:
+                format: 1
+                generated_at: "2026-12-25T03:00:00Z"
+                models:
+                  - archive_name: "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2"
+                    sha256: "daf34ca320386195087cf4a8fe1080b50cc3da2a5648a6a06291f69be5ca18e8"
+                    size_bytes: 488343609
+                    path: "/v1/models/files/daf34ca320386195087cf4a8fe1080b50cc3da2a5648a6a06291f69be5ca18e8"
+                    previous_sha256: null
+                    digest_source: "github"
+                    upstream_release: "asr-models"
+                    upstream_asset_id: 935169431
+                    upstream_updated_at: "2026-12-24T15:10:48Z"
+                    fetched_at: "2026-12-25T03:00:00Z"
+                fetching:
+                  - archive_name: "sherpa-onnx-streaming-zipformer-en-2023-06-21-mobile.tar.bz2"
+                    started_at: "2026-12-25T03:00:00Z"
+        "404":
+          description: This server has no copy yet and no download is running
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              # The example is the real 404 body (error only); no message is sent.
+              example:
+                error: "not_found"
+        "429":
+          description: >-
+            Too many requests from this source address (or too many from all
+            addresses together) inside the fixed 60 second window. The body is
+            fixed and holds no number, key or address; Retry-After says how
+            long to wait. A refused request is not counted.
+          headers:
+            Retry-After:
+              description: Whole seconds left in the window, rounded up, minimum 1, at most 60
+              schema:
+                type: integer
+                minimum: 1
+                maximum: 60
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "rate_limited"
+                message: "Too many requests."
+        "503":
+          description: The manifest is there but cannot be read, or it is over 65536 bytes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              # The example is the real 503 body (error only); no message is sent.
+              example:
+                error: "models_unavailable"
+  /v1/models/files/{sha256}:
+    get:
+      summary: Download one model archive
+      description: >-
+        Open to anyone, like the manifest that names the archives. A download
+        that broke off goes on with one open range, bytes=N-. Any other form of
+        Range is ignored and answered with the whole file. There is never a
+        redirect.
+      operationId: downloadModelFile
+      security: []
+      parameters:
+        - name: sha256
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9a-f]{64}$"
+          description: The SHA-256 of the archive, as the manifest gives it
+        - name: Range
+          in: header
+          required: false
+          schema:
+            type: string
+          description: "The part that is still missing: bytes=N- asks for everything from byte N on"
+        - name: If-Range
+          in: header
+          required: false
+          schema:
+            type: string
+          description: The ETag of the part the phone already has; if it differs, the whole file is sent
+      responses:
+        "200":
+          description: The whole archive
+          headers:
+            ETag:
+              description: The SHA-256 of the whole archive in double quotes, for If-Range
+              required: true
+              schema:
+                type: string
+            Cache-Control:
+              description: Always no-store
+              required: true
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+                description: The archive bytes
+        "206":
+          description: The archive from the asked byte to its end
+          headers:
+            Content-Range:
+              description: "Which bytes these are, and the length of the whole archive: bytes N-last/length"
+              required: true
+              schema:
+                type: string
+            ETag:
+              description: The SHA-256 of the whole archive in double quotes, for If-Range
+              required: true
+              schema:
+                type: string
+            Cache-Control:
+              description: Always no-store
+              required: true
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+                description: The archive bytes from the asked one on
+        "404":
+          description: No such copy. A name that is not 64 lowercase hex digits gets the same answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              # The example is the real 404 body (error only); no message is sent.
+              example:
+                error: "not_found"
+        "416":
+          description: The asked byte is at or past the end of the archive. The answer has no body.
+          headers:
+            Content-Range:
+              description: "The length of the whole archive: bytes */length"
+              required: true
+              schema:
+                type: string
+        "429":
+          description: >-
+            Too many requests from this source address (or too many from all
+            addresses together) inside the fixed 60 second window. The body is
+            fixed and holds no number, key or address; Retry-After says how
+            long to wait. A refused request is not counted.
+          headers:
+            Retry-After:
+              description: Whole seconds left in the window, rounded up, minimum 1, at most 60
+              schema:
+                type: integer
+                minimum: 1
+                maximum: 60
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "rate_limited"
+                message: "Too many requests."
   /health:
     get:
       summary: Health check
@@ -5404,3 +5594,93 @@ components:
         notes:
           type: string
           description: "The release notes. The release tool never writes blank notes."
+    ModelManifest:
+      type: object
+      required:
+        - format
+        - generated_at
+        - models
+        - fetching
+      properties:
+        format:
+          type: integer
+          minimum: 1
+          maximum: 1
+          description: The form of this manifest, always 1
+        generated_at:
+          type: string
+          description: When the server wrote the manifest, in UTC, as YYYY-MM-DDTHH:MM:SSZ
+        models:
+          type: array
+          description: The archives that are ready to download, sorted by archive_name
+          items:
+            $ref: "#/components/schemas/ModelManifestEntry"
+        fetching:
+          type: array
+          description: The downloads running now, sorted by archive_name. A phone whose archive is here waits for it.
+          items:
+            $ref: "#/components/schemas/ModelManifestFetch"
+    ModelManifestEntry:
+      type: object
+      # previous_sha256 is always written too; it is not in this list because it may be null.
+      required:
+        - archive_name
+        - sha256
+        - size_bytes
+        - path
+        - digest_source
+        - upstream_release
+        - upstream_asset_id
+        - upstream_updated_at
+        - fetched_at
+      properties:
+        archive_name:
+          type: string
+          description: The file name of the archive in its upstream release
+        sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: "The SHA-256 of the archive bytes: 64 lowercase hex digits"
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The length of the archive in bytes
+        path:
+          type: string
+          pattern: "^/v1/models/files/[0-9a-f]{64}$"
+          description: The route on this server that hands out the archive
+        previous_sha256:
+          type: string
+          nullable: true
+          pattern: "^[0-9a-f]{64}$"
+          description: The SHA-256 of the copy this one replaced, which is still kept; null for the first copy
+        digest_source:
+          type: string
+          enum: [github, registry_pin]
+          description: "What the archive is checked against: the digest its upstream release gives, or the one Breaker carries"
+        upstream_release:
+          type: string
+          description: The tag of the upstream release the archive comes from
+        upstream_asset_id:
+          type: integer
+          format: int64
+          description: The number of the upstream file the bytes came from
+        upstream_updated_at:
+          type: string
+          description: The last change of the upstream file, as its release gives it
+        fetched_at:
+          type: string
+          description: When this copy became ready, in UTC, as YYYY-MM-DDTHH:MM:SSZ
+    ModelManifestFetch:
+      type: object
+      required:
+        - archive_name
+        - started_at
+      properties:
+        archive_name:
+          type: string
+          description: The file name of the archive that is being downloaded
+        started_at:
+          type: string
+          description: When the download began, in UTC, as YYYY-MM-DDTHH:MM:SSZ

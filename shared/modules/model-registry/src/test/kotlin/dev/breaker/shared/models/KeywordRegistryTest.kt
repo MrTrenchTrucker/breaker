@@ -60,7 +60,8 @@ class KeywordRegistryTest {
         )
         assertEquals(17, e.sizeMb)
         assertEquals("Apache-2.0", e.licence)
-        assertEquals(false, e.hosted)
+        assertEquals(true, e.hosted)
+        assertEquals("kws-models", e.release)
         assertEquals(
             "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2",
             e.archiveName,

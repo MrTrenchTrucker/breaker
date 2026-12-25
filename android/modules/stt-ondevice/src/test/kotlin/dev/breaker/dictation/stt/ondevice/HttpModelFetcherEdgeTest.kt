@@ -29,6 +29,8 @@ class HttpModelFetcherEdgeTest {
     /** An address the policy refuses before any request, so the public constructor never reaches the network. */
     private val unreachable = "http://127.0.0.1:1/x"
 
+    private val NO_SERVER = ServerModelEndpoint { null }
+
     @Before
     fun setUp() {
         staging = tmp.newFolder("staging")
@@ -235,7 +237,7 @@ class HttpModelFetcherEdgeTest {
 
     @Test
     fun `the public constructor does not cancel by default`() {
-        val reason = attemptModel(HttpModelFetcher(), testEntry(url = unreachable), staging).failedReason("a default fetcher")
+        val reason = attemptModel(HttpModelFetcher(NO_SERVER), testEntry(url = unreachable), staging).failedReason("a default fetcher")
         assertEquals("address refused: 127.0.0.1", reason)
         noPartial()
     }
@@ -243,14 +245,14 @@ class HttpModelFetcherEdgeTest {
     @Test
     fun `the public constructor uses the limits it is given`() {
         val limits = DownloadLimits(totalTimeoutMillis = -1L)
-        val reason = attemptModel(HttpModelFetcher(limits, { false }), testEntry(url = unreachable), staging).failedReason("a fetcher with a past deadline")
+        val reason = attemptModel(HttpModelFetcher(NO_SERVER, limits, { false }), testEntry(url = unreachable), staging).failedReason("a fetcher with a past deadline")
         assertEquals("timed out", reason)
         noPartial()
     }
 
     @Test
     fun `the public constructor uses the cancel signal it is given`() {
-        val reason = attemptModel(HttpModelFetcher(DownloadLimits(), { true }), testEntry(url = unreachable), staging).failedReason("a cancelled fetcher")
+        val reason = attemptModel(HttpModelFetcher(NO_SERVER, DownloadLimits(), { true }), testEntry(url = unreachable), staging).failedReason("a cancelled fetcher")
         assertEquals("cancelled", reason)
         noPartial()
     }

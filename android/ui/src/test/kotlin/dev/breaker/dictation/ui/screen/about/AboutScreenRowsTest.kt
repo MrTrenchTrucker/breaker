@@ -1,9 +1,10 @@
 package dev.breaker.dictation.ui.screen.about
 
-import dev.breaker.dictation.ui.screen.Action
 import dev.breaker.dictation.ui.screen.Label
 import dev.breaker.dictation.ui.screen.ScreenIntent
 import dev.breaker.dictation.ui.screen.TypeRole
+import dev.breaker.dictation.ui.theme.PaletteSlot
+import dev.breaker.shared.infopages.AboutLayout
 import dev.breaker.shared.infopages.InfoPage
 import dev.breaker.shared.infopages.InfoPages
 import dev.breaker.shared.infopages.InfoPlatform
@@ -14,9 +15,9 @@ import org.junit.Test
 /*
  * The About screen's rows, checked on its rendered tree.
  *
- * The default face is the title bar and the two body lines, with no row and no
- * sentence. An admin state adds the rows the decision allows and the one status
- * sentence it names.
+ * The default face is the title bar and the parts of the page, with no updater row and
+ * no sentence. An admin state adds the rows the decision allows and the one status
+ * sentence it names, all of them inside the setup card.
  */
 class AboutScreenRowsTest {
 
@@ -26,42 +27,40 @@ class AboutScreenRowsTest {
     fun `the default render is today's tree and nothing else`() {
         val rendered = screen.render()
         assertEquals(
-            "the default face must be the title bar, the gap under it, what Breaker is, the privacy line and the closing parts",
-            listOf("about.titlebar", "about.rule", AboutNodeIds.BACKGROUND, AboutNodeIds.GAP_HEAD, AboutNodeIds.LINE_1, AboutNodeIds.LINE_2,
-                "about.gap.more", "about.section.engines", "about.section.share", "about.section.share.1", "about.section.convoy"),
+            "the default face must be the title bar, the gap under it and the parts of the page",
+            PAGE_WITHOUT_FACTS,
             rendered.nodes.map { it.id },
         )
-        val body = rendered.nodes.filterIsInstance<Label>().filter { it.role == TypeRole.BODY }
         assertEquals(
-            "the default face must carry the parts of the shared source",
-            InfoPages.sections(InfoPage.ABOUT, InfoPlatform.APP).flatMap { it.paragraphs },
-            body.map { it.text },
+            "the default face must carry the headings and the paragraphs of the shared source",
+            InfoPages.sections(InfoPage.ABOUT, InfoPlatform.APP).flatMap { listOfNotNull(it.title) + it.paragraphs },
+            wordsOf(rendered) - listOf(AboutTexts.TITLE, AboutLayout.SETUP_TITLE),
         )
-        assertEquals("the default face must have no actions", 0, rendered.nodes.filterIsInstance<Action>().size)
+        assertEquals("the default face must have no updater row", 0, updaterRows(rendered).size)
     }
 
     @Test
     fun `an admin sees the check row and no other row when nothing is offered`() {
         val rendered = screen.render(AboutState(admin = true))
-        val actions = rendered.nodes.filterIsInstance<Action>()
+        val actions = updaterRows(rendered)
         assertEquals(listOf(AboutNodeIds.CHECK), actions.map { it.id })
-        assertEquals(AboutTexts.CHECK_LABEL, actions.single().text)
+        assertEquals(AboutLayout.CHECK_FOR_UPDATES, actions.single().text)
         assertEquals(ScreenIntent.About(AboutActions.CHECK), actions.single().intent)
     }
 
     @Test
     fun `an available and ready update adds the install row after the check row`() {
         val rendered = screen.render(AboutState(admin = true, updateAvailable = true, installReady = true))
-        val actions = rendered.nodes.filterIsInstance<Action>()
+        val actions = updaterRows(rendered)
         assertEquals(listOf(AboutNodeIds.CHECK, AboutNodeIds.INSTALL), actions.map { it.id })
-        assertEquals(AboutTexts.INSTALL, actions[1].text)
+        assertEquals(AboutLayout.INSTALL_UPDATE, actions[1].text)
         assertEquals(ScreenIntent.About(AboutActions.INSTALL), actions[1].intent)
     }
 
     @Test
     fun `an available update that is not ready shows the sentence and no install row`() {
         val state = AboutState(admin = true, updateAvailable = true)
-        val actions = screen.render(state).nodes.filterIsInstance<Action>()
+        val actions = updaterRows(screen.render(state))
         assertEquals("only the check row may show", listOf(AboutNodeIds.CHECK), actions.map { it.id })
         assertEquals("the sentence must say an update is available", AboutTexts.OFFERED, statusOf(state))
     }
@@ -69,7 +68,7 @@ class AboutScreenRowsTest {
     @Test
     fun `a ready build with no available update shows no install row and no sentence`() {
         val state = AboutState(admin = true, installReady = true)
-        val actions = screen.render(state).nodes.filterIsInstance<Action>()
+        val actions = updaterRows(screen.render(state))
         assertEquals("only the check row may show", listOf(AboutNodeIds.CHECK), actions.map { it.id })
         assertEquals("ready alone must draw no sentence", null, statusOf(state))
     }
@@ -77,7 +76,7 @@ class AboutScreenRowsTest {
     @Test
     fun `a non-admin sees the install row and the offered sentence when an update is available`() {
         val rendered = screen.render(AboutState(admin = false, updateAvailable = true, installReady = true))
-        val actions = rendered.nodes.filterIsInstance<Action>()
+        val actions = updaterRows(rendered)
         assertEquals("a non-admin must see the install row", listOf(AboutNodeIds.INSTALL), actions.map { it.id })
         assertEquals("the sentence must say an update is available", AboutTexts.OFFERED, statusOf(AboutState(admin = false, updateAvailable = true, installReady = true)))
     }
@@ -85,7 +84,7 @@ class AboutScreenRowsTest {
     @Test
     fun `a non-admin sees no row and no sentence when no update is available`() {
         val rendered = screen.render(AboutState(admin = false, updateAvailable = false, installReady = false, checking = false, installing = false, failed = false, upToDate = false))
-        assertEquals("a non-admin must see no row", 0, rendered.nodes.filterIsInstance<Action>().size)
+        assertEquals("a non-admin must see no row", 0, updaterRows(rendered).size)
         assertEquals("a non-admin must see no sentence", 0, statusLabels(rendered).size)
     }
 
@@ -191,11 +190,12 @@ class AboutScreenRowsTest {
         assertEquals(1, status.size)
         assertEquals(AboutNodeIds.STATUS, status.single().id)
         assertEquals(TypeRole.BODY, status.single().role)
+        assertEquals("the sentence must be muted", PaletteSlot.TEXT_MUTED, status.single().color)
         assertTrue("the status label must carry the sentence", status.single().text.isNotEmpty())
     }
 
     private fun statusLabels(rendered: dev.breaker.dictation.ui.screen.Screen): List<Label> =
-        rendered.nodes.filterIsInstance<Label>().filter { it.id == AboutNodeIds.STATUS }
+        everyNode(rendered).filterIsInstance<Label>().filter { it.id == AboutNodeIds.STATUS }
 
     private fun statusOf(state: AboutState): String? = statusLabels(screen.render(state)).singleOrNull()?.text
 }

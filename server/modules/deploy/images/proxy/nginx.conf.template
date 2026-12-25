@@ -16,6 +16,7 @@
 #   /v1/audio/transcriptions     whisper-server
 #   /v1/jobs/                    whisper-server
 #   /v1/training/                training when the switch is on, else 503
+#   /v1/models/files/            sync-api; one address holds at most 4 open downloads
 #   /v1/ (anything else)         sync-api
 #   / (anything else)            web-fe: the website and /releases/
 # proxy_pass names no URI on the forwarding locations, so the request line
@@ -64,6 +65,12 @@ http {
     proxy_redirect off;
     # Large replies (the APK) stream to the client instead of filling a temp file.
     proxy_max_temp_file_size 0;
+
+    # The route of the model archives is public, and each open download takes
+    # two of the 256 connections (the client's and the one to sync-api), so one
+    # address could fill the proxy with slow downloads. Counted by the peer this
+    # proxy saw, never by a header a client can send.
+    limit_conn_zone $binary_remote_addr zone=model_files:1m;
 
     server {
         listen ${BREAKER_PROXY_PORT};
@@ -116,6 +123,19 @@ http {
         location @training_down {
             default_type application/json;
             return 503 '{"error":"training_not_running"}';
+        }
+
+        # 4, not 2: one phone may load the speech model and the voice phrases at
+        # once, and behind an owner's own HTTPS proxy all phones share one address.
+        # 429, not 503: at 429 the phone says that the server is busy and keeps
+        # what it has loaded; at 503 the download would fail and begin again from
+        # nothing. 60s is the gap between two writes, not a cap on the download; a
+        # shorter one would drop a phone in a dead spot.
+        location ^~ /v1/models/files/ {
+            limit_conn model_files 4;
+            limit_conn_status 429;
+            send_timeout 60s;
+            proxy_pass http://${BREAKER_PROXY_SYNC_API_UPSTREAM};
         }
 
         location ^~ /v1/ {

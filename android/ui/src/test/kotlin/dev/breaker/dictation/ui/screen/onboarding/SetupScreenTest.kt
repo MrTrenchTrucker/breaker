@@ -410,7 +410,7 @@ class SetupScreenTest {
                     is Box -> assertTrue("slot ${n.background} on box ${n.id}", n.background in allowed)
                     is Action, is TrimStripe -> Unit
                     is MenuIcon, is Switch -> Unit
-                    is TagPill, is CollapsibleText, is SegmentedRow, is SwitchRow, is ValueField, is dev.breaker.dictation.ui.screen.Rule, is dev.breaker.dictation.ui.screen.BottomStripes, is dev.breaker.dictation.ui.screen.BackArrow, is dev.breaker.dictation.ui.screen.Spacer, is dev.breaker.dictation.ui.screen.Dot, is dev.breaker.dictation.ui.screen.TouchGap ->
+                    is TagPill, is CollapsibleText, is SegmentedRow, is SwitchRow, is ValueField, is dev.breaker.dictation.ui.screen.Rule, is dev.breaker.dictation.ui.screen.BottomStripes, is dev.breaker.dictation.ui.screen.BackArrow, is dev.breaker.dictation.ui.screen.Spacer, is dev.breaker.dictation.ui.screen.Dot, is dev.breaker.dictation.ui.screen.TouchGap, is dev.breaker.dictation.ui.screen.LinkedText ->
                         throw AssertionError("the set-up screen draws no ${n.id}")
                 }
             }
@@ -443,7 +443,7 @@ class SetupScreenTest {
                     is Action -> n.text
                     is Box, is TrimStripe -> continue
                     is MenuIcon, is Switch -> continue
-                    is TagPill, is CollapsibleText, is SegmentedRow, is SwitchRow, is ValueField, is dev.breaker.dictation.ui.screen.Rule, is dev.breaker.dictation.ui.screen.BottomStripes, is dev.breaker.dictation.ui.screen.BackArrow, is dev.breaker.dictation.ui.screen.Spacer, is dev.breaker.dictation.ui.screen.Dot, is dev.breaker.dictation.ui.screen.TouchGap ->
+                    is TagPill, is CollapsibleText, is SegmentedRow, is SwitchRow, is ValueField, is dev.breaker.dictation.ui.screen.Rule, is dev.breaker.dictation.ui.screen.BottomStripes, is dev.breaker.dictation.ui.screen.BackArrow, is dev.breaker.dictation.ui.screen.Spacer, is dev.breaker.dictation.ui.screen.Dot, is dev.breaker.dictation.ui.screen.TouchGap, is dev.breaker.dictation.ui.screen.LinkedText ->
                         throw AssertionError("the set-up screen draws no ${n.id}")
                 }
                 assertTrue("'$text' on ${n.id} is not a constant of the texts object", isSettledText(text, constants))

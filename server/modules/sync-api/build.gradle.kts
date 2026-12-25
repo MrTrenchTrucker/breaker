@@ -40,6 +40,13 @@ dependencies {
     testImplementation(libs.junit)
 }
 
+// The image of model-mirror copies that module's distribution, and the deploy scripts build it through
+// this line: the update.sh and rollback.sh of release 1.0.0 name only sync-api, whisper-server and web-fe,
+// and they build this release too. A build link only: no code of model-mirror is used here.
+tasks.named("installDist") {
+    dependsOn(":server:modules:model-mirror:installDist")
+}
+
 // Test-read repo file declared as a Gradle input (helper: gradle/test-reads-repo-files.gradle.kts,
 // applied from the root build; paths are relative to the repository root).
 extra["repoFileInputs"] = listOf(

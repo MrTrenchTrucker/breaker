@@ -114,12 +114,11 @@ class UnpackedStampTest {
     }
 
     @Test
-    fun `isFor accepts the same pin in any case and refuses another pin or other names or another order`() {
+    fun `isFor compares the names in their order`() {
         val s = stamp()
-        assertTrue("the same pin in upper case", s.isFor(hex('a').uppercase(), names))
-        assertFalse("another pin", s.isFor(hex('c'), names))
-        assertFalse("other names", s.isFor(hex('a'), names.take(3)))
-        assertFalse("another order", s.isFor(hex('a'), names.reversed()))
+        assertTrue("the same names", s.isFor(names))
+        assertFalse("other names", s.isFor(names.take(3)))
+        assertFalse("another order", s.isFor(names.reversed()))
     }
 
     @Test

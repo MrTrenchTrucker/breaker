@@ -71,7 +71,8 @@
 #   deploy_db_paths                 print the two host database paths, one per
 #                                   line; an absent volume prints an empty line
 #   deploy_running_image_tag        print the image tag of EVERY running
-#                                   breaker service: the one tag when they all
+#                                   breaker service (model-mirror left out, see
+#                                   the function): the one tag when they all
 #                                   agree; `mixed: svc=tag, ...` when they
 #                                   DIFFER; `unknown` when nothing is running
 #                                   or ANY read fails. Exit 0 only when the
@@ -99,6 +100,9 @@
 #   deploy_public_url_keep URL      write URL to ENV_FILE's BREAKER_PUBLIC_URL
 #   deploy_phone_base BIND PORT     print the address the phones use: ENV_FILE's
 #                                   BREAKER_PUBLIC_URL, else http://BIND:PORT
+#   deploy_stamp_address            print the address that goes into the app of
+#                                   this server, from ENV_FILE; nothing when a
+#                                   phone could not reach it; always 0
 #   deploy_app_release_base REMOTE  print the address of the app releases, from
 #                                   ENV_FILE's BREAKER_APP_RELEASE_BASE or a
 #                                   GitHub REMOTE; nothing when there is neither
@@ -1101,6 +1105,10 @@ EOF
 #   - `unknown` when nothing is running, when the project name cannot be read
 #     from COMPOSE_FILE, when `ps` fails, or when ANY service's image carries
 #     no readable tag (exit 1).
+# model-mirror is left out: it holds no data that the version check protects,
+# and a rollback to a release without it leaves its container running with the
+# newer tag. Counted in, it would make the answer `mixed`, and an update that
+# fails its health check would not go back to the release that ran.
 # One container is never guessed from: the whole running set is read. The
 # caller separates "a tag" from "unknown" by the EXIT CODE, never by parsing
 # the answer. Prints nothing else; the tag is a release tag, not a secret.
@@ -1133,6 +1141,7 @@ deploy_running_image_tag() {
     while IFS= read -r _drit_line; do
         [ -n "$_drit_line" ] || continue
         _drit_svc=${_drit_line%% *}
+        [ "$_drit_svc" != model-mirror ] || continue
         _drit_img=${_drit_line#* }
         # The tag is what follows the LAST colon, and only when that colon is
         # after the last slash (a registry port is not a tag). A digest-pinned
@@ -1346,6 +1355,23 @@ deploy_phone_base() {
     printf 'http://%s:%s\n' "$_dpb_host" "$2"
 }
 
+# deploy_stamp_address -> print the address that goes into the app as
+# assets/server_address.txt: deploy_phone_base of the bind address and the proxy port in
+# ENV_FILE. Prints nothing for a wildcard or loopback bind address without a
+# BREAKER_PUBLIC_URL, because a phone cannot reach it, and for an ENV_FILE that gives no
+# address. Always returns 0. fetch-release-apk.sh puts the answer into the app and
+# deploy_publish_own compares the served app with it, so it reads ENV_FILE and nothing else:
+# two sources would publish the same version again on every run.
+deploy_stamp_address() {
+    _dst_bind=$(deploy_env_value BREAKER_BIND_ADDR)
+    if [ -z "$(deploy_env_value BREAKER_PUBLIC_URL)" ]; then
+        case "$(deploy_addr_class "$_dst_bind")" in
+            wildcard|loopback|empty) return 0 ;;
+        esac
+    fi
+    deploy_phone_base "$_dst_bind" "$(deploy_env_value BREAKER_PROXY_PORT)" 2>/dev/null || return 0
+}
+
 # deploy_publish_release APK SIG_FILE VERSION_NAME VERSION_CODE BIND PORT [PUBLIC_URL] ->
 # publish one app release where the stack serves it, after the swap is healthy.
 #
@@ -1445,9 +1471,7 @@ deploy_publish_release() {
         fi
     fi
     if [ "$_dpr_rc" -eq 0 ]; then
-        if ! sh "$DEPLOY_SCRIPTS_DIR/serve-release.sh" \
-                --apk "$_dpr_staged" \
-                --manifest "$_dpr_tmp/latest.json" >/dev/null; then
+        if ! deploy_serve_release --apk "$_dpr_staged" --manifest "$_dpr_tmp/latest.json"; then
             deploy_fail "the release could not be served"
             _dpr_rc=1
         fi
@@ -1457,6 +1481,16 @@ deploy_publish_release() {
         rm -rf -- "$_dpr_tmp" 2>/dev/null || true
     fi
     return "$_dpr_rc"
+}
+
+# deploy_serve_release ARG... -> run serve-release.sh with ARG... to its end: no Ctrl-C and no
+# lost session stops it. On a signal it removes the folder it made, and in the moment right
+# after its last rename `current` names that folder already.
+deploy_serve_release() {
+    (
+        trap '' HUP INT TERM
+        sh "$DEPLOY_SCRIPTS_DIR/serve-release.sh" "$@" >/dev/null
+    )
 }
 
 # deploy_app_release_base REMOTE -> print the address the app releases are
@@ -1538,12 +1572,16 @@ deploy_apk_signer() {
 # deploy_not_published SERVED PHONE KEYS WHY -> the end of a run that publishes no
 # app and has no failure: one line with WHY on stderr. SERVED is the manifest that is
 # served, or empty: the line then says that this app stays, and a changed
-# address of the phones is written into it. NEW_APP_KEYS=1 gets one more line, because
+# address of the phones is written into it. One more line when the app itself holds
+# another server address than it should. NEW_APP_KEYS=1 gets one more line, because
 # no keys are made. Always returns 0.
 deploy_not_published() {
     if [ -n "$1" ]; then
         printf 'deploy: no new app is published: %s; the app that is served stays\n' "$4" >&2
         deploy_served_address "$1" "$2" "$3" || true
+        if deploy_served_stale "$1" "$3"; then
+            printf 'deploy: the app that is served still holds no server address, or an old one; a phone that installs it now does not start with the right one\n' >&2
+        fi
     else
         printf 'deploy: no app is published: %s\n' "$4" >&2
     fi
@@ -1596,6 +1634,134 @@ os.replace(new, path)' "$1" "$2" "$_dsa_own" 2>/dev/null || _dsa_rc=$?
     esac
 }
 
+# deploy_apk_address_is APK ADDRESS -> 0 when the bytes of assets/server_address.txt in APK
+# are ADDRESS, 3 when they differ, 1 when APK cannot be read as a zip. No such entry and an
+# empty ADDRESS are the same.
+deploy_apk_address_is() {
+    python3 -I -c 'import sys, zipfile
+held, name = b"", "assets/server_address.txt"
+with zipfile.ZipFile(sys.argv[1]) as apk:
+    if name in apk.namelist():
+        with apk.open(name) as entry:
+            held = entry.read(256)
+sys.exit(0 if held == sys.argv[2].encode() else 3)' "$1" "$2" 2>/dev/null
+}
+
+# deploy_served_stale MANIFEST KEYS -> 0 when the app beside the served MANIFEST is signed
+# with KEYS and holds another server address than deploy_stamp_address gives now, else 1. An
+# app that cannot be read is left alone, with one line on stderr when there is an address
+# to put into it.
+deploy_served_stale() {
+    _dss_want=$(deploy_stamp_address)
+    _dss_rc=0
+    deploy_apk_address_is "$(dirname "$1")/breaker.apk" "$_dss_want" || _dss_rc=$?
+    if [ "$_dss_rc" -eq 0 ] || ! deploy_served_own "$1" "$2"; then
+        return 1
+    fi
+    [ "$_dss_rc" -ne 3 ] || return 0
+    if [ -n "$_dss_want" ]; then
+        printf 'deploy: the app that is served cannot be read, so the server address in it is not checked; it stays\n' >&2
+    fi
+    return 1
+}
+
+# deploy_kept_name NAME -> print the first free name .unfinished-NAME.<n> below releases,
+# for a release folder that is moved aside and kept.
+deploy_kept_name() {
+    _dkn_n=1
+    while [ -e "$_dpo_root/releases/.unfinished-$1.$_dkn_n" ] ||
+            [ -L "$_dpo_root/releases/.unfinished-$1.$_dkn_n" ]; do
+        _dkn_n=$((_dkn_n + 1))
+    done
+    printf '.unfinished-%s.%s\n' "$1" "$_dkn_n"
+}
+
+# deploy_served_back -> give the served app its folder releases/<version>-<code> back, the one
+# its address names, under the lock. Two states:
+#   `current` names that folder and it is gone: a run was killed between the two renames of
+#     deploy_serve_again. .served.aside names the folder that was served.
+#   `current` names releases/.unfinished-<version>-<code>.<n>: a link made by hand. Another
+#     folder that has the name is not served; it is moved aside and kept.
+# One line on stderr says that something was put right. Returns 0 when there is nothing to do,
+# 1 when a step fails; the next run then goes on from there.
+deploy_served_back() {
+    _dsb_to=$(readlink "$_dpo_root/current" 2>/dev/null) || return 0
+    _dsb_all=$_dpo_root/releases
+    case "$_dsb_to" in
+        releases/.unfinished-*-*.*)
+            _dsb_name=${_dsb_to#releases/.unfinished-}
+            _dsb_name=${_dsb_name%.*}
+            if [ ! -d "$_dpo_root/$_dsb_to" ] && [ ! -d "$_dsb_all/$_dsb_name" ]; then
+                return 0
+            fi
+            (
+                trap '' HUP INT TERM
+                ln -sfn "releases/$_dsb_name" "$_dpo_root/.current.own" || exit 1
+                if [ -d "$_dpo_root/$_dsb_to" ]; then
+                    if [ -e "$_dsb_all/$_dsb_name" ] || [ -L "$_dsb_all/$_dsb_name" ]; then
+                        mv -T "$_dsb_all/$_dsb_name" "$_dsb_all/$(deploy_kept_name "$_dsb_name")" || exit 1
+                    fi
+                    mv -T "$_dpo_root/$_dsb_to" "$_dsb_all/$_dsb_name" || exit 1
+                fi
+                mv -T "$_dpo_root/.current.own" "$_dpo_root/current" || exit 1
+            ) || return 1
+            ;;
+        releases/*)
+            _dsb_name=${_dsb_to#releases/}
+            _dsb_kept=$(readlink "$_dpo_root/.served.aside" 2>/dev/null) || return 0
+            case "$_dsb_kept" in
+                "releases/.unfinished-$_dsb_name".*) ;;
+                *) return 0 ;;
+            esac
+            if [ -e "$_dsb_all/$_dsb_name" ] || [ ! -d "$_dpo_root/$_dsb_kept" ]; then
+                return 0
+            fi
+            mv -T "$_dpo_root/$_dsb_kept" "$_dsb_all/$_dsb_name" || return 1
+            ;;
+        *) return 0 ;;
+    esac
+    printf 'deploy: the app that is served had lost its release folder; it is back as releases/%s\n' "$_dsb_name" >&2
+}
+
+# deploy_serve_again -> serve the signed app of _dpo_work in the place of the served folder of
+# the same version. serve-release.sh checks, copies and hashes it into releases/.tmp-again, on
+# the same disk, so a failure up to there has moved nothing. Then two renames: the served
+# folder becomes _dpo_kept, and the new one takes its name. `current` names that folder all
+# the time, so an app and its latest.json only ever change together. No signal is let
+# through between the two; after a kill or a power cut there, deploy_served_back reads
+# .served.aside. The new bytes are on the disk before the first rename (sync).
+deploy_serve_again() {
+    _dsg_name=$_dpo_vname-$_dpo_vcode
+    _dsg_new=$_dpo_root/releases/.tmp-again
+    _dpo_kept=$(deploy_kept_name "$_dsg_name")
+    if rm -rf -- "${_dsg_new:?}" && mkdir "$_dsg_new" &&
+            sh "$DEPLOY_SCRIPTS_DIR/serve-release.sh" --apk "$_dpo_apk" \
+                --manifest "$_dpo_work/latest.json" --root "$_dsg_new" >/dev/null &&
+            sync -- "$_dsg_new/releases/$_dsg_name" "$_dsg_new/releases/$_dsg_name"/* &&
+            (
+                trap '' HUP INT TERM
+                ln -sfn "releases/$_dpo_kept" "$_dpo_root/.served.aside" || exit 1
+                mv -T "$_dpo_root/releases/$_dsg_name" "$_dpo_root/releases/$_dpo_kept" || exit 1
+                if ! mv -T "$_dsg_new/releases/$_dsg_name" "$_dpo_root/releases/$_dsg_name"; then
+                    mv -T "$_dpo_root/releases/$_dpo_kept" "$_dpo_root/releases/$_dsg_name"
+                    exit 1
+                fi
+                rm -f -- "$_dpo_root/.served.aside"
+                rm -rf -- "${_dsg_new:?}"
+                exit 0
+            ); then
+        return 0
+    fi
+    deploy_fail "the release could not be served"
+    rm -rf -- "${_dsg_new:?}" 2>/dev/null || true
+    if [ -e "$_dpo_root/releases/$_dsg_name" ]; then
+        rm -f -- "$_dpo_root/.served.aside" 2>/dev/null || true
+    else
+        deploy_fail "no app is served now: the folder of the served app is releases/$_dpo_kept and did not get its name back; run this again"
+    fi
+    return 1
+}
+
 # deploy_signer_image CHECKOUT -> print the name of the signer image of CHECKOUT:
 # breaker-apk-signer: and the first 12 hex digits of the sha256 of its recipe. A changed
 # recipe so gets an image of its own, also on a server that has one of another recipe.
@@ -1630,6 +1796,15 @@ deploy_signer_image() {
 # has the same version code or a higher one. The app that is served then gets the address
 # of deploy_phone_base in its latest.json, when it is signed with the keys of this server.
 #
+# The same version is published again, with one line before it, when the served app is signed
+# with the keys of this server and holds another server address (deploy_stamp_address) than a
+# new one would, or none. An app the owner gave with --apk is no exception. Its version code
+# stays, so no phone sees an update. A release that cannot be fetched is then one line and no
+# failure. The new folder is whole before the served one is moved aside, and the served one
+# gets its name back when the last step fails (deploy_serve_again). What a killed run left is
+# put right at the start of the next one, also when that one publishes nothing
+# (deploy_served_back).
+#
 # A phone takes an update only from the keys it knows. So when an app is served, the
 # release-keys folder must be there and belong to that app: manifest.key must give the
 # signature that is served, and the certificate of the new APK must be the one of the
@@ -1655,6 +1830,7 @@ deploy_signer_image() {
 deploy_publish_own() {
     _dpo_keys=$(dirname "$3")/release-keys
     _dpo_served=''
+    _dpo_again=0
     _dpo_end=0
     deploy_publish_steps "$@" || _dpo_end=$?
     if deploy_keys_withheld; then
@@ -1686,6 +1862,14 @@ deploy_publish_steps() {
 
     # The release that is served: the volume serve-release.sh writes to.
     _dpo_root=$(docker volume inspect -f '{{.Mountpoint}}' breaker_breaker_releases 2>/dev/null) || _dpo_root=''
+    # Before every end of this step, but not while another run holds the lock.
+    if [ -d "$_dpo_root" ] && [ -r "$_dpo_root" ]; then
+        {
+            if flock -n 8 2>/dev/null && ! deploy_served_back; then
+                printf 'deploy: the app that is served has lost its release folder and could not get it back; phones cannot download it; run this again\n' >&2
+            fi
+        } 8<"$_dpo_root"
+    fi
     if [ -n "$_dpo_root" ] && { [ -e "$_dpo_root/current" ] || [ -L "$_dpo_root/current" ]; }; then
         _dpo_served=$_dpo_root/current/latest.json
     fi
@@ -1731,22 +1915,33 @@ deploy_publish_locked() {
     if [ -n "$_dpo_served" ]; then
         if ! _dpo_served_code=$(python3 -I -c 'import json, sys
 with open(sys.argv[1], encoding="utf-8") as handle:
-    code = json.load(handle)["version_code"]
+    doc = json.load(handle)
+code = doc["version_code"]
 if type(code) is not int:
     sys.exit(1)
-print(code)' "$_dpo_served" 2>/dev/null); then
+print(code, ascii(doc.get("version")))' "$_dpo_served" 2>/dev/null); then
             deploy_fail "the manifest that is served cannot be read: $_dpo_served; make the link $_dpo_root/current name a whole folder below $_dpo_root/releases, or, when there is none, move the link aside, and run this again"
             # What is served cannot be told, so deploy_keys_withheld counts it as no app:
             # with the link moved aside update.sh finds none and makes new keys.
             _dpo_served=''
             return 1
         fi
+        _dpo_served_name=${_dpo_served_code#* }
+        _dpo_served_code=${_dpo_served_code%% *}
         if [ "$_dpo_served_code" = "$_dpo_vcode" ]; then
-            printf 'deploy: app %s (%s) is the release that is served; nothing to publish\n' "$_dpo_vname" "$_dpo_vcode"
-            deploy_no_new_keys
+            if [ "$_dpo_served_name" = "'$_dpo_vname'" ] && deploy_served_stale "$_dpo_served" "$_dpo_keys"; then
+                _dpo_again=1
+            else
+                printf 'deploy: app %s (%s) is the release that is served; nothing to publish\n' "$_dpo_vname" "$_dpo_vcode"
+                deploy_no_new_keys
+            fi
+            # Also before the app is published again: a failure after this leaves the
+            # served app with the address the phones are to use.
             _dpo_rc=0
             deploy_served_address "$_dpo_served" "$_dpo_phone" "$_dpo_keys" || _dpo_rc=$?
-            return "$_dpo_rc"
+            if [ "$_dpo_again" = 0 ] || [ "$_dpo_rc" -ne 0 ]; then
+                return "$_dpo_rc"
+            fi
         fi
         if [ "$_dpo_served_code" -gt "$_dpo_vcode" ]; then
             deploy_not_published "$_dpo_served" "$_dpo_phone" "$_dpo_keys" "the app that is served is newer than the one of this tag"
@@ -1764,8 +1959,11 @@ print(code)' "$_dpo_served" 2>/dev/null); then
         return 0
     fi
     if [ "$_dpo_rc" -ne 0 ]; then
-        deploy_fail "the app release could not be fetched and checked"
-        return 1
+        deploy_fetch_failed || return 1
+        return 0
+    fi
+    if [ "$_dpo_again" = 1 ]; then
+        printf 'deploy: app %s (%s) is served with no server address in it, or with an old one: the same version is published again from the app release, also in the place of an app that was given with --apk\n' "$_dpo_vname" "$_dpo_vcode"
     fi
     if [ -n "$_dpo_served" ] && [ ! -e "$_dpo_keys" ] && [ ! -L "$_dpo_keys" ] && [ "${NEW_APP_KEYS:-0}" != 1 ]; then
         deploy_fail "an app is served, but this server has no release keys at $_dpo_keys; put your backup copy back. With new keys every phone must install the app again; to make them, run this again with --new-app-keys"
@@ -1796,6 +1994,9 @@ print(code)' "$_dpo_served" 2>/dev/null); then
         return 1
     fi
     _dpo_other="With other keys every phone must install the app again; to go on with the keys that are there, run this again with --new-app-keys"
+    if [ "$_dpo_again" = 1 ]; then
+        _dpo_other="The same version is never published with other keys"
+    fi
     if [ -n "$_dpo_served" ] && [ "${NEW_APP_KEYS:-0}" != 1 ] && ! deploy_served_own "$_dpo_served" "$_dpo_keys"; then
         deploy_fail "the app that is served is not signed with the release keys at $_dpo_keys; put the keys of that app back. $_dpo_other"
         return 1
@@ -1809,6 +2010,18 @@ print(code)' "$_dpo_served" 2>/dev/null); then
         return 1
     fi
     deploy_publish_work_remove
+}
+
+# deploy_fetch_failed -> the end of a run whose release could not be fetched and checked: a
+# failure, but only a line when the same version was to be published again, because the
+# server then serves what it served before.
+deploy_fetch_failed() {
+    if [ "$_dpo_again" = 1 ]; then
+        deploy_not_published "$_dpo_served" "$_dpo_phone" "$_dpo_keys" \
+            "the app release app-v$_dpo_vname could not be fetched and checked"
+        return 0
+    fi
+    deploy_fail "the app release could not be fetched and checked"
 }
 
 # deploy_publish_work_remove -> remove _dpo_work, the work folder of this run, and nothing
@@ -1828,10 +2041,11 @@ deploy_publish_work_remove() {
 
 # deploy_publish_work -> the part of deploy_publish_locked that works in _dpo_work: fetch,
 # sign and serve the app. Returns 0 when the app is served, and when the release is not
-# there at the download.
+# there at the download. ENV_FILE is handed to fetch-release-apk.sh, which reads the address
+# of this server from it: the callers do not export it.
 deploy_publish_work() {
     _dpo_rc=0
-    _dpo_apk=$(sh "$DEPLOY_SCRIPTS_DIR/fetch-release-apk.sh" --tag "app-v$_dpo_vname" \
+    _dpo_apk=$(ENV_FILE="${ENV_FILE:-}" sh "$DEPLOY_SCRIPTS_DIR/fetch-release-apk.sh" --tag "app-v$_dpo_vname" \
         --release-base "$_dpo_base" --keys "$_dpo_keys/update_keys.txt" \
         --out-dir "$_dpo_work/unsigned" --signer-image "$_dpo_image") || _dpo_rc=$?
     if [ "$_dpo_rc" -eq 4 ]; then
@@ -1840,8 +2054,8 @@ deploy_publish_work() {
         return 0
     fi
     if [ "$_dpo_rc" -ne 0 ]; then
-        deploy_fail "the app release could not be fetched and checked"
-        return 1
+        deploy_fetch_failed || return 1
+        return 0
     fi
     if ! _dpo_apk=$(sh "$DEPLOY_SCRIPTS_DIR/sign-apk.sh" --in "$_dpo_apk" \
             --keystore "$_dpo_keys/keystore.p12" --alias breaker \
@@ -1857,7 +2071,7 @@ deploy_publish_work() {
     fi
 
     # manifest.key belongs to the served app; the keystore must as well.
-    if [ -n "$_dpo_served" ] && [ "${NEW_APP_KEYS:-0}" != 1 ]; then
+    if [ "$_dpo_again" = 1 ] || { [ -n "$_dpo_served" ] && [ "${NEW_APP_KEYS:-0}" != 1 ]; }; then
         if ! _dpo_signer=$(deploy_apk_signer "$_dpo_image" "$_dpo_root/current/breaker.apk") \
             || ! _dpo_signer_new=$(deploy_apk_signer "$_dpo_image" "$_dpo_apk"); then
             deploy_fail "the signer of the app that is served and of the new one could not be compared"
@@ -1877,33 +2091,41 @@ deploy_publish_work() {
         --apk-url "$_dpo_phone/releases/${_dpo_vname}-${_dpo_vcode}/breaker.apk" \
         --notes-file "$_dpo_work/notes.txt" --key-file "$_dpo_keys/manifest.key" \
         --out "$_dpo_work/latest.json"
-    if [ -n "$_dpo_served" ]; then
+    # write-manifest.sh takes only a higher version code than that of the current manifest.
+    if [ -n "$_dpo_served" ] && [ "$_dpo_again" = 0 ]; then
         set -- "$@" --current-manifest "$_dpo_served"
     fi
     if ! sh "$DEPLOY_SCRIPTS_DIR/write-manifest.sh" "$@" >/dev/null; then
         deploy_fail "the update manifest could not be written"
         return 1
     fi
-    # There, but not served: a run cut short left it, or an older release is served again.
     # Moved at this point, with the new release ready to take its place.
     _dpo_left=$_dpo_root/releases/$_dpo_vname-$_dpo_vcode
-    if [ -e "$_dpo_left" ] || [ -L "$_dpo_left" ]; then
-        _dpo_n=1
-        while [ -e "$_dpo_root/releases/.unfinished-$_dpo_vname-$_dpo_vcode.$_dpo_n" ] ||
-                [ -L "$_dpo_root/releases/.unfinished-$_dpo_vname-$_dpo_vcode.$_dpo_n" ]; do
-            _dpo_n=$((_dpo_n + 1))
-        done
-        if ! mv -T "$_dpo_left" "$_dpo_root/releases/.unfinished-$_dpo_vname-$_dpo_vcode.$_dpo_n"; then
-            deploy_fail "the release folder that is not served could not be moved aside"
+    _dpo_kept=''
+    if [ "$_dpo_again" = 1 ] && [ -d "$_dpo_left" ] &&
+            [ "$(cd -P -- "$_dpo_left" && pwd -P)" = "$(cd -P -- "$_dpo_root/current" && pwd -P)" ]; then
+        deploy_serve_again || return 1
+    else
+        # There, but not served: a run cut short left it, or an older release is served again.
+        if [ -e "$_dpo_left" ] || [ -L "$_dpo_left" ]; then
+            _dpo_aside=$(deploy_kept_name "$_dpo_vname-$_dpo_vcode")
+            if ! mv -T "$_dpo_left" "$_dpo_root/releases/$_dpo_aside"; then
+                deploy_fail "the release folder that is not served could not be moved aside"
+                return 1
+            fi
+            printf 'deploy: a release folder of this version is there and not served; it is kept as releases/%s\n' \
+                "$_dpo_aside" >&2
+        fi
+        if ! deploy_serve_release --apk "$_dpo_apk" --manifest "$_dpo_work/latest.json"; then
+            deploy_fail "the release could not be served"
             return 1
         fi
-        printf 'deploy: a release folder of this version is there and not served; it is kept as releases/.unfinished-%s-%s.%s\n' \
-            "$_dpo_vname" "$_dpo_vcode" "$_dpo_n" >&2
-    fi
-    if ! sh "$DEPLOY_SCRIPTS_DIR/serve-release.sh" --apk "$_dpo_apk" \
-            --manifest "$_dpo_work/latest.json" >/dev/null; then
-        deploy_fail "the release could not be served"
-        return 1
     fi
     printf 'deploy: app %s (%s) is published\n' "$_dpo_vname" "$_dpo_vcode"
+    if [ -n "$_dpo_kept" ]; then
+        printf 'deploy: the release folder with the old app is kept as releases/%s\n' "$_dpo_kept" >&2
+    fi
+    if [ "$_dpo_again" = 1 ]; then
+        deploy_no_new_keys
+    fi
 }

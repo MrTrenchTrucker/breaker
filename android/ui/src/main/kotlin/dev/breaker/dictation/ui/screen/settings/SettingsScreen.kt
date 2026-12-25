@@ -56,7 +56,9 @@ internal data class ModelRow(val ready: Boolean, val line: String?, val rows: Li
 /**
  * One offered speech model as the settings section draws it: its id, its label and rating from the registry,
  * its download size, whether it is on the phone, whether it is the model in use, and the download sentence
- * while this model is the one downloading.
+ * while this model is the one downloading. [credit] is the model's name and maker, or null for no such line.
+ * [source] is the app's line about where the model on the phone, or the one downloading, comes from, or null.
+ * [refusal] is the app's sentence when the last download of this model did not happen, or null.
  */
 internal data class ModelRowItem(
     val id: String,
@@ -66,6 +68,9 @@ internal data class ModelRowItem(
     val installed: Boolean,
     val inUse: Boolean,
     val line: String?,
+    val credit: String? = null,
+    val source: String? = null,
+    val refusal: String? = null,
 )
 
 /** The settings shown on screen, and the changes it is willing to make. */

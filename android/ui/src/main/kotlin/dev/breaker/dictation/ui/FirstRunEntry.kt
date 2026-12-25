@@ -29,7 +29,7 @@ import dev.breaker.dictation.ui.theme.storedTheme
  * @param onDownloadModel asks the app to start the download.
  * @param settings the app's settings store, through which the microphone prompt is recorded.
  * @param onFinished called once, when the first run is over.
- * @param offeredModels answers the speech models the download page offers, each with its id, label, rating and size; empty keeps the one download button.
+ * @param offeredModels answers the speech models the download page offers, each with its id, label, rating, size and credit; empty keeps the one download button.
  * @param modelReadyFor answers whether the model with that id is on the phone right now.
  * @param onDownloadModelId asks the app to download the model with that id.
  * @param onLater ends the first run without the model from the download page's later button (issue #718); null draws no later button.
@@ -65,4 +65,4 @@ fun createFirstRunView(
 
 /** The models the download page offers: one per offered model, its readiness read from the app each time it is asked. */
 internal fun firstRunModelsOf(offered: List<SpeechModelChoice>, modelReadyFor: (String) -> Boolean): List<FirstRunModel> =
-    offered.map { FirstRunModel(id = it.id, label = it.label, rating = it.rating, sizeMb = it.sizeMb, ready = modelReadyFor(it.id)) }
+    offered.map { FirstRunModel(id = it.id, label = it.label, rating = it.rating, sizeMb = it.sizeMb, ready = modelReadyFor(it.id), credit = it.credit) }

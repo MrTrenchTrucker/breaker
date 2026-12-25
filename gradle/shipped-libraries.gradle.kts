@@ -1,13 +1,14 @@
 // Fails the build when a library that ships is not named in NOTICE.
 //
-// The four programs it acts on:
+// The five programs it acts on:
 //     :android:app                     releaseRuntimeClasspath
 //     :server:modules:sync-api         runtimeClasspath
 //     :server:modules:whisper-server   runtimeClasspath
 //     :server:modules:training         runtimeClasspath
+//     :server:modules:model-mirror     runtimeClasspath
 //
 // They are picked by their plugin, not by this list: a project that applies the Android
-// application plugin or the `application` plugin is checked, so a fifth program is checked
+// application plugin or the `application` plugin is checked, so a sixth program is checked
 // too. Its name belongs in this header, so that review sees it.
 //
 // What ships is read from the resolved classpath, so a library that comes along through

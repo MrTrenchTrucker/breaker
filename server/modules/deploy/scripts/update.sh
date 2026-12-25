@@ -448,6 +448,10 @@ echo "update: build"
 # With training on the training module is built too (its image COPYs the
 # installDist tree); otherwise the task is empty and the argv is the three
 # modules alone.
+# The line does not name model-mirror, whose image COPYs an installDist tree too:
+# sync-api's installDist builds :server:modules:model-mirror:installDist with it
+# (server/modules/sync-api/build.gradle.kts). A release without that module has no
+# such task, and Gradle would refuse the name.
 training_task=$(deploy_training_build_task) || {
     update_fail "BREAKER_TRAINING must be on or off"
     exit 1

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Debian container website (client-side decrypt, Trucking UI), APK/model hosting, admin panel. Debian container website for Breaker: registration, login, and
+Debian container website (client-side decrypt, Trucking UI), APK hosting, admin panel (models are served by sync-api, not here; ADR-068). Debian container website for Breaker: registration, login, and
 view/search/copy of the user's transcriptions from any device on the VPN.
 Also hosts the APK for download (F15, F17). No certificate handling in Breaker; TLS is the admin's choice through any reverse proxy (ADR-034).
 
@@ -10,7 +10,84 @@ Also hosts the APK for download (F15, F17). No certificate handling in Breaker; 
 
 **Built: the website page (`index.html`).** One page with one view per URL fragment (`js/web-router.js`): `#home` (signed out the Log In card; signed in the status card, the microphone and the Last transcript card), `#setup` (the register form; who finds it follows the server's answer, see Auth below), `#reset` (the complete-reset form), `#history` (the transcriptions view), `#devices` (the device list), `#settings` (the settings view, where the admin sections live), `#download` (the app download), `#how` (How it works) and `#about` (About); `#admin` is an alias that opens the settings view for an admin. `#how` and `#about` are open to everyone, reload and Back keep them, and an unknown address goes to Home. `js/site-page.js` is the only file of it that reads the location, registers window listeners, looks elements up by id in the document or sets the document title (the view modules only create and fill elements under the root they are given; `js/home-status.js` looks up the Home cards by id); it mounts the built views (`mountRegister`, `mountReset`, `mountTranscriptions`, `mountDevices`, `mountDownload`, `mountAdminPanel`, `mountSettings`, `mountSettingsSections`, `mountMic`, `mountHowPage` and `mountAboutPage`) into their roots, each mounted fresh when its view opens and emptied when another opens. History, devices and settings need a session; signed out they fall back to home. The sign-in is `js/web-session.js`: salt, the same Argon2id/HKDF stretch as the sign-in page, login, the stored-key unwrap (or the first-login bootstrap), the box-key tamper check and the pending-sealed conversion, then it keeps the session token, a copy of the data key, the `key_version` and the role in memory. With Keep me signed in ticked, `js/session-store.js` also keeps the session in IndexedDB, encrypted under a key that cannot be exported, and a reload or a new tab opens signed in; without it a reload or a new tab means signing in again. localStorage holds only the reset and key-change dates this browser has named (`js/seen-dates.js`: no name, no token, no key) and the mark of a wipe that did not finish; nothing goes to sessionStorage, a cookie or the URL. Sign out logs the session out (fire and forget), zero-fills the data key and wipes the kept session; `pagehide` zero-fills the data key and logs the session out unless it is kept; a view's own 401 drops the session with no logout call. When the login carries `prev_wrapped_dek` (an unfinished password change), the sign-in re-seals the older rows itself, after the box-key check and before the pending-sealed conversion (`createRekeyAtSignin` in `js/password-change-wrap.js`, over the row step that `createRowStep` in `js/session-deps.js` assembles), and then signs in; the status line counts the entries, and `pagehide` stops the step and the sign-in. A row that cannot be opened is counted, shows as 'cannot be read' in History and can be deleted; when the previous key itself does not open, every older row is counted this way and none is uploaded. A good row that the server refuses (a server error twice, or any other answer except 204, 401, 403 and 429) is counted, named by its History time and tried again at the next sign-in, and does not stop this one. A row that cannot be sent (no answer, 401, 403 or a used-up 429) or a list that cannot be read in full stops the sign-in with a set sentence. A keyless account that carries the previous key is refused. After a sign-in the banner says nothing when nothing is wrong. A reset date and a re-key date are each named once per browser, when the date is new to it (at every sign-in when the browser blocks its storage). The reset is a warning, and so are the lines about older entries that could not be opened, entries the server refused (named by time) and agent results that could not be saved; a warning stays on every page until the session ends. The re-key date is a quiet notice that goes with the next page change. Converted and skipped agent results get no line. The pure checks shared with the app hand-off (the salt answer, the key settings ranges, the login answer, the stored-key unwrap with the box purpose) live in `js/login-steps.js`, which `js/signin.js` and `js/web-session.js` import. The header, the menu head and the sign-in page show the logo (`img/*.svg`, one light and one dark image chosen by colour scheme) and the favicon; the brand logo has its height from `css/site.css`, in the unit `--u` of `css/screen-scale.css`, and the sign-in logo is clamp(11rem, 55vw, 16rem) wide; the download page also shows a Connect your phone panel (`js/connect-panel.js`) with this server's address. `js/download.js` makes the one public call `GET /v1/updates/latest.json`, only when Get the App opens and with a time limit (`js/fetch-timeout.js`), and reads it strictly (version, notes, a 64-hex SHA-256); `js/download-view.js` shows the version, the notes and the SHA-256, and a download link only when the manifest's `apk_url` resolves to this same origin under `/releases/` with no dot segment (the release scripts write `/releases/<name>-<code>/breaker.apk`); any other address shows the release with no link. Every call is a relative `/v1/...` path on the page's own origin, so the site needs the API on the same origin as the page (a path-routing proxy in front of sync-api and web-fe).
 
-**Built: Home, How it works and About.** Signed in, Home shows the status card (`Breaker is on` and the Speech model, Server and Last dictation rows), the microphone, the Last transcript card with its Copy button, and one line for the microphone's sentences. `js/home-status.js` fills the cards and that line. It reads `GET /v1/status` when Home opens, for every signed-in person, and shows the Speech model row only when the answer names the service (ready only while whisper-server is up and `speech-service` is not down); Last dictation holds a placeholder word until the first dictation of the page. Sign out and `pagehide` empty the cards. `js/how-page.js` draws How it works from the sections of the shared source (`shared/modules/info-pages`, ADR-065): the sections about the phone app, many with an animation (a `.gif`, and its first frame as a `.png` for people who asked for less motion), then the steps for this website. It holds none of the words. The build copies the source, its reader and the pictures to `js/info-pages/` (the task `copyInfoPages`; `served_info_pages()` in `tools/assemble_weblibs_test_tree.py` lists the same files for the checks). `js/info-mounts.js` gives the page its loader: it reads the public text without a token and without cookies, and a text that cannot be read shows one failure line under the title. A picture file that is missing is left out. `js/about-page.js` draws About from the same shared module, with the live rows of the website after the line on privacy: the server's address, the server's version, and a button that shows the licence notices (`js/info-pages/NOTICE.txt`, a copy of the repository's `NOTICE`, read at the first press). The version comes from `GET /v1/admin/health` and is asked for a signed-in admin only; every other answer leaves the line out and signs nobody out. The two pages need no session and no storage. The looks are in `css/home-shell-look.css`, `css/mic-look.css`, `css/how-look.css` and `css/about-look.css`; `css/screen-scale.css` owns the size unit `--u`. `css/page-looks.css` holds only imports: it takes in `css/setup-look.css`, `css/how-look.css`, `css/about-look.css` and `css/mic-look.css` in this order, so `index.html` needs one link for the four.
+**Built: Home, How it works and About.** Signed in, Home shows the status card (`Breaker is on` and the Speech model, Server and Last dictation rows), the microphone, the Last transcript card with its Copy button, and one line for the microphone's sentences. `js/home-status.js` fills the cards and that line. It reads `GET /v1/status` when Home opens, for every signed-in person, and shows the Speech model row only when the answer names the service (ready only while whisper-server is up and `speech-service` is not down); Last dictation holds a placeholder word until the first dictation of the page. Sign out and `pagehide` empty the cards. `js/how-page.js` draws How it works from the sections of the shared source (`shared/modules/info-pages`, ADR-065): the sections about the phone app, many with an animation (a `.gif`, and its first frame as a `.png` for people who asked for less motion), then the steps for this website. It holds none of the words. The build copies the source, its reader and the pictures to `js/info-pages/` (the task `copyInfoPages`; `served_info_pages()` in `tools/assemble_weblibs_test_tree.py` lists the same files for the checks). `js/info-mounts.js` gives the page its loader: it reads the public text without a token and without cookies, and a text that cannot be read shows one failure line under the title. A picture file that is missing is left out. `js/about-page.js` draws About from the same shared module, in the order of its About layout (see "Built: About" below). The server's version comes from `GET /v1/admin/health` and is asked for a signed-in admin only; every other answer leaves the line out and signs nobody out. The two pages need no session and no storage. The looks are in `css/home-shell-look.css`, `css/mic-look.css`, `css/how-look.css` and `css/about-look.css`; `css/screen-scale.css` owns the size unit `--u`. `css/page-looks.css` holds only imports: it takes in `css/setup-look.css`, `css/how-look.css`, `css/about-look.css` and `css/mic-look.css` in this order, so `index.html` needs one link for the four.
+
+**Built: About (ADR-069).**
+The website's About draws the same shared About layout as the app, with the same buttons. The layout, its words, the
+buttons and the license list are owned by `shared_info_pages` (its card, "About layout"; JavaScript
+`about-layout.js`, served at `js/info-pages/about-layout.js`). This module draws them and fills in the live values.
+Tested with a fake document and looked at in a browser at phone width; not opened on a phone.
+
+What the page draws, top to bottom, in `ABOUT_PARTS` order (`js/about-page.js`, which imports
+`./info-pages/about-layout.js`; every word with `textContent` or `createTextNode`, never `innerHTML`):
+1. `h1.about-title` "About", then for each part:
+2. intro: one `p.about-line` holding the text before the link word, `a.about-link` (`href` = `INTRO_LINK.url`,
+   `target="_blank"`, `rel="noopener noreferrer"`, text `INTRO_LINK.word`) and the text after it, cut at
+   `linkStart(text)`. When `linkStart` answers -1, the paragraph is plain text.
+3. privacy and credits: `h2.about-heading` with the section title (none when the title is null), then each paragraph
+   as `p.about-muted`.
+4. setup: `section.about-card` with `h2.about-heading` "Your setup" (`ABOUT_WORDS.setupTitle`), then the rows of
+   `setupRows('web')` in order:
+   - server-version: `p.about-muted` "Server version: <tag>", asked for a signed-in admin only through
+     `GET /v1/admin/health` (`versionOf` in `js/info-mounts.js`); every other answer leaves the line out.
+   - server-address: `p.about-row` holding `span.about-muted` "Server address: <host>" and `span.about-chip` with
+     `data-state` `checking`, `connected` or `not-connected` and the words `ABOUT_WORDS.checkingConnection`,
+     `.connected` or `.notConnected`. The page asks `loadRelease()` once when it mounts: an answer of kind `release`
+     or `none` (the server answered) -> connected; kind `failed` -> not connected; until then, checking. The chip also
+     follows the answer of every press on Check for updates, by the same rule, and an answer to the mount that comes
+     after the answer of a check is not drawn: `Not connected` never stands above a check that worked.
+   - check-for-updates: `button.button.button-primary` (`type="button"`) "Check for updates", as wide as the card, the same
+     look as the app's filled button, and under it one
+     `p.about-muted` with `aria-live="polite"`. A press while a check runs does nothing. A press shows
+     `MESSAGES.loading` (`js/download.js:6`), then asks `loadRelease()`: kind `release` -> the text
+     "The newest app is <version>. " and `a` "Get the App" with `href="#download"`; kind `none` -> `MESSAGES.none`;
+     kind `failed` -> `MESSAGES.failed`. The two new words live in `ABOUT_UPDATE` (below).
+5. buttons: for each `ABOUT_BUTTONS` entry, in order: with a `url`, `a.button.button-outline` (`href` = url,
+   `target="_blank"`, `rel="noopener noreferrer"`, text = label); the licenses entry is
+   `button.button.button-outline` (`type="button"`, `aria-expanded="false"`, `aria-controls="about-licenses"`, text
+   "Open source licenses"). The label never changes; `aria-expanded` follows the panel. The four stand in one column
+   with `var(--space-m)` between them (the lip of a button hangs 4 px below its box, so about 8 px stay visible, as in
+   the app), each as wide as the column, the same look as the app's outlined buttons.
+6. the panel `div#about-licenses.about-licences`, `hidden` until the licenses button opens it, directly after that
+   button: one `button.about-licence-row` (`type="button"`, `aria-expanded`) per `ABOUT_LICENSES` entry, in order, its
+   text the entry's `title`. A press on a row reads the file once through `loadNotice(file)`, keeps the text, and shows
+   it in `pre.about-notice` directly under the row; one file is open at a time; a second press hides it. A read that
+   fails shows `p.about-muted` `ABOUT_WORDS.licenseUnreadable` under the row and is made again at the next press. A
+   press while that row's read runs asks for nothing again, but makes it the row pressed last: the row pressed last is
+   the one that opens. The pressed row is brought back into sight right after the press, and again with its text when
+   the reader has not scrolled it away.
+7. convoy: `p.about-line`.
+Nothing else: no license text outside the panel, and no word on the connection outside the chip.
+
+Names:
+- `js/about-page.js`: `export const ABOUT_TEXTS = Object.freeze({ title: 'About' })` (every other word is one of
+  `ABOUT_WORDS` of the layout); `export const ABOUT_UPDATE = Object.freeze({ newest: 'The newest app is ', getApp: 'Get the App' })`;
+  `ABOUT_FAILED`, the line of a page whose text cannot be read.
+  `export function mountAboutPage({ root, document, host, load, loadNotice, loadVersion = null, loadRelease })`:
+  `loadNotice(file)` answers the text of one license file (a rejection is a failed read); `loadRelease()` answers the
+  object of `loadRelease` in `js/download.js:71-77` and never rejects. `ready` settles when the page is drawn;
+  `dispose()` empties the root, and the status, check and license answers that come after it or after a later mount
+  draw nothing.
+- `js/info-mounts.js`: `export function mountAboutPage({ root, document, fetchFn, host, origin, getToken = () => null, isAdmin = false })`
+  (`js/site-page.js` passes `location.origin` as `origin`). It builds `loadNotice = (file) => textOf(fetchFn, NOTICES + servedNotice(file))`
+  with `const NOTICES = 'js/info-pages/notices/'`, and `loadRelease = () => releaseOf(createDownloadNet({ baseUrl: '', fetchFn: (url, init) => fetchFn(url, withTimeout(init)) }), origin)`, where `releaseOf` is `loadRelease` of `js/download.js`.
+  `export function servedNotice(file)`: `file + '.txt'` when the part after the last `/` holds no `.`, else `file`
+  (so `LICENSE` -> `LICENSE.txt`, `NOTICE` -> `NOTICE.txt`, `licenses/bouncycastle.LICENSE.md` unchanged).
+- Files the website serves for the panel (`build.gradle.kts`, task `copyInfoPages`): the repo's `LICENSE` as
+  `js/info-pages/notices/LICENSE.txt`, `NOTICE` as `js/info-pages/notices/NOTICE.txt`, and every file of the repo's
+  `licenses/` as `js/info-pages/notices/licenses/<name>`; that is exactly one served file per `ABOUT_LICENSES` entry
+  (eleven). `served_info_pages()` in `tools/assemble_weblibs_test_tree.py` and the signed list (`write-web-manifest.py`)
+  hold the same files, and `about-layout.js` has its import-map entry in `index.html` and `signin.html`.
+- `css/about-look.css` holds, with tokens only: `.about-heading` (the `about-title` face at the body size, 1.125rem),
+  `.about-muted` (the text size in the muted colour), `.about-card` (background `var(--color-surface)`, a
+  `var(--stroke)` border in `var(--color-trim)`, padding `var(--space-m)`, rows `var(--space-s)` apart, its button as
+  wide as the card), `.about-row`
+  (flex, wrap, `align-items: center`, gap `var(--space-s)`; the address takes at most half of the row, and from 600 px on
+  all but 8.5rem of it, so Connected and Not connected stand beside it), `.about-chip` (a small outlined pill; `data-state`
+  connected `var(--color-sent)`, not-connected `var(--color-danger)`, checking `var(--color-text-muted)`),
+  `.about-link` (underlined, `var(--color-accent)`), `.about-licence-row` (full width, left aligned,
+  `text-transform: none` and `letter-spacing: normal` to undo `controls.css:39`, `white-space: normal`,
+  `overflow-wrap: anywhere`, `min-height: var(--touch-target-min)`, body face and size).
 
 **Built: the admin sections, inside the settings view.** They show for a session whose login answered `role: "admin"`; the menu carries no admin link; `#admin` is an alias that opens the settings view for an admin, and anyone else who opens it lands on Home. The server checks the role on every admin route, so a role taken away since the login shows the views' own refusal sentences. `js/admin-panel.js` mounts the built admin views into their own roots (users: set or clear the admin role and reset an account, for a user picked from the list, the one-time code shown once with a Copy button; agent tokens; the transcription store clear, for one picked user or for all; the token and the store views share one call of the user list, with the time limit of `js/fetch-timeout.js`, and the users view has its own without one, so that a reset is never cut off; the settings switches; the transcription service: a configure form (`js/admin-service-view.js`) with the name, the base URL, the API key (write-only, never echoed) and the Enabled switch, plus the Save, Test connection and Use the server's own setting buttons, a note line that says which service is in use (`SERVICE_NOTES`) and one status line that shows `Transcription service: checking.` until the status answer is read, then reachable, not reachable, switched off or not configured; `mountAdminService(root)` draws it with its `SERVICE_TEXTS` sentences, Save sends `PUT /v1/admin/transcription-service` and Test connection sends `POST /v1/admin/test-service` through `js/admin-service-net.js`, the test answers `Save first: the test checks the saved settings.` while edits sit unsaved, and `js/admin-panel.js` reads the whisper-server and speech-service entries of the `/v1/status` call it makes; the app updates: check now, busy line, result or error message) and makes one `GET /v1/status` each time the view opens, drawing one line per down service through `status-banner.js` (or one all-up line, or one could-not-be-read line). The first-seen-down times live in the page for the session only and are dropped at sign-out. Not built in the admin view: server health detail. Built: the server's latest git tag, one line in the Services card, read with GET /v1/admin/health through js/admin-health-net.js, js/admin-health.js and js/admin-health-view.js, mounted by js/admin-panel.js into #admin-git-tag-root.
 
@@ -64,8 +141,9 @@ Also hosts the APK for download (F15, F17). No certificate handling in Breaker; 
   directly; results land in the owner's account.
 - **Admin → Store** (F29): clear the transcription store per-user or for all
   users (with confirmation). Retention status shown (3-month TTL, F28).
-- **Downloads → Models** (F30): on-device model + checksums served for phone
-  download (licensing permitting; fallback to upstream with pinned checksums [2]).
+- **Downloads → Models** (F30): not a web-fe page (ADR-068 and its Amendment): a phone with a server address downloads models from the owner's server, served by sync-api (see Hosting),
+  and a phone without one, or whose server does not answer, downloads them from GitHub by archive name; the website has
+  no model download view (see Parked).
 
 **Built (ADR-036): sign-in hand-off page** (the page shell and the flow logic are built, see Built below; the derivation, the box public key and the sealing are built; `available` is `true` (`js/signin-crypto.js:4`), so the form is enabled). When the app opens the Auth page with a one-time challenge and the app's public key, the page signs the person in. It then derives the KEK in the browser, unwraps the account's keys and seals them to the app's public key, and sends the browser back to the app through the `breaker://` link with a one-time code. The honest limit below applies to that sealing step too: this container serves the page's JavaScript.
 
@@ -140,6 +218,12 @@ Home uses the same call and `parseStatus` for its Speech model row (`js/home-sta
 **Hosting:**
 - `/releases/<name>-<code>/breaker.apk` — the signed APK of a release, under the path the update manifest's `apk_url` names (served read-only by the web-fe nginx `/releases/` location; the release scripts write it).
 - Published SHA-256 for the APK on the download page (tamper check).
+- Models are NOT served by web-fe (ADR-068). sync-api serves them
+  (`GET /v1/models/manifest.json` and `GET /v1/models/files/{sha256}`) with no token and a per-address rate limit
+  (ADR-068 Amendment A1), on the same origin through the path-routing proxy that already sends `/v1/...` to sync-api.
+  The rate limit lives in sync-api's counter store, which web-fe's nginx does not have, so web-fe gets no models
+  location and does not mount the models volume (the copies are kept by `server/modules/model-mirror`; the deploy card holds
+  the volume).
 
 **Security:** standard web hardening — plain HTTP on Local Server; CSP, input
 escaping, no secrets in frontend. No certificate handling in Breaker; TLS is the admin's choice through any reverse proxy (ADR-034). All data fetched via `sync-api` with the
@@ -301,7 +385,8 @@ automatically; it looks like the Android app.
 - APK downloads work over plain HTTP on Local Server; no certificate warnings because no certificate authority is involved. No certificate handling in Breaker; TLS is the admin's choice through any reverse proxy (ADR-034).
 
 ## Owns
-Debian container website (client-side decrypt, Trucking UI), APK/model hosting, admin panel.
+Debian container website (client-side decrypt, Trucking UI), APK hosting, admin panel. The copies of the
+models are kept by server/modules/model-mirror and served by sync-api (ADR-068).
 
 ## Public Interface
 The website page `index.html`, with its stylesheets `css/site.css` and, after it, `css/controls.css` (buttons, links styled as buttons and text fields take the app look from controls.css), and its entry script `js/site-page.js` (the views at `#home`, `#setup`, `#reset`, `#history`, `#devices`, `#settings`, `#download`, `#how`, `#about` and, for admins, `#admin`, an alias for the settings view that opens only for an admin session). The sign-in page `signin.html`, with its entry script `js/signin-page.js`. The page uses the browser modules `js/signin.js`, `js/signin-crypto.js`, `js/signin-kdf.js` (which `signin-crypto.js` calls for `derive`), `js/signin-net.js`, `js/signin-link.js` and `js/aesgcm.js`, all under `src/main/resources/web`.
@@ -324,7 +409,7 @@ The website page `index.html`, with its stylesheets `css/site.css` and, after it
 - JavaScript (AES-GCM layer): `server/modules/web-fe/src/test/js/aesgcm.test.mjs`. Run: `python3 -m unittest discover -s tests/unit/web_fe` (the runner assembles the web-libs test tree first; `node --test` alone in the source tree fails to find the vendored libraries; needs node 20.19.0 or newer).
 - JavaScript (pending-sealed conversion): `pending-sealed.test.mjs` and `pending-sealed-net.test.mjs` in the same test folder as `aesgcm.test.mjs`, run by the same command as the line above.
 - JavaScript (the website page): `login-steps.test.mjs`, `web-session.test.mjs`, `web-router.test.mjs`, `download.test.mjs`, `download-view.test.mjs`, `settings.test.mjs`, `settings-view.test.mjs`, `site-page.test.mjs` and `admin-panel.test.mjs`, with the helpers `site-dom-fixtures.mjs` and `page-sheets.mjs` (not test files; a test that reads the sheets of the page takes them from `page-sheets.mjs`, which follows the imports and has its own test, `page-sheets.test.mjs`), in the same test folder as `aesgcm.test.mjs`, run by the same command as the line above.
-- JavaScript (Home, How it works and About): `home-*.test.mjs`, `mic-*.test.mjs`, `how-page.test.mjs`, `how-spaces.test.mjs`, `info-mounts.test.mjs`, `about-page.test.mjs`, `about-licences.test.mjs` and `info-routes.test.mjs` in the same test folder as `aesgcm.test.mjs`, run by the same command as the line above.
+- JavaScript (Home, How it works and About): `home-*.test.mjs`, `mic-*.test.mjs`, `how-page.test.mjs`, `how-spaces.test.mjs`, `info-mounts.test.mjs`, `about-page.test.mjs`, `about-layout-web.test.mjs`, `about-licences.test.mjs` and `info-routes.test.mjs` in the same test folder as `aesgcm.test.mjs`, run by the same command as the line above.
 - Python (the website held to the app's sources and to the served files): `test_how_page.py`, `test_mic_art_parity.py`, `test_mic_level_parity.py`, `test_mic_texts_parity.py` and `test_screen_scale.py` in `tests/unit/web_fe`. Run: `python3 -m unittest discover -s tests/unit/web_fe`
 - JavaScript (admin status banner): `status-net.test.mjs` and `status-banner.test.mjs` in the same test folder as `aesgcm.test.mjs`, run by the same command as the line above.
 - JavaScript (sign-in page logic): `signin-link.test.mjs`, `signin.test.mjs`, `signin-kdf.test.mjs`, `signin-crypto.test.mjs`, `signin-flow.test.mjs`, `signin-edge.test.mjs`, `signin-net.test.mjs`, `signin-logout.test.mjs`, `signin-page.test.mjs` and `signin-wire.test.mjs` in the same test folder as `aesgcm.test.mjs`, run by the same command as the line above. The fixtures for them are in `signin-fixtures.mjs`, `signin-page-fixtures.mjs` and `signin-vectors.mjs`, helpers and not test files. With the AES-GCM tests and the three devices test files (`devices-net.test.mjs`, `devices.test.mjs`, `devices-view.test.mjs`) the runner runs the whole set, and the count of passing tests it must report is pinned in `tests/unit/web_fe/test_aesgcm_js.py`, which is the one place the count lives.
@@ -376,6 +461,10 @@ agents, not required: an outside contributor may write the code themselves
   release, with the hashes in the pins updated in the same change.
 - The animations on How it works repeat without end and the page has no pause button; only the
   system setting for less motion shows the first frame instead (WCAG 2.2.2 asks for a control).
+- The app plays the same GIFs (`android_ui`), with the phone's "Remove animations" setting as its
+  twin of less motion.
+- A license row is a `button`, and every `button` is upper case by `css/controls.css`; `.about-licence-row` undoes it.
+  Without that the names of the licenses stand in capitals.
 - Two devices racing to convert the same pending sealed record is harmless:
   sync dedupes on the (client id, `key_version`) pair, so the second upload
   is a no-op, not a duplicate (ADR-018).

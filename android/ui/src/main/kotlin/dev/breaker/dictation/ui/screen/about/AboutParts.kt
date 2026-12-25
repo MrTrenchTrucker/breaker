@@ -1,88 +1,81 @@
 package dev.breaker.dictation.ui.screen.about
 
 import dev.breaker.dictation.ui.screen.Action
+import dev.breaker.dictation.ui.screen.Box
 import dev.breaker.dictation.ui.screen.Emphasis
 import dev.breaker.dictation.ui.screen.KitLook
 import dev.breaker.dictation.ui.screen.Label
+import dev.breaker.dictation.ui.screen.LinkedText
 import dev.breaker.dictation.ui.screen.Node
 import dev.breaker.dictation.ui.screen.ScreenIntent
 import dev.breaker.dictation.ui.screen.Space
 import dev.breaker.dictation.ui.screen.Spacer
+import dev.breaker.dictation.ui.screen.TrimStripe
 import dev.breaker.dictation.ui.screen.TypeRole
 import dev.breaker.dictation.ui.theme.PaletteSlot
+import dev.breaker.shared.infopages.AboutLayout
+import dev.breaker.shared.infopages.AboutPart
 import dev.breaker.shared.infopages.InfoSection
 
-/* The parts of the About screen that are drawn from the shared source and from the facts the host holds. */
+/* The parts of the About screen that are the same for everybody: the sections of the source, the buttons and the licences. */
 
-/** The id of the section of the shared source that says what Breaker is. */
-internal const val SECTION_WHAT = "what"
-
-/** The id of the section of the shared source about privacy. */
-internal const val SECTION_PRIVACY = "privacy"
-
-/** The id of the section that names the speech engines; it is drawn muted, as on the website. */
-private const val SECTION_ENGINES = "engines"
-
-/** The paragraphs of [section] as labels in [color]; the first keeps [id], each later one adds its number after a dot. */
-internal fun paragraphNodes(section: InfoSection, id: String, color: PaletteSlot): List<Node> =
-    section.paragraphs.mapIndexed { n, paragraph ->
-        Label(if (n == 0) id else "$id.$n", paragraph, TypeRole.BODY, color)
+/** The section of [sections] that [part] names: its title as a heading when it has one, then its paragraphs. */
+internal fun sectionNodes(part: AboutPart, sections: List<InfoSection>): List<Node> = buildList {
+    val section = AboutLayout.section(part, sections) ?: return@buildList
+    section.title?.let {
+        add(Label(AboutNodeIds.heading(part), it, TypeRole.BODY, PaletteSlot.TEXT))
+        add(Spacer(AboutNodeIds.headingGap(part), Space.S))
     }
-
-/** The server's address, whether it answers and its version, in that order; nothing without an address. */
-internal fun serverNodes(server: AboutServer?): List<Node> = buildList {
-    val address = server?.address
-    if (address.isNullOrBlank()) return@buildList
-    val state = when (server.connected) {
-        true -> AboutTexts.SERVER_CONNECTED
-        false -> AboutTexts.SERVER_NOT_CONNECTED
-        null -> AboutTexts.SERVER_CHECKING
-    }
-    add(mutedLabel(AboutNodeIds.SERVER_ADDRESS, AboutTexts.serverAddress(address)))
-    add(mutedLabel(AboutNodeIds.SERVER_STATE, state))
-    val version = server.version
-    if (!version.isNullOrBlank()) add(mutedLabel(AboutNodeIds.SERVER_VERSION, AboutTexts.serverVersion(version)))
+    section.paragraphs.forEachIndexed { index, text -> add(paragraphNode(part, AboutNodeIds.part(part, index), text)) }
 }
 
-/** The licences button and, while the list is open, a row for each file with the open file's text under it. */
-internal fun licenceNodes(licences: AboutLicences?): List<Node> = buildList {
-    if (licences == null || licences.names.isEmpty()) return@buildList
-    add(Spacer(AboutNodeIds.GAP_LICENCES, Space.M))
-    add(
-        Action(
-            AboutNodeIds.LICENCES, AboutTexts.LICENCES_LABEL, emphasis = Emphasis.SECONDARY,
-            intent = ScreenIntent.About(AboutActions.LICENCES), kit = KitLook.OUTLINED,
-        ),
-    )
-    if (!licences.open) return@buildList
-    licences.names.forEachIndexed { index, name ->
+/** One paragraph of [part]. The link word of the first part is a link; a paragraph without the word is plain text. */
+private fun paragraphNode(part: AboutPart, id: String, text: String): Node {
+    val link = AboutLayout.INTRO_LINK
+    val start = if (part == AboutPart.INTRO) AboutLayout.linkStart(text) else -1
+    if (start >= 0) {
+        return LinkedText(id, text, PaletteSlot.TEXT, start, link.word.length, ScreenIntent.About(AboutActions.open(link.url)))
+    }
+    val muted = part == AboutPart.PRIVACY || part == AboutPart.CREDITS
+    return Label(id, text, TypeRole.BODY, if (muted) PaletteSlot.TEXT_MUTED else PaletteSlot.TEXT)
+}
+
+/** The buttons, then what stands under them: the sentence of a link that did not open, and the open list of licences. */
+internal fun buttonNodes(linkFailed: Boolean, licences: AboutLicences): List<Node> = buildList {
+    AboutLayout.BUTTONS.forEachIndexed { index, button ->
+        if (index > 0) add(Spacer(AboutNodeIds.buttonGap(button), Space.S))
+        val action = button.url?.let { AboutActions.open(it) } ?: AboutActions.LICENCES
         add(
             Action(
-                AboutNodeIds.licence(index), name.substringAfterLast('/'),
-                intent = ScreenIntent.About(AboutActions.licence(name)), kit = KitLook.TEXT,
+                AboutNodeIds.button(button), button.label, emphasis = Emphasis.SECONDARY,
+                intent = ScreenIntent.About(action), kit = KitLook.OUTLINED,
             ),
         )
-        val text = licences.text
-        if (licences.shown == name && text != null) add(mutedLabel(AboutNodeIds.LICENCE_TEXT, text))
     }
+    if (linkFailed) add(mutedLabel(AboutNodeIds.LINK_FAILED, AboutTexts.LINK_FAILED))
+    if (licences.open) addAll(licenceNodes(licences))
 }
 
 /**
- * The sections that stand after the live rows: every one but what and privacy, in file order. The colours are
- * the website's: the engines and every later paragraph muted, the rest in the text colour.
+ * A row for each licence file, with the open file's text under its row. A row is a box with a label and not a
+ * button: a button draws its words in capitals on one line, which cuts a long title off. After every row, the last
+ * one too, stands the hairline of the settings rows: one for each row, and under the open text of that row, not
+ * between the two.
  */
-internal fun laterNodes(sections: List<InfoSection>): List<Node> = buildList {
-    val later = sections.filterNot { it.id == SECTION_WHAT || it.id == SECTION_PRIVACY }
-    if (later.isEmpty()) return@buildList
-    add(Spacer(AboutNodeIds.GAP_MORE, Space.L))
-    for (section in later) {
-        val id = AboutNodeIds.section(section.id)
-        section.title?.let { add(Label("$id.heading", it, TypeRole.BODY, PaletteSlot.TEXT)) }
-        section.paragraphs.forEachIndexed { n, paragraph ->
-            val color = if (section.id == SECTION_ENGINES || n > 0) PaletteSlot.TEXT_MUTED else PaletteSlot.TEXT
-            add(Label(if (n == 0) id else "$id.$n", paragraph, TypeRole.BODY, color))
-        }
+private fun licenceNodes(licences: AboutLicences): List<Node> = buildList {
+    AboutLayout.LICENSES.forEachIndexed { index, entry ->
+        add(
+            Box(
+                AboutNodeIds.licence(index),
+                onClick = ScreenIntent.About(AboutActions.licence(entry.file)),
+                pad = Space.L,
+                children = listOf(Label(AboutNodeIds.licenceTitle(index), entry.title, TypeRole.BODY, PaletteSlot.TEXT)),
+            ),
+        )
+        val text = licences.text
+        if (licences.shown == entry.file && text != null) add(mutedLabel(AboutNodeIds.LICENCE_TEXT, text))
+        add(TrimStripe(AboutNodeIds.licenceLine(index)))
     }
 }
 
-private fun mutedLabel(id: String, text: String): Label = Label(id, text, TypeRole.BODY, PaletteSlot.TEXT_MUTED)
+internal fun mutedLabel(id: String, text: String): Label = Label(id, text, TypeRole.BODY, PaletteSlot.TEXT_MUTED)

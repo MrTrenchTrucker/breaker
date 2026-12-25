@@ -207,7 +207,7 @@ class ModelInstallerDeleteFailureTest {
 
     @Test
     fun `install reports a model that could not be deleted when the final check refuses`() {
-        // The staged bytes pass the staging check; the move then puts different bytes at the archive path.
+        // The staged bytes pass the staging check; the move then puts different bytes into the new copy.
         val swapsOnMove: (File) -> File = { real ->
             object : File(real.path) {
                 override fun renameTo(dest: File): Boolean {
@@ -219,7 +219,7 @@ class ModelInstallerDeleteFailureTest {
         val failed = attempt(Failing.DELETE, StubFetcher(goodBytes, swapsOnMove))
         assertCheckSentenceLeft(failed)
         assertTrue("the sink must hold the verdict: ${failed.sunk}", failed.sunk.single().contains("PIN_MISMATCH"))
-        assertTrue("the rejected model must still be on disk", failed.store.archiveFile("tiny").isFile)
+        assertTrue("the rejected model must still be on disk", File(failed.store.stagingDirectory(), "tiny.next/model.archive").isFile)
 
         val worked = attempt(Failing.NONE, StubFetcher(goodBytes, swapsOnMove))
         assertDeleteWorked(worked, ModelInstaller.Refusal.DIGEST_REFUSED, ModelMessages.DOWNLOAD_FAILED_CHECK)
@@ -230,16 +230,12 @@ class ModelInstallerDeleteFailureTest {
     @Test
     fun `install reports a model that could not be deleted when its metadata cannot be recorded`() {
         // A directory where the verified marker must go makes the metadata write throw.
-        val blockVerifiedMarker: (LocalModelStore) -> Unit = { store ->
-            store.directoryFor("tiny").mkdirs()
-            File(store.directoryFor("tiny"), LocalModelStore.VERIFIED_FILE).mkdirs()
-        }
-        val failed = attempt(Failing.DELETE, StubFetcher(goodBytes), blockVerifiedMarker)
+        val failed = attempt(Failing.DELETE, StubFetcher(goodBytes, beforeTheMarker()))
         assertSaveSentenceLeft(failed, ModelInstaller.Refusal.STAGING_FAILED)
         assertTrue("the sink must hold the metadata failure: ${failed.sunk}", failed.sunk.single().contains("cannot record model metadata"))
-        assertTrue("the model must still be on disk", failed.store.archiveFile("tiny").isFile)
+        assertTrue("the model must still be on disk", File(failed.store.stagingDirectory(), "tiny.next/model.archive").isFile)
 
-        val worked = attempt(Failing.NONE, StubFetcher(goodBytes), blockVerifiedMarker)
+        val worked = attempt(Failing.NONE, StubFetcher(goodBytes, beforeTheMarker()))
         assertDeleteWorked(worked, ModelInstaller.Refusal.STAGING_FAILED, ModelMessages.SAVE_FAILED)
         assertTrue("the sink must hold the metadata failure: ${worked.sunk}", worked.sunk.single().contains("cannot record model metadata"))
         assertFalse("the model must be gone", worked.store.directoryFor("tiny").exists())

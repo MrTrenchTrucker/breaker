@@ -1,5 +1,6 @@
 package dev.breaker.dictation.ui.screen.howitworks
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
 import android.view.ViewGroup
@@ -18,7 +19,7 @@ import dev.breaker.shared.infopages.InfoPages
  * A simple scroll view: the screen is static, so the view renders it once and
  * holds it. The screen's words come from [HowItWorksScreen], which reads the
  * shared source of the information pages; the view then puts each picture into its
- * slot. The back arrow asks the activity for its own back press.
+ * slot, moving when the phone's animations are on. The back arrow asks the activity for its own back press.
  */
 internal class HowItWorksHostView(
     context: Context,
@@ -36,7 +37,8 @@ internal class HowItWorksHostView(
     private fun draw() {
         val rendered = renderer.render(screen.render(), theme, ::onIntent)
         addView(rendered, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        placePictures(rendered, screen.sections, { HowItWorksNodeIds.picture(it) }) { InfoPages.picture(it) }
+        placePictures(rendered, screen.sections, { HowItWorksNodeIds.picture(it) }, { InfoPages.picture(it) },
+            { InfoPages.animation(it) }, ValueAnimator.areAnimatorsEnabled())
         setBackgroundColor(theme.color(PaletteSlot.BACKGROUND).argb)
     }
 

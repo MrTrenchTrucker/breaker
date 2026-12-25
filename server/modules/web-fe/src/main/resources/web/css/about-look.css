@@ -1,7 +1,7 @@
-/* The page About: the title, lines of text with a small space between them, the button of the licence notices and, while
-   it is open, the notice. One dp of the app is var(--u), set by css/screen-scale.css; type sizes are rem. Every colour
-   is a token from css/tokens.css, so the page needs no rule for a theme. This sheet stands after css/site.css, whose
-   heading look the title sets back. */
+/* The page About, drawn as the app draws it: the title, the written parts, the card with the live rows, the four
+   buttons in one column and, while it is open, the list of licenses. One dp of the app is var(--u), set by
+   css/screen-scale.css; type sizes are rem. Every colour is a token from css/tokens.css, so the page needs no rule for a
+   theme. This sheet stands after css/site.css and css/controls.css, whose heading and button looks it sets back. */
 
 /* One centred column, as wide as Home; on an upright phone it is as wide as the page. */
 #about-root { max-width: calc(480 * var(--u)); margin: 0 auto; }
@@ -17,14 +17,101 @@
   text-transform: none;
 }
 
-.about-line, .about-licence { margin: 0; font-size: 1.125rem; line-height: 1.33; }
+/* A heading has the face of the title and the size of the text. */
+.about-heading {
+  margin: 0;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 400;
+  line-height: 1.33;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.about-line, .about-muted { margin: 0; font-size: 1.125rem; line-height: 1.33; }
 .about-line { color: var(--color-text); }
-.about-licence { color: var(--color-text-muted); }
+.about-muted { color: var(--color-text-muted); }
+.about-link { color: var(--color-accent); text-decoration: underline; }
 
-/* One space between any two parts of the page. The id makes it stronger than the margins of the classes. */
-#about-root > * + * { margin-top: var(--space-s); }
+/* The card with the live rows. */
+.about-card {
+  padding: var(--space-m);
+  border: var(--stroke) solid var(--color-trim);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
 
-/* The licence notices: the site's text face, the lines wrapped so that nothing is wider than the column. */
+/* The address and the chip. A long address wraps in its own part of the row, so Connected and Not connected stand beside
+   it; the longer words of a running check go under it on a narrow screen. */
+.about-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-s);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.about-row > .about-muted { max-width: 50%; }
+/* On a wide page the address takes all of the row but the place of Connected or Not connected. */
+@media (min-width: 600px) {
+  .about-row > .about-muted { max-width: calc(100% - 8.5rem); }
+}
+
+.about-chip {
+  padding: 0 var(--space-s);
+  border: var(--stroke) solid;
+  border-radius: var(--radius);
+  color: var(--color-text-muted);
+  font-size: 0.83rem;
+  font-weight: 700;
+  line-height: 1.8;
+}
+.about-chip[data-state="connected"] { color: var(--color-sent); }
+.about-chip[data-state="not-connected"] { color: var(--color-danger); }
+
+/* The four buttons, each as wide as the column, and the button of the card, as wide as the card. */
+#about-root > .button { display: flex; width: 100%; }
+.about-card > .button { display: flex; width: 100%; }
+
+/* The spaces: a large one between two parts, a small one under a heading and between the paragraphs of a part. The lip of
+   a button hangs below its box, so the space after a button is one step wider than the one between two rows. */
+#about-root > * + * { margin-top: var(--space-l); }
+#about-root > .about-heading + *, #about-root > .about-muted + .about-muted { margin-top: var(--space-s); }
+#about-root > .button + * { margin-top: var(--space-m); }
+#about-root > .about-licences + * { margin-top: var(--space-l); }
+.about-card > * + * { margin-top: var(--space-s); }
+.about-card > .button + * { margin-top: var(--space-m); }
+.about-card > .about-muted:empty { margin-top: 0; }
+
+/* One license of the list: a flat row in the words of the list, not in the capitals of a button. */
+.about-licence-row {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: var(--touch-target-min);
+  padding: var(--space-s) 0;
+  border-bottom: var(--stroke) solid var(--color-trim);
+  border-radius: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  box-shadow: none;
+  font-size: 1.125rem;
+  font-weight: 400;
+  line-height: 1.33;
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* A pressed row changes its ground and does not move. The selector is as long as the one of a pressed button. */
+.about-licence-row:active:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--color-surface);
+  box-shadow: none;
+  transform: none;
+}
+
+/* The text of a license: the site's text face, the lines wrapped so that nothing is wider than the column. */
 .about-notice {
   margin: 0;
   max-width: 100%;
@@ -34,4 +121,8 @@
   line-height: 1.33;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.about-licences > .about-notice, .about-licences > .about-muted {
+  padding: var(--space-m) 0 var(--space-l);
+  border-bottom: var(--stroke) solid var(--color-trim);
 }

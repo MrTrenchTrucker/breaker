@@ -20,8 +20,8 @@ if HERE not in sys.path:
 
 from test_trainer_runner_compose import RUNNER, TRAINING, _services, _spec, load_compose  # noqa: E402
 
-# spec: changed: the proxy joins the default services (ADR-055); it carries no profile
-DEFAULT_SERVICES = ('sync-api', 'whisper-server', 'web-fe', 'proxy')
+# spec: changed: the proxy joins the default services (ADR-055); it carries no profile. So does the model mirror (ADR-068)
+DEFAULT_SERVICES = ('sync-api', 'whisper-server', 'web-fe', 'proxy', 'model-mirror')
 RUNNER_MEM_LIMIT = '${TRAINER_RUNNER_MEM_LIMIT:-1600m}'
 TRAINING_PROFILE = 'training-service'
 TRAINING_DATA_MOUNT = 'breaker_training_data:/var/lib/breaker/training'

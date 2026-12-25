@@ -1,5 +1,6 @@
 package dev.breaker.dictation.ui.screen.about
 
+import dev.breaker.shared.infopages.AboutLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,13 +21,14 @@ class AboutRefusalTextTest {
     /** Every other About text, the failure sentence included. */
     private val others = listOf(
         AboutTexts.TITLE,
-        AboutTexts.CHECK_LABEL,
-        AboutTexts.INSTALL,
+        AboutLayout.CHECK_FOR_UPDATES,
+        AboutLayout.INSTALL_UPDATE,
         AboutTexts.CHECKING,
         AboutTexts.UP_TO_DATE,
         AboutTexts.OFFERED,
         AboutTexts.INSTALLING,
         AboutTexts.FAILED,
+        AboutTexts.LINK_FAILED,
     )
 
     @Test
@@ -51,8 +53,8 @@ class AboutRefusalTextTest {
     @Test
     fun `the texts from before the refusal keep their words`() {
         assertEquals("About", AboutTexts.TITLE)
-        assertEquals("Check for updates", AboutTexts.CHECK_LABEL)
-        assertEquals("Install update", AboutTexts.INSTALL)
+        assertEquals("Check for updates", AboutLayout.CHECK_FOR_UPDATES)
+        assertEquals("Install update", AboutLayout.INSTALL_UPDATE)
         assertEquals("Checking for updates...", AboutTexts.CHECKING)
         assertEquals("Breaker is up to date.", AboutTexts.UP_TO_DATE)
         assertEquals("An update is available.", AboutTexts.OFFERED)

@@ -23,8 +23,13 @@ implementation:
   exists yet (see Known Gotchas) — so a caller who treats it as a constructible
   type will not compile.
 - `ModelCatalog` — a read-only object over the model registry: the full model
-  list (id, size, URL, SHA-256), the label, rating and offer of each model, a lookup by id and the default entry (the one the registry flags as default; built, unit-tested, not tried on a phone); `offered()` gives the offered models (built, unit-tested, not tried on a phone). No download or verify logic
+  list (id, size, URL, SHA-256), the label, rating, offer and credit of each model, a lookup by id and the default entry (the one the registry flags as default; built, unit-tested, not tried on a phone); `offered()` gives the offered models (built, unit-tested, not tried on a phone). No download or verify logic
   lives here; that is `stt-ondevice`'s.
+- `ModelInfo` — the data class `ModelCatalog` answers with: `ModelInfo(id: String, sizeMb: Int, url: String,
+  sha256: String, label: String? = null, rating: Int? = null, offered: Boolean = false, notice: String? = null,
+  credit: String? = null)`. `credit` (built, unit-tested, not tried on a phone) is the model's name and maker as the
+  registry holds it (`ModelEntry.credit`), passed on unchanged, null when the registry entry carries none. It is the
+  last parameter and has a default, so a call that stops before it compiles.
 
 **Keys:** mode, model_size, server_url, server_address_1, server_address_2, server_address_3,
 server_last_good, api_key (the credential reference only, kept by the
@@ -100,6 +105,19 @@ agents, not required: an outside contributor may write the code themselves
 
 - The registry holds a label, a rating and an offer for each speech model (ADR-050). This module reads them through `ModelCatalog` and does not own them; the reading is built, unit-tested, not tried on a phone.
 - The chosen model stays in the existing `model_size` key. This module needs no new key. Switching and deleting are calls the ui and app make; this module only stores the choice. The default model of a fresh install is the registry entry with `default: true`: core's `AppSettings` cannot see the registry, so its `modelSize` keeps ONE literal, and `ModelDefaultTest` in this module pins that literal equal to the id of the default entry (built, unit-tested, not tried on a phone: the default-model test reads the generated `isDefault`, which the registry Kotlin holds at shared/modules/model-registry/src/main/kotlin/dev/breaker/shared/models/ModelRegistry.kt:83; the rule that models are data is ADR-050 J).
+
+## Model credit (built, unit-tested, not tried on a phone)
+
+The registry holds a `credit` on speech entries (the model-registry card, "`credit`"): `small` is "Zipformer (streaming,
+English) by k2-fsa", `parakeet` is "Parakeet TDT 0.6B v3 by NVIDIA".
+
+- `credit` is the last parameter of `ModelInfo`, and `ModelCatalog.toInfo` sets it from `entry.credit`.
+- This module adds no key, no default and no wording: it never invents a credit, never trims it and never falls back
+  to the label.
+- A registry entry without `credit` gives `credit = null`; that is not an error here (the registry generator is what
+  refuses an offered entry without one).
+- Tested by: `ModelCatalogCreditTest`: every offered model has a credit that is not blank, and the credit of each entry
+  is the one of the registry's own constant.
 
 ## Known Gotchas
 - Server URL is a first-run setting — never hardcode.

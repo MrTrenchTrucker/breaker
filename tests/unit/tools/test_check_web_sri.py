@@ -105,6 +105,13 @@ class CheckWebSriTest(unittest.TestCase):
         self.assertIn("signin.html: import map names /js/not-served.js, which is not a served module",
                       problems)
 
+    def test_both_pages_hold_the_map_as_this_tool_writes_it(self):
+        block = check.map_block(SERVED)
+        self.assertTrue(block.endswith("\n}}</script>\n"),
+                        "the end tag needs no line of its own: index.html stands right under its line cap")
+        for name in check.PAGES:
+            self.assertEqual(_page(name).count(block), 1, name)
+
     def test_a_page_without_a_map_is_named(self):
         content = check.map_content(self.html)
         bad = self.html.replace(content, "", 1)

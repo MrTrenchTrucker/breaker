@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Tests for the served information pages: the one list of the files of shared/modules/info-pages that the website
-serves under js/info-pages/, the three tools that use it, and the build task that copies the same files.
+serves under js/info-pages/, the license files beside them, the three tools that use the list, and the build task that
+copies the same files.
 
 Run: python3 -m unittest discover -s tests/unit/tools -p test_served_info_pages.py
 """
 import hashlib
 import importlib.util
+import json
 import os
 import sys
 import unittest
@@ -13,7 +15,10 @@ from unittest.mock import MagicMock, patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 FOLDER = os.path.join(ROOT, "shared", "modules", "info-pages", "src", "main", "resources", "info-pages")
+LICENSES = os.path.join(ROOT, "licenses")
+LAYOUT = os.path.join(ROOT, "tests", "fixtures", "info-pages", "about-layout.json")
 BUILD = os.path.join(ROOT, "server", "modules", "web-fe", "build.gradle.kts")
+NOTICES = "js/info-pages/notices/"
 
 sys.path.insert(0, os.path.join(ROOT, "tests", "contract"))
 from app_sync_wiring_pins import _scan_kotlin  # noqa: E402  (the Kotlin comment remover of the contract tests)
@@ -37,8 +42,10 @@ def read(path):
 
 
 def folder_files():
-    """{served path: bytes} of what is served, found without the list under test: the folder and the NOTICE."""
-    found = {"js/info-pages/NOTICE.txt": read(os.path.join(ROOT, "NOTICE"))}
+    """{served path: bytes} of what is served, found without the list under test: the folder and the license files."""
+    found = {NOTICES + name + ".txt": read(os.path.join(ROOT, name)) for name in ("LICENSE", "NOTICE")}
+    for name in os.listdir(LICENSES):
+        found[NOTICES + "licenses/" + name] = read(os.path.join(LICENSES, name))
     for top in os.listdir(FOLDER):
         path = os.path.join(FOLDER, top)
         if os.path.isdir(path):
@@ -51,10 +58,21 @@ def folder_files():
 
 class ServedInfoPagesTest(unittest.TestCase):
 
-    def test_the_notice_of_the_repository_is_served_as_a_text(self):
-        source = dict(ASSEMBLE.served_info_pages()).get("js/info-pages/NOTICE.txt")
-        self.assertIsNotNone(source, "the list has no NOTICE.txt")
-        self.assertEqual(read(source), read(os.path.join(ROOT, "NOTICE")))
+    def test_every_license_of_the_about_layout_is_served_once_with_the_bytes_of_the_repository(self):
+        with open(LAYOUT, encoding="utf-8") as handle:
+            files = [entry["file"] for entry in json.load(handle)["licenses"]]
+        self.assertEqual(len(files), 11)
+        served = {path: read(source) for path, source in ASSEMBLE.served_info_pages() if path.startswith(NOTICES)}
+        want = {}
+        for name in files:
+            readable = name if "." in name.rsplit("/", 1)[-1] else name + ".txt"
+            want[NOTICES + readable] = read(os.path.join(ROOT, name))
+        self.assertEqual(sorted(served), sorted(want))
+        self.assertEqual(served, want)
+
+    def test_no_license_text_is_served_outside_the_folder_of_the_notices(self):
+        paths = [path for path, _source in ASSEMBLE.served_info_pages() if not path.startswith(NOTICES)]
+        self.assertEqual([path for path in paths if "NOTICE" in path or "LICENSE" in path], [])
 
     def test_the_list_is_every_file_of_the_folder_in_order(self):
         listed = ASSEMBLE.served_info_pages()
@@ -66,11 +84,12 @@ class ServedInfoPagesTest(unittest.TestCase):
         for name in ("info-pages.js", "how-it-works.txt", "about.txt", "pictures/hiw-01-home.gif"):
             self.assertIn("js/info-pages/" + name, paths)
 
-    def test_the_integrity_check_takes_the_reader_and_no_other_of_these_files(self):
+    def test_the_integrity_check_takes_the_reader_and_the_layout_and_no_other_of_these_files(self):
         served = dict(SRI.served_files())
         mine = {path: data for path, data in served.items() if path.startswith("/js/info-pages/")}
-        self.assertEqual(sorted(mine), ["/js/info-pages/info-pages.js"])
+        self.assertEqual(sorted(mine), ["/js/info-pages/about-layout.js", "/js/info-pages/info-pages.js"])
         self.assertEqual(mine["/js/info-pages/info-pages.js"], folder_files()["js/info-pages/info-pages.js"])
+        self.assertEqual(mine["/js/info-pages/about-layout.js"], folder_files()["js/info-pages/about-layout.js"])
 
     def test_the_signed_list_takes_every_one_of_these_files_with_its_bytes(self):
         listed = {path: data for path, data in MANIFEST.served_tree() if path.startswith("js/info-pages/")}
@@ -104,7 +123,11 @@ class ServedInfoPagesTest(unittest.TestCase):
         body = flat[start:flat.index("tasks.named", start)]
         self.assertIn("from(infoPages)", body)
         self.assertIn('into(layout.buildDirectory.dir("web/js/info-pages"))', body)
-        self.assertIn('from(rootProject.layout.projectDirectory.file("NOTICE")) { rename("NOTICE", "NOTICE.txt") }', body)
+        for name in ("LICENSE", "NOTICE"):
+            self.assertIn('from(rootProject.layout.projectDirectory.file("%s")) { into("notices") '
+                          'rename("%s", "%s.txt") }' % (name, name, name), body)
+        self.assertIn('from(rootProject.layout.projectDirectory.dir("licenses")) { into("notices/licenses") }', body)
+        self.assertEqual(body.count("from("), 4)
         self.assertNotIn("exclude", body)
         self.assertIn('tasks.named("assemble") { dependsOn(copyInfoPages) }', flat)
 

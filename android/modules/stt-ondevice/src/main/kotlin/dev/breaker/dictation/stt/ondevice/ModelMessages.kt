@@ -66,4 +66,40 @@ object ModelMessages {
 
     /** Appended after another sentence when removing the bad file also failed. */
     const val COULD_NOT_DELETE = " The file could not be deleted."
+
+    /** The model comes, or came, from the user's own server. */
+    const val FROM_SERVER = "From your server"
+
+    /** The model comes, or came, from GitHub. */
+    const val FROM_GITHUB = "From GitHub (k2-fsa/sherpa-onnx)"
+
+    /** A server address is set, but the server did not answer or has no copy, so GitHub was used. */
+    const val FELL_BACK_TO_GITHUB = "Your server could not give this model, so it came from GitHub (k2-fsa/sherpa-onnx)."
+
+    /** The sentence for a model whose source is [source]; [fellBack] as [SourceResult.Resolved] says it. */
+    fun sourceLine(source: PinSource, fellBack: Boolean): String = when (source) {
+        PinSource.SERVER -> FROM_SERVER
+        PinSource.GITHUB -> if (fellBack) FELL_BACK_TO_GITHUB else FROM_GITHUB
+    }
+
+    /**
+     * The sentence for a source that cannot give the model now. [waitMinutes] is told only for the two busy
+     * reasons; a busy source that names no wait means one minute.
+     */
+    fun sourceRefused(reason: SourceReason, waitMinutes: Int?): String = when (reason) {
+        SourceReason.NOT_HOSTED -> "This model cannot be downloaded."
+        SourceReason.SERVER_FETCHING -> "Your server is still getting this model. Try again in a few minutes."
+        SourceReason.SERVER_BUSY -> "Your server is busy. Try again in ${minutes(waitMinutes)}."
+        SourceReason.SERVER_BAD_ANSWER ->
+            "Your Breaker server gave an answer the app cannot use, so the model was not downloaded."
+        SourceReason.GITHUB_UNREACHABLE ->
+            "GitHub cannot be reached right now, so the model cannot be downloaded. Try again later."
+        SourceReason.GITHUB_BUSY -> "GitHub is busy. Try again in ${minutes(waitMinutes)}."
+        SourceReason.GITHUB_NOT_FOUND -> "GitHub does not have this model file right now, so it cannot be downloaded."
+        SourceReason.GITHUB_NO_CHECKSUM -> "GitHub gives no checksum for this file, so Breaker won't install it."
+        SourceReason.GITHUB_TOO_LARGE -> "The file on GitHub is much bigger than expected, so Breaker won't install it."
+        SourceReason.GITHUB_BAD_ANSWER -> "GitHub gave an answer the app cannot use, so the model was not downloaded."
+    }
+
+    private fun minutes(wait: Int?): String = if (wait == null || wait <= 1) "1 minute" else "$wait minutes"
 }

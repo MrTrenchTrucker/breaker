@@ -97,7 +97,7 @@ fun main() {
         exitProcess(1)
     }
     val publicServer = embeddedServer(CIO, host = config.host, port = config.port) {
-        syncApiModule(accountStore, tokenStore, transcriptionStore, handoffStore, config.manifestFile, config.gitTag, config.whisperHealthUrl, config.trustedProxies)
+        syncApiModule(accountStore, tokenStore, transcriptionStore, handoffStore, config.manifestFile, config.gitTag, config.whisperHealthUrl, config.trustedProxies, config.modelsDir)
         adminDeleteAccountRoute(tokenStore, accountDeleter)
     }
     // When the public listener stops, or fails to start, the internal listener stops, then the sweep

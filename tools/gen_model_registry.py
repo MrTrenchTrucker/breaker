@@ -44,16 +44,18 @@ Entry checks (all of them, before any write):
 * license: an SPDX id (a single token), or, when absent, both license_name
   and license_link (an https URL);
 * archive_name: present, a non-empty plain file name (no `/` or `\\` anywhere),
-  and its (archive_name, sha256) pair a line of the committed fixture
-  fixtures/upstream-checksum-excerpt.txt - the byte-exact upstream
-  checksum.txt excerpt the module carries (checked offline, no network); the
-  one exception is an archive named in tools/model_registry_fields.py as
-  having no upstream line (parakeet), and only while the fixture has none;
+  unique over both lists, and its (archive_name, sha256) pair a line of the
+  committed fixture fixtures/upstream-checksum-excerpt.txt - the byte-exact
+  upstream checksum.txt excerpt the module carries (checked offline, no
+  network); the one exception is an archive named in
+  tools/model_registry_fields.py as having no upstream line (parakeet), and
+  only while the fixture has none;
 * size_bytes and asset_id: positive integers, our own pin; an asset url must
-  end with the asset_id; a speech entry also needs kind (streaming|offline)
-  and offered (true|false) and may carry label and rating (0 to 3), and
-  offered: true needs both (rules in tools/model_registry_fields.py; nothing
-  outside the registry reads them yet);
+  end with the asset_id; release: the tag of the upstream release; a speech
+  entry also needs kind (streaming|offline) and offered (true|false) and may
+  carry label, rating (0 to 3) and credit (the model's own name and maker),
+  and offered: true needs all three (rules in tools/model_registry_fields.py;
+  the app shows them);
 * a speech entry also carries model_type, and a supported one (the pairs of
   tools/model_types.py) carries files_*, limit_* and language; exactly one
   speech entry has default: true, it is offered, and an optional notice is
@@ -63,7 +65,8 @@ Entry checks (all of them, before any write):
   tamper_verified is false (checked when given).
 
 A second top-level list, `keyword_models:` (optional), holds keyword-spotting
-models. Its entries obey every rule above, with three differences: the id may
+models. Its entries obey every rule above, with four differences: of the speech
+fields only files_* and limit_* are allowed (both optional), the id may
 hold single hyphens between alphanumerics (the generated constant turns them
 into underscores), params may carry a decimal point (3.3M: the number as the
 model's own name states it), and upstream_commit is optional (checked when
@@ -101,13 +104,13 @@ FIXTURE = os.path.join(
 REQUIRED_FIELDS = (
     "id", "family", "params", "size_mb", "url", "sha256",
     "upstream_commit", "tamper_verified", "hosted", "archive_name",
-    "size_bytes", "asset_id",
+    "size_bytes", "asset_id", "release",
 )
 OPTIONAL_FIELDS = ("license", "license_name", "license_link", "notes")
-# kind, offered (required) and label, rating (optional) are speech-only, and
+# kind, offered (required), label, rating, credit (optional) are speech-only;
 # the field rules for all of them live in tools/model_registry_fields.py.
 KNOWN_FIELDS = (set(REQUIRED_FIELDS) | set(OPTIONAL_FIELDS)
-                | set(mrf.SPEECH_ONLY_FIELDS))
+                | set(mrf.SPEECH_ONLY_FIELDS) | set(engine.ENGINE_FIELDS))
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
@@ -428,11 +431,12 @@ def _check_entry(raw, span, lines, keyword=False):
     }
 
 
-def _check_list(doc, text, lines, key, keyword, speech_lines=None):
+def _check_list(doc, text, lines, key, keyword, archives, speech_lines=None):
     """Validate every entry of the top-level list `key`; returns the
     converted entries in file order and a map of id -> id line. For the
     keyword list `speech_lines` is the speech list's id -> line map, and an
-    id found there is refused (the lists never share an id)."""
+    id found there is refused (the lists never share an id). `archives` holds
+    the archive names met so far, over both lists."""
     entries = doc[key]
     if not isinstance(entries, list) or not entries:
         raise RegistryError(f"'{key}' must be a non-empty sequence")
@@ -458,6 +462,8 @@ def _check_list(doc, text, lines, key, keyword, speech_lines=None):
             raise RegistryError(
                 f"entry '{entry['id']}' line {id_line}: duplicate id "
                 f"'{entry['id']}' (first on line {seen[entry['id']]})")
+        mrf.check_unique_archive(
+            entry, _field_line(lines, span, "archive_name"), archives)
         seen[entry["id"]] = id_line
         out.append(entry)
     return out, seen
@@ -475,8 +481,9 @@ def check_registry(text, name="models.yaml"):
         raise RegistryError(str(err)) from None
     if not isinstance(doc, dict) or "models" not in doc:
         raise RegistryError("the document must be a mapping with a 'models' key")
-    lines = text.splitlines()
-    speech, speech_lines = _check_list(doc, text, lines, "models", False)
+    lines, archives = text.splitlines(), {}
+    speech, speech_lines = _check_list(
+        doc, text, lines, "models", False, archives)
     try:
         engine.check_default_count(speech)
     except engine.EngineFieldError as err:
@@ -484,7 +491,7 @@ def check_registry(text, name="models.yaml"):
     if "keyword_models" not in doc:
         return speech, []
     keyword, _ = _check_list(
-        doc, text, lines, "keyword_models", True, speech_lines)
+        doc, text, lines, "keyword_models", True, archives, speech_lines)
     return speech, keyword
 
 

@@ -26,8 +26,11 @@ internal class UnpackedStamp(val archiveDigest: String, val files: List<StampedF
         /** Every size and every modified time equals the stamp. */
         object Match : Check()
 
-        /** The file named [name] is missing, is not a regular file, or has another size. */
-        class Mismatch(val name: String) : Check()
+        /**
+         * The file named [name] is missing, is not a regular file, or has another size. With [seen] false none of that
+         * was seen: the look at the file failed.
+         */
+        class Mismatch(val name: String, val seen: Boolean = true) : Check()
 
         /** The sizes match but a modified time differs: the files must be hashed before they are trusted. */
         object NeedsHash : Check()
@@ -47,21 +50,21 @@ internal class UnpackedStamp(val archiveDigest: String, val files: List<StampedF
     }
 
     /**
-     * True when the stamp was written for the archive with digest [pin] (ignoring case)
-     * and its files are named [names], in the same order.
+     * True when the stamp's files are named [names], in the same order. The archive digest is not compared with
+     * anything: it says which archive is installed, and a pin that changed since does not make that copy bad.
      */
-    fun isFor(pin: String, names: List<String>): Boolean =
-        archiveDigest.equals(pin, ignoreCase = true) && files.map { it.name } == names
+    fun isFor(names: List<String>): Boolean = files.map { it.name } == names
 
     /**
      * Compares the files in [directory] with the stamp, without hashing them. Every size
      * is checked before any modified time. The first file that is not a regular file, or
      * that has another size, is named in [Check.Mismatch].
      */
-    fun check(directory: File): Check {
+    fun check(directory: File, looks: FileLook = FileLook()): Check {
         for (file in files) {
-            val actual = File(directory, file.name)
-            if (!actual.isFile || actual.length() != file.size) return Check.Mismatch(file.name)
+            val actual = looks.at(File(directory, file.name))
+            val fits = actual is Look.There && actual.isFile && actual.size == file.size
+            if (!fits) return Check.Mismatch(file.name, seen = actual !is Look.NotKnown)
         }
         for (file in files) {
             if (File(directory, file.name).lastModified() != file.modifiedMillis) return Check.NeedsHash

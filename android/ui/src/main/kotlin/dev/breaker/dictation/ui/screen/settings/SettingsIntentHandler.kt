@@ -99,6 +99,16 @@ internal class SettingsIntentHandler(
     /** Answers the voice phrases' row; null draws none, and nothing is drawn until the host sets it. */
     private var phrases: () -> PhraseRow? = { null }
 
+    /** The app's sentence for a refused download of the voice phrases, or null when there is none. */
+    private var phraseRefusal: String? = null
+
+    /**
+     * Whether the screen built last shows the voice phrases as downloading. It comes from the one answer that screen
+     * is built from, so the bar the host places and the words of the row never disagree.
+     */
+    var phrasesDownloading: Boolean = false
+        private set
+
     /** Sets the speech model row that the screens drawn from now on show. */
     fun showing(row: ModelRow) {
         model = row
@@ -140,6 +150,11 @@ internal class SettingsIntentHandler(
      */
     fun showingPhrases(row: () -> PhraseRow?) {
         phrases = row
+    }
+
+    /** Sets the sentence of a refused download for the screens drawn from now on; null takes it away. */
+    fun showingPhraseRefusal(sentence: String?) {
+        phraseRefusal = sentence
     }
 
     /** The screen as it stands now, without acting on anything. */
@@ -253,9 +268,12 @@ internal class SettingsIntentHandler(
      * This runs after the write, never before, which is what makes the rows and
      * the scheme describe the change rather than the moment before it.
      */
-    private fun render(): Rendered =
-        Rendered(
-            screen = screen.render(known, themes.state, notice, model, signedOut = signedOut, serverAddressStatus = serverAddressStatus, trainingRow = trainingRow, changePasswordShown = changePasswordShown, devicesShown = devicesShown, phrases = phrases()),
+    private fun render(): Rendered {
+        val reading = phrases()
+        phrasesDownloading = reading is PhraseRow.Downloading
+        return Rendered(
+            screen = screen.render(known, themes.state, notice, model, signedOut = signedOut, serverAddressStatus = serverAddressStatus, trainingRow = trainingRow, changePasswordShown = changePasswordShown, devicesShown = devicesShown, phrases = refusedPhraseRow(reading, phraseRefusal)),
             theme = Themes.of(themes.state.shown),
         )
+    }
 }

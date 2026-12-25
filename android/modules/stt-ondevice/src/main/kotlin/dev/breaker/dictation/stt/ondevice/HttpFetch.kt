@@ -2,6 +2,7 @@ package dev.breaker.dictation.stt.ondevice
 
 import java.io.ByteArrayInputStream
 import java.io.Closeable
+import java.io.File
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -36,6 +37,8 @@ internal fun interface HttpOpener {
  * One reply to a GET. [contentLength] is -1 when the length is unknown.
  * [contentRange], [etag] and [lastModified] are the raw header values, or null
  * when the reply had none; the fetcher uses them to resume a broken download.
+ * [retryAfter], [rateLimitRemaining] and [rateLimitReset] are raw header values too; they say how
+ * long a source that takes no more requests wants the phone to wait.
  *
  * Closing the reply closes the body, and with it the connection behind it.
  */
@@ -48,6 +51,9 @@ internal class HttpReply(
     val contentRange: String? = null,
     val etag: String? = null,
     val lastModified: String? = null,
+    val retryAfter: String? = null,
+    val rateLimitRemaining: String? = null,
+    val rateLimitReset: String? = null,
 ) : Closeable {
     override fun close() {
         body.close()
@@ -94,6 +100,9 @@ internal class JdkHttpOpener : HttpOpener {
                 contentRange = connection.getHeaderField("Content-Range"),
                 etag = connection.getHeaderField("ETag"),
                 lastModified = connection.getHeaderField("Last-Modified"),
+                retryAfter = connection.getHeaderField("Retry-After"),
+                rateLimitRemaining = connection.getHeaderField("X-RateLimit-Remaining"),
+                rateLimitReset = connection.getHeaderField("X-RateLimit-Reset"),
             )
         } catch (e: IOException) {
             connection.disconnect()
@@ -153,6 +162,52 @@ internal fun refusedReason(address: URI, hop: Int): String {
     return "redirect refused: " + label
 }
 
+/**
+ * The minutes to wait when [reply] comes from a source that takes no more requests, else null: a 429 of the
+ * user's own server, and a 403 or 429 of GitHub's first hop. A 403 of the asset host is not one, because it
+ * says that the signed address of the redirect is refused.
+ */
+internal fun busyMinutes(reply: HttpReply, onServer: Boolean, hop: Int, nowMillis: () -> Long): Int? = when {
+    onServer -> if (reply.status == 429) serverWaitMinutes(reply) else null
+    hop == 0 && (reply.status == 403 || reply.status == 429) -> gitHubWaitMinutes(reply, nowMillis())
+    else -> null
+}
+
+/** The longest wait ever told, and the wait when GitHub names no usable time: its own window is one hour. */
+private const val LONGEST_WAIT_MINUTES = 60
+
+private const val SECONDS_PER_MINUTE = 60L
+
+/**
+ * Whole minutes until GitHub takes requests again, for a 403 or 429 [reply] read at [nowMillis] (epoch
+ * milliseconds): the time to `X-RateLimit-Reset` (epoch seconds) when `X-RateLimit-Remaining` is 0,
+ * else the seconds of `Retry-After`, else one hour. A header that is no whole number counts as absent.
+ */
+internal fun gitHubWaitMinutes(reply: HttpReply, nowMillis: Long): Int {
+    val reset = wholeNumber(reply.rateLimitReset)
+    if (reset != null && wholeNumber(reply.rateLimitRemaining) == 0L) {
+        return minutesOf(reset - Math.floorDiv(nowMillis, 1000L))
+    }
+    val seconds = wholeNumber(reply.retryAfter) ?: return LONGEST_WAIT_MINUTES
+    return minutesOf(seconds)
+}
+
+/** Whole minutes the user's own server asks for with a 429 [reply]: its `Retry-After`, or 1 when there is no whole number. */
+internal fun serverWaitMinutes(reply: HttpReply): Int = minutesOf(wholeNumber(reply.retryAfter) ?: 0L)
+
+/** [seconds] as whole minutes, rounded up, at least 1 and at most [LONGEST_WAIT_MINUTES]; a phone clock that is wrong tells no absurd wait. */
+private fun minutesOf(seconds: Long): Int {
+    if (seconds <= SECONDS_PER_MINUTE) return 1
+    return ((seconds - 1L) / SECONDS_PER_MINUTE + 1L).coerceAtMost(LONGEST_WAIT_MINUTES.toLong()).toInt()
+}
+
+/** The digits of [header] as a number; null for anything else, a sign or a date included. */
+private fun wholeNumber(header: String?): Long? {
+    val text = header?.trim() ?: return null
+    if (!text.all { it in '0'..'9' }) return null
+    return text.toLongOrNull()
+}
+
 internal fun closeQuietly(reply: HttpReply) {
     try {
         reply.close()
@@ -166,5 +221,36 @@ internal fun closeQuietly(output: OutputStream) {
         output.close()
     } catch (e: IOException) {
         // Closing again after a finished or failed write adds nothing.
+    }
+}
+
+/** A problem on the staging side, carried past the network-side mapping of the fetcher. */
+internal class StagingWriteException(val failure: IOException) : Exception()
+
+/** Open [target] with [open]; a failure is a [StagingWriteException]. */
+internal fun openStaging(target: File, open: (File) -> OutputStream): OutputStream {
+    try {
+        return open(target)
+    } catch (e: IOException) {
+        throw StagingWriteException(e)
+    }
+}
+
+/** Write the first [count] bytes of [buffer]; a failure is a [StagingWriteException]. */
+internal fun writeChunk(output: OutputStream, buffer: ByteArray, count: Int) {
+    try {
+        output.write(buffer, 0, count)
+    } catch (e: IOException) {
+        throw StagingWriteException(e)
+    }
+}
+
+/** Flush and close a complete staged file; a failure is a [StagingWriteException]. */
+internal fun finishOutput(output: OutputStream) {
+    try {
+        output.flush()
+        output.close()
+    } catch (e: IOException) {
+        throw StagingWriteException(e)
     }
 }

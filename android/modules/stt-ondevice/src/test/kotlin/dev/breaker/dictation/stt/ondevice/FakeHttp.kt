@@ -159,8 +159,8 @@ internal fun reply(
     contentType: String? = "application/octet-stream",
     contentRange: String? = null,
     etag: String? = null,
-    lastModified: String? = null,
-): HttpReply = HttpReply(status, location, contentType, contentLength, body, contentRange, etag, lastModified)
+    lastModified: String? = null, retryAfter: String? = null, rateLimitRemaining: String? = null, rateLimitReset: String? = null,
+): HttpReply = HttpReply(status, location, contentType, contentLength, body, contentRange, etag, lastModified, retryAfter, rateLimitRemaining, rateLimitReset)
 
 /** A 200 whose body is [bytes]; the length is declared unless [declare] is false. */
 internal fun okBytes(bytes: ByteArray, declare: Boolean = true): HttpReply =
@@ -273,7 +273,9 @@ internal fun fetcherOf(
     openOutput: (File) -> OutputStream = { FileOutputStream(it) },
     usableSpace: (File) -> Long = { Long.MAX_VALUE },
     openAppend: (File) -> OutputStream = { FileOutputStream(it, true) },
-): HttpModelFetcher = HttpModelFetcher(limits, cancelled, opener, { clock.now }, openOutput, usableSpace, openAppend)
+    endpoint: ServerModelEndpoint = ServerModelEndpoint { null },
+    nowMillis: () -> Long = { 0L },
+): HttpModelFetcher = HttpModelFetcher(endpoint, limits, cancelled, opener, { clock.now }, nowMillis, openOutput, usableSpace, openAppend)
 
 /** The outcome of one fetch call: a result, or the exception it threw. An Error is never caught here. */
 internal class Attempt(val result: ModelFetcher.Result?, val thrown: Exception?) {

@@ -27,10 +27,12 @@ class AboutLicenceHostRulesTest {
                 .takeUnless { drops in 0 until licence && licence < asks },
             "a licence tap does not draw and stop"
                 .takeUnless { code.contains("screen.licences = changed draw() return }") },
-            "the host does not read the names of the files"
-                .takeUnless {
-                    code.contains("screen.licences = AboutLicences(shippedNotices())") && code.contains("noticeNames(::assetNames)")
-                },
+            "the host changes the licenses without a tap".takeUnless { code.split("screen.licences = ").size == 2 },
+            "the host does not read a license from the notices folder".takeUnless { code.contains(OPEN_CALL) },
+            "a license that cannot be read is not answered with nothing"
+                .takeUnless { code.contains(".bufferedReader().use { it.readText() } } catch (e: Exception) { null }") },
+            "the host lists the notices folder".takeIf { code.contains("assets.list(") },
+            "the host keeps license names of its own".takeIf { OWN_NAMES.containsMatchIn(code.replace(OPEN_CALL, "")) },
             "the host does not keep and draw the server's facts".takeUnless {
                 code.contains("val facts = AboutServer(address, connected, version) ") &&
                     code.contains("screen.server = facts draw()")
@@ -57,12 +59,22 @@ class AboutLicenceHostRulesTest {
     fun `each rule fires on an edited host`() {
         assertOnly("a licence tap is not handled between the two guards", "toggled(it, intent.action, ::noticeText)", "it")
         assertOnly("a licence tap does not draw and stop", "screen.licences = changed", "screen.licences = null")
-        assertOnly("the host does not read the names of the files", "noticeNames(::assetNames)", "emptyList()")
+        assertOnly("the host changes the licenses without a tap", "        openForBleed()\n", "        screen.licences = AboutLicences(open = true)\n")
+        assertOnly("the host does not read a license from the notices folder", OPEN_CALL, "null")
+        assertOnly("a license that cannot be read is not answered with nothing", "catch (e: Exception)", "catch (e: IllegalStateException)")
+        assertOnly("the host lists the notices folder", OPEN_CALL, "$OPEN_CALL; context.assets.list(NOTICES_FOLDER)")
+        for (names in listOf("val names: List<String>", "val names = listOf(first)", "val first = \"LICENSE\"", "val first = \"licenses/a.txt\"")) {
+            assertOnly("the host keeps license names of its own", OPEN_CALL, "$OPEN_CALL; $names")
+        }
         assertOnly("the host does not keep and draw the server's facts", "AboutServer(address, connected, version)", "null")
         assertOnly("the host draws again for facts it already holds", "if (facts == screen.server) return", "")
     }
 
     private companion object {
+        const val OPEN_CALL = "context.assets.open(\"\$NOTICES_FOLDER/\$name\")"
+
+        /** A list of names, or the name of a license file: the rows and their files come from the shared layout. */
+        val OWN_NAMES = Regex("""List<String>|listOf\(|noticeNames|"(LICENSE|NOTICE|licenses/)""")
         val COMMENT = Regex("""//[^\n]*|/\*[\s\S]*?\*/""")
         val SPACES = Regex("""\s+""")
     }

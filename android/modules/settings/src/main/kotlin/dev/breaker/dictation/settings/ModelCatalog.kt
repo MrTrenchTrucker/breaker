@@ -24,6 +24,10 @@ import dev.breaker.shared.models.ModelRegistry
  *
  * [notice] is the attribution the model's licence asks the app to show, or null
  * when the licence asks for none. The text is the registry's, unchanged.
+ *
+ * [credit] is the model's name and maker that the first run and the settings section
+ * show under its label, or null when the registry has none; the text is the registry's,
+ * unchanged.
  */
 data class ModelInfo(
     val id: String,
@@ -34,6 +38,7 @@ data class ModelInfo(
     val rating: Int? = null,
     val offered: Boolean = false,
     val notice: String? = null,
+    val credit: String? = null,
 )
 
 /**
@@ -76,5 +81,6 @@ object ModelCatalog {
         rating = entry.rating,
         offered = entry.offered,
         notice = entry.notice,
+        credit = entry.credit,
     )
 }

@@ -55,6 +55,12 @@ SIG_RE = re.compile(r'\A[A-Za-z0-9+/]{86}==\n\Z')
 VERSION = '0.0.0.1'
 
 
+def license_paths():
+    """The served paths of the license files, from the repository's own files."""
+    names = ['LICENSE.txt', 'NOTICE.txt'] + ['licenses/' + name for name in os.listdir(os.path.join(ROOT, 'licenses'))]
+    return {'js/info-pages/notices/' + name for name in names}
+
+
 def expected_paths():
     """The served paths, computed without the generator's tables."""
     paths = set()
@@ -74,7 +80,7 @@ def expected_paths():
         for name in filenames:
             rel = os.path.relpath(os.path.join(dirpath, name), INFO_PAGES)
             paths.add(('js/info-pages/' + rel).replace(os.sep, '/'))
-    paths.add('js/info-pages/NOTICE.txt')
+    paths |= license_paths()
     paths.add('css/tokens.css')
     return paths
 
@@ -156,6 +162,7 @@ class WriteWebManifestTest(unittest.TestCase):
         text = self.manifest(proc, out).decode('ascii')
         listed = {line.split(' ')[0] for line in text[:-1].split('\n')[1:]}
         want = expected_paths()
+        self.assertEqual(len(license_paths()), 11, 'About lists eleven license files')
         self.assertEqual(listed, want,
                          'missing: %s / extra: %s' % (sorted(want - listed)[:5],
                                                       sorted(listed - want)[:5]))

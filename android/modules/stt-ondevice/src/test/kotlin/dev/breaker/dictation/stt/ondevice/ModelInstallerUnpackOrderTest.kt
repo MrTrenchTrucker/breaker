@@ -7,12 +7,11 @@ import org.junit.Test
 import java.io.File
 
 /**
- * The order of a re-install, the half the re-install tests do not cover: the earlier unpacked
- * files are removed only AFTER the staged archive has been moved into the archive path, and they
- * are gone before the new archive is unpacked.
+ * The order of a re-install, the half the re-install tests do not cover: the earlier model is
+ * removed only AFTER the new one has taken its place, and it is still whole while the new archive
+ * is unpacked.
  *
- * Both pins use seams that exist: the store's own `remove` function, which
- * [LocalModelStore.removeExtracted] calls, and the extractor's `open` function, which
+ * Both pins use seams that exist: the store's own `remove` function and the extractor's `open` function, which
  * [ModelExtractor] calls once at the start of an unpack.
  */
 class ModelInstallerUnpackOrderTest : ModelInstallerUnpackFixture() {
@@ -40,8 +39,8 @@ class ModelInstallerUnpackOrderTest : ModelInstallerUnpackFixture() {
         installedOf(run(second, store))
 
         assertEquals(
-            "the earlier unpacked directory is removed, and nothing else",
-            listOf(store.extractedDirectory("tiny")),
+            "the earlier model, moved aside, is removed, and nothing else",
+            listOf(File(store.stagingDirectory(), "tiny.old")),
             asked,
         )
         assertArrayEquals(
@@ -53,7 +52,7 @@ class ModelInstallerUnpackOrderTest : ModelInstallerUnpackFixture() {
     }
 
     @Test
-    fun `the earlier unpacked files are gone before the new archive is unpacked`() {
+    fun `the earlier model is still in place while the new archive is unpacked`() {
         val store = newStore()
         installedOf(run(tinyBytes, store))
         assertTrue("fixture: the first install unpacked", store.isExtracted("tiny"))
@@ -79,8 +78,8 @@ class ModelInstallerUnpackOrderTest : ModelInstallerUnpackFixture() {
         installedOf(installed)
         assertEquals("the archive is opened once", 1, seen.size)
         assertEquals(
-            "when the unpack starts the earlier files are gone and the archive is the new one",
-            "extracted=false newArchive=true",
+            "when the unpack starts the earlier files and the earlier archive are still there",
+            "extracted=true newArchive=false",
             seen.single(),
         )
     }

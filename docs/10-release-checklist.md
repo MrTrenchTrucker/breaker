@@ -21,7 +21,7 @@ Status: the CI release build and its checker are built (`.github/workflows/relea
 | Bump, tag | the project owner's git | none |
 | Release build | GitHub Actions, on the `app-v*` tag; a run by hand builds and checks, and publishes nothing | none: no update key in the APK, no signing, no secret of the project |
 | Make the keys | each server (`server-keys.sh`, run by install and update) | makes the two keys of that server in `/etc/breaker/release-keys`; they stay there |
-| Fetch and stamp | each server (`fetch-release-apk.sh`) | adds that server's **public** update key to the APK |
+| Fetch and stamp | each server (`fetch-release-apk.sh`) | adds that server's **public** update key and its address to the APK |
 | Sign APK, sign manifest | each server (`sign-apk.sh`, `write-manifest.sh` with `sign-manifest.sh`) | the APK signing keystore and the Ed25519 manifest key of that server |
 | Serve | each server (`serve-release.sh`) | none |
 
@@ -96,9 +96,10 @@ Every server does this by itself: `install.sh` and `update.sh`, run without `--a
 when they are missing, fetch the unsigned APK of the release, add the server's update key, sign,
 write the manifest and serve. The app version is the one in the pulled release, and the release
 address is `BREAKER_APP_RELEASE_BASE` in the env file, else the GitHub releases of `--remote`. When
-the app that is served has the same version code, nothing is published and no key is touched; only a changed
-address of the server (`--public-url`, or the bind address) is written into the served `latest.json`, when that app is
-signed with the keys of this server. When the app that is
+the app that is served has the same version code, no key is touched and nothing is published, unless that
+app is signed with the keys of this server and holds another server address, or none: then the changed address
+(`--public-url`, or the bind address) is written into the served `latest.json`, and the same version is signed and served
+again with it. When the app that is
 served is newer than the one of the release, it stays, with one line and no failure. When an app is served, the
 release has a newer one and the key folder is absent or belongs to another app, the run stops with exit 1; `--new-app-keys` goes on, at the cost of
 a new install on every phone.
@@ -114,7 +115,8 @@ built first, see section 1):
 
 - [ ] `server/modules/deploy/scripts/fetch-release-apk.sh --tag app-vA.B.C.D --release-base URL --keys /etc/breaker/release-keys/update_keys.txt --out-dir OUT --signer-image breaker-apk-signer:1`
       prints `OUT/breaker-A.B.C.D-unsigned.apk`; exit 4 means that the release or one of its two
-      files is not there. Then go on with `sign-apk.sh` below.
+      files is not there. Put `ENV_FILE=` and the path of the stack's env file before the command, so that the
+      address of the server goes into the app. Then go on with `sign-apk.sh` below.
 
 Or with an APK built from source, for an owner who does not want to trust the published one:
 
@@ -123,7 +125,10 @@ Or with an APK built from source, for an owner who does not want to trust the pu
 - [ ] `server/modules/deploy/scripts/build-apk.sh --src DIR --out-dir OUT --update-keys FILE`
       (a heavy job: the builder owner's go first; `FILE` is a copy of the server's `update_keys.txt`).
       It refuses an untagged or dirty tree and a tag that
-      differs from `versionName`, and prints `OUT/breaker-A.B.C.D-unsigned.apk`.
+      differs from `versionName`, and prints `OUT/breaker-A.B.C.D-unsigned.apk`. That APK holds no
+      server address: on a phone that has none saved it is entered by hand, and an install or update
+      without `--apk` puts the published release of the same version in its place, unless
+      `BREAKER_APP_RELEASE_BASE=none` is set.
 
 Then, on the server, for either APK:
 

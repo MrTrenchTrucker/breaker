@@ -71,7 +71,8 @@ class ModelRegistryTest {
         )
         assertEquals(349, e.sizeMb)
         assertEquals("Apache-2.0", e.licence)
-        assertEquals(false, e.hosted)
+        assertEquals(true, e.hosted)
+        assertEquals("asr-models", e.release)
     }
 
     @Test

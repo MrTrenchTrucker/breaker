@@ -9,8 +9,8 @@ package dev.breaker.dictation.ui
  * is doing. Both calls come from the main thread.
  *
  * The three download calls have empty defaults, so a view that draws no bar still
- * compiles and the calls do nothing to it. [showPhrases] has one too, for a view with
- * no row for the voice phrases.
+ * compiles and the calls do nothing to it. [showPhrases] and the three calls for the
+ * download of the voice phrases have one too, for a view with no row for them.
  */
 interface DownloadControl {
     /**
@@ -51,6 +51,38 @@ interface DownloadControl {
      * called no row is drawn, and the call draws the screen again.
      */
     fun showPhrases(state: () -> Int, sizeMb: Int, onDownload: () -> Unit) {}
+
+    /**
+     * Bytes of the voice phrases are arriving: [doneMb] of [totalMb] megabytes, where a [totalMb] of 0 says that the
+     * total is not known. The app calls it with 0 and 0 when their download begins. It never moves the speech model's bar.
+     */
+    fun phrasesProgress(doneMb: Int, totalMb: Int) {}
+
+    /** Every byte of the voice phrases is in and their archive is being checked. */
+    fun phrasesChecking() {}
+
+    /** The download of the voice phrases ended, either done or failed. */
+    fun phrasesStopped() {}
+
+    /**
+     * Says why the download of the voice phrases that the driver pressed for did not start: [sentence] stands under
+     * their row until the next call, and null takes it away. A download that started by itself is never named here.
+     */
+    fun phrasesRefused(sentence: String?) {}
+
+    /**
+     * Gives the view the app's reading of where a speech model comes from. The view asks [line] with a model's id at
+     * every drawing and draws the answer as it stands; null, the answer before a download of that model, draws nothing.
+     */
+    fun showModelSource(line: (id: String) -> String?) {}
+
+    /**
+     * Gives the view the app's reading of why a speech model was not downloaded: a refusal, or the ask on mobile data.
+     * The view asks [sentence] with a model's id at every drawing and draws the answer, in Settings in that model's row
+     * and in the first run above the buttons; null draws nothing. A press is the yes to an ask only while the answer
+     * stands here, so a view that offers a download has to draw it.
+     */
+    fun showModelRefusal(sentence: (id: String) -> String?) {}
 
     companion object {
         /** The voice phrases can be heard: their model, or a trained one, is on the phone. */

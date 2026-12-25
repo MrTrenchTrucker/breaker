@@ -31,7 +31,7 @@ class SpeechModelEntryParametersTest {
 
     @Test
     fun `the speech model declaration is the frozen data class in its own file`() {
-        assertHas("the speech model file", declaration, "data class SpeechModelChoice(val id: String, val label: String, val rating: Int, val sizeMb: Int)")
+        assertHas("the speech model file", declaration, "data class SpeechModelChoice(val id: String, val label: String, val rating: Int, val sizeMb: Int, val credit: String? = null)")
     }
 
     @Test
@@ -97,7 +97,7 @@ class SpeechModelEntryParametersTest {
         assertHas("the first-run entry", firstRunEntry, "val readyFn: (String) -> Boolean = modelReadyFor ?: { false }")
         assertHas("the first-run entry", firstRunEntry, "val downloadIdFn: (String) -> Unit = onDownloadModelId ?: {}")
         assertHas("the first-run entry", firstRunEntry, "internal fun firstRunModelsOf(offered: List<SpeechModelChoice>, modelReadyFor: (String) -> Boolean): List<FirstRunModel> =")
-        assertHas("the first-run entry", firstRunEntry, "FirstRunModel(id = it.id, label = it.label, rating = it.rating, sizeMb = it.sizeMb, ready = modelReadyFor(it.id))")
+        assertHas("the first-run entry", firstRunEntry, "FirstRunModel(id = it.id, label = it.label, rating = it.rating, sizeMb = it.sizeMb, ready = modelReadyFor(it.id), credit = it.credit)")
         assertHas("the first-run entry", firstRunEntry, "val models: () -> List<FirstRunModel> = { firstRunModelsOf(offeredFn(), readyFn) }")
     }
 

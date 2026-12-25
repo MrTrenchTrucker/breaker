@@ -57,8 +57,8 @@ android {
         targetSdk = libs.versions.targetSdk.get().toInt()
 
         // The release numbers. The version code is the update order and changes only on an app tag (ADR-011).
-        versionCode = 100
-        versionName = "1.0.0.0"
+        versionCode = 101
+        versionName = "1.0.0.1"
 
         // arm64-v8a is the primary target device architecture.
         ndk { abiFilters += "arm64-v8a" }
@@ -78,9 +78,9 @@ android {
         unitTests { isIncludeAndroidResources = true }
     }
 
-    // The information pages' module also holds the website's moving pictures and script; the app reads neither.
+    // The app plays the moving pictures of the information pages; only the website runs that module's scripts.
     packaging {
-        resources { excludes += listOf("info-pages/pictures/*.gif", "info-pages/info-pages.js") }
+        resources { excludes += listOf("info-pages/*.js") }
     }
 }
 

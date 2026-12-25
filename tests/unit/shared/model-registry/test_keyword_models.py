@@ -26,6 +26,7 @@ import os
 import re
 import tempfile
 import unittest
+from unittest import mock
 
 import model_registry_support as ts
 import gen_model_registry as gmr
@@ -55,7 +56,7 @@ class ParsesAndGeneratesTest(unittest.TestCase):
         self.assertEqual(KW_SHA, e["sha256"])
         self.assertEqual(KW_SIZE_MB, e["size_mb"])
         self.assertEqual("Apache-2.0", e["licence"])
-        self.assertEqual(False, e["hosted"])
+        self.assertEqual(True, e["hosted"])
         self.assertEqual(False, e["tamper_verified"])
         self.assertEqual(KW_NAME, e["archive_name"])
         self.assertEqual("3.3M", e["params"])
@@ -146,11 +147,13 @@ class SpeechListPinTest(unittest.TestCase):
     def test_an_extra_speech_entry_makes_the_pin_fail(self):
         extra = "\n".join(ts.entry_block("small")).replace(
             "id: small", "id: extra").replace(
-                "default: true", "default: false")
+                "default: true", "default: false").replace(
+                    "archive_name: ", "archive_name: extra-")
         text = ts.models_text().replace(
             "keyword_models:\n", extra + "\nkeyword_models:\n", 1)
         self.assertEqual(1, text.count("id: extra"))
-        with self.assertRaises(AssertionError) as cm:
+        with mock.patch.object(gmr.mrf, "archive_pair_ok", return_value=True), \
+                self.assertRaises(AssertionError) as cm:
             speech_ids_pin(text)
         self.assertIn("exactly", str(cm.exception))
 
@@ -179,8 +182,10 @@ class KeywordListPinTest(unittest.TestCase):
 
     def test_a_second_keyword_entry_is_a_second_entry(self):
         block = "\n".join(ts.entry_block(KW_ID))
-        second = block.replace("id: kws-gigaspeech-3m", "id: kws-other-1m")
-        _, kw = gmr.check_registry(ts.models_text() + second + "\n")
+        second = block.replace("id: kws-gigaspeech-3m", "id: kws-other-1m").replace(
+            "archive_name: ", "archive_name: other-")
+        with mock.patch.object(gmr.mrf, "archive_pair_ok", return_value=True):
+            _, kw = gmr.check_registry(ts.models_text() + second + "\n")
         self.assertEqual([KW_ID, "kws-other-1m"], [e["id"] for e in kw])
 
     def test_by_id_never_sees_the_keyword_id_and_the_lists_are_disjoint(self):

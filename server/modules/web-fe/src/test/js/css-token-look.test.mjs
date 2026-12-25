@@ -40,6 +40,7 @@ const GEOMETRY = new Map([
   ['#how-root|max-width|calc(480 * var(--u))', 'the reading width of How it works on a wide screen, the one of Home; the app fills its phone'],
   ['#how-root > picture|max-width|calc(288 * var(--u))', 'the greatest width of an upright picture of the phone app: tokens.css has no art-size token'],
   ['#about-root|max-width|calc(480 * var(--u))', 'the reading width of About on a wide screen, the one of Home; the app fills its phone'],
+  ['.about-row > .about-muted|max-width|calc(100% - 8.5rem)', 'the place of the chip beside the server address on a wide page: tokens.css has no chip-size token, and rem grows with the words of the chip'],
   ['.transcript-card .button-primary|min-width|calc(113.33 * var(--u))', 'the least width of a button: ControlsGeometry.kt BUTTON_MIN_WIDTH_DP'],
   ['.transcript-card .button-primary|padding|0 var(--space-l) calc(4 * var(--u))', 'the lip of a button inside its 48 dp: ControlsGeometry.kt'],
   ['.home-notice[hidden] + .stripes|margin-top|calc(var(--space-l) + 24 * var(--u))', 'the place of a hidden sentence line: 18 dp of type at the line height of Home'],

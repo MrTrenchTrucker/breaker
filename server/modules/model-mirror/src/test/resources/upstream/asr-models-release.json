@@ -1,0 +1,137 @@
+{
+ "url": "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/130628817",
+ "assets_url": "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/130628817/assets",
+ "upload_url": "https://uploads.github.com/repos/k2-fsa/sherpa-onnx/releases/130628817/assets{?name,label}",
+ "html_url": "https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models",
+ "id": 130628817,
+ "author": {
+  "login": "uploader",
+  "id": 1,
+  "type": "User",
+  "site_admin": false
+ },
+ "node_id": "RE_1",
+ "tag_name": "asr-models",
+ "target_commitish": "master",
+ "name": "asr-models",
+ "draft": false,
+ "immutable": false,
+ "prerelease": false,
+ "created_at": "2023-11-20T04:33:06Z",
+ "updated_at": "2026-12-24T15:11:03Z",
+ "published_at": "2023-11-21T09:42:36Z",
+ "assets": [
+  {
+   "url": "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/assets/143510207",
+   "id": 143510207,
+   "node_id": "RA_1",
+   "name": "sherpa-onnx-streaming-zipformer-en-20M-2023-02-17.tar.bz2",
+   "label": "",
+   "uploader": {
+    "login": "uploader",
+    "id": 1,
+    "type": "User",
+    "site_admin": false
+   },
+   "content_type": "binary/octet-stream",
+   "state": "uploaded",
+   "size": 127887156,
+   "digest": null,
+   "download_count": 1,
+   "created_at": "2024-01-03T02:39:30Z",
+   "updated_at": "2024-01-03T02:39:33Z",
+   "browser_download_url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17.tar.bz2"
+  },
+  {
+   "url": "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/assets/179372814",
+   "id": 179372814,
+   "node_id": "RA_1",
+   "name": "sherpa-onnx-whisper-medium.en.tar.bz2",
+   "label": "",
+   "uploader": {
+    "login": "uploader",
+    "id": 1,
+    "type": "User",
+    "site_admin": false
+   },
+   "content_type": "binary/octet-stream",
+   "state": "uploaded",
+   "size": 1905872689,
+   "digest": null,
+   "download_count": 1,
+   "created_at": "2024-07-13T13:21:12Z",
+   "updated_at": "2024-07-13T13:28:20Z",
+   "browser_download_url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-medium.en.tar.bz2"
+  },
+  {
+   "url": "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/assets/191972150",
+   "id": 191972150,
+   "node_id": "RA_1",
+   "name": "sherpa-onnx-streaming-zipformer-en-2023-06-21-mobile.tar.bz2",
+   "label": "",
+   "uploader": {
+    "login": "uploader",
+    "id": 1,
+    "type": "User",
+    "site_admin": false
+   },
+   "content_type": "binary/octet-stream",
+   "state": "uploaded",
+   "size": 365748162,
+   "digest": null,
+   "download_count": 1,
+   "created_at": "2024-09-11T13:45:05Z",
+   "updated_at": "2024-09-11T13:45:12Z",
+   "browser_download_url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-en-2023-06-21-mobile.tar.bz2"
+  },
+  {
+   "url": "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/assets/196350763",
+   "id": 196350763,
+   "node_id": "RA_1",
+   "name": "sherpa-onnx-whisper-base.en.tar.bz2",
+   "label": "",
+   "uploader": {
+    "login": "uploader",
+    "id": 1,
+    "type": "User",
+    "site_admin": false
+   },
+   "content_type": "binary/octet-stream",
+   "state": "uploaded",
+   "size": 208576005,
+   "digest": null,
+   "download_count": 1,
+   "created_at": "2024-10-02T09:30:54Z",
+   "updated_at": "2024-10-02T09:31:04Z",
+   "browser_download_url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-base.en.tar.bz2"
+  },
+  {
+   "url": "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/assets/935169431",
+   "id": 935169431,
+   "node_id": "RA_1",
+   "name": "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
+   "label": "",
+   "uploader": {
+    "login": "uploader",
+    "id": 1,
+    "type": "User",
+    "site_admin": false
+   },
+   "content_type": "binary/octet-stream",
+   "state": "uploaded",
+   "size": 488343609,
+   "digest": "sha256:daf34ca320386195087cf4a8fe1080b50cc3da2a5648a6a06291f69be5ca18e8",
+   "download_count": 1,
+   "created_at": "2026-12-24T15:10:21Z",
+   "updated_at": "2026-12-24T15:10:48Z",
+   "browser_download_url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2"
+  }
+ ],
+ "tarball_url": "https://api.github.com/repos/k2-fsa/sherpa-onnx/tarball/asr-models",
+ "zipball_url": "https://api.github.com/repos/k2-fsa/sherpa-onnx/zipball/asr-models",
+ "body": "Speech recognition models.",
+ "reactions": {
+  "total_count": 0,
+  "+1": 0
+ }
+}

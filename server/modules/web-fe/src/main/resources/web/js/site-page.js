@@ -162,7 +162,7 @@ export function initSitePage({
     reset: (root) => mounts.reset(root, { reset: createReset({ random: randomBytes, derive: crypto.derive, completeReset: createResetNet({ baseUrl: '', fetchFn, getBrowserLabel: getCoarseBrowserLabel }).completeReset, bootstrap: createBootstrapCrypto().bootstrap, postKeys: createBootstrapNet({ baseUrl: '', fetchFn }).postKeys }).run, onReset: () => { go(HOME); say(PAGE_MESSAGES.reset_done); username.focus(); } }),
     home: (root) => { const signedIn = session.signedIn(); home.setSignedIn(signedIn); if (signedIn) live.home = mounts.mic(root, { getToken, copy, onSignedOut: onSignedOutFor(getToken()), onResult: micSave.onResult, onSentence: micSave.onSentence, now, getUserMedia: (constraints) => window.navigator.mediaDevices.getUserMedia(constraints), AudioContext: window.AudioContext, AudioWorkletNode: window.AudioWorkletNode, isSecureContext: () => window.isSecureContext, fetchFn, baseUrl: '' }); },
     how: (root) => { live.how = mountHowPage({ root, document, fetchFn }); },
-    about: (root) => { live.about = mountAboutPage({ root, document, fetchFn, host: location.host, getToken, isAdmin: session.isAdmin() }); },
+    about: (root) => { live.about = mountAboutPage({ root, document, fetchFn, host: location.host, origin: location.origin, getToken, isAdmin: session.isAdmin() }); },
     // The setup screen carries the register form: the same form and the same calls the site makes for a
     // first account, mounted fresh each time the screen opens.
     setup: (root) => {

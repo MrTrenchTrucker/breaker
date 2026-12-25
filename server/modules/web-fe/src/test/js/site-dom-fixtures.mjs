@@ -79,6 +79,7 @@ export function fakeElement(tag, id = null) {
     return results;
   };
   element.appendChild = (child) => { element.children.push(child); child.parent = element; return child; };
+  element.after = (next) => { const all = element.parent.children; all.splice(all.indexOf(element) + 1, 0, next); next.parent = element.parent; };
   Object.defineProperty(element, 'firstChild', { get() { return element.children[0] ?? null; } });
   element.removeChild = (child) => {
     const index = element.children.indexOf(child);

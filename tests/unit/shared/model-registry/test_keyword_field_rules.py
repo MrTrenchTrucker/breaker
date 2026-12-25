@@ -153,9 +153,9 @@ class KeywordOtherFieldRulesTest(unittest.TestCase):
         self.assertIn("'whisperx'", msg)
 
     def test_hosted_must_be_true_or_false(self):
-        # the keyword entry's own `hosted: false` line is the only one that
+        # the keyword entry's own `hosted: true` line is the only one that
         # follows its license line directly
-        msg = refused_kw("license: Apache-2.0\n    hosted: false\n    archive_name: "
+        msg = refused_kw("license: Apache-2.0\n    hosted: true\n    archive_name: "
                          + KW_NAME,
                          "license: Apache-2.0\n    hosted: no\n    archive_name: "
                          + KW_NAME)
@@ -168,9 +168,9 @@ class KeywordOtherFieldRulesTest(unittest.TestCase):
         self.assertIn("tamper_verified", msg)
 
     def test_an_spdx_id_with_whitespace_is_refused(self):
-        msg = refused_kw("license: Apache-2.0\n    hosted: false\n    archive_name: "
+        msg = refused_kw("license: Apache-2.0\n    hosted: true\n    archive_name: "
                          + KW_NAME,
-                         "license: Apache 2.0\n    hosted: false\n    archive_name: "
+                         "license: Apache 2.0\n    hosted: true\n    archive_name: "
                          + KW_NAME)
         self.assertIn("SPDX", msg)
 

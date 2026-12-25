@@ -53,52 +53,22 @@ internal data class ExtractionProfile(
 /**
  * The unpack profile of each model the module can install.
  *
- * A speech model's profile is built from its registry entry (its four file names and its limits); no model id is
- * written here. The keyword model keeps its own profile below. A model with no profile cannot be unpacked and is
- * refused before any download. Compiled by the project's CI build and exercised by the
+ * A profile is built from the model's registry entry: its four file names and its limits. A model with no profile
+ * cannot be unpacked and is refused before any download. Compiled by the project's CI build and exercised by the
  * module's unit tests; its behaviour on a device is not measured.
  */
 internal object ExtractionProfiles {
-    private const val MIB = 1_048_576L
-
-    /** The longest entry name allowed, in characters; the registry holds no path length, so one figure serves every speech model. */
+    /** The longest entry name allowed, in characters; the registry holds no path length, so one figure serves every model. */
     private const val MAX_PATH_LENGTH = 128
 
     /**
-     * The keyword spotting model. Only the int8 encoder, the plain decoder, the int8
-     * joiner and the token table are written: the plain encoder, the sentencepiece
-     * model and the sample recordings in the archive are never extracted.
-     *
-     * The measured archive is 17,626,723 bytes; its largest entry is the plain encoder
-     * at 12,174,219 bytes, the four written files total 6,038,734 bytes, and the
-     * entries that are listed add up to 20,126,636 bytes over 17 members. The limits
-     * are 16 MiB per entry, 8 MiB written
-     * and 32 MiB of stream, each under twice the measured figure it guards.
-     */
-    private val KEYWORD = ExtractionProfile(
-        encoder = "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
-        decoder = "decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
-        joiner = "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
-        tokens = "tokens.txt",
-        limits = ExtractionLimits(
-            maxEntries = 32,
-            maxEntryBytes = 16L * MIB,
-            maxWrittenBytes = 8L * MIB,
-            maxStreamBytes = 32L * MIB,
-            maxPathLength = MAX_PATH_LENGTH,
-            maxDepth = 4,
-        ),
-    )
-
-    /**
-     * The profile for [entry]: the keyword profile for the keyword model, the profile its own file names and
-     * limits give for a supported speech entry, or null for an entry that is not supported or lacks either.
+     * The profile the file names and limits of [entry] give, or null when it lacks either or is not supported. The
+     * keyword model has no speech model type and no language, so that last question is not asked of it.
      */
     fun forEntry(entry: ModelEntry): ExtractionProfile? {
-        if (entry.id == KEYWORD_MODEL_ID) return KEYWORD
         val files = entry.files ?: return null
         val limits = entry.limits ?: return null
-        if (!entry.isSupported) return null
+        if (entry.id != KEYWORD_MODEL_ID && !entry.isSupported) return null
         return ExtractionProfile(
             encoder = files.encoder,
             decoder = files.decoder,
@@ -116,9 +86,11 @@ internal object ExtractionProfiles {
     }
 
     /**
-     * The profile for [modelId]: [KEYWORD_MODEL_ID] gets the keyword profile; every other id is looked up in
-     * [lookup] (the real registry by default) and gets the profile of its entry, or null when it has none.
+     * The profile of the entry [lookup] gives for [modelId] (the speech list of the registry by default), or null
+     * when there is none. The keyword model stands in its own list, so it is looked up there when [lookup] does not
+     * know it or gives an entry without files or limits.
      */
     fun forModel(modelId: String, lookup: (String) -> ModelEntry? = ModelRegistry::byId): ExtractionProfile? =
-        if (modelId == KEYWORD_MODEL_ID) KEYWORD else lookup(modelId)?.let(::forEntry)
+        lookup(modelId)?.let(::forEntry)
+            ?: if (modelId == KEYWORD_MODEL_ID) ModelRegistry.byKeywordId(modelId)?.let(::forEntry) else null
 }

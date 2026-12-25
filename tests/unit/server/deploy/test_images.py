@@ -25,7 +25,7 @@ ROOT = os.path.normpath(os.path.join(
     '..', '..', '..', '..',
 ))
 
-SERVICES = ('sync-api', 'whisper-server', 'web-fe', 'proxy')
+SERVICES = ('sync-api', 'whisper-server', 'web-fe', 'proxy', 'model-mirror')
 # Recipes whose guards live with their own module, not here. The training image carries a
 # Python trainer beside the JVM service, so the JVM guards above do not fit it; its guards
 # are tests/unit/server/training/test_training_image.py (ADR-057). This file only checks
@@ -39,11 +39,14 @@ GUARDED_ELSEWHERE = {
     'trainer-runner': 'tests/unit/server/deploy/test_trainer_runner_compose.py',
     'apk-signer': 'tests/unit/server/deploy/test_apk_signer_recipe.py',
 }
-JVM_SERVICES = ('sync-api', 'whisper-server')
+JVM_SERVICES = ('sync-api', 'whisper-server', 'model-mirror')
 # The two nginx images: web-fe serves the site, the proxy is the one published
 # port (ADR-055). The proxy also needs curl for its compose health check.
 NGINX_SERVICES = ('web-fe', 'proxy')
-CURL_SERVICES = JVM_SERVICES + ('proxy',)
+# The model mirror has no health check, so its image carries no curl.
+CURL_SERVICES = ('sync-api', 'whisper-server', 'proxy')
+# The data folder an image owns, and its owner, where it is not /var/lib/breaker/<service> of breaker:breaker.
+DATA_DIR = {'model-mirror': ('/var/lib/breaker/models', '10001:10001')}
 
 # The module directory of each service, and the recipe assets that belong to it.
 MODULE_DIR = {
@@ -51,6 +54,7 @@ MODULE_DIR = {
     'whisper-server': 'server/modules/whisper-server/',
     'web-fe': 'server/modules/web-fe/',
     'proxy': 'server/modules/deploy/images/proxy/',
+    'model-mirror': 'server/modules/model-mirror/',
 }
 OWNED_ROOTS = {
     'sync-api': ('server/modules/sync-api/',),
@@ -60,6 +64,7 @@ OWNED_ROOTS = {
                'server/modules/web-fe/build/web/js/info-pages/',
                'server/modules/deploy/images/web-fe/'),
     'proxy': ('server/modules/deploy/images/proxy/',),
+    'model-mirror': ('server/modules/model-mirror/',),
 }
 
 BASE_REF = {
@@ -67,6 +72,7 @@ BASE_REF = {
     'whisper-server': 'eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a',
     'web-fe': 'debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0',
     'proxy': 'debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0',
+    'model-mirror': 'eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a',
 }
 
 # The one named shared file web-fe serves, and the exact allow line that names
@@ -79,6 +85,7 @@ WEB_FE_TOKENS_ALLOW = '!' + WEB_FE_SHARED_FILE
 INSTALL_ALLOW = {
     'sync-api': '!server/modules/sync-api/build/install/sync-api/**',
     'whisper-server': '!server/modules/whisper-server/build/install/whisper-server/**',
+    'model-mirror': '!server/modules/model-mirror/build/install/model-mirror/**',
 }
 # The three COPY-needed '**' leaves the web-fe allowlist must hold: the served
 # static resources tree, the vendored copy folder copyWebLibs writes and the
@@ -279,9 +286,9 @@ def _data_dir_problem(service, text):
     """G8: the data directory is created and owned before the volume mounts."""
     if service not in JVM_SERVICES:
         return None
-    directory = '/var/lib/breaker/%s' % service
+    directory, owner = DATA_DIR.get(service, ('/var/lib/breaker/%s' % service, 'breaker:breaker'))
     ok = any(('mkdir -p %s' % directory in block
-              and 'chown breaker:breaker %s' % directory in block)
+              and 'chown %s %s' % (owner, directory) in block)
              for block in run_blocks(text))
     if not ok:
         return ("%s: %s must be created and owned by the non-root user "
@@ -605,7 +612,7 @@ def unexpected_image_entries(images_root):
 
 class ImageRecipesTest(unittest.TestCase):
 
-    def test_exactly_the_four_runnable_recipes_exist(self):
+    def test_exactly_the_five_runnable_recipes_exist(self):
         problems = []
         for service in SERVICES:
             for rel in _recipe_files(service):
@@ -663,6 +670,9 @@ class DockerfilePins(unittest.TestCase):
     def test_proxy_recipe_is_pinned(self):
         self._assert_clean('proxy')
 
+    def test_model_mirror_recipe_is_pinned(self):
+        self._assert_clean('model-mirror')
+
 
 class IgnorePins(unittest.TestCase):
 
@@ -683,6 +693,9 @@ class IgnorePins(unittest.TestCase):
 
     def test_proxy_allowlist_is_an_allowlist(self):
         self._assert_clean('proxy')
+
+    def test_model_mirror_allowlist_is_an_allowlist(self):
+        self._assert_clean('model-mirror')
 
 
 class TemplatePins(unittest.TestCase):

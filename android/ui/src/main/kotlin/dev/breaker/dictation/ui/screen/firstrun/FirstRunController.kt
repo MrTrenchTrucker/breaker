@@ -55,6 +55,7 @@ internal class FirstRunController(
     private var notice: String? = null
     private var lastModelReady: Boolean = false
     private var lastLine: String? = null
+    private var refusal: (String) -> String? = { null }
     private var lastModels: List<FirstRunModel> = emptyList()
     private var finished: Boolean = false
 
@@ -146,21 +147,41 @@ internal class FirstRunController(
         state = handler.lastState()
     }
 
-    /** Records progress reported by the app. */
+    /**
+     * Records progress reported by the app, and asks for the download sentence again: the one read before belongs to
+     * an earlier moment, such as the refusal of the try before this one.
+     */
     fun downloadProgress(doneMb: Int, totalMb: Int) {
         tracker.onProgress(doneMb, totalMb)
+        lastLine = lineNow()
     }
 
-    /** Records that the app is checking the downloaded model. */
+    /** Records that the app is checking the downloaded model, and asks for the download sentence again. */
     fun downloadChecking() {
         tracker.onChecking()
+        lastLine = lineNow()
     }
 
     /** Records that the download has stopped, then asks again. */
     fun downloadStopped() {
-        tracker.onStopped(guarded(lastModelReady, modelReady), guarded(lastLine, downloadLine))
+        tracker.onStopped(guarded(lastModelReady, modelReady), lineNow())
         refresh()
     }
+
+    /**
+     * Takes the app's answer to why a model was not downloaded, by id, and reads it. A page that is built anew has heard
+     * nothing of the try before it, so the ask or the refusal that still stands is shown again.
+     */
+    fun takeRefusal(sentence: (id: String) -> String?) {
+        refusal = sentence
+        read()
+    }
+
+    /** The sentence that still stands about a model this page offers to download, or null. */
+    private fun standing(): String? = lastModels.filterNot { it.ready }.firstNotNullOfOrNull { refusal(it.id) }
+
+    /** The app's sentence about the download that runs or just ended, else the one that still stands. */
+    private fun lineNow(): String? = guarded(lastLine) { downloadLine() ?: standing() }
 
     /** Reads the handler's screen, the model and the download sentence; a read that throws keeps its last answer. */
     private fun read() {
@@ -171,8 +192,10 @@ internal class FirstRunController(
             // Keeps the last reading of the screen.
         }
         lastModelReady = guarded(lastModelReady, modelReady)
-        lastLine = guarded(lastLine, downloadLine)
         lastModels = guarded(lastModels, models)
+        lastLine = lineNow()
+        val stands = guarded(null, this::standing)
+        if (tracker.phase == DownloadPhase.IDLE && stands != null) tracker.onStopped(false, stands)
     }
 
     /** The answer of [provider], or [last] when the provider throws. */

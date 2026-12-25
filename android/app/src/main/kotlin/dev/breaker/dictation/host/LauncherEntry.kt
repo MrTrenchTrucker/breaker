@@ -19,6 +19,7 @@ import dev.breaker.dictation.wiring.formatTime
 import dev.breaker.dictation.wiring.modelSelectWriterFor
 import dev.breaker.dictation.wiring.offeredSpeechModels
 import dev.breaker.dictation.wiring.selectOnDone
+import dev.breaker.dictation.wiring.selectOnDoneUnlessInUseReady
 import dev.breaker.dictation.wiring.signOutAction
 
 /**
@@ -118,9 +119,9 @@ internal fun buildSettingsRebuilt(
             onSignIn = onSignIn,
             serverAddressStatus = { app.compositionRoot.serverAddressStatus() },
             offeredModels = { offeredSpeechModels() },
-            installedModel = { id -> app.compositionRoot.modelStore.isInstalled(id) },
+            installedModel = { id -> modelReady.isReadyFor(id) },
             downloadingModelId = { app.tileHost.downloadingModelId() },
-            onDownloadModelId = { id -> app.tileHost.requestDownload(id) },
+            onDownloadModelId = { id -> app.tileHost.requestDownload(id, selectOnDoneUnlessInUseReady(modelSelectWriterFor(app.settingsStore, app.compositionRoot.modelStore), modelReady::isReady, app.sessionSync::redrawHome)) },
             onDeleteModel = { id -> app.tileHost.deleteModel(id) },
             onUseModel = { id -> app.tileHost.useModel(id) },
             trainingRow = { dev.breaker.dictation.wiring.trainingRowFor(app) },
@@ -128,6 +129,8 @@ internal fun buildSettingsRebuilt(
         ).also { (it as? dev.breaker.dictation.ui.ChangePasswordRow)?.onChangePassword = onChangePassword }
         .also { (it as? dev.breaker.dictation.ui.DevicesRow)?.onDevices = onDevices }
         .also { view -> showPhrasesOn(app, view) }
+        .also { view -> dev.breaker.dictation.wiring.showModelSourceOn(app, view) }
+        .also { view -> dev.breaker.dictation.wiring.showDownloadOn(app, view) }
         .also { view -> app.sessionSync.showSettings(view) { shown -> (shown as? dev.breaker.dictation.ui.DownloadControl)?.refresh() } }
     }
 }

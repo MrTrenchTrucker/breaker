@@ -1,7 +1,7 @@
 // server/modules/web-fe -- the website.
 //
 // Card: server/modules/web-fe/AGENTS.md   Registry: modules.toml [module.server_web_fe]
-// Owns: Debian container website (client-side decrypt, Trucking UI), APK/model hosting,...
+// Owns: Debian container website (client-side decrypt, Trucking UI), APK hosting (models: model-mirror + sync-api, ADR-068),...
 // Depends on: server, server_sync_api, shared_ui_tokens
 // Cross-module calls go through the core ports or the app's own
 // dependency wiring; this module never reaches into a sibling's code.
@@ -66,7 +66,8 @@ tasks.named("assemble") {
 }
 
 // The information pages: the reader, the texts and the pictures of shared/modules/info-pages, served under
-// js/info-pages/, with the repository's NOTICE beside them as NOTICE.txt. served_info_pages() in
+// js/info-pages/, with the repository's license files below notices/, where the licenses button of About reads them.
+// LICENSE and NOTICE get the ending .txt, so that the web server sends them as text. served_info_pages() in
 // tools/assemble_weblibs_test_tree.py lists the same files.
 val infoPages = rootProject.layout.projectDirectory.dir("shared/modules/info-pages/src/main/resources/info-pages")
 
@@ -74,8 +75,16 @@ val copyInfoPages = tasks.register<Copy>("copyInfoPages") {
     group = "build"
     description = "Copy the shared information pages into the served tree"
     from(infoPages)
+    from(rootProject.layout.projectDirectory.file("LICENSE")) {
+        into("notices")
+        rename("LICENSE", "LICENSE.txt")
+    }
     from(rootProject.layout.projectDirectory.file("NOTICE")) {
+        into("notices")
         rename("NOTICE", "NOTICE.txt")
+    }
+    from(rootProject.layout.projectDirectory.dir("licenses")) {
+        into("notices/licenses")
     }
     into(layout.buildDirectory.dir("web/js/info-pages"))
 }

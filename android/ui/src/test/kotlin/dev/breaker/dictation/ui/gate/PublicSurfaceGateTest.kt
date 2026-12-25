@@ -5,13 +5,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /*
- * Twenty-nine declarations, offered on purpose.
+ * Thirty declarations, offered on purpose.
  *
- * This module hands an app twelve views, two switches to implement, ten controls, two rows and three types,
- * and nothing else: the app owns the activity, the manifest entry, the settings store and what
- * turns Breaker on, so everything else is an implementation detail a later change may rename.
- * Every top level declaration carries `internal` or `private`, except the twelve functions that
- * build a view, the two switch interfaces, the ten controls, the two rows and the three types, each in a fixed shape.
+ * This module hands an app twelve views, two switches to implement, ten controls, two rows, three types and the
+ * rule for a server address, and nothing else: the app owns the activity, the manifest entry, the settings store
+ * and what turns Breaker on, so everything else is an implementation detail a later change may rename. Every
+ * other top level declaration carries `internal` or `private`, and each of the thirty has a fixed shape.
  *
  * A declaration is read as top level when it starts in the first column, so a
  * name inside a body is not offered. How a declaration is read out of a file
@@ -56,7 +55,7 @@ private const val SETTLED_ABOUT_CONTROL = "interface AboutControl"
 private const val SPEECH_MODEL_CHOICE_FILE = "SpeechModelChoice.kt"
 
 /** The offered speech model row, as written in its file. */
-private const val SETTLED_SPEECH_MODEL_CHOICE = "data class SpeechModelChoice(val id: String, val label: String, val rating: Int, val sizeMb: Int)"
+private const val SETTLED_SPEECH_MODEL_CHOICE = "data class SpeechModelChoice(val id: String, val label: String, val rating: Int, val sizeMb: Int, val credit: String? = null)"
 
 /** The file of the training view entry, which is offered too: the view builder and its control interface. */
 private const val TRAINING_ENTRY_FILE = "TrainingEntry.kt"
@@ -191,6 +190,7 @@ private const val SETTLED_DEVICES_ROW = "interface DevicesRow"
 private val SETTLED_SURFACE = setOf(
     ENTRY_FILE to SETTLED_ENTRY, ENTRY_FILE to SETTLED_HISTORY,
     ENTRY_FILE to SETTLED_HOW_IT_WORKS, ENTRY_FILE to SETTLED_ABOUT,
+    ENTRY_FILE to "fun acceptServerAddress(text: String): String?",
     HOME_ENTRY_FILE to SETTLED_HOME, HOME_ENTRY_FILE to SETTLED_HOME_CONTROL,
     SWITCH_FILE to SETTLED_SWITCH, MODEL_CONTROL_FILE to SETTLED_MODEL_CONTROL, DOWNLOAD_CONTROL_FILE to SETTLED_DOWNLOAD_CONTROL, FIRST_RUN_FILE to SETTLED_FIRST_RUN,
     AUTH_ENTRY_FILE to SETTLED_AUTH_VIEW, AUTH_ENTRY_FILE to SETTLED_AUTH_CONTROL,
@@ -215,8 +215,8 @@ private val OFFERED: List<Pair<String, String>> = MAIN_SOURCES.flatMap { (path, 
 }
 
 /**
- * Nothing is offered but the twelve view builders, the two switch interfaces, the ten controls, the two rows and the three types, and
- * each is the shape the app was promised.
+ * Nothing is offered but the twelve view builders, the two switch interfaces, the ten controls, the two rows, the three types and
+ * the address rule, and each is the shape the app was promised.
  */
 class PublicSurfaceGateTest {
     @Test
@@ -226,7 +226,7 @@ class PublicSurfaceGateTest {
             setOf(ENTRY_FILE, FIRST_RUN_FILE, HOME_ENTRY_FILE, SWITCH_FILE, MODEL_CONTROL_FILE, DOWNLOAD_CONTROL_FILE, AUTH_ENTRY_FILE, SERVER_ADDRESS_STATUS_FILE, ABOUT_CONTROL_FILE, SPEECH_MODEL_CHOICE_FILE, TRAINING_ENTRY_FILE, CHANGE_PASSWORD_ENTRY_FILE, CHANGE_PASSWORD_ROW_FILE, COMPLETE_RESET_ENTRY_FILE, COMPLETE_RESET_SWITCH_FILE, DEVICES_ENTRY_FILE, DEVICES_ROW_FILE),
             OFFERED.map { it.first }.toSet(),
         )
-        assertEquals("declarations offered: $OFFERED", 29, OFFERED.size)
+        assertEquals("declarations offered: $OFFERED", 30, OFFERED.size)
     }
 
     @Test

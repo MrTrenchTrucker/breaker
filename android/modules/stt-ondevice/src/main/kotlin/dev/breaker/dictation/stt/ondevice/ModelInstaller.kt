@@ -8,26 +8,24 @@ import java.io.IOException
 /**
  * Installs a model from the registry into the local store.
  *
- * The archive is checked against the registry entry's own pin: its sha256 and
+ * The archive is checked against the pin the entry carries: its sha256 and
  * its byte size. The install makes exactly one request, for the model archive;
  * it never asks for upstream's checksum list, so nothing on upstream's side
  * can fail an install (see [ModelIntegrity]).
  *
- * The flow exists to hold one property: a partially written or unverified
- * archive is never visible to the loader: bytes are verified in staging, moved,
- * and verified once more where they will be read. Every failure path deletes what it wrote.
+ * The flow exists to hold two properties. A partially written or unverified
+ * model is never visible to the loader, and an installed model stays usable until
+ * the new one is whole. So the new copy is built beside it in staging: the archive
+ * is verified, moved into the new model folder and verified once more, unpacked
+ * into the few files the engine opens (see [ModelExtractor]), and last of all
+ * their stamp (see [UnpackedStamp]) is written. Only then the two change places
+ * (see [ModelSwap]). Every failure before that deletes the new copy and leaves the
+ * installed one alone.
  *
  * A download that fails verification is deleted at once rather than kept: it will
- * not pass on the next attempt, which downloads it fresh.
- *
- * After the second check the archive is unpacked into the few files the engine
- * opens (see [ModelExtractor]). The install result is Installed only once that
- * has finished. Last of all the four unpacked files are measured and their stamp
- * (see [UnpackedStamp]) is written, so a refused install never leaves one. The
- * store's isInstalled answers for the archive alone, and the loader answers not installed
- * when the unpacked files are missing. An archive that cannot be unpacked is deleted with the
- * rest of the model, and the refusal says whether the archive was at fault, the phone was, or the
- * space ran out. A model with no unpack profile is refused before anything is downloaded.
+ * not pass on the next attempt, which downloads it fresh. A refused unpack says whether
+ * the archive was at fault, the phone was, or the space ran out. A model with no unpack
+ * profile is refused before anything is downloaded.
  *
  * When a delete on a refusal path fails, the refusal is kept, its sentence says
  * that the file could not be deleted, and [InstallResult.Refused.leftOnDisk] is
@@ -58,19 +56,21 @@ class ModelInstaller(
      */
     sealed class InstallResult {
         /** The model was installed and verified; [digest] is the verified SHA-256. */
-        data class Installed(val modelId: String, val digest: String, val stampFailed: Boolean = false) : InstallResult()
+        data class Installed(val modelId: String, val digest: String) : InstallResult()
 
         /**
          * The install was refused; [refusal] categorises why. [detail] is a
          * fixed sentence for the user; the technical text goes to the debug sink.
          *
-         * @property leftOnDisk true when the download or model had to be deleted
+         * @property leftOnDisk true when the download or the new copy had to be deleted
          *   and the delete failed, so a rejected file is still on disk.
+         * @property waitMinutes minutes until the source takes requests again; set only with [Refusal.SOURCE_BUSY].
          */
         data class Refused(
             val refusal: Refusal,
             val detail: String,
             val leftOnDisk: Boolean = false,
+            val waitMinutes: Int? = null,
         ) : InstallResult()
 
         /** True when the model was installed. */
@@ -84,33 +84,39 @@ class ModelInstaller(
         /** The model archive could not be fetched. */
         FETCH_FAILED,
 
-        /** The staged archive failed integrity verification (its size or its sha256 is not the registry pin). */
+        /** The staged archive failed integrity verification (its size or its sha256 is not the pin). */
         DIGEST_REFUSED,
 
-        /** The model directory could not be created. */
+        /** Something could not be written in staging: a folder, the download or the verified marker. */
         STAGING_FAILED,
 
-        /** The staged archive could not be moved to its final location. */
+        /** The archive could not be moved into the new copy, or the new copy into its place. */
         MOVE_FAILED,
 
         /** The model has no unpack profile, so it can never be unpacked; refused before any download. */
         UNSUPPORTED_MODEL,
 
-        /** The archive is unsafe or damaged and was not unpacked; the model was deleted. */
+        /** The archive is unsafe or damaged and was not unpacked. */
         EXTRACT_REFUSED,
 
-        /** The phone could not unpack the archive (a write, the final move, or an archive over the profile's bounds); the model was deleted. */
+        /** The phone could not unpack the archive (a write, the final move, or an archive over the profile's bounds). */
         EXTRACT_FAILED,
 
         /**
          * There was not enough free space on the phone to download the archive or
-         * to unpack it; nothing usable is left installed.
+         * to unpack it.
          */
         NO_SPACE,
+
+        /** The source takes no more requests for now; a partial download is kept for the next try. */
+        SOURCE_BUSY,
+
+        /** The record of the unpacked files could not be written, so the new copy was thrown away. */
+        STAMP_WRITE_FAILED,
     }
 
     /**
-     * Install [entry] into the local store.
+     * Install [entry] into the local store. Its address, digest and size are those of the source that was chosen.
      *
      * Each step has its own refusal category so the caller can distinguish
      * a network failure from a verification failure from a filesystem failure.
@@ -143,7 +149,13 @@ class ModelInstaller(
             return refuse(Refusal.UNSUPPORTED_MODEL, ModelMessages.MODEL_WRONG_FAMILY, "no unpack profile for '${entry.id}'")
         }
 
-        // Step 1: the free-space check, before any byte is fetched (see freeSpaceRefusal).
+        // Step 1: what an earlier install left in staging goes, so that its room counts, then the free-space check,
+        // before any byte is fetched (see freeSpaceRefusal). The installed copy stays until the end, so its room does
+        // not count.
+        if (!store.swap.prepare(entry.id)) {
+            val technical = "cannot tell whether '${entry.id}' is installed, or cannot bring the waiting copy home"
+            return refuse(Refusal.MOVE_FAILED, ModelMessages.SAVE_FAILED, technical)
+        }
         val spaceRefusal = freeSpaceRefusal(
             stagingDir,
             entry,
@@ -184,6 +196,7 @@ class ModelInstaller(
         if (modelResult is ModelFetcher.Result.Failed) {
             return refuse(Refusal.FETCH_FAILED, ModelMessages.MODEL_DOWNLOAD_FAILED, modelResult.reason)
         }
+        if (modelResult is ModelFetcher.Result.Busy) return refuseBusy(debug, entry, modelResult.waitMinutes)
         val staged = (modelResult as ModelFetcher.Result.Fetched).file
 
         // Step 3: verify in staging
@@ -201,158 +214,94 @@ class ModelInstaller(
         }
         val digest = (stagingVerdict as ModelIntegrity.Verdict.Verified).digest
 
-        // Step 4: create model directory
-        val modelDir = store.directoryFor(entry.id)
-        if (!modelDir.mkdirs() && !modelDir.isDirectory) {
-            val removed = store.discardFailedDownload(staged)
-            return refuse(
-                Refusal.STAGING_FAILED,
-                ModelMessages.SAVE_FAILED,
-                "cannot create ${modelDir.absolutePath}",
-                leftOnDisk = !removed,
-            )
+        // Step 4: build the new copy beside the installed one. The checks come first and touch nothing.
+        val home = store.directoryFor(entry.id)
+        val archive = store.archiveFile(entry.id)
+        if (home.exists() && !home.isDirectory) {
+            return discardStaged(staged, Refusal.STAGING_FAILED, "cannot create ${home.absolutePath}")
         }
+        // Something else than a file at the archive path is a corrupt state that a swap would hide.
+        if (archive.exists() && !archive.isFile) {
+            return discardStaged(staged, Refusal.MOVE_FAILED, "destination is not a file: ${archive.absolutePath}")
+        }
+        val next = store.swap.next(entry.id)
+        if (!next.mkdirs()) return discardStaged(staged, Refusal.STAGING_FAILED, "cannot create ${next.absolutePath}")
+        val refused = fillNext(next, staged, entry, digest, profile)
+        if (refused != null) return refused
 
-        // Step 5: move staged archive to final location
-        val archiveFile = store.archiveFile(entry.id)
-        // A directory at the archive path is a corrupt state. delete() would
-        // silently remove an EMPTY directory and let the install "succeed"
-        // into a broken store, so refuse a non-file destination instead.
-        if (archiveFile.exists() && !archiveFile.isFile) {
-            val removed = store.discardFailedDownload(staged)
-            return refuse(
-                Refusal.MOVE_FAILED,
-                ModelMessages.SAVE_FAILED,
-                "destination is not a file: ${archiveFile.absolutePath}",
-                leftOnDisk = !removed,
-            )
+        // Step 5: the swap. An engine that has the old files open keeps reading them; the next load opens the new ones.
+        if (!store.swap.swapIn(entry.id, digest)) {
+            return discardNext(entry.id, Refusal.MOVE_FAILED, ModelMessages.SAVE_FAILED, "cannot swap the new copy of '${entry.id}' in")
         }
-        // OPTION B: rename the old archive aside to a backup, move the staged
-        // archive in, and only then remove the old unpacked files. If the
-        // staged move fails, restore the backup so the previous model stays
-        // whole. If the removal fails, the backup restores the previous
-        // ARCHIVE only: remove is deleteRecursively, so a part-way failure
-        // leaves files/ partly removed and the loader answers not-installed
-        // until a re-install heals it.
-        store.removeStaleBackup(entry.id)
-        if (archiveFile.exists() && !archiveFile.renameTo(store.backupFile(entry.id))) {
-            val removed = store.discardFailedDownload(staged)
-            return refuse(
-                Refusal.MOVE_FAILED,
-                ModelMessages.SAVE_FAILED,
-                "cannot move the earlier archive aside of '${entry.id}'",
-                leftOnDisk = !removed,
-            )
-        }
-        if (!staged.renameTo(archiveFile)) {
-            // The staged move failed: put the old archive back so the
-            // previous model is still usable.
-            store.restoreBackup(entry.id)
-            val removed = store.discardFailedDownload(staged)
-            return refuse(
-                Refusal.MOVE_FAILED,
-                ModelMessages.SAVE_FAILED,
-                "cannot move ${staged.absolutePath} to ${archiveFile.absolutePath}",
-                leftOnDisk = !removed,
-            )
-        }
-        // The staged archive is in place. Remove the old unpacked files: they
-        // must not outlive the archive they came from. If this fails, the new
-        // archive goes back to the staging path and the backup restores the
-        // previous ARCHIVE. It does not restore files the removal already
-        // deleted: a part-way failure leaves files/ partly removed, so the
-        // loader answers not-installed until a re-install heals it.
-        if (!store.removeExtracted(entry.id)) {
-            // The destination must be empty before the backup is renamed back:
-            // renameTo onto an existing target fails on some file systems.
-            archiveFile.renameTo(staged)
-            store.restoreBackup(entry.id)
-            val removed = store.discardFailedDownload(staged)
-            return refuse(
-                Refusal.MOVE_FAILED,
-                ModelMessages.SAVE_FAILED,
-                "cannot remove the earlier unpacked files of '${entry.id}'",
-                leftOnDisk = !removed,
-            )
-        }
-        // The old archive is no longer needed; drop the backup. A leftover
-        // backup from a crash is removed at the next install of this model.
-        store.discardFailedDownload(store.backupFile(entry.id))
-
-        // Step 6: verify at final location
-        // Repeats the step 3 staging check (size and sha256) on the same bytes as defence in depth.
-        val finalVerdict = ModelIntegrity.verify(archiveFile, entry.sha256, entry.sizeBytes)
-        if (finalVerdict is ModelIntegrity.Verdict.Refused) {
-            val removed = store.delete(entry.id)
-            return refuse(
-                Refusal.DIGEST_REFUSED,
-                ModelMessages.DOWNLOAD_FAILED_CHECK,
-                "${finalVerdict.refusal.name}: ${finalVerdict.detail}",
-                leftOnDisk = !removed,
-                sentenceIfLeft = ModelMessages.DOWNLOAD_FAILED_CHECK_NOT_DELETED,
-            )
-        }
-
-        // Step 7: mark verified. A write failure here is
-        // the same staging-write shape as step 2 - return it, never let it
-        // escape. The archive is deleted so a model that cannot record its
-        // provenance is not left looking installed.
-        try {
-            store.markVerified(entry.id, digest)
-        } catch (e: IOException) {
-            val removed = store.delete(entry.id)
-            return refuse(
-                Refusal.STAGING_FAILED,
-                ModelMessages.SAVE_FAILED,
-                "cannot record model metadata: ${e.message}",
-                leftOnDisk = !removed,
-            )
-        }
-
-        // Step 8: unpack, then record the stamp. Only now is the model complete: the
-        // archive has been verified twice, its metadata is recorded, and its files
-        // appear in one move. The stamp is recorded last, from the unpacked files as
-        // they are now, and only after a successful unpack. A refusal deletes the
-        // whole model so nothing half-installed stays.
-        // The profile resolved in step 0b goes down to the extractor; neither it nor the store looks the id up again.
-        val work = store.extractionWorkDirectory(entry.id)
-        return when (val unpacked = extractor.extract(archiveFile, profile, work, store.extractedDirectory(entry.id))) {
-            is ExtractionOutcome.Extracted -> recordStamp(entry, digest, profile)
-            is ExtractionOutcome.Rejected -> refuseUnpack(entry.id, unpacked)
-        }
-    }
-
-    /**
-     * Measures the four unpacked files of [entry] and writes their stamp, then reports the
-     * install as Installed. When a file cannot be measured or the stamp cannot be written, the
-     * model is KEPT: the install reports Installed with [stampFailed] true, writes one debug
-     * line, and never refuses or deletes. The loader retries the stamp on the next start.
-     */
-    private fun recordStamp(entry: ModelEntry, digest: String, profile: ExtractionProfile): InstallResult {
-        val directory = store.extractedDirectory(entry.id)
-        val stamp = UnpackedStamp.measure(directory, profile.files, digest, digestOf)
-        val written = stamp != null && try {
-            store.writeStamp(entry.id, stamp)
-            true
-        } catch (e: IOException) {
-            false
-        }
-        if (!written) {
-            debug.debug("could not record the unpacked-file stamp for '${entry.id}'")
-            return InstallResult.Installed(entry.id, digest, stampFailed = true)
-        }
+        store.swap.dropOld(entry.id)
         return InstallResult.Installed(entry.id, digest)
     }
 
     /**
-     * Delete the whole model after [rejected] and refuse with the category and
-     * sentence that match who was at fault: the archive, the phone, or the space.
+     * Fills [next], the new model folder: the [staged] archive, checked once more where it will be read, the
+     * verified marker, the unpacked files and, last, their stamp. Null means the copy is whole; a refusal has
+     * deleted it.
      */
-    private fun refuseUnpack(modelId: String, rejected: ExtractionOutcome.Rejected): InstallResult.Refused {
-        val removed = store.delete(modelId)
-        val (refusal, sentence) = unpackRefusalFor(rejected.reason)
-        return refuse(refusal, sentence, "${rejected.reason.name}: ${rejected.detail}", leftOnDisk = !removed)
+    private fun fillNext(next: File, staged: File, entry: ModelEntry, digest: String, profile: ExtractionProfile): InstallResult.Refused? {
+        val archive = File(next, LocalModelStore.ARCHIVE_NAME)
+        if (!staged.renameTo(archive)) {
+            store.swap.dropNext(entry.id)
+            return discardStaged(staged, Refusal.MOVE_FAILED, "cannot move ${staged.absolutePath} to ${archive.absolutePath}")
+        }
+        val verdict = ModelIntegrity.verify(archive, entry.sha256, entry.sizeBytes)
+        if (verdict is ModelIntegrity.Verdict.Refused) {
+            return discardNext(
+                entry.id,
+                Refusal.DIGEST_REFUSED,
+                ModelMessages.DOWNLOAD_FAILED_CHECK,
+                "${verdict.refusal.name}: ${verdict.detail}",
+                sentenceIfLeft = ModelMessages.DOWNLOAD_FAILED_CHECK_NOT_DELETED,
+            )
+        }
+        try {
+            store.markStaged(next, digest)
+        } catch (e: IOException) {
+            val technical = "cannot record model metadata: ${e.message}"
+            return discardNext(entry.id, Refusal.STAGING_FAILED, ModelMessages.SAVE_FAILED, technical)
+        }
+        val files = File(next, LocalModelStore.EXTRACTED_DIR)
+        val unpacked = extractor.extract(archive, profile, store.extractionWorkDirectory(entry.id), files)
+        if (unpacked is ExtractionOutcome.Rejected) {
+            val (refusal, sentence) = unpackRefusalFor(unpacked.reason)
+            return discardNext(entry.id, refusal, sentence, "${unpacked.reason.name}: ${unpacked.detail}")
+        }
+        if (!writeStamp(files, digest, profile)) {
+            // A copy without a stamp would be judged by the registry pin at its next load, which can be another one.
+            val technical = "could not record the unpacked-file stamp for '${entry.id}'"
+            return discardNext(entry.id, Refusal.STAMP_WRITE_FAILED, ModelMessages.MODEL_DOWNLOAD_FAILED, technical)
+        }
+        return null
     }
+
+    /** Measures the four unpacked files in [files] and writes their stamp; false when either fails. */
+    private fun writeStamp(files: File, digest: String, profile: ExtractionProfile): Boolean {
+        val stamp = UnpackedStamp.measure(files, profile.files, digest, digestOf) ?: return false
+        return try {
+            store.writeStampInto(files, stamp)
+            true
+        } catch (e: IOException) {
+            false
+        }
+    }
+
+    /** Refuses with the save sentence after deleting the [staged] download. */
+    private fun discardStaged(staged: File, refusal: Refusal, technical: String): InstallResult.Refused =
+        refuse(refusal, ModelMessages.SAVE_FAILED, technical, leftOnDisk = !store.discardFailedDownload(staged))
+
+    /** Refuses after deleting the new copy of [modelId], the archive in it included. */
+    private fun discardNext(
+        modelId: String,
+        refusal: Refusal,
+        userSentence: String,
+        technical: String,
+        sentenceIfLeft: String = userSentence + ModelMessages.COULD_NOT_DELETE,
+    ): InstallResult.Refused =
+        refuse(refusal, userSentence, technical, leftOnDisk = !store.swap.dropNext(modelId), sentenceIfLeft = sentenceIfLeft)
 
     /**
      * Refuse a fetch that stopped on the free-space check. The check runs before

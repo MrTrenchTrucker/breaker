@@ -109,9 +109,8 @@ abstract class ModelInstallerUnpackFixture {
 
 /**
  * Installs over an earlier install and over a half-finished one: files from the
- * earlier install never outlive their archive, a removal that fails refuses the
- * install and keeps the earlier one, and a model left without files is healed
- * by installing again.
+ * earlier install never outlive their archive, a removal that fails costs room
+ * and nothing else, and a model left without files is healed by installing again.
  */
 class ModelInstallerUnpackReinstallTest : ModelInstallerUnpackFixture() {
 
@@ -137,8 +136,8 @@ class ModelInstallerUnpackReinstallTest : ModelInstallerUnpackFixture() {
         val second = TarFixtures.tinyArchive { name -> TarFixtures.contentOf("v2-$name", 48) }
         assertFalse("fixture: the second archive differs", second.contentEquals(tinyBytes))
         // The observer wraps the STAGED file, so the one renameTo it sees is the staged move into
-        // the archive path. The rename-aside of the earlier archive is on the real archiveFile and
-        // is NOT wrapped, so it is not counted here.
+        // the new copy. The two renames of the swap are on the real folders and are NOT wrapped, so
+        // they are not counted here.
         var filesAtMove: Boolean? = null
         val observing: (File) -> File = { real ->
             object : File(real.path) {
@@ -156,33 +155,26 @@ class ModelInstallerUnpackReinstallTest : ModelInstallerUnpackFixture() {
     }
 
     @Test
-    fun `a re-install that cannot remove the old unpacked files is refused with MOVE_FAILED and the staged file is discarded`() {
+    fun `a re-install that cannot remove the earlier model is installed and the next one clears it away`() {
         val asked = ArrayList<File>()
-        val store = LocalModelStore(tmp.newFolder(), remove = { asked.add(it); false })
+        var works = false
+        val store = LocalModelStore(tmp.newFolder(), remove = { asked.add(it); works && it.deleteRecursively() })
         installedOf(run(tinyBytes, store))
         assertTrue("fixture: a first install asks for nothing", asked.isEmpty())
-        val archiveBefore = store.archiveFile("tiny").readBytes()
         val second = TarFixtures.tinyArchive { name -> TarFixtures.contentOf("v2-$name", 48) }
 
         val sink = ArrayList<String>()
-        val refused = refusedOf(run(second, store, sink = sink))
-        assertEquals(ModelInstaller.Refusal.MOVE_FAILED, refused.refusal)
-        assertEquals(ModelMessages.SAVE_FAILED, refused.detail)
-        assertFalse("the staged file was discarded", refused.leftOnDisk)
-        assertFalse(File(store.stagingDirectory(), "model.archive").exists())
-        assertEquals(listOf(store.extractedDirectory("tiny")), asked)
-        assertTrue(sink.single(), sink.single().contains("cannot remove the earlier unpacked files"))
-        assertArrayEquals("the earlier archive is untouched", archiveBefore, store.archiveFile("tiny").readBytes())
-        // The stamp is expected here: the first install wrote it, and this refused install did not remove the files.
-        assertFilesHold(store, TarFixtures.TINY_FILES, withStamp = true) { TarFixtures.contentOf(it, 48) }
+        installedOf(run(second, store, sink = sink))
+        val earlier = File(store.stagingDirectory(), "tiny.old")
+        assertEquals("only the earlier model was to be removed", listOf(earlier), asked)
+        assertArrayEquals("it is still whole in staging", tinyBytes, File(earlier, "model.archive").readBytes())
+        assertEquals("a user has nothing to do about it", emptyList<String>(), sink)
+        assertArrayEquals("the new archive is in place", second, store.archiveFile("tiny").readBytes())
+        assertFilesHold(store, TarFixtures.TINY_FILES, withStamp = true) { TarFixtures.contentOf("v2-$it", 48) }
 
-        // The staged file that cannot be discarded either is reported.
-        val stuck = LocalModelStore(tmp.newFolder(), remove = { false }, discard = { false })
-        installedOf(run(tinyBytes, stuck))
-        val both = refusedOf(run(second, stuck))
-        assertEquals(ModelInstaller.Refusal.MOVE_FAILED, both.refusal)
-        assertTrue(both.leftOnDisk)
-        assertEquals(ModelMessages.SAVE_FAILED + ModelMessages.COULD_NOT_DELETE, both.detail)
+        works = true
+        installedOf(run(second, store))
+        assertFalse("the next install clears it away", earlier.exists())
     }
 
     @Test

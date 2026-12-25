@@ -98,9 +98,10 @@ def map_text(entries):
 
 
 def map_block(entries):
-    """The whole inline import map script element, including the newlines inside it. The text a
-    browser hashes for the CSP source is what sits between the two tags."""
-    return '<script type="importmap">\n' + map_text(entries) + "\n</script>\n"
+    """The whole inline import map script element, including the newline after its start tag. The text a
+    browser hashes for the CSP source is what sits between the two tags. The end tag stands on the last line
+    of the map, because every line of index.html counts for the line cap of the pages."""
+    return '<script type="importmap">\n' + map_text(entries) + "</script>\n"
 
 
 def map_content(html):

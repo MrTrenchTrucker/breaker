@@ -5,7 +5,7 @@
     fetch-release-apk.py fetch   --url URL --name NAME --apk OUT --sums OUT
                                  [--max-bytes N] [--seconds N]
     fetch-release-apk.py probe   --url URL --name NAME [--seconds N]
-    fetch-release-apk.py stamp   --apk FILE --keys FILE
+    fetch-release-apk.py stamp   --apk FILE --keys FILE [--address URL]
     fetch-release-apk.py compare --before FILE --after FILE
 
 keys     the key list is one the app reads: at least one key, and every line that is not
@@ -13,9 +13,11 @@ keys     the key list is one the app reads: at least one key, and every line tha
 fetch    downloads URL/SHA256SUMS and URL/NAME and checks the SHA-256 of NAME.
 probe    asks for the same two files and reads neither.
 stamp    refuses an APK that is stamped, signed, or holds a name twice, then writes the
-         key list into it as the stored entry assets/update_keys.txt. The entry goes where
-         the list of entries begins and that list is written again after it, so every
-         other entry keeps its bytes and its place.
+         key list into it as the stored entry assets/update_keys.txt and, with --address,
+         the address of this server as assets/server_address.txt. They go where the list
+         of entries begins and that list is written again after them, so every other entry
+         keeps its bytes and its place. The address is http or https, a host and an
+         optional port, at most 255 bytes; any other value is a usage error.
 compare  AFTER holds the same entries as BEFORE, in the same order, with the same method,
          flags and bytes, and every stored entry sits on its place.
 
@@ -38,7 +40,11 @@ import urllib.request
 import zlib
 
 ME = "fetch-release-apk.sh"
-ASSET = b"assets/update_keys.txt"
+ASSETS = (b"assets/update_keys.txt", b"assets/server_address.txt")
+HELD = ("the APK holds an update key list", "the APK holds a server address")
+MAX_ADDRESS = 255  # the app reads at most 256 bytes
+# The form of deploy_public_url_base in deploy-common.sh.
+ADDRESS = re.compile(r"https?://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*)(:([0-9]{1,5}))?")
 MAX_APK = 268435456  # the most the app downloads
 MAX_SMALL = 65536
 SECONDS = 900
@@ -86,6 +92,15 @@ def read_keys(path):
     if not keys:
         raise bad
     return data
+
+
+def address_bytes(text):
+    """The address as it goes into the APK: ASCII, no line end."""
+    match = ADDRESS.fullmatch(text)
+    port = match and match.group(4)
+    if match is None or len(text) > MAX_ADDRESS or (port and not 0 < int(port) <= 65535):
+        raise Refused("the server address is not a plain http or https address", 2)
+    return text.encode("ascii")
 
 
 # ---- the download ---------------------------------------------------------
@@ -256,36 +271,42 @@ def same_content(before, after):
 
 
 def stamp(args):
-    data = read_keys(args.keys)
+    wanted = [(ASSETS[0], read_keys(args.keys))]
+    if args.address is not None:
+        wanted.append((ASSETS[1], address_bytes(args.address)))
     plain = read_archive(args.apk)
-    if ASSET in plain.entries:
-        raise Refused("the APK holds an update key list")
+    for name, reason in zip(ASSETS, HELD):
+        if name in plain.entries:
+            raise Refused(reason)
     if plain.signed or any(SIGNATURE_NAME.fullmatch(name) for name in plain.entries):
         raise Refused("the APK is signed")
     if not all_in_place(plain.entries):
         raise Refused("a stored entry of the APK is not aligned")
-    crc = zlib.crc32(data)
-    pad = -(plain.listing_start + 30 + len(ASSET)) % 4
-    # version 1.0, no flags, stored, 1980-01-01 00:00
-    common = struct.pack("<5H3LH", 10, 0, 0, 0, 0x21, crc, len(data), len(data), len(ASSET))
-    local = b"PK\x03\x04" + common + struct.pack("<H", pad) + ASSET + b"\0" * pad + data
-    line = (b"PK\x01\x02" + struct.pack("<H", 10) + common
-            + struct.pack("<4H2L", 0, 0, 0, 0, 0, plain.listing_start) + ASSET)
-    listing = plain.listing + line
-    listing_start = plain.listing_start + len(local)
-    count = len(plain.entries) + 1
+    body = b""
+    listing = plain.listing
+    for name, data in wanted:
+        at = plain.listing_start + len(body)
+        pad = -(at + 30 + len(name)) % 4
+        # version 1.0, no flags, stored, 1980-01-01 00:00
+        common = struct.pack("<5H3LH", 10, 0, 0, 0, 0x21, zlib.crc32(data), len(data), len(data), len(name))
+        body += b"PK\x03\x04" + common + struct.pack("<H", pad) + name + b"\0" * pad + data
+        listing += (b"PK\x01\x02" + struct.pack("<H", 10) + common
+                    + struct.pack("<4H2L", 0, 0, 0, 0, 0, at) + name)
+    listing_start = plain.listing_start + len(body)
+    count = len(plain.entries) + len(wanted)
     if listing_start + len(listing) >= 0xFFFFFFFF:
         raise Refused(NOT_A_ZIP)
     with open(args.apk, "r+b") as fh:
         fh.seek(plain.listing_start)
-        fh.write(local + listing + b"PK\x05\x06"
+        fh.write(body + listing + b"PK\x05\x06"
                  + struct.pack("<4H2LH", 0, 0, count, count, len(listing), listing_start, len(plain.comment))
                  + plain.comment)
-    # the file on disk, read again: the same entries on the same places, and the key list
+    # the file on disk, read again: the same entries on the same places, and what was added
     new = read_archive(args.apk).entries
-    added = new.pop(ASSET, None)
-    if new != plain.entries or added is None or added.start % 4 or added.digest != hashlib.sha256(data).digest():
-        raise Refused("the key list could not be put into the APK")
+    added = [(new.pop(name, None), hashlib.sha256(data).digest()) for name, data in wanted]
+    if new != plain.entries or any(entry is None or entry.start % 4 or entry.digest != digest
+                                   for entry, digest in added):
+        raise Refused("the key list or the server address could not be put into the APK")
 
 
 def compare(args):
@@ -311,6 +332,8 @@ def parse(argv):
         sub = steps.add_parser(step, allow_abbrev=False)
         for name in names:
             sub.add_argument("--" + name, required=True)
+        if step == "stamp":
+            sub.add_argument("--address")
         if step == "fetch":
             sub.add_argument("--max-bytes", type=int, default=MAX_APK)
         if step in ("fetch", "probe"):

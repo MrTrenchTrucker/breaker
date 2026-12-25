@@ -66,7 +66,7 @@ internal class ModelNoSpaceTest {
     fun `every other refusal reason answers the download sentence in every log`() {
         var checked = 0
         for (refusal in ModelInstaller.Refusal.values()) {
-            if (refusal == ModelInstaller.Refusal.NO_SPACE || refusal == ModelInstaller.Refusal.EXTRACT_FAILED) continue
+            if (refusal == ModelInstaller.Refusal.NO_SPACE || refusal == ModelInstaller.Refusal.EXTRACT_FAILED || refusal == ModelInstaller.Refusal.SOURCE_BUSY) continue
             val notifications = ModelRecordingNotice()
             val listener = ModelRecordingNotice()
             val forwarder = ForwardingDownloadNotice(notifications)
@@ -77,7 +77,7 @@ internal class ModelNoSpaceTest {
             assertEquals("app: $refusal shows the download sentence in the launcher line", "failed:${ModelSentences.DOWNLOAD_FAILED}", listener.log.last())
             checked += 1
         }
-        assertEquals("app: every refusal but no space and extract failed was checked", ModelInstaller.Refusal.values().size - 2, checked)
+        assertEquals("app: every refusal but no space, extract failed and source busy was checked", ModelInstaller.Refusal.values().size - 3, checked)
         assertTrue("app: at least six other refusals were checked", checked >= 6)
     }
 

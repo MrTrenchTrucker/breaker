@@ -13,6 +13,7 @@ import dev.breaker.dictation.ui.screen.howitworks.HowItWorksHostView
 import dev.breaker.dictation.ui.screen.howitworks.HowItWorksScreen
 import dev.breaker.dictation.ui.screen.settings.SettingsIntentHandler
 import dev.breaker.dictation.ui.screen.settings.ModelRowItem
+import dev.breaker.dictation.ui.screen.settings.ServerAddressEntry
 import dev.breaker.dictation.ui.screen.settings.SettingsScreen
 import dev.breaker.dictation.ui.theme.ThemeController
 import dev.breaker.dictation.core.port.SettingsStore
@@ -61,7 +62,7 @@ import java.time.ZoneId
  * @param sessionLive answers whether the session is live, or null for always live; the signed-out block shows when it is not.
  * @param onSignIn asks the app to start signing in, or null for nothing; called when that block's Sign in is tapped.
  * @param serverAddressStatus answers the app's reading of the stored server addresses, or null for no status line; read once per drawing.
- * @param offeredModels answers the speech models offered, each with its id, label, rating and size; empty keeps the one Download button.
+ * @param offeredModels answers the speech models offered, each with its id, label, rating, size and credit; empty keeps the one Download button.
  * @param installedModel answers whether the model with that id is on the phone.
  * @param downloadingModelId answers the id of the model downloading now, or null.
  * @param onDownloadModelId asks the app to download the model with that id.
@@ -183,10 +184,10 @@ fun createHowItWorksView(
 /**
  * Builds the About screen as a view for [context].
  *
- * The screen shows what Breaker is and the privacy line, then one line for each model notice
- * the app passes in, in order, then the version line "Version <name> (<code>)" when the app
- * passes both the installed name and the installed code, then the live rows the app drives
- * through [AboutControl] and the rest of the shared About source.
+ * The screen draws the About layout that the app and the website share: its words, its order, its
+ * buttons and its list of licences come from the shared source of the information pages. The installed
+ * version, and the server facts and updater rows the app drives through [AboutControl], stand in its
+ * setup card.
  *
  * The colours this screen draws in come from the shared reader [storedTheme], so it
  * stays with the stored choice; its phone's own light or dark mode is resolved there.
@@ -194,10 +195,10 @@ fun createHowItWorksView(
  *
  * @param context the context the views are built with, normally an activity's.
  * @param settings the store the app owns, through which the stored theme is read.
- * @param modelNotices the notices the app passes in, one per model whose licence asks for one, in order;
- *   null or empty shows no notice line. The text is shown exactly as given.
- * @param versionName the name of the installed build, or null; with a blank name or a null [versionCode] no version line is shown.
- * @param versionCode the code of the installed build, or null; with a null [versionName] no version line is shown.
+ * @param modelNotices accepted and not drawn: the notice a model's licence asks for is read under the
+ *   Open source licenses button, from the shared list of licences.
+ * @param versionName the name of the installed build, or null; with a blank name or a null [versionCode] no app version is shown.
+ * @param versionCode the code of the installed build, or null; with a null [versionName] no app version is shown.
  * @return a view that shows the About screen and can be put in a layout as it
  *   stands.
  */
@@ -214,10 +215,20 @@ fun createAboutView(
     return AboutHostView(context, AboutScreen(notices, versionName, versionCode), theme, ScreenRenderer(context))
 }
 
+/**
+ * The server address to store for [text], or null when it is blank or the address rule refuses it.
+ *
+ * It is the rule of the settings screen's address field, for an address the app holds from somewhere else, so
+ * the app never stores one that the field would refuse.
+ */
+fun acceptServerAddress(text: String): String? {
+    return ServerAddressEntry.accepted(text)?.takeIf { it.isNotEmpty() }
+}
+
 // What the entry uses when the app gives no session check or no sign-in callback: signed in, and nothing to start.
 private val ALWAYS_LIVE: () -> Boolean = { true }
 private val NO_SIGN_IN: () -> Unit = {}
 
 /** The rows the settings section starts from: one per offered model, with nothing yet known about the phone; the host fills in whether it is on the phone, in use and downloading. */
 internal fun rowItemsOf(offered: List<SpeechModelChoice>): List<ModelRowItem> =
-    offered.map { ModelRowItem(id = it.id, label = it.label, rating = it.rating, sizeMb = it.sizeMb, installed = false, inUse = false, line = null) }
+    offered.map { ModelRowItem(id = it.id, label = it.label, rating = it.rating, sizeMb = it.sizeMb, installed = false, inUse = false, line = null, credit = it.credit) }

@@ -3,7 +3,7 @@
 OpenAPI 3 spec (`openapi.yaml`) and its Kotlin request and response types: the one contract the
 phone, the website and the server services (`sync-api`, `whisper-server`) share (ADR-017).
 
-**Status:** 52 operations on 45 paths. `tests/unit/shared/api-contracts/test_route_spec_drift.py`
+**Status:** 54 operations on 47 paths. `tests/unit/shared/api-contracts/test_route_spec_drift.py`
 checks that every server route is in the spec and every spec operation has a route.
 
 - **jobs** (whisper-server)
@@ -49,6 +49,9 @@ checks that every server route is in the spec and every spec operation has a rou
 - **status and updates**
   - `GET /v1/status` - which services are up, names and up/down, and for the speech service one word that says why it is down (any signed-in user)
   - `GET /v1/updates/latest.json` — the update manifest (served by sync-api from a release manifest file)
+- **models** (sync-api; no sign-in, limited per address)
+  - `GET /v1/models/manifest.json` - the model copies this server keeps and the downloads it is running
+  - `GET /v1/models/files/{sha256}` - one archive by its SHA-256, whole or from a byte on (one open range)
 - **training** (ADR-051; the training service serves it and the phone's training client calls it)
   - `PUT /v1/training/samples/{kind}/{sample_id}`, `DELETE /v1/training/samples`
   - `POST /v1/training/jobs`, `GET /v1/training/jobs/{job_id}`, `GET /v1/training/jobs/{job_id}/model`

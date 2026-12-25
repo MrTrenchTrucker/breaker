@@ -148,6 +148,6 @@ internal object SetupTexts {
 
     /** The model step's source sentence; {size} is replaced with the size in decimal MB. */
     const val MODEL_STEP_LINE =
-        "Downloads about {size} MB from GitHub, where the makers of the speech library publish it. " +
-            "Your server is not used. The file is checked before it is used."
+        "Downloads about {size} MB. Breaker downloads the speech model from your Breaker server, " +
+            "or from GitHub (k2-fsa/sherpa-onnx) when no server is set. The file is checked before it is used."
 }

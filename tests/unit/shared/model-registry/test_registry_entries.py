@@ -62,7 +62,7 @@ class EntryPinsTest(unittest.TestCase):
             "sha256": "b97e7ff75a27136f4dd33c99bb7d5f493094397501be4739578c6cd95ea7f422",
             "size_mb": 349,
             "licence": "Apache-2.0",
-            "hosted": False,
+            "hosted": True,
         },
         "tiny": {
             "family": "sherpa-onnx",

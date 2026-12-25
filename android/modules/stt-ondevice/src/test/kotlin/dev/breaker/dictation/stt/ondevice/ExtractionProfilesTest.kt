@@ -105,7 +105,7 @@ class ExtractionProfilesTest {
         assertEquals(
             ExtractionLimits(
                 maxEntries = 32,
-                maxEntryBytes = 314_572_800L,
+                maxEntryBytes = 335_544_320L,
                 maxWrittenBytes = 167_772_160L,
                 maxStreamBytes = 469_762_048L,
                 maxPathLength = 128,
@@ -113,7 +113,7 @@ class ExtractionProfilesTest {
             ),
             small().limits,
         )
-        assertEquals("entry limit is 300 MiB", 300L * mib, small().limits.maxEntryBytes)
+        assertEquals("entry limit is 320 MiB", 320L * mib, small().limits.maxEntryBytes)
         assertEquals("written limit is 160 MiB", 160L * mib, small().limits.maxWrittenBytes)
         assertEquals("stream limit is 448 MiB", 448L * mib, small().limits.maxStreamBytes)
     }

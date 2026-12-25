@@ -41,10 +41,24 @@ interface AboutControl {
 
     /**
      * Shows what the app knows about the server and draws the screen again. [address] null or blank shows no
-     * server line at all; [connected] null says the state is being asked; [version] null or blank shows no
-     * version line. The default does nothing.
+     * address row; [connected] null says the state is being asked; [version] null or blank shows no version
+     * row. The default does nothing.
      */
     fun showServer(address: String?, connected: Boolean?, version: String?) {}
+
+    /**
+     * Holds the two callbacks of the model update buttons: [onSpeech] for the speech model in use and [onPhrases] for
+     * the voice phrases. A tap before this call does nothing. The default does nothing.
+     */
+    fun bindModelUpdates(onSpeech: () -> Unit, onPhrases: () -> Unit) {}
+
+    /**
+     * Shows which installed models have another copy on the user's server and draws the screen again. [speechMb] and
+     * [phrasesMb] are the sizes of those copies in megabytes, and null draws no row for that model. [speechLine] and
+     * [phrasesLine] are what the app says about the update now, drawn as given under the row, or null. [busy] says
+     * that a download runs, and then no update button is drawn. The default does nothing.
+     */
+    fun showModelUpdates(speechMb: Int?, speechLine: String?, phrasesMb: Int?, phrasesLine: String?, busy: Boolean) {}
 
     /** Redraws the screen from the last facts the app handed in. */
     fun refresh()

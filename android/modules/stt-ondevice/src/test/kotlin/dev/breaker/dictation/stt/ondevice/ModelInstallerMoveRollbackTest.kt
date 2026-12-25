@@ -8,13 +8,11 @@ import org.junit.Test
 import java.io.File
 
 /**
- * A re-install whose staged move fails. The earlier archive is renamed aside to a backup first, so
- * a failed move must put it back: the earlier model stays complete - archive AND unpacked files -
+ * A re-install in which one move fails. The earlier model stays complete - archive AND unpacked files -
  * and the install is refused with MOVE_FAILED.
  *
- * The staged file is wrapped so its [File.renameTo] answers false, the seam
- * ModelInstallerDeleteFailureTest uses. The rename-aside is a rename of the real archive file, so
- * the wrap cannot see it.
+ * For the first move the staged file is wrapped so its [File.renameTo] answers false, the seam
+ * ModelInstallerDeleteFailureTest uses. For the swap the store's own rename answers false.
  */
 class ModelInstallerMoveRollbackTest : ModelInstallerUnpackFixture() {
 
@@ -58,14 +56,10 @@ class ModelInstallerMoveRollbackTest : ModelInstallerUnpackFixture() {
 
     @Test
     fun `a rename aside that fails refuses MOVE_FAILED and leaves the earlier model alone`() {
-        val store = newStore()
+        // The first of the two renames of the swap fails.
+        val store = LocalModelStore(tmp.newFolder(), rename = { from, to -> to.name != "tiny.old" && from.renameTo(to) })
         installedOf(run(tinyBytes, store))
         val archiveBefore = store.archiveFile("tiny").readBytes()
-        // A non-empty directory where the backup goes: the rename-aside cannot replace it.
-        val blocked = backupPathOf(store)
-        assertTrue("fixture: the backup path can be made a directory", blocked.mkdirs())
-        File(blocked, "held").writeText("x")
-        assertTrue("fixture: the backup path is a non-empty directory", blocked.isDirectory)
 
         val refused = refusedOf(run(second, store))
 
@@ -79,7 +73,7 @@ class ModelInstallerMoveRollbackTest : ModelInstallerUnpackFixture() {
             store.archiveFile("tiny").readBytes(),
         )
         assertFilesHold(store, TarFixtures.TINY_FILES, withStamp = true) { TarFixtures.contentOf(it, 48) }
-        assertTrue("the blocked backup path is still there", blocked.isDirectory)
+        assertEquals("nothing of the new copy is left", emptyList<String>(), store.stagingDirectory().list()!!.toList())
         assertFalse("the staged file is gone", File(store.stagingDirectory(), "model.archive").exists())
     }
 }

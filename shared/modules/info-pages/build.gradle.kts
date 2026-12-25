@@ -1,7 +1,7 @@
-// shared/modules/info-pages — How it works and About: how-it-works.txt, about.txt, pictures/, the Kotlin reader, the JavaScript reader.
+// shared/modules/info-pages — How it works and About: how-it-works.txt, about.txt, pictures/, the About layout, the Kotlin reader, the JavaScript reader.
 //
 // Card: shared/modules/info-pages/AGENTS.md   Registry: modules.toml [module.shared_info_pages]
-// Owns: the one source of the How it works and About pages, their pictures, and the two readers of that source.
+// Owns: the one source of the How it works and About pages, the About layout, their pictures, and the two readers of that source.
 // Depends on: shared
 // Consumers: android/ui (Kotlin reader + pictures from this jar), server/web-fe (copies src/main/resources/info-pages
 // into its served tree at assemble, the way it copies shared/modules/web-libs; ADR-065).
