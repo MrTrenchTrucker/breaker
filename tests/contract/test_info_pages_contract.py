@@ -34,6 +34,13 @@ LICENSE_FILES = [
     "licenses/parakeet-tdt-0.6b-v3.NOTICE.txt", "licenses/slf4j-api.LICENSE.txt", "licenses/sqlite-jdbc.LICENSE.txt",
     "licenses/sqlite-jdbc.LICENSE.zentus.txt",
 ]
+# What the speech engine in the app is built from. Its texts stand beside the recipe that builds it.
+ENGINE = "tools/sherpa-asr/licenses/"
+ENGINE_FILES = [ENGINE + name for name in (
+    "kaldi-decoder.LICENSE.txt", "kaldi-native-fbank.LICENSE.txt", "kaldifst.LICENSE.txt", "kissfft.LICENSE.txt",
+    "nlohmann-json.LICENSE.txt", "onnxruntime.LICENSE.txt", "onnxruntime.ThirdPartyNotices.txt", "openfst.LICENSE.txt",
+    "sherpa-onnx.LICENSE.txt", "simple-sentencepiece.LICENSE.txt",
+)]
 
 # The whole of How it works is loaded by a phone and by a browser, so its GIFs have a budget, in bytes.
 ONE_GIF = 2000000
@@ -158,10 +165,12 @@ class InfoPagesContractTest(contract_support.ModuleContractTest):
 
     def test_license_list_matches_the_files(self):
         listed = [one["file"] for one in json.loads(read(GOLDEN + "about-layout.json"))["licenses"]]
-        self.assertEqual(sorted(listed), LICENSE_FILES)
+        self.assertEqual(sorted(listed), LICENSE_FILES + ENGINE_FILES)
+        self.assertEqual(listed[-1], ENGINE + "onnxruntime.ThirdPartyNotices.txt", "a row stands below the longest text")
         for folder in ("", APP_NOTICES):
             self.assertEqual(["licenses/" + name for name in listing(folder + "licenses")], LICENSE_FILES[2:], folder)
-        for name in LICENSE_FILES:
+            self.assertEqual([ENGINE + name for name in listing(folder + ENGINE)], ENGINE_FILES, folder)
+        for name in LICENSE_FILES + ENGINE_FILES:
             self.assertEqual(read_bytes(name), read_bytes(APP_NOTICES + name), name + " differs from the app's copy")
 
     def test_both_notices_say_where_the_parakeet_archive_comes_from(self):

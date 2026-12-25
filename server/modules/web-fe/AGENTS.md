@@ -75,8 +75,7 @@ Names:
   (so `LICENSE` -> `LICENSE.txt`, `NOTICE` -> `NOTICE.txt`, `licenses/bouncycastle.LICENSE.md` unchanged).
 - Files the website serves for the panel (`build.gradle.kts`, task `copyInfoPages`): the repo's `LICENSE` as
   `js/info-pages/notices/LICENSE.txt`, `NOTICE` as `js/info-pages/notices/NOTICE.txt`, and every file of the repo's
-  `licenses/` as `js/info-pages/notices/licenses/<name>`; that is exactly one served file per `ABOUT_LICENSES` entry
-  (eleven). `served_info_pages()` in `tools/assemble_weblibs_test_tree.py` and the signed list (`write-web-manifest.py`)
+  `licenses/` and `tools/sherpa-asr/licenses/` under the same path below `js/info-pages/notices/`; that is exactly one served file per `ABOUT_LICENSES` entry. `served_info_pages()` in `tools/assemble_weblibs_test_tree.py` and the signed list (`write-web-manifest.py`)
   hold the same files, and `about-layout.js` has its import-map entry in `index.html` and `signin.html`.
 - `css/about-look.css` holds, with tokens only: `.about-heading` (the `about-title` face at the body size, 1.125rem),
   `.about-muted` (the text size in the muted colour), `.about-card` (background `var(--color-surface)`, a

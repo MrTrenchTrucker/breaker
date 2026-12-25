@@ -24,6 +24,9 @@ internal object AboutActions {
     /** Show or hide the text of the licence file [file]. */
     fun licence(file: String): String = "LICENCE:$file"
 
+    /** Whether [action] is a tap on the button or on a row of the licences. */
+    fun isLicence(action: String): Boolean = action == LICENCES || action.startsWith(licence(""))
+
     /** Open the web page at [url]. */
     fun open(url: String): String = "$OPEN$url"
 

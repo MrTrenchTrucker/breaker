@@ -60,7 +60,7 @@ internal fun buttonNodes(linkFailed: Boolean, licences: AboutLicences): List<Nod
  * A row for each licence file, with the open file's text under its row. A row is a box with a label and not a
  * button: a button draws its words in capitals on one line, which cuts a long title off. After every row, the last
  * one too, stands the hairline of the settings rows: one for each row, and under the open text of that row, not
- * between the two.
+ * between the two. Of a long text only the first piece is here; [laterPieces] are added under it by the host.
  */
 private fun licenceNodes(licences: AboutLicences): List<Node> = buildList {
     AboutLayout.LICENSES.forEachIndexed { index, entry ->
@@ -73,9 +73,13 @@ private fun licenceNodes(licences: AboutLicences): List<Node> = buildList {
             ),
         )
         val text = licences.text
-        if (licences.shown == entry.file && text != null) add(mutedLabel(AboutNodeIds.LICENCE_TEXT, text))
+        if (licences.shown == entry.file && text != null) add(mutedLabel(AboutNodeIds.LICENCE_TEXT, licencePieces(text).first()))
         add(TrimStripe(AboutNodeIds.licenceLine(index)))
     }
 }
+
+/** The pieces of the open licence text after the first, in order; none for a short text and while no text is open. */
+internal fun laterPieces(licences: AboutLicences): List<Label> =
+    licencePieces(licences.text.orEmpty()).drop(1).mapIndexed { index, piece -> mutedLabel(AboutNodeIds.licencePiece(index + 1), piece) }
 
 internal fun mutedLabel(id: String, text: String): Label = Label(id, text, TypeRole.BODY, PaletteSlot.TEXT_MUTED)

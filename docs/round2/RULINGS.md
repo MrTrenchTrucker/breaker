@@ -83,6 +83,8 @@ FINAL ABOUT (agreed with the owner 2026-12-24), top to bottom, the same on app a
 4. Credits (names only, short, the 'by' form): speech to text: Parakeet TDT 0.6B v3 by NVIDIA and Zipformer by k2-fsa, run by
    sherpa-onnx; Whisper on your server; voice control by the sherpa-onnx keyword spotter. (The old line "Breaker turns
    speech into text with Whisper, Parakeet and sherpa-onnx" is WRONG for the phone and goes.)
+   Changed 2026-12-25, approved by the project owner: "the speech service on your server" in place of "Whisper on your
+   server". This ships as app 1.0.0.2 (versionCode 102) and server 1.0.2.
 5. Buttons: "Source code on GitHub" (the repo), "Report a problem" (GitHub issues), "Share and star on GitHub",
    "Open source licenses".
 6. ALL licensing ONLY under "Open source licenses", opening in place, on app AND website: Breaker's Apache License 2.0,

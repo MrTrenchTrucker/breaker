@@ -20,7 +20,7 @@ const PAGE = [
   ['p', 'Your History on the server is sealed with your own key. The server cannot read it.', 'about-muted'],
   ['section', '', 'about-card'],
   ['h2', 'Credits', 'about-heading'],
-  ['p', 'Speech to text: Parakeet TDT 0.6B v3 by NVIDIA and Zipformer by k2-fsa, run by sherpa-onnx; Whisper on your server; voice control by the sherpa-onnx keyword spotter.', 'about-muted'],
+  ['p', 'Speech to text: Parakeet TDT 0.6B v3 by NVIDIA and Zipformer by k2-fsa, run by sherpa-onnx; the speech service on your server; voice control by the sherpa-onnx keyword spotter.', 'about-muted'],
   ['a', 'Source code on GitHub', 'button button-outline'],
   ['a', 'Report a problem', 'button button-outline'],
   ['a', 'Share and star on GitHub', 'button button-outline'],

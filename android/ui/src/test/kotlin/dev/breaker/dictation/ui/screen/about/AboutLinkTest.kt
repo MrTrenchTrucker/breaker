@@ -133,7 +133,7 @@ class AboutLinkTest {
         return listOfNotNull(
             "the next tap does not take the sentence off the page".takeUnless { code.contains("$GUARD $CLEARS") },
             "a link tap does not go to the opener and stop"
-                .takeUnless { takes in 0 until code.indexOf("toggled(it, intent.action") },
+                .takeUnless { takes in 0 until code.indexOf("changeLicences(intent.action)") },
             "an address is opened without being a known one".takeUnless { code.contains("$KNOWN try { $OPENS }") },
             "more than one place opens an address".takeUnless { code.split("startActivity(").size == 2 },
         ) + listOf("ActivityNotFoundException", "SecurityException")

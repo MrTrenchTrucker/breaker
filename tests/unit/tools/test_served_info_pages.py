@@ -15,7 +15,7 @@ from unittest.mock import MagicMock, patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 FOLDER = os.path.join(ROOT, "shared", "modules", "info-pages", "src", "main", "resources", "info-pages")
-LICENSES = os.path.join(ROOT, "licenses")
+LICENSE_FOLDERS = ("licenses", "tools/sherpa-asr/licenses")
 LAYOUT = os.path.join(ROOT, "tests", "fixtures", "info-pages", "about-layout.json")
 BUILD = os.path.join(ROOT, "server", "modules", "web-fe", "build.gradle.kts")
 NOTICES = "js/info-pages/notices/"
@@ -44,8 +44,9 @@ def read(path):
 def folder_files():
     """{served path: bytes} of what is served, found without the list under test: the folder and the license files."""
     found = {NOTICES + name + ".txt": read(os.path.join(ROOT, name)) for name in ("LICENSE", "NOTICE")}
-    for name in os.listdir(LICENSES):
-        found[NOTICES + "licenses/" + name] = read(os.path.join(LICENSES, name))
+    for folder in LICENSE_FOLDERS:
+        for name in os.listdir(os.path.join(ROOT, folder)):
+            found["%s%s/%s" % (NOTICES, folder, name)] = read(os.path.join(ROOT, folder, name))
     for top in os.listdir(FOLDER):
         path = os.path.join(FOLDER, top)
         if os.path.isdir(path):
@@ -61,7 +62,7 @@ class ServedInfoPagesTest(unittest.TestCase):
     def test_every_license_of_the_about_layout_is_served_once_with_the_bytes_of_the_repository(self):
         with open(LAYOUT, encoding="utf-8") as handle:
             files = [entry["file"] for entry in json.load(handle)["licenses"]]
-        self.assertEqual(len(files), 11)
+        self.assertEqual(len(files), 21)
         served = {path: read(source) for path, source in ASSEMBLE.served_info_pages() if path.startswith(NOTICES)}
         want = {}
         for name in files:
@@ -126,8 +127,9 @@ class ServedInfoPagesTest(unittest.TestCase):
         for name in ("LICENSE", "NOTICE"):
             self.assertIn('from(rootProject.layout.projectDirectory.file("%s")) { into("notices") '
                           'rename("%s", "%s.txt") }' % (name, name, name), body)
-        self.assertIn('from(rootProject.layout.projectDirectory.dir("licenses")) { into("notices/licenses") }', body)
-        self.assertEqual(body.count("from("), 4)
+        for folder in LICENSE_FOLDERS:
+            self.assertIn('from(rootProject.layout.projectDirectory.dir("%s")) { into("notices/%s") }' % (folder, folder), body)
+        self.assertEqual(body.count("from("), 5)
         self.assertNotIn("exclude", body)
         self.assertIn('tasks.named("assemble") { dependsOn(copyInfoPages) }', flat)
 

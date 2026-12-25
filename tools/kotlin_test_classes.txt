@@ -1222,6 +1222,7 @@ dev.breaker.dictation.ui.screen.TouchGapNodeTest
 dev.breaker.dictation.ui.screen.about.AboutIntentHandlerTest
 dev.breaker.dictation.ui.screen.about.AboutLayoutDrawTest
 dev.breaker.dictation.ui.screen.about.AboutLicencePanelTest
+dev.breaker.dictation.ui.screen.about.AboutLicencePiecesTest
 dev.breaker.dictation.ui.screen.about.AboutLicencesTest
 dev.breaker.dictation.ui.screen.about.AboutLinkTest
 dev.breaker.dictation.ui.screen.about.AboutLookTest

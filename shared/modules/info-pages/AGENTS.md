@@ -32,7 +32,7 @@ the same sections, words and pictures and can never drift apart again.
   what Check for updates and Install update do and the sentences they show (`android_ui` with the app wiring;
   `server_web_fe` on the website). The rows, their order, their fixed words and the buttons are this
   module's (the About layout); the screens fill the values in.
-- The license notice files themselves (the repo's `LICENSE`, `NOTICE` and `licenses/`; the app's copies in
+- The license notice files themselves (the repo's `LICENSE`, `NOTICE`, `licenses/` and `tools/sherpa-asr/licenses/`; the app's copies in
   `android/app/src/main/assets/notices/`). This module owns only the list that names them (`AboutLayout.LICENSES`).
 - Opening a link: each side opens a button's target its own way (the app with an Android view intent, the website
   with a link).
@@ -93,7 +93,7 @@ Files (paths inside `src/main/resources/info-pages/`):
   picture:
   alt:
 
-  Speech to text: Parakeet TDT 0.6B v3 by NVIDIA and Zipformer by k2-fsa, run by sherpa-onnx; Whisper on your server; voice control by the sherpa-onnx keyword spotter.
+  Speech to text: Parakeet TDT 0.6B v3 by NVIDIA and Zipformer by k2-fsa, run by sherpa-onnx; the speech service on your server; voice control by the sherpa-onnx keyword spotter.
 
   ## convoy
   title:
@@ -171,8 +171,9 @@ public, every value exactly as written:
     `const val CHECKING_CONNECTION = "Checking the connection..."`, `const val CHECK_FOR_UPDATES = "Check for updates"`,
     `const val INSTALL_UPDATE = "Install update"`, `const val LICENSE_UNREADABLE = "This license could not be read."`.
     A value row is drawn as `<label>: <value>` (one colon, one space).
-  - `val LICENSES: List<AboutLicense>`, exactly these eleven, in this order (Breaker's license first, the Parakeet
-    notice second, then NOTICE, then the rest by title):
+  - `val LICENSES: List<AboutLicense>`, exactly these, in this order (Breaker's license first, the Parakeet
+    notice second, then NOTICE, then the rest by title; the very long notices of ONNX Runtime last, so that no row
+    stands below them):
     1. `AboutLicense("Breaker: Apache License 2.0", "LICENSE")`
     2. `AboutLicense("Parakeet TDT 0.6B v3 by NVIDIA: CC BY 4.0", "licenses/parakeet-tdt-0.6b-v3.NOTICE.txt")`
     3. `AboutLicense("Notices for the parts Breaker uses", "NOTICE")`
@@ -181,10 +182,21 @@ public, every value exactly as written:
     6. `AboutLicense("Apache Commons IO", "licenses/commons-io.NOTICE.txt")`
     7. `AboutLicense("Apache Commons Lang", "licenses/commons-lang.NOTICE.txt")`
     8. `AboutLicense("Bouncy Castle", "licenses/bouncycastle.LICENSE.md")`
-    9. `AboutLicense("SLF4J API", "licenses/slf4j-api.LICENSE.txt")`
-    10. `AboutLicense("SQLite JDBC driver", "licenses/sqlite-jdbc.LICENSE.txt")`
-    11. `AboutLicense("SQLite JDBC driver: Zentus license", "licenses/sqlite-jdbc.LICENSE.zentus.txt")`
-    Each names a file of the repo root (`LICENSE`, `NOTICE`, `licenses/*`), byte-equal to its copy below the app's
+    9. `AboutLicense("JSON for Modern C++: MIT License", "tools/sherpa-asr/licenses/nlohmann-json.LICENSE.txt")`
+    10. `AboutLicense("kaldi-decoder: Apache License 2.0", "tools/sherpa-asr/licenses/kaldi-decoder.LICENSE.txt")`
+    11. `AboutLicense("kaldi-native-fbank: Apache License 2.0", "tools/sherpa-asr/licenses/kaldi-native-fbank.LICENSE.txt")`
+    12. `AboutLicense("kaldifst: Apache License 2.0", "tools/sherpa-asr/licenses/kaldifst.LICENSE.txt")`
+    13. `AboutLicense("KISS FFT: BSD 3-Clause License", "tools/sherpa-asr/licenses/kissfft.LICENSE.txt")`
+    14. `AboutLicense("ONNX Runtime: MIT License", "tools/sherpa-asr/licenses/onnxruntime.LICENSE.txt")`
+    15. `AboutLicense("OpenFst: Apache License 2.0", "tools/sherpa-asr/licenses/openfst.LICENSE.txt")`
+    16. `AboutLicense("sherpa-onnx: Apache License 2.0", "tools/sherpa-asr/licenses/sherpa-onnx.LICENSE.txt")`
+    17. `AboutLicense("simple-sentencepiece: Apache License 2.0", "tools/sherpa-asr/licenses/simple-sentencepiece.LICENSE.txt")`
+    18. `AboutLicense("SLF4J API", "licenses/slf4j-api.LICENSE.txt")`
+    19. `AboutLicense("SQLite JDBC driver", "licenses/sqlite-jdbc.LICENSE.txt")`
+    20. `AboutLicense("SQLite JDBC driver: Zentus license", "licenses/sqlite-jdbc.LICENSE.zentus.txt")`
+    21. `AboutLicense("ONNX Runtime: third-party notices", "tools/sherpa-asr/licenses/onnxruntime.ThirdPartyNotices.txt")`
+    Each names a file of the repo root (`LICENSE`, `NOTICE`, `licenses/*`, and `tools/sherpa-asr/licenses/*` for what
+    the speech engine in the app is built from), byte-equal to its copy below the app's
     `assets/notices/`. The text of entry 2 is the `notice` of the registry's `parakeet` entry
     (`shared/modules/model-registry`, `ModelRegistry.kt`) followed by one LF.
   - `fun setupRows(platform: InfoPlatform): List<SetupRow>`: the entries of `SetupRow` whose `platforms` hold
@@ -212,7 +224,7 @@ holds the values both test sets compare against:
 - `export const ABOUT_WORDS`: frozen object with the keys `setupTitle`, `appVersionLabel`, `serverVersionLabel`,
   `serverAddressLabel`, `connected`, `notConnected`, `checkingConnection`, `checkForUpdates`, `installUpdate`,
   `licenseUnreadable`, holding the Kotlin constants of the same meaning, in that order.
-- `export const ABOUT_LICENSES`: frozen array of frozen `{ title, file }`, the eleven entries in order.
+- `export const ABOUT_LICENSES`: frozen array of frozen `{ title, file }`, the same entries in order.
 - `export function setupRows(platform)`: `platform` is `'app'` or `'web'`, anything else throws a `TypeError`;
   returns a frozen array of the `SETUP_ROWS` entries whose `platforms` include it, in order.
 - `export function aboutSection(partId, sections)`: the first section whose `id` equals the part's `sectionId`, or
@@ -240,7 +252,7 @@ holds the values both test sets compare against:
 - `about.txt` holds exactly the sections `what`, `privacy`, `credits`, `convoy`, in that order, and the `what`
   paragraph holds `INTRO_LINK.word` exactly once. It holds no license sentence (no "Apache License", "CC BY", "NOTICE").
 - Every `AboutLicense.file` exists below the repo root and below `android/app/src/main/assets/notices/`,
-  byte-equal; every file in those two folders (one folder level) has an entry; and
+  byte-equal; every file of `licenses/` and `tools/sherpa-asr/licenses/`, there and below the app's folder, has an entry; and
   every registry model `notice` text equals the text of one listed file (without its final LF).
 - The Kotlin layout and `about-layout.js` hold equal values: both test sets compare them to
   `tests/fixtures/info-pages/about-layout.json`.

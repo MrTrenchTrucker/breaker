@@ -48,6 +48,8 @@ WEBLIBS = os.path.join(ROOT, "shared", "modules", "web-libs")
 VECTOR_SRC = os.path.join(ROOT, "shared", "modules", "api-contracts", "examples", "sealed_copy_vector.json")
 INFO_PAGES = os.path.join(ROOT, "shared", "modules", "info-pages", "src", "main", "resources", "info-pages")
 LICENSES = os.path.join(ROOT, "licenses")
+# The texts of what the speech engine in the app is built from.
+SPEECH_LICENSES = os.path.join(ROOT, "tools", "sherpa-asr", "licenses")
 
 # ONE mapping table: sub-module folder -> vendor/<lib> destination.
 # Must match web-fe/build.gradle.kts copyWebLibs task exactly. libsodium is
@@ -133,7 +135,8 @@ def served_info_pages():
     copyInfoPages task in server/modules/web-fe/build.gradle.kts.
     """
     out = [("js/info-pages/notices/%s.txt" % name, os.path.join(ROOT, name)) for name in ("LICENSE", "NOTICE")]
-    for folder, served_at in ((INFO_PAGES, "js/info-pages/"), (LICENSES, "js/info-pages/notices/licenses/")):
+    for folder, served_at in ((INFO_PAGES, "js/info-pages/"), (LICENSES, "js/info-pages/notices/licenses/"),
+                              (SPEECH_LICENSES, "js/info-pages/notices/tools/sherpa-asr/licenses/")):
         for dirpath, _dirnames, filenames in os.walk(folder):
             for name in filenames:
                 source = os.path.join(dirpath, name)

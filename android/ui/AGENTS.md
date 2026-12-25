@@ -220,7 +220,9 @@ stand above the first part.
    (`AboutNodeIds.LICENCE_TEXT`, muted); one file is open at a time; a second tap hides it; a file that cannot be
    read shows `AboutLayout.LICENSE_UNREADABLE`. After every row, the last one included, stands the hairline that parts
    the rows of Settings, `TrimStripe("about.licence.<index>.line")`: one line for each row, and while the text of the
-   row is open it stands under the text, not between the two.
+   row is open it stands under the text, not between the two. A text over `LICENCE_PIECE` characters is cut at line ends
+   (`licencePieces`): the page holds the first piece, and the host adds `laterPieces` (ids `about.licence.text.1`, ...)
+   under it in a `GrowingColumnView`, one for each frame, so a very long text never holds the app still.
 7. CONVOY: the paragraph of section `convoy`, `PaletteSlot.TEXT`, id `about.part.convoy`.
 
 Nothing else is drawn. In particular: no `modelNotices` line, no "Version ..." line outside the card, no engines or
@@ -234,7 +236,8 @@ share line, no loose license words.
   other action is refused and changes nothing.
 - `AboutLicences` (internal) is `data class AboutLicences(val open: Boolean = false, val shown: String? = null, val text: String? = null)`:
   the rows come from `AboutLayout.LICENSES`, and `shown` is an `AboutLicense.file`. `toggled(licences, action, read)`
-  finds a row by `AboutActions.licence(entry.file)` over `AboutLayout.LICENSES`.
+  finds a row by `AboutActions.licence(entry.file)` over `AboutLayout.LICENSES`. The host runs it on a thread of its own,
+  because it reads the file, and drops the answer when the list has changed since the tap.
 - Opening a link, in `AboutHostView.onIntent`, checked first, before the licence toggle: for an action that starts
   with `OPEN:`, the rest is the url. A url that is not one of `AboutLayout.REPO_URL` and `AboutLayout.ISSUES_URL` does
   nothing. A known url calls `context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))`; an

@@ -39,7 +39,7 @@ class AboutScreenTest {
                 "Your History on the server is sealed with your own key. The server cannot read it.",
                 "Your setup",
                 "Credits",
-                "Speech to text: Parakeet TDT 0.6B v3 by NVIDIA and Zipformer by k2-fsa, run by sherpa-onnx; Whisper on your server; voice control by the sherpa-onnx keyword spotter.",
+                "Speech to text: Parakeet TDT 0.6B v3 by NVIDIA and Zipformer by k2-fsa, run by sherpa-onnx; the speech service on your server; voice control by the sherpa-onnx keyword spotter.",
                 "🚛 🚛 🚛 🚛 🚛 🚛",
             ),
             bodyLabels.map { it.text },

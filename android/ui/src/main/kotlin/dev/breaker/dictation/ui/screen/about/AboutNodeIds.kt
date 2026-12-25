@@ -35,7 +35,7 @@ internal object AboutNodeIds {
     /** The sentence that no app on the phone can open a link. */
     const val LINK_FAILED = "about.link.failed"
 
-    /** The text of the open licence file. */
+    /** The text of the open licence file, or the first piece of a long one. */
     const val LICENCE_TEXT = "about.licence.text"
 
     /** The id of [part]: of its card, or of its paragraph at [index], where the first has no number. */
@@ -61,6 +61,9 @@ internal object AboutNodeIds {
 
     /** The gap over [button]. */
     fun buttonGap(button: AboutButton): String = "about.gap.button.${button.id}"
+
+    /** The piece at [index] of a long licence text, from 1 on; the first piece is [LICENCE_TEXT]. */
+    fun licencePiece(index: Int): String = "$LICENCE_TEXT.$index"
 
     /** The row of the licence file at [index], counted from 0. */
     fun licence(index: Int): String = "about.licence.$index"

@@ -208,10 +208,10 @@ internal class BuildFileGateTest {
         XmlSample("ui dependency removed", "    implementation(project(\":android:ui\"))\n", "", "dependency missing: implementation :android:ui"),
         XmlSample("overlay dependency removed", "    implementation(project(\":android:modules:overlay\"))\n", "", "dependency missing: implementation :android:modules:overlay"),
         XmlSample("model registry dependency exposed", "implementation(project(\":shared:modules:model-registry\"))", "api(project(\":shared:modules:model-registry\"))", "api( is used", "dependency missing: implementation :shared:modules:model-registry", "dependency not expected: api :shared:modules:model-registry"),
-        XmlSample("version code removed", "        versionCode = 101\n", "", "versionCode is not assigned"),
-        XmlSample("version code zero", "versionCode = 101", "versionCode = 0", "versionCode is not assigned"),
-        XmlSample("version name removed", "        versionName = \"1.0.0.1\"\n", "", "versionName is not assigned"),
-        XmlSample("version name blank", "versionName = \"1.0.0.1\"", "versionName = \"\"", "versionName is not assigned"),
+        XmlSample("version code removed", "        versionCode = 102\n", "", "versionCode is not assigned"),
+        XmlSample("version code zero", "versionCode = 102", "versionCode = 0", "versionCode is not assigned"),
+        XmlSample("version name removed", "        versionName = \"1.0.0.2\"\n", "", "versionName is not assigned"),
+        XmlSample("version name blank", "versionName = \"1.0.0.2\"", "versionName = \"\"", "versionName is not assigned"),
         XmlSample("extra project dependency", "implementation(project(\":android:ui\"))", "implementation(project(\":android:ui\"))\n    implementation(project(\":android:modules:updater\"))", "dependency not expected: implementation :android:modules:updater"),
         XmlSample("project dependency exposed", "implementation(project(\":android:ui\"))", "api(project(\":android:ui\"))", "api( is used", "dependency missing: implementation :android:ui", "dependency not expected: api :android:ui"),
         XmlSample("extra test library", "testImplementation(libs.junit)", "testImplementation(libs.junit)\n    testImplementation(libs.kotlinx.coroutines.test)", "dependency not expected: testImplementation libs.kotlinx.coroutines.test"),
@@ -277,9 +277,9 @@ internal class BuildFileGateTest {
         val stripped: Stripped = AppSourceFiles.strip(buildFileText())
         val code: String = stripped.code
         val codes: List<String> = Regex("\\bversionCode\\s*=\\s*(\\d+)\\s*$", RegexOption.MULTILINE).findAll(code).map { it.groupValues[1] }.toList()
-        assertEquals("app: versionCode is not the literal 101", listOf("101"), codes)
+        assertEquals("app: versionCode is not the literal 102", listOf("102"), codes)
         val name = Regex("\\bversionName\\s*=\\s*\"\"").find(code)
-        assertTrue("app: versionName is not the plain text literal \"1.0.0.1\"", name != null && stripped.literals[literalIndex(code, name.range.first)] == "1.0.0.1")
+        assertTrue("app: versionName is not the plain text literal \"1.0.0.2\"", name != null && stripped.literals[literalIndex(code, name.range.first)] == "1.0.0.2")
     }
 
     @Test

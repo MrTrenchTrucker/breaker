@@ -5,6 +5,9 @@ import dev.breaker.shared.infopages.AboutLayout
 /** The folder of the app's assets that holds the licence texts. */
 internal const val NOTICES_FOLDER = "notices"
 
+/** The most characters of a licence text that one label holds. */
+internal const val LICENCE_PIECE = 4_000
+
 /**
  * What of the licence list is on the screen: [open] says the list is shown, [shown] names the one file whose
  * [text] stands under its row. The rows themselves are [AboutLayout.LICENSES].
@@ -31,4 +34,23 @@ internal fun toggled(licences: AboutLicences, action: String, read: (String) -> 
     } else {
         licences.copy(shown = file, text = read(file) ?: AboutLayout.LICENSE_UNREADABLE)
     }
+}
+
+/**
+ * [text] in pieces of at most [limit] characters, to be drawn one under the other. A cut takes the place of a line end,
+ * which is in neither piece; only a line longer than [limit] is cut inside. A short text is one piece.
+ */
+internal fun licencePieces(text: String, limit: Int = LICENCE_PIECE): List<String> = buildList {
+    var from = 0
+    while (text.length - from > limit) {
+        val lineEnd = text.lastIndexOf('\n', from + limit)
+        if (lineEnd >= from) {
+            add(text.substring(from, lineEnd))
+            from = lineEnd + 1
+        } else {
+            add(text.substring(from, from + limit))
+            from += limit
+        }
+    }
+    add(text.substring(from))
 }

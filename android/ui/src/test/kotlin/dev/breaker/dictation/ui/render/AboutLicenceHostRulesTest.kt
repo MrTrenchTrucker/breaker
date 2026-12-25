@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /*
- * The About host's licence taps and server facts, pinned as text, because the view needs the platform. Each
+ * The About host's licence taps, its long licence texts and server facts, pinned as text, because the view needs the platform. Each
  * rule is shown to fire on an edited copy of the real file.
  */
 class AboutLicenceHostRulesTest {
@@ -20,13 +20,21 @@ class AboutLicenceHostRulesTest {
     private fun problemsIn(text: String): List<String> {
         val code = COMMENT.replace(text, "").replace(SPACES, " ")
         val drops = code.indexOf("if (intent !is ScreenIntent.About) return")
-        val licence = code.indexOf("toggled(it, intent.action, ::noticeText)")
+        val licence = code.indexOf("if (AboutActions.isLicence(intent.action)) { changeLicences(intent.action) return }")
         val asks = code.indexOf("AboutIntentHandler.accepts(intent.action, state)")
         return listOfNotNull(
             "a licence tap is not handled between the two guards"
                 .takeUnless { drops in 0 until licence && licence < asks },
-            "a licence tap does not draw and stop"
-                .takeUnless { code.contains("screen.licences = changed draw() return }") },
+            "a licence file is not read away from the main thread"
+                .takeUnless { code.contains("thread { val changed = toggled(held, action, ::noticeText) post { if (changed != null") },
+            "a licence tap does not draw, or draws over a later list"
+                .takeUnless { code.contains("&& screen.licences === held) { screen.licences = changed draw() }") },
+            "a drawing does not place the later pieces of a long text"
+                .takeUnless { code.contains("setBackgroundColor(theme.color(PaletteSlot.BACKGROUND).argb) placePieces(rendered) }") },
+            "a new drawing starts a long text again"
+                .takeUnless { code.contains("pieces?.takeIf { it.labels == labels } ?: GrowingColumnView(") },
+            "the later pieces do not stand under the first"
+                .takeUnless { code.contains("column.addView(held, column.indexOfChild(first) + 1)") },
             "the host changes the licenses without a tap".takeUnless { code.split("screen.licences = ").size == 2 },
             "the host does not read a license from the notices folder".takeUnless { code.contains(OPEN_CALL) },
             "a license that cannot be read is not answered with nothing"
@@ -57,8 +65,13 @@ class AboutLicenceHostRulesTest {
 
     @Test
     fun `each rule fires on an edited host`() {
-        assertOnly("a licence tap is not handled between the two guards", "toggled(it, intent.action, ::noticeText)", "it")
-        assertOnly("a licence tap does not draw and stop", "screen.licences = changed", "screen.licences = null")
+        assertOnly("a licence tap is not handled between the two guards", "changeLicences(intent.action)", "draw()")
+        assertOnly("a licence file is not read away from the main thread", "        thread {\n", "        run {\n")
+        assertOnly("a licence tap does not draw, or draws over a later list", "screen.licences = changed", "screen.licences = null")
+        assertOnly("a licence tap does not draw, or draws over a later list", " && screen.licences === held", "")
+        assertOnly("a drawing does not place the later pieces of a long text", "        placePieces(rendered)\n", "")
+        assertOnly("a new drawing starts a long text again", "pieces?.takeIf { it.labels == labels } ?: ", "")
+        assertOnly("the later pieces do not stand under the first", "column.indexOfChild(first) + 1", "0")
         assertOnly("the host changes the licenses without a tap", "        openForBleed()\n", "        screen.licences = AboutLicences(open = true)\n")
         assertOnly("the host does not read a license from the notices folder", OPEN_CALL, "null")
         assertOnly("a license that cannot be read is not answered with nothing", "catch (e: Exception)", "catch (e: IllegalStateException)")
