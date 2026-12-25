@@ -1,6 +1,6 @@
 # ADR-069: About is one shared structure for the app and the website (licenses only under one button), and the app plays the How it works GIFs
 
-**Status:** accepted
+**Status:** accepted, amended 2026-12-24 (who has Check for updates; the size of the GIFs)
 **Date:** 2026-12-24
 **Amends:** ADR-065 (How it works and About come from one shared module).
 **Approved by:** the owner (typed 2026-12-24, after his live test of 1.0.0.0: "The about section does NOT have the same buttons as the app so that needs to be a shared module"; "all the licensing should be under that button and open up there. I think that's why its messy cause most of it js on the app but not all of it and the website none of it has a button like that..."; "In app the how it works .gif's are broken! They look like still pictures not animated!" and "I want .gif's. They are small files anyways."). Final About wording agreed with the owner 2026-12-24.
@@ -31,3 +31,7 @@ Measured 2026-12-24 at main 5beb3222 and on the owner's phone (pictures in brief
 
 - Any license text outside the Open source licenses button.
 - A different About on the app and on the website.
+
+Amended 2026-12-24: Check for updates differs between the two sides on purpose. In the app only a signed-in admin has the
+button, because the install follows it there. On the website everyone has it, because it only reads the public manifest.
+The GIFs make the APK about 5.7 MB larger, not about 3 MB.
