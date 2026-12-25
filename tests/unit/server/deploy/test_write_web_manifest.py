@@ -59,6 +59,7 @@ def license_paths():
     """The served paths of the license files, from the repository's own files."""
     names = ['LICENSE.txt', 'NOTICE.txt'] + [folder + '/' + name for folder in ('licenses', 'tools/sherpa-asr/licenses')
                                              for name in os.listdir(os.path.join(ROOT, folder))]
+    names += ['shared/modules/web-libs/%s/LICENSE.txt' % library for library in VENDOR_LIBS]
     return {'js/info-pages/notices/' + name for name in names}
 
 
@@ -163,7 +164,7 @@ class WriteWebManifestTest(unittest.TestCase):
         text = self.manifest(proc, out).decode('ascii')
         listed = {line.split(' ')[0] for line in text[:-1].split('\n')[1:]}
         want = expected_paths()
-        self.assertEqual(len(license_paths()), 21, 'About lists one license file for each row')
+        self.assertEqual(len(license_paths()), 24, 'About lists one license file for each row')
         self.assertEqual(listed, want,
                          'missing: %s / extra: %s' % (sorted(want - listed)[:5],
                                                       sorted(listed - want)[:5]))

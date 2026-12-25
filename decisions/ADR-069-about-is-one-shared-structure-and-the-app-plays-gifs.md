@@ -21,6 +21,7 @@ Measured 2026-12-24 at main 5beb3222 and on the owner's phone (pictures in brief
    - 2026-12-25, amendment, approved by the project owner: the credits say "the speech service on your server" in place of "Whisper on your server", because the owner of a server chooses the service.
 3. ALL licensing appears only under "Open source licenses", opening in place, on both sides: Breaker's Apache License 2.0, the Parakeet notice (CC BY 4.0) and every other notice, with readable names, wrapped, never cut off.
    - 2026-12-25, amendment: the license texts of the speech engine the app ships (sherpa-onnx, ONNX Runtime with its third-party notices, and what they are built from) are rows of this list too, in the app and on the website.
+   - 2026-12-25, amendment: so are the license texts of the libraries the website serves for its encryption (noble-ciphers, noble-curves, noble-hashes). libsodium is in the source code only, served by nobody, and stays credited in NOTICE.
 4. The app plays a section's GIF when one exists (the PNG stays as the still fallback and for reduced motion); GIFs are no longer web-only.
 
 ## Consequences

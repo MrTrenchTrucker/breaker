@@ -32,7 +32,7 @@ the same sections, words and pictures and can never drift apart again.
   what Check for updates and Install update do and the sentences they show (`android_ui` with the app wiring;
   `server_web_fe` on the website). The rows, their order, their fixed words and the buttons are this
   module's (the About layout); the screens fill the values in.
-- The license notice files themselves (the repo's `LICENSE`, `NOTICE`, `licenses/` and `tools/sherpa-asr/licenses/`; the app's copies in
+- The license notice files themselves (the repo's `LICENSE`, `NOTICE`, `licenses/`, `tools/sherpa-asr/licenses/` and the `LICENSE` of each web library; the app's copies in
   `android/app/src/main/assets/notices/`). This module owns only the list that names them (`AboutLayout.LICENSES`).
 - Opening a link: each side opens a button's target its own way (the app with an Android view intent, the website
   with a link).
@@ -187,16 +187,20 @@ public, every value exactly as written:
     11. `AboutLicense("kaldi-native-fbank: Apache License 2.0", "tools/sherpa-asr/licenses/kaldi-native-fbank.LICENSE.txt")`
     12. `AboutLicense("kaldifst: Apache License 2.0", "tools/sherpa-asr/licenses/kaldifst.LICENSE.txt")`
     13. `AboutLicense("KISS FFT: BSD 3-Clause License", "tools/sherpa-asr/licenses/kissfft.LICENSE.txt")`
-    14. `AboutLicense("ONNX Runtime: MIT License", "tools/sherpa-asr/licenses/onnxruntime.LICENSE.txt")`
-    15. `AboutLicense("OpenFst: Apache License 2.0", "tools/sherpa-asr/licenses/openfst.LICENSE.txt")`
-    16. `AboutLicense("sherpa-onnx: Apache License 2.0", "tools/sherpa-asr/licenses/sherpa-onnx.LICENSE.txt")`
-    17. `AboutLicense("simple-sentencepiece: Apache License 2.0", "tools/sherpa-asr/licenses/simple-sentencepiece.LICENSE.txt")`
-    18. `AboutLicense("SLF4J API", "licenses/slf4j-api.LICENSE.txt")`
-    19. `AboutLicense("SQLite JDBC driver", "licenses/sqlite-jdbc.LICENSE.txt")`
-    20. `AboutLicense("SQLite JDBC driver: Zentus license", "licenses/sqlite-jdbc.LICENSE.zentus.txt")`
-    21. `AboutLicense("ONNX Runtime: third-party notices", "tools/sherpa-asr/licenses/onnxruntime.ThirdPartyNotices.txt")`
-    Each names a file of the repo root (`LICENSE`, `NOTICE`, `licenses/*`, and `tools/sherpa-asr/licenses/*` for what
-    the speech engine in the app is built from), byte-equal to its copy below the app's
+    14. `AboutLicense("noble-ciphers (website): MIT License", "shared/modules/web-libs/noble-ciphers/LICENSE")`
+    15. `AboutLicense("noble-curves (website): MIT License", "shared/modules/web-libs/noble-curves/LICENSE")`
+    16. `AboutLicense("noble-hashes (website): MIT License", "shared/modules/web-libs/noble-hashes/LICENSE")`
+    17. `AboutLicense("ONNX Runtime: MIT License", "tools/sherpa-asr/licenses/onnxruntime.LICENSE.txt")`
+    18. `AboutLicense("OpenFst: Apache License 2.0", "tools/sherpa-asr/licenses/openfst.LICENSE.txt")`
+    19. `AboutLicense("sherpa-onnx: Apache License 2.0", "tools/sherpa-asr/licenses/sherpa-onnx.LICENSE.txt")`
+    20. `AboutLicense("simple-sentencepiece: Apache License 2.0", "tools/sherpa-asr/licenses/simple-sentencepiece.LICENSE.txt")`
+    21. `AboutLicense("SLF4J API", "licenses/slf4j-api.LICENSE.txt")`
+    22. `AboutLicense("SQLite JDBC driver", "licenses/sqlite-jdbc.LICENSE.txt")`
+    23. `AboutLicense("SQLite JDBC driver: Zentus license", "licenses/sqlite-jdbc.LICENSE.zentus.txt")`
+    24. `AboutLicense("ONNX Runtime: third-party notices", "tools/sherpa-asr/licenses/onnxruntime.ThirdPartyNotices.txt")`
+    Each names a file of the repo root (`LICENSE`, `NOTICE`, `licenses/*`, `tools/sherpa-asr/licenses/*` for what
+    the speech engine in the app is built from, and `shared/modules/web-libs/<library>/LICENSE` for each library the
+    website serves; libsodium is not served and has no row), byte-equal to its copy below the app's
     `assets/notices/`. The text of entry 2 is the `notice` of the registry's `parakeet` entry
     (`shared/modules/model-registry`, `ModelRegistry.kt`) followed by one LF.
   - `fun setupRows(platform: InfoPlatform): List<SetupRow>`: the entries of `SetupRow` whose `platforms` hold
@@ -252,7 +256,7 @@ holds the values both test sets compare against:
 - `about.txt` holds exactly the sections `what`, `privacy`, `credits`, `convoy`, in that order, and the `what`
   paragraph holds `INTRO_LINK.word` exactly once. It holds no license sentence (no "Apache License", "CC BY", "NOTICE").
 - Every `AboutLicense.file` exists below the repo root and below `android/app/src/main/assets/notices/`,
-  byte-equal; every file of `licenses/` and `tools/sherpa-asr/licenses/`, there and below the app's folder, has an entry; and
+  byte-equal; every file of `licenses/` and `tools/sherpa-asr/licenses/`, there and below the app's folder, and the `LICENSE` of every library the website serves has an entry; and
   every registry model `notice` text equals the text of one listed file (without its final LF).
 - The Kotlin layout and `about-layout.js` hold equal values: both test sets compare them to
   `tests/fixtures/info-pages/about-layout.json`.

@@ -42,6 +42,10 @@ ENGINE_FILES = [ENGINE + name for name in (
     "sherpa-onnx.LICENSE.txt", "simple-sentencepiece.LICENSE.txt",
 )]
 
+# The libraries the website serves. libsodium, in the same folder, is not served and has no row.
+LIBRARIES = "shared/modules/web-libs/"
+LIBRARY_FILES = [LIBRARIES + name + "/LICENSE" for name in ("noble-ciphers", "noble-curves", "noble-hashes")]
+
 # The whole of How it works is loaded by a phone and by a browser, so its GIFs have a budget, in bytes.
 ONE_GIF = 2000000
 ALL_GIFS = 8000000
@@ -165,12 +169,13 @@ class InfoPagesContractTest(contract_support.ModuleContractTest):
 
     def test_license_list_matches_the_files(self):
         listed = [one["file"] for one in json.loads(read(GOLDEN + "about-layout.json"))["licenses"]]
-        self.assertEqual(sorted(listed), LICENSE_FILES + ENGINE_FILES)
+        self.assertEqual(sorted(listed), LICENSE_FILES + LIBRARY_FILES + ENGINE_FILES)
         self.assertEqual(listed[-1], ENGINE + "onnxruntime.ThirdPartyNotices.txt", "a row stands below the longest text")
         for folder in ("", APP_NOTICES):
             self.assertEqual(["licenses/" + name for name in listing(folder + "licenses")], LICENSE_FILES[2:], folder)
             self.assertEqual([ENGINE + name for name in listing(folder + ENGINE)], ENGINE_FILES, folder)
-        for name in LICENSE_FILES + ENGINE_FILES:
+        self.assertEqual(listing(APP_NOTICES + LIBRARIES), ["noble-ciphers", "noble-curves", "noble-hashes"])
+        for name in LICENSE_FILES + LIBRARY_FILES + ENGINE_FILES:
             self.assertEqual(read_bytes(name), read_bytes(APP_NOTICES + name), name + " differs from the app's copy")
 
     def test_both_notices_say_where_the_parakeet_archive_comes_from(self):
