@@ -122,7 +122,7 @@ class AboutLookTest {
             screen.licences = AboutLicences(open = true, shown = "NOTICE", text = "t")
             val open = everyNode(screen.render(state)).map { it.id }
             assertEquals("ids with the panel open in $state", open.size, open.toSet().size)
-            assertEquals("the sentence, the open text and eleven rows with their titles and lines", closed.size + 35, open.size)
+            assertEquals("the sentence, the open text and the rows with their titles and lines", closed.size + 65, open.size)
         }
     }
 }

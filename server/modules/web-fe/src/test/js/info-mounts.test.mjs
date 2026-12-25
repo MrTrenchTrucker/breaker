@@ -226,7 +226,7 @@ test('info-mounts: each license row asks for its own served file, with no cookie
   const { calls, root } = await aboutPage();
   assert.deepEqual(calls.map((call) => call.url).sort(), [RELEASE_PATH, 'js/info-pages/about.txt']);
   const rows = walk(root).filter((element) => element.className === 'about-licence-row');
-  assert.equal(rows.length, 11);
+  assert.equal(rows.length, 21);
   for (const [at, row] of rows.entries()) {
     calls.length = 0;
     await row.click();

@@ -70,7 +70,7 @@ class AboutLayoutTest {
 
     @Test
     fun `the licenses are the golden licenses in order`() {
-        assertEquals(11, AboutLayout.LICENSES.size)
+        assertEquals(21, AboutLayout.LICENSES.size)
         assertEquals(listAt("licenses"), AboutLayout.LICENSES.map { listOf("title" to it.title, "file" to it.file) })
     }
 

@@ -5,14 +5,18 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
 import dev.breaker.dictation.ui.AboutControl
+import dev.breaker.dictation.ui.render.GrowingColumnView
 import dev.breaker.dictation.ui.render.ScreenRenderer
+import dev.breaker.dictation.ui.render.findTagged
 import dev.breaker.dictation.ui.render.openForBleed
 import dev.breaker.dictation.ui.screen.ScreenIntent
 import dev.breaker.dictation.ui.theme.PaletteSlot
 import dev.breaker.dictation.ui.theme.Theme
+import kotlin.concurrent.thread
 
 /**
  * The view the app puts on the display for the About screen.
@@ -27,8 +31,8 @@ import dev.breaker.dictation.ui.theme.Theme
  * text is read when its row is tapped. A tap on a link opens the phone's browser; the sentence that no app could
  * open it goes away with the next tap. The view keeps its scroll place.
  *
- * Everything here runs on the main thread: taps and drawings. There is no thread, no posted work
- * and no lock.
+ * Taps and drawings run on the main thread. Only a licence file, which can hold hundreds of kilobytes, is read on a
+ * thread of its own, and its text is handed back to the main thread; a long one is drawn piece by piece. There is no lock.
  */
 internal class AboutHostView(
     context: Context,
@@ -47,6 +51,9 @@ internal class AboutHostView(
     /** The callbacks of the two model update buttons, set by [bindModelUpdates] and absent before it. */
     private var onUpdateSpeech: () -> Unit = {}
     private var onUpdatePhrases: () -> Unit = {}
+
+    /** The pieces of a long licence text after the first, kept over a new drawing so that a reader keeps the place. */
+    private var pieces: GrowingColumnView? = null
 
     init {
         openForBleed()
@@ -103,6 +110,22 @@ internal class AboutHostView(
         val rendered = renderer.render(screen.render(state), theme, ::onIntent)
         addView(rendered, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         setBackgroundColor(theme.color(PaletteSlot.BACKGROUND).argb)
+        placePieces(rendered)
+    }
+
+    /** Puts the later pieces of a long licence text directly under its first piece in [page]. */
+    private fun placePieces(page: View) {
+        val labels = laterPieces(screen.licences)
+        val first = findTagged(page, AboutNodeIds.LICENCE_TEXT)
+        val column = first?.parent as? ViewGroup
+        if (labels.isEmpty() || column == null) {
+            pieces = null
+            return
+        }
+        val held = pieces?.takeIf { it.labels == labels } ?: GrowingColumnView(context, labels) { renderer.render(it, theme) }
+        (held.parent as? ViewGroup)?.removeView(held)
+        column.addView(held, column.indexOfChild(first) + 1)
+        pieces = held
     }
 
     /**
@@ -124,10 +147,8 @@ internal class AboutHostView(
             openLink(link)
             return
         }
-        val changed = screen.licences.let { toggled(it, intent.action, ::noticeText) }
-        if (changed != null) {
-            screen.licences = changed
-            draw()
+        if (AboutActions.isLicence(intent.action)) {
+            changeLicences(intent.action)
             return
         }
         if (screen.modelUpdates.offers(intent.action)) {
@@ -138,6 +159,23 @@ internal class AboutHostView(
         when (intent.action) {
             AboutActions.CHECK -> onCheck()
             AboutActions.INSTALL -> onInstall()
+        }
+    }
+
+    /**
+     * Works out the tap [action] on the list of licences away from the main thread, because it can read a file, and
+     * draws the answer. An answer to a list that has changed since the tap is dropped.
+     */
+    private fun changeLicences(action: String) {
+        val held = screen.licences
+        thread {
+            val changed = toggled(held, action, ::noticeText)
+            post {
+                if (changed != null && screen.licences === held) {
+                    screen.licences = changed
+                    draw()
+                }
+            }
         }
     }
 

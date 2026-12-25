@@ -49,7 +49,8 @@ export const ABOUT_WORDS = Object.freeze({
   licenseUnreadable: 'This license could not be read.',
 });
 
-// The title is what a person reads on the row; the file is the path below the folder of the notices.
+// The title is what a person reads on the row; the file is the path below the folder of the notices. By title after the
+// third, and the very long text of the ONNX Runtime notices last, so that nothing stands below it.
 export const ABOUT_LICENSES = frozenList([
   { title: 'Breaker: Apache License 2.0', file: 'LICENSE' },
   { title: 'Parakeet TDT 0.6B v3 by NVIDIA: CC BY 4.0', file: 'licenses/parakeet-tdt-0.6b-v3.NOTICE.txt' },
@@ -59,9 +60,19 @@ export const ABOUT_LICENSES = frozenList([
   { title: 'Apache Commons IO', file: 'licenses/commons-io.NOTICE.txt' },
   { title: 'Apache Commons Lang', file: 'licenses/commons-lang.NOTICE.txt' },
   { title: 'Bouncy Castle', file: 'licenses/bouncycastle.LICENSE.md' },
+  { title: 'JSON for Modern C++: MIT License', file: 'tools/sherpa-asr/licenses/nlohmann-json.LICENSE.txt' },
+  { title: 'kaldi-decoder: Apache License 2.0', file: 'tools/sherpa-asr/licenses/kaldi-decoder.LICENSE.txt' },
+  { title: 'kaldi-native-fbank: Apache License 2.0', file: 'tools/sherpa-asr/licenses/kaldi-native-fbank.LICENSE.txt' },
+  { title: 'kaldifst: Apache License 2.0', file: 'tools/sherpa-asr/licenses/kaldifst.LICENSE.txt' },
+  { title: 'KISS FFT: BSD 3-Clause License', file: 'tools/sherpa-asr/licenses/kissfft.LICENSE.txt' },
+  { title: 'ONNX Runtime: MIT License', file: 'tools/sherpa-asr/licenses/onnxruntime.LICENSE.txt' },
+  { title: 'OpenFst: Apache License 2.0', file: 'tools/sherpa-asr/licenses/openfst.LICENSE.txt' },
+  { title: 'sherpa-onnx: Apache License 2.0', file: 'tools/sherpa-asr/licenses/sherpa-onnx.LICENSE.txt' },
+  { title: 'simple-sentencepiece: Apache License 2.0', file: 'tools/sherpa-asr/licenses/simple-sentencepiece.LICENSE.txt' },
   { title: 'SLF4J API', file: 'licenses/slf4j-api.LICENSE.txt' },
   { title: 'SQLite JDBC driver', file: 'licenses/sqlite-jdbc.LICENSE.txt' },
   { title: 'SQLite JDBC driver: Zentus license', file: 'licenses/sqlite-jdbc.LICENSE.zentus.txt' },
+  { title: 'ONNX Runtime: third-party notices', file: 'tools/sherpa-asr/licenses/onnxruntime.ThirdPartyNotices.txt' },
 ]);
 
 // The rows of the setup box that `platform` ('app' or 'web') draws, in order, frozen.

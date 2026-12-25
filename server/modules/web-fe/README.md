@@ -12,7 +12,8 @@ About on the website draws the same shared About layout as the app
 "Your setup" card (Server version for admins, Server address with a Connected / Not connected chip, Check for updates),
 Credits, the four buttons (Source code on GitHub, Report a problem, Share and star on GitHub, Open source licenses) and
 the truck convoy line. Every license sits ONLY in the panel the "Open source licenses" button opens in place: Breaker's
-Apache License 2.0, the Parakeet notice, NOTICE and the files of the repo's `licenses/`, served under
+Apache License 2.0, the Parakeet notice, NOTICE and the files of the repo's `licenses/` and
+`tools/sherpa-asr/licenses/`, served under
 `js/info-pages/notices/`, with readable names, not in capitals. The card's
 paragraph "Built: About" is the rule.
 

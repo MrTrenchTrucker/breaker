@@ -76,6 +76,9 @@ internal class ScreenRenderer(private val context: Context) {
             screen.nodes.forEach { addView(viewOf(it, theme, onIntent)) }
         }
 
+    /** The view for one more [label] of a page that is drawn already. */
+    fun render(label: Label, theme: Theme): View = viewOf(label, theme) {}
+
     /** The view for [node]. It carries its own layout parameters and its id as a tag, set once. */
     private fun viewOf(node: Node, theme: Theme, onIntent: (ScreenIntent) -> Unit): View =
         when (node) {

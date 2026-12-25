@@ -21,7 +21,7 @@ platforms: app web
 picture:
 alt:
 
-Speech to text: Parakeet TDT 0.6B v3 by NVIDIA and Zipformer by k2-fsa, run by sherpa-onnx; Whisper on your server; voice control by the sherpa-onnx keyword spotter.
+Speech to text: Parakeet TDT 0.6B v3 by NVIDIA and Zipformer by k2-fsa, run by sherpa-onnx; the speech service on your server; voice control by the sherpa-onnx keyword spotter.
 
 ## convoy
 title:

@@ -86,6 +86,9 @@ val copyInfoPages = tasks.register<Copy>("copyInfoPages") {
     from(rootProject.layout.projectDirectory.dir("licenses")) {
         into("notices/licenses")
     }
+    from(rootProject.layout.projectDirectory.dir("tools/sherpa-asr/licenses")) {
+        into("notices/tools/sherpa-asr/licenses")
+    }
     into(layout.buildDirectory.dir("web/js/info-pages"))
 }
 

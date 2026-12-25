@@ -243,7 +243,8 @@ The service `model-mirror` keeps checked copies of the speech models for the pho
 
 - **A stopped download.** Do not stop `model-mirror` alone while it downloads a model. The server then goes on telling
   phones that the model is coming, and a phone without that model waits. Start it again:
-  `docker compose -p breaker start model-mirror`. At its start it takes the entry out.
+  `docker compose -p breaker start model-mirror`. At its start it takes the entry out. A full disk can leave the same
+  entry: make room, then `docker compose -p breaker restart model-mirror`.
 - **Room on the volume.** After a lost or unreadable `manifest.json` the server keeps every archive it finds. The ones it
   needs are used again; the others stay until you delete them. This lists the archives no manifest names:
   `docker compose -p breaker exec model-mirror sh -c 'cd /var/lib/breaker/models/archives && for f in *.tar.bz2; do grep -q "${f%.tar.bz2}" ../manifest.json || ls -l "$f"; done'`

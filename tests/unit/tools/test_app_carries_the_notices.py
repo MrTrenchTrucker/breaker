@@ -1,4 +1,4 @@
-"""The app carries NOTICE, LICENSE and every text of licenses/, as plain assets.
+"""The app carries NOTICE, LICENSE and every text of licenses/ and of the speech engine, as plain assets.
 
 The copies stand under android/app/src/main/assets/notices/, in the same places to
 each other as in the repository, so that the names NOTICE gives point to the right
@@ -18,8 +18,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.a
 
 ASSETS = "android/app/src/main/assets"
 FOLDER = "notices"
-# NOTICE, LICENSE and nine texts. Fewer compared pairs means the reading found too little.
-LEAST_PAIRS = 11
+# Where the texts stand: those of Breaker's own parts, and those of what the speech engine in the app is built from.
+TEXT_FOLDERS = ("licenses", "tools/sherpa-asr/licenses")
+# NOTICE, LICENSE and the texts of both folders. Fewer compared pairs means the reading found too little.
+LEAST_PAIRS = 21
 
 
 def files_below(folder):
@@ -34,7 +36,8 @@ def files_below(folder):
 
 def texts(root):
     """The texts the app has to carry, by their path from the repository root."""
-    return ["NOTICE", "LICENSE"] + sorted("licenses/" + n for n in files_below(os.path.join(root, "licenses")))
+    return ["NOTICE", "LICENSE"] + sorted(folder + "/" + name for folder in TEXT_FOLDERS
+                                          for name in files_below(os.path.join(root, folder)))
 
 
 def name_problems(root):
@@ -42,8 +45,8 @@ def name_problems(root):
     wanted = {FOLDER + "/" + name for name in texts(root)}
     held = files_below(assets)
     problems = []
-    if not files_below(os.path.join(root, "licenses")):
-        problems.append("licenses/ holds no text")
+    problems += ["%s/ holds no text" % folder for folder in TEXT_FOLDERS
+                 if not files_below(os.path.join(root, folder))]
     problems += ["%s is not in the repository" % name for name in texts(root)
                  if not os.path.isfile(os.path.join(root, name))]
     problems += ["%s/%s is missing: the app does not carry this text" % (ASSETS, name)
@@ -96,7 +99,8 @@ class AppCarriesTheNoticesTest(unittest.TestCase):
 class TheReadingFiresTest(unittest.TestCase):
     """Made-up folders: each fault is reported by the name of its file."""
 
-    ORIGINALS = {"NOTICE": b"n\n", "LICENSE": b"l\n", "licenses/toy.txt": b"t\n"}
+    ORIGINALS = {"NOTICE": b"n\n", "LICENSE": b"l\n", "licenses/toy.txt": b"t\n",
+                 "tools/sherpa-asr/licenses/engine.txt": b"e\n"}
 
     def make(self, copies, more=()):
         holder = tempfile.TemporaryDirectory()
@@ -114,21 +118,24 @@ class TheReadingFiresTest(unittest.TestCase):
 
     def test_equal_copies_are_clean(self):
         root = self.make(self.ORIGINALS)
-        self.assertEqual((name_problems(root), byte_problems(root)), ([], ([], 3)))
+        self.assertEqual((name_problems(root), byte_problems(root)), ([], ([], 4)))
         self.assertEqual(update_key_problems(root), [])
 
     def test_no_assets_folder_is_a_failure(self):
         root = self.make({})
-        self.assertEqual(len(name_problems(root)), 3)
+        self.assertEqual(len(name_problems(root)), 4)
         self.assertEqual(byte_problems(root), ([], 0))
 
     def test_each_fault_names_its_file(self):
-        short = {name: data for name, data in self.ORIGINALS.items() if name != "licenses/toy.txt"}
+        def without(gone):
+            return {name: data for name, data in self.ORIGINALS.items() if name != gone}
+
         changed = dict(self.ORIGINALS, LICENSE=b"L\n")
         stranger = [(ASSETS + "/deeper/extra.bin", b"x")]
         key = [("android/app/src/release/assets/update_keys.txt", b"k")]
         cases = (
-            ("licenses/toy.txt", name_problems(self.make(short))),
+            ("licenses/toy.txt", name_problems(self.make(without("licenses/toy.txt")))),
+            ("licenses/engine.txt", name_problems(self.make(without("tools/sherpa-asr/licenses/engine.txt")))),
             ("notices/LICENSE differs", byte_problems(self.make(changed))[0]),
             ("deeper/extra.bin", name_problems(self.make(self.ORIGINALS, stranger))),
             ("release/assets/update_keys.txt", update_key_problems(self.make(self.ORIGINALS, key))),

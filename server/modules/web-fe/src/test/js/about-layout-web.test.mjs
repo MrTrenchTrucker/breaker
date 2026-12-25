@@ -18,12 +18,27 @@ const SECTIONS = [
   { id: 'convoy', title: null, paragraphs: ['A convoy.'] },
 ];
 const LICENSES = [
-  ['Breaker: Apache License 2.0', 'LICENSE'], ['Parakeet TDT 0.6B v3 by NVIDIA: CC BY 4.0', 'licenses/parakeet-tdt-0.6b-v3.NOTICE.txt'],
-  ['Notices for the parts Breaker uses', 'NOTICE'], ['Apache Commons Codec', 'licenses/commons-codec.NOTICE.txt'],
-  ['Apache Commons Compress', 'licenses/commons-compress.NOTICE.txt'], ['Apache Commons IO', 'licenses/commons-io.NOTICE.txt'],
-  ['Apache Commons Lang', 'licenses/commons-lang.NOTICE.txt'], ['Bouncy Castle', 'licenses/bouncycastle.LICENSE.md'],
-  ['SLF4J API', 'licenses/slf4j-api.LICENSE.txt'], ['SQLite JDBC driver', 'licenses/sqlite-jdbc.LICENSE.txt'],
+  ['Breaker: Apache License 2.0', 'LICENSE'],
+  ['Parakeet TDT 0.6B v3 by NVIDIA: CC BY 4.0', 'licenses/parakeet-tdt-0.6b-v3.NOTICE.txt'],
+  ['Notices for the parts Breaker uses', 'NOTICE'],
+  ['Apache Commons Codec', 'licenses/commons-codec.NOTICE.txt'],
+  ['Apache Commons Compress', 'licenses/commons-compress.NOTICE.txt'],
+  ['Apache Commons IO', 'licenses/commons-io.NOTICE.txt'],
+  ['Apache Commons Lang', 'licenses/commons-lang.NOTICE.txt'],
+  ['Bouncy Castle', 'licenses/bouncycastle.LICENSE.md'],
+  ['JSON for Modern C++: MIT License', 'tools/sherpa-asr/licenses/nlohmann-json.LICENSE.txt'],
+  ['kaldi-decoder: Apache License 2.0', 'tools/sherpa-asr/licenses/kaldi-decoder.LICENSE.txt'],
+  ['kaldi-native-fbank: Apache License 2.0', 'tools/sherpa-asr/licenses/kaldi-native-fbank.LICENSE.txt'],
+  ['kaldifst: Apache License 2.0', 'tools/sherpa-asr/licenses/kaldifst.LICENSE.txt'],
+  ['KISS FFT: BSD 3-Clause License', 'tools/sherpa-asr/licenses/kissfft.LICENSE.txt'],
+  ['ONNX Runtime: MIT License', 'tools/sherpa-asr/licenses/onnxruntime.LICENSE.txt'],
+  ['OpenFst: Apache License 2.0', 'tools/sherpa-asr/licenses/openfst.LICENSE.txt'],
+  ['sherpa-onnx: Apache License 2.0', 'tools/sherpa-asr/licenses/sherpa-onnx.LICENSE.txt'],
+  ['simple-sentencepiece: Apache License 2.0', 'tools/sherpa-asr/licenses/simple-sentencepiece.LICENSE.txt'],
+  ['SLF4J API', 'licenses/slf4j-api.LICENSE.txt'],
+  ['SQLite JDBC driver', 'licenses/sqlite-jdbc.LICENSE.txt'],
   ['SQLite JDBC driver: Zentus license', 'licenses/sqlite-jdbc.LICENSE.zentus.txt'],
+  ['ONNX Runtime: third-party notices', 'tools/sherpa-asr/licenses/onnxruntime.ThirdPartyNotices.txt'],
 ];
 const RELEASE = { kind: 'release', version: '1.0.0', notes: '', sha256: '', link: null };
 const [CONNECTED, NOT_CONNECTED, CHECKING] = [['connected', 'Connected'], ['not-connected', 'Not connected'], ['checking', 'Checking the connection...']];
@@ -169,7 +184,7 @@ test('the licenses button opens and closes the panel and keeps its words', async
   }
 });
 
-test('eleven rows, and each press reads the file of its row, once, and shows it right under the row', async () => {
+test('a row for each license, and each press reads the file of its row, once, and shows it right under the row', async () => {
   const files = [];
   const { root } = await open({ loadNotice: async (file) => { files.push(file); return `text of ${file}`; } });
   assert.deepEqual(byClass(root, 'about-licence-row').map((one) => [one.tag, one.type, one.text, one.attributes]), LICENSES.map(([title]) => ['button', 'button', title, { 'aria-expanded': 'false' }]));
