@@ -20,8 +20,12 @@ ASSETS = "android/app/src/main/assets"
 FOLDER = "notices"
 # Where the texts stand: those of Breaker's own parts, and those of what the speech engine in the app is built from.
 TEXT_FOLDERS = ("licenses", "tools/sherpa-asr/licenses")
-# NOTICE, LICENSE and the texts of both folders. Fewer compared pairs means the reading found too little.
-LEAST_PAIRS = 21
+# The libraries the website serves; its list of licenses is the app's list too. libsodium is in the same folder and is
+# served by nobody.
+WEB_LIBRARIES = "shared/modules/web-libs"
+NOT_SERVED = ("libsodium",)
+# NOTICE, LICENSE, the texts of both folders and those of the libraries. Fewer pairs means the reading found too little.
+LEAST_PAIRS = 24
 
 
 def files_below(folder):
@@ -34,10 +38,17 @@ def files_below(folder):
     return found
 
 
+def library_texts(root):
+    folder = os.path.join(root, WEB_LIBRARIES)
+    names = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+    return ["%s/%s/LICENSE" % (WEB_LIBRARIES, name) for name in names
+            if name not in NOT_SERVED and os.path.isdir(os.path.join(folder, name))]
+
+
 def texts(root):
     """The texts the app has to carry, by their path from the repository root."""
     return ["NOTICE", "LICENSE"] + sorted(folder + "/" + name for folder in TEXT_FOLDERS
-                                          for name in files_below(os.path.join(root, folder)))
+                                          for name in files_below(os.path.join(root, folder))) + library_texts(root)
 
 
 def name_problems(root):
@@ -100,7 +111,8 @@ class TheReadingFiresTest(unittest.TestCase):
     """Made-up folders: each fault is reported by the name of its file."""
 
     ORIGINALS = {"NOTICE": b"n\n", "LICENSE": b"l\n", "licenses/toy.txt": b"t\n",
-                 "tools/sherpa-asr/licenses/engine.txt": b"e\n"}
+                 "tools/sherpa-asr/licenses/engine.txt": b"e\n",
+                 "shared/modules/web-libs/toy/LICENSE": b"w\n"}
 
     def make(self, copies, more=()):
         holder = tempfile.TemporaryDirectory()
@@ -118,12 +130,12 @@ class TheReadingFiresTest(unittest.TestCase):
 
     def test_equal_copies_are_clean(self):
         root = self.make(self.ORIGINALS)
-        self.assertEqual((name_problems(root), byte_problems(root)), ([], ([], 4)))
+        self.assertEqual((name_problems(root), byte_problems(root)), ([], ([], 5)))
         self.assertEqual(update_key_problems(root), [])
 
     def test_no_assets_folder_is_a_failure(self):
         root = self.make({})
-        self.assertEqual(len(name_problems(root)), 4)
+        self.assertEqual(len(name_problems(root)), 5)
         self.assertEqual(byte_problems(root), ([], 0))
 
     def test_each_fault_names_its_file(self):
@@ -136,6 +148,7 @@ class TheReadingFiresTest(unittest.TestCase):
         cases = (
             ("licenses/toy.txt", name_problems(self.make(without("licenses/toy.txt")))),
             ("licenses/engine.txt", name_problems(self.make(without("tools/sherpa-asr/licenses/engine.txt")))),
+            ("web-libs/toy/LICENSE", name_problems(self.make(without("shared/modules/web-libs/toy/LICENSE")))),
             ("notices/LICENSE differs", byte_problems(self.make(changed))[0]),
             ("deeper/extra.bin", name_problems(self.make(self.ORIGINALS, stranger))),
             ("release/assets/update_keys.txt", update_key_problems(self.make(self.ORIGINALS, key))),

@@ -16,6 +16,7 @@ from unittest.mock import MagicMock, patch
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 FOLDER = os.path.join(ROOT, "shared", "modules", "info-pages", "src", "main", "resources", "info-pages")
 LICENSE_FOLDERS = ("licenses", "tools/sherpa-asr/licenses")
+LIBRARIES = ("noble-ciphers", "noble-hashes", "noble-curves")
 LAYOUT = os.path.join(ROOT, "tests", "fixtures", "info-pages", "about-layout.json")
 BUILD = os.path.join(ROOT, "server", "modules", "web-fe", "build.gradle.kts")
 NOTICES = "js/info-pages/notices/"
@@ -44,6 +45,9 @@ def read(path):
 def folder_files():
     """{served path: bytes} of what is served, found without the list under test: the folder and the license files."""
     found = {NOTICES + name + ".txt": read(os.path.join(ROOT, name)) for name in ("LICENSE", "NOTICE")}
+    for name in LIBRARIES:
+        license_file = "shared/modules/web-libs/%s/LICENSE" % name
+        found[NOTICES + license_file + ".txt"] = read(os.path.join(ROOT, license_file))
     for folder in LICENSE_FOLDERS:
         for name in os.listdir(os.path.join(ROOT, folder)):
             found["%s%s/%s" % (NOTICES, folder, name)] = read(os.path.join(ROOT, folder, name))
@@ -62,7 +66,7 @@ class ServedInfoPagesTest(unittest.TestCase):
     def test_every_license_of_the_about_layout_is_served_once_with_the_bytes_of_the_repository(self):
         with open(LAYOUT, encoding="utf-8") as handle:
             files = [entry["file"] for entry in json.load(handle)["licenses"]]
-        self.assertEqual(len(files), 21)
+        self.assertEqual(len(files), 24)
         served = {path: read(source) for path, source in ASSEMBLE.served_info_pages() if path.startswith(NOTICES)}
         want = {}
         for name in files:
@@ -129,7 +133,10 @@ class ServedInfoPagesTest(unittest.TestCase):
                           'rename("%s", "%s.txt") }' % (name, name, name), body)
         for folder in LICENSE_FOLDERS:
             self.assertIn('from(rootProject.layout.projectDirectory.dir("%s")) { into("notices/%s") }' % (folder, folder), body)
-        self.assertEqual(body.count("from("), 5)
+        self.assertIn('for (lib in listOf("noble-ciphers", "noble-hashes", "noble-curves")) { '
+                      'from(webLibs.file("$lib/LICENSE")) { '
+                      'into("notices/shared/modules/web-libs/$lib") rename("LICENSE", "LICENSE.txt") } }', body)
+        self.assertEqual(body.count("from("), 6)
         self.assertNotIn("exclude", body)
         self.assertIn('tasks.named("assemble") { dependsOn(copyInfoPages) }', flat)
 

@@ -57,8 +57,8 @@ android {
         targetSdk = libs.versions.targetSdk.get().toInt()
 
         // The release numbers. The version code is the update order and changes only on an app tag (ADR-011).
-        versionCode = 102
-        versionName = "1.0.0.2"
+        versionCode = 104
+        versionName = "1.0.0.4"
 
         // arm64-v8a is the primary target device architecture.
         ndk { abiFilters += "arm64-v8a" }

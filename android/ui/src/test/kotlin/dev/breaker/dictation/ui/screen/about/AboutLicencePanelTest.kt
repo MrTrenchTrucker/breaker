@@ -48,7 +48,7 @@ class AboutLicencePanelTest {
     @Test
     fun `the open panel has one row for each license of the layout, in its order`() {
         val rows = rowsOf(after(licenses))
-        assertEquals("rows of the panel", 21, rows.size)
+        assertEquals("rows of the panel", 24, rows.size)
         assertEquals(
             AboutLayout.LICENSES.mapIndexed { index, license ->
                 Box(
@@ -143,7 +143,7 @@ class AboutLicencePanelTest {
     @Test
     fun `the panel stands directly under its button and above the convoy line`() {
         assertEquals(
-            (0..20).flatMap { listOf("about.licence.$it", "about.licence.$it.line") } + listOf("about.gap.convoy", "about.part.convoy"),
+            (0..23).flatMap { listOf("about.licence.$it", "about.licence.$it.line") } + listOf("about.gap.convoy", "about.part.convoy"),
             idsBelow(after(licenses), "about.button.licenses"),
         )
     }
@@ -161,7 +161,7 @@ class AboutLicencePanelTest {
 
     @Test
     fun `a line stands under every row, the last one too, and under an open text`() {
-        val lines = (0..20).map { TrimStripe("about.licence.$it.line") }
+        val lines = (0..23).map { TrimStripe("about.licence.$it.line") }
         assertEquals("the lines of the list", lines, after(licenses).nodes.filter { it.id.endsWith(".line") })
         assertEquals(
             "under the second row, with its text open",
@@ -170,8 +170,8 @@ class AboutLicencePanelTest {
         )
         assertEquals(
             "under the last row, with its text open",
-            listOf("about.licence.text", "about.licence.20.line", "about.gap.convoy"),
-            idsBelow(after(licenses, last), "about.licence.20").take(3),
+            listOf("about.licence.text", "about.licence.23.line", "about.gap.convoy"),
+            idsBelow(after(licenses, last), "about.licence.23").take(3),
         )
         assertEquals("the closed list", emptyList<String>(), after().nodes.map { it.id }.filter { it.startsWith("about.licence.") })
     }

@@ -54,7 +54,7 @@ class AboutLicencesTest {
     @Test
     fun `every file gives a row that shows its readable title`() {
         val rows = rowsOf(AboutLicences(open = true))
-        assertEquals((0 until 21).map { "about.licence.$it" }, rows.map { it.id })
+        assertEquals((0 until 24).map { "about.licence.$it" }, rows.map { it.id })
         assertEquals(AboutLayout.LICENSES.map { it.title }, rows.map { (it.children.single() as Label).text })
         assertEquals(files.map { ScreenIntent.About("LICENCE:$it") }, rows.map { it.onClick })
         assertEquals("no row is a kit button, which would draw capitals", 4, actionsOf(AboutLicences(open = true)).size)

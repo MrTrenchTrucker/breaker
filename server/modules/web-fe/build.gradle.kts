@@ -89,6 +89,12 @@ val copyInfoPages = tasks.register<Copy>("copyInfoPages") {
     from(rootProject.layout.projectDirectory.dir("tools/sherpa-asr/licenses")) {
         into("notices/tools/sherpa-asr/licenses")
     }
+    for (lib in listOf("noble-ciphers", "noble-hashes", "noble-curves")) {
+        from(webLibs.file("$lib/LICENSE")) {
+            into("notices/shared/modules/web-libs/$lib")
+            rename("LICENSE", "LICENSE.txt")
+        }
+    }
     into(layout.buildDirectory.dir("web/js/info-pages"))
 }
 

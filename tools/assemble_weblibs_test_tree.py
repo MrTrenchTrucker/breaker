@@ -131,10 +131,12 @@ def served_info_pages():
     """Sorted [(served path without a leading slash, absolute source path)] of the information pages.
 
     The website serves them under js/info-pages/, with the repository's license files below notices/, one for each row
-    under the licenses button of About. LICENSE and NOTICE get the ending .txt. The build copies the same files: the
+    under the licenses button of About; the license of each library the website serves is one of them. A name without an
+    ending gets .txt. The build copies the same files: the
     copyInfoPages task in server/modules/web-fe/build.gradle.kts.
     """
-    out = [("js/info-pages/notices/%s.txt" % name, os.path.join(ROOT, name)) for name in ("LICENSE", "NOTICE")]
+    names = ["LICENSE", "NOTICE"] + ["shared/modules/web-libs/%s/LICENSE" % library for library, _vendor in COPY_MAPPING]
+    out = [("js/info-pages/notices/%s.txt" % name, os.path.join(ROOT, *name.split("/"))) for name in names]
     for folder, served_at in ((INFO_PAGES, "js/info-pages/"), (LICENSES, "js/info-pages/notices/licenses/"),
                               (SPEECH_LICENSES, "js/info-pages/notices/tools/sherpa-asr/licenses/")):
         for dirpath, _dirnames, filenames in os.walk(folder):
